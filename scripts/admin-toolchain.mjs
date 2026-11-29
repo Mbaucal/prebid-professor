@@ -8,9 +8,10 @@ import {parseEnv} from 'node:util';
 import {assertMainBuiltinSource} from './builtin-toolchain.mjs';
 import {verifyIsolation,sha} from './verify-toolchain-isolation.mjs';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const ROOT_CONFIG_SHA='23baa00fd65291177e5719db106a3c5ea6eb83324c312bd4b24c7724767a3df5';
-// Actual locked Vite 8.2.0/plugin 1.54.7 build; normalize only checkout-dependent config paths.
-const GENERATED_CONFIG_SHA='b1c402c1bc57f679919dfa73d1ad4d93ff81ce0f47e630f9e0e111050549d14d';
+// MAIN keeps its reviewed resources and daily cron; the additional cron is collector-only.
+const ROOT_CONFIG_SHA='7e2aa10f622ed47440c92425fa64f8c90e1f7fd343419226f21c6bcdb34d269e';
+// Actual locked Vite 8.2.4/plugin 1.54.7 build; normalize only checkout-dependent config paths.
+const GENERATED_CONFIG_SHA='299d63b14682d17d7d61177ec4918e97a5ad6b448cfe2162b1de347faebb7b68';
 const commands=['deploy','deploy-dry-run','types','db-local','db-remote'];
 export function parseAdminCommand(args){assert(args.length===1&&commands.includes(args[0]),'Use one fixed admin command; no flags, configuration, profiles or passthrough.');return args[0];}
 function canonical(value){return JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);}

@@ -45,8 +45,28 @@ test('foreign profile, config/environment override, changed resources and depend
   }finally{await f.close();}
  }
 });
+test('reviewed collector schedule does not authorize another cron, resource, compatibility date or entrypoint',async()=>{
+ const changes=[
+  text=>text.replace('"*/15 * * * *"','"*/5 * * * *"'),
+  text=>text.replace('["0 6 * * *", "*/15 * * * *"]','["0 6 * * *", "*/15 * * * *", "* * * * *"]'),
+  text=>text.replace('["0 6 * * *", "*/15 * * * *"]','["0 6 * * *"]'),
+  text=>text.replace('7ef68f78-0fd8-4937-a774-d2fd1d5353e6','00000000-0000-0000-0000-000000000000'),
+  text=>text.replace('"bucket_name": "prebid-professor-builds"','"bucket_name": "unreviewed-bucket"'),
+  text=>text.replace('"main": "worker/app-builtin-runtime-preview.ts"','"main": "worker/index.ts"'),
+  text=>text.replace('"compatibility_date": "2026-07-15"','"compatibility_date": "2026-07-16"'),
+ ];
+ for(const change of changes){
+  const f=await fixture();try{
+   const original=await readFile(resolve(f.root,'wrangler.jsonc'),'utf8'),altered=change(original);
+   assert.notEqual(altered,original,'The negative case must change only its intended source field');
+   await writeFile(resolve(f.root,'wrangler.jsonc'),altered);
+   await assert.rejects(runAdmin(['types'],f.options),/Reviewed MAIN Worker\/resource configuration changed/);
+   assert.equal(f.verifies,0);assert.equal(f.calls.length,0);
+  }finally{await f.close();}
+ }
+});
 test('changed generated bindings/crons/vars/paths or added configuration never reach deploy',async()=>{
- for(const mutate of [x=>x.name='other',x=>x.d1_databases[0].database_id='other',x=>x.r2_buckets[0].bucket_name='other',x=>x.triggers.crons=[],x=>x.vars={new:'value'},x=>x.env={test:{}},x=>x.main='other.js',x=>x.assets.directory='other',x=>x.configPath='other',x=>x.services=[{binding:'service',service:'other'}]]){
+ for(const mutate of [x=>x.name='other',x=>x.d1_databases[0].database_id='other',x=>x.r2_buckets[0].bucket_name='other',x=>x.triggers.crons=[],x=>x.triggers.crons[1]='*/5 * * * *',x=>x.triggers.crons.push('* * * * *'),x=>x.vars={new:'value'},x=>x.env={test:{}},x=>x.main='other.js',x=>x.assets.directory='other',x=>x.configPath='other',x=>x.services=[{binding:'service',service:'other'}]]){
   const f=await fixture();try{mutate(f.generated);await f.save();await assert.rejects(runAdmin(['deploy'],f.options));assert.equal(f.calls.length,1);assert.equal(f.calls[0].args.at(-1),'build');}finally{await f.close();}
  }
 });
