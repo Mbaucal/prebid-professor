@@ -133,6 +133,7 @@ const notes=[
 ];
 function detailBase(config,status,stoppedAt=null){return {supported:Boolean(config),collection:config,status,coverage:'unknown',revenueReady:false,totals:{A:emptyPageCountTotals(),B:emptyPageCountTotals()},days:[],outcomes:{A:{executedA:0,executedB:0,notObserved:0},B:{executedA:0,executedB:0,notObserved:0}},notes:[...notes],limits:{receivedPerDay:L.receivedPerDay,pageHours:L.pageHours,dailyDays:L.dailyDays,assignmentAgeMs:L.assignmentAgeMs,saturatedDays:[]},stoppedAt};}
 function recordContext(record,recordSha256,site){check(record?.site===site&&ABX.test(record.id)&&HASH.test(recordSha256??''),404,'A saved site-scoped test is required.');}
+function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
 async function registeredRow(env,{site,record,recordSha256}){
   recordContext(record,recordSha256,site);
   if(!record.pageCounting)return null;
@@ -144,11 +145,12 @@ async function registeredRow(env,{site,record,recordSha256}){
 }
 export async function readPageCounts(env,{site,record,recordSha256,now=Date.now()}){
   const context=await registeredRow(env,{site,record,recordSha256});
-  if(!context)return {...detailBase(null,'unsupported'),reason:'This saved ZIP has no page-counting instrumentation. Create a new counted built-in test.'};
+  const source=sourceProjection(record,recordSha256);
+  if(!context)return {...detailBase(null,'unsupported'),source,reason:'This saved ZIP has no page-counting instrumentation. Create a new counted built-in test.'};
   const {db,config,row}=context;
-  if(!row)return detailBase(config,'unregistered');
+  if(!row)return {...detailBase(config,'unregistered'),source};
   await prunePageCounts(env,{now});
-  const status=row.stopped_at!==null?'stopped':now<row.starts_at?'scheduled':now>row.ends_at?'ended':'active',detail=detailBase(config,status,row.stopped_at===null?null:new Date(row.stopped_at).toISOString());
+  const status=row.stopped_at!==null?'stopped':now<row.starts_at?'scheduled':now>row.ends_at?'ended':'active',detail={...detailBase(config,status,row.stopped_at===null?null:new Date(row.stopped_at).toISOString()),source};
   const result=await db.prepare('SELECT * FROM abpc_daily WHERE collection_id=? AND expires_at>? ORDER BY received_date,assigned LIMIT 184').bind(config.id,now).all(),days=new Map();
   for(const daily of result.results){
     check(daily.assigned==='A'||daily.assigned==='B',409,'The stored assignment group is invalid.');
