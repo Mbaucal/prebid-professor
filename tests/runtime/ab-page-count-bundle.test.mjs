@@ -78,9 +78,9 @@ test('original sources remain unmodified and refuse counting before any counted 
   await assert.rejects(composeAbBundle(opts),e=>e.code==='page-counting-unavailable');
 });
 
-function api({testOnly=false,provider=true,failRegistration=false}={}){
+function api({testOnly=false,provider=true,failRegistration=false,invalidPrepared=false}={}){
   const r=memoryR2(),reader=versionReader([A,B]),calls={prepared:[],registered:[]};let failed=false;
-  const count={capabilities:{supported:true,population:'all-assigned-v1'},async prepare(value){normalizePageCountingOptions(value.options);assert(value.testId);assert.deepEqual(value.a.files,A.files);assert.deepEqual(value.b.files,B.files);calls.prepared.push(value);return pageCountingConfig();},async register(value){calls.registered.push(value);if(failRegistration&&!failed){failed=true;throw Error('lost durable registration acknowledgement');}}};
+  const count={capabilities:{supported:true,population:'all-assigned-v1'},async prepare(value){normalizePageCountingOptions(value.options);assert(value.testId);assert.deepEqual(value.a.files,A.files);assert.deepEqual(value.b.files,B.files);calls.prepared.push(value);return invalidPrepared?null:pageCountingConfig();},async register(value){calls.registered.push(value);if(failRegistration&&!failed){failed=true;throw Error('lost durable registration acknowledgement');}}};
   const config={bucket:r.bucket,site,actor,base,headers:{},testOnly,readVersion:reader.readVersion,listVersions:async()=>[],...(provider?{pageCounting:count}:{})};
   return {r,calls,async call(method,path='',body){const response=await abTestsResponse(new Request('https://tessera.example'+base+path,{method,headers:body?{'content-type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})}),config);return {status:response.status,value:await response.json()};}};
 }
@@ -102,4 +102,9 @@ test('old API request remains uncounted and missing provider or TEST request fai
   const a=api(),old=body();delete old.pageCounting;const saved=await a.call('POST','',old);assert.equal(saved.status,201);assert.equal(saved.value.record.loader.version,'1.2.0');assert.equal(a.calls.prepared.length,0);assert.equal(a.calls.registered.length,0);
   for(const limits of [{provider:false},{testOnly:true}]){const limited=api(limits),rejected=await limited.call('POST','',body());assert.equal(rejected.status,422);assert.equal(limited.calls.prepared.length,0);assert.equal(limited.r.log.puts.length,0);}
   const bad=api();assert.equal((await bad.call('POST','',body({reportingKey:'TestId'}))).status,422);assert.equal(bad.r.log.puts.length,0);
+});
+
+test('a malformed provider reply cannot silently save an uncounted ZIP after explicit opt-in',async()=>{
+  const a=api({invalidPrepared:true}),refused=await a.call('POST','',body());assert.equal(refused.status,422);assert.equal(a.r.log.puts.length,0);assert.equal(a.calls.registered.length,0);
+  const b=api(),missing=body();delete missing.testId;assert.equal((await b.call('POST','/check',missing)).status,400);assert.equal(b.calls.prepared.length,0);assert.equal(b.r.log.puts.length,0);
 });
