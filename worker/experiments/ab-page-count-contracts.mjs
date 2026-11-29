@@ -1,6 +1,6 @@
 // Received assignment diagnostics only. A public capability is not visitor authentication.
 export const PAGE_COUNT_ENDPOINT='/api/ab-page-counts/collect';
-export const PAGE_COUNT_LIMITS=Object.freeze({bodyBytes:8192,receivedPerDay:1000000,assignmentAgeMs:600000,futureSkewMs:60000,pageHours:24,dailyDays:90,maxPeriodDays:30,maxOrigins:10,maxSequence:255,pruneRows:500});
+export const PAGE_COUNT_LIMITS=Object.freeze({bodyBytes:8192,receivedPerDay:1000000,assignmentAgeMs:600000,futureSkewMs:60000,pageHours:24,dailyDays:90,maxPeriodDays:30,maxOrigins:10,maxSequence:255,pruneRows:500,cronBatchRows:5000,cronMaxBatches:60,cronBudgetMs:20000});
 export const PAGE_COUNT_COLLECTION_ID=/^apc-[a-f0-9]{64}$/;
 export const PAGE_COUNT_FLAGS=Object.freeze(['requestedA','requestedB','fallback','loadError','excluded','terminalFailure']);
 export const pageCountFail=(status,message,code='page-count-invalid')=>{throw Object.assign(new Error(message),{status,code});};
