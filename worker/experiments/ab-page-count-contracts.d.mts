@@ -1,0 +1,18 @@
+export const PAGE_COUNT_ENDPOINT:'/api/ab-page-counts/collect';
+export const PAGE_COUNT_LIMITS:Readonly<{bodyBytes:number;receivedPerDay:number;assignmentAgeMs:number;futureSkewMs:number;pageHours:number;dailyDays:number;maxPeriodDays:number;maxOrigins:number;maxSequence:number;pruneRows:number;cronBatchRows:number;cronMaxBatches:number;cronBudgetMs:number}>;
+export const PAGE_COUNT_COLLECTION_ID:RegExp;
+export const PAGE_COUNT_FLAGS:readonly string[];
+export type PageCountingOptions={population:'all-assigned-v1';timeZone:string;allowedOrigins:string[];startsAt:string;endsAt:string};
+export type PageCountingConfig={schemaVersion:1;id:string;endpoint:string;capability:string;origins:string[];timeZone:string;startsAt:string;endsAt:string;population:'all-assigned-v1';retention:{pageHours:24;dailyDays:90}};
+export type PageCountObservations={requestedA:boolean;requestedB:boolean;executed:null|'A'|'B';fallback:boolean;loadError:boolean;excluded:boolean;terminalFailure:boolean};
+export type PageCountReceipt={schemaVersion:1;collectionId:string;capability:string;pageId:string;assigned:'A'|'B';assignedAt:number;sequence:number;observations:PageCountObservations};
+export type PageCountTotals={received:number;requestedA:number;requestedB:number;executedA:number;executedB:number;fallback:number;loadError:number;excluded:number;terminalFailure:number};
+export type PageCountSource={site:string;experimentId:string;versionId:string;reportingKey:'TestId'|'VersionId';recordSha256:string;zipSha256:string;loader:{version:string;sha256:string};trafficBPercent:number;arms:{A:{release:string;scriptSha256:string};B:{release:string;scriptSha256:string}}};
+export type PageCountDetail={supported:boolean;reason?:string;source:PageCountSource;collection:PageCountingConfig|null;status:'unsupported'|'unregistered'|'scheduled'|'active'|'ended'|'stopped';coverage:'unknown';revenueReady:false;totals:{A:PageCountTotals;B:PageCountTotals};days:Array<{date:string;A:PageCountTotals;B:PageCountTotals}>;outcomes:{A:{executedA:number;executedB:number;notObserved:number};B:{executedA:number;executedB:number;notObserved:number}};notes:string[];limits:{receivedPerDay:number;pageHours:number;dailyDays:number;assignmentAgeMs:number;saturatedDays:string[];cleanupBacklog?:{pages:boolean;daily:boolean}};stoppedAt:string|null;stopPending?:boolean};
+export function pageCountFail(status:number,message:string,code?:string):never;
+export function pageCountCanonical(value:unknown):string;
+export function normalizePageCountingOptions(input:unknown):PageCountingOptions;
+export function validatePageCountingConfig(input:unknown):PageCountingConfig;
+export function validatePageCountReceipt(input:unknown,now?:number):PageCountReceipt;
+export function pageCountDay(now:number,timeZone:string):string;
+export function emptyPageCountTotals():PageCountTotals;

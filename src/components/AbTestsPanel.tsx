@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './ab-tests.css';
 import AbMeasurementPanel from './AbMeasurementPanel';
 import AbSourceVersionsPanel from './AbSourceVersionsPanel';
+import PageCountingFields,{initialPageCountingForm,pageCountingOptions,type PageCountingCapability} from './PageCountingFields';
+import type {PageCountingConfig} from '../../worker/experiments/ab-page-count-contracts.mjs';
 import {runtimeNotice, runtimeNoticeSuffix} from '../site-workspace/runtime-notices';
 import {runtimeLabel} from '../site-workspace/runtime-labels';
 
@@ -15,14 +17,14 @@ type Arm = {release:string;runtimeVersion:string;name:string};
 type Summary = {id:string;name:string;testId:string;trafficBPercent:number;createdAt:string;createdBy:string;zipSha256:string;
   prebidVersion:string|null;fileCount:number;arms:{A:Arm;B:Arm};deletedAt:string|null};
 type Listing = {supported:boolean;site:string;testOnly:boolean;defaults:{trafficBPercent:number};proposedTestId:string|null;current:string|null;
-  versions:Version[];tests:Summary[];deleted:Summary[];limits:{tests:number;name:number}};
+  versions:Version[];tests:Summary[];deleted:Summary[];limits:{tests:number;name:number};pageCounting?:PageCountingCapability};
 type DiffRow = {field:string;a:unknown;b:unknown};
 type CheckResult = {compatible:boolean;refusal:{code:string;check:string|null;message:string}|null;warnings:Array<{code:string;message:string}>;
   configDiff:DiffRow[]|null};
 type AbEvent = {seq:number;type:'marked-live'|'marked-stopped';at:string;by:string};
-type Detail = {record:{name:string;testId:string;loader?:{version:string};arms:{A:Arm;B:Arm};bundle:{files:Array<{path:string;bytes:number;sha256:string}>;zipSha256:string}};
+type Detail = {record:{name:string;testId:string;loader?:{version:string};pageCounting?:PageCountingConfig;arms:{A:Arm;B:Arm};bundle:{files:Array<{path:string;bytes:number;sha256:string}>;zipSha256:string}};
   recordSha256:string;deletedAt:string|null;events:AbEvent[]};
-type Props = {publisherId:string;endpoint:string;testOnly?:boolean;refreshKey?:number;onOpenMeasurement?:(id?:string)=>void;workspace?:boolean;siteName?:string;history?:ReactNode;preferredExperimentId?:string};
+type Props = {publisherId:string;endpoint:string;testOnly?:boolean;refreshKey?:number;onOpenMeasurement?:(id?:string)=>void;workspace?:boolean;siteName?:string;siteDomain?:string;history?:ReactNode;preferredExperimentId?:string};
 
 const TEST_ID = /^[a-z0-9_]{1,24}$/;
 const STOP_TEST = "To stop a test, restore version A's exact saved package at the same script URL, or roll back the Pages deployment to the approved control version. When using A's saved ZIP, serve ads.min.js as ads.js and keep its other delivery files unchanged. Then use Mark stopped.";
@@ -53,21 +55,22 @@ async function failure(response:Response,fallback:string){
 export default function AbTestsPanel(props:Props){
   // A different site or endpoint gets a fresh form and request history. Late responses from the old view cannot
   // populate another site's versions, checks or live/stopped marks.
-  return <SiteAbTestsPanel key={`${props.publisherId}:${props.endpoint}`} {...props}/>;
+  return <SiteAbTestsPanel key={`${props.publisherId}:${props.endpoint}:${props.siteDomain??''}`} {...props}/>;
 }
 
-function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOpenMeasurement,workspace=false,siteName,history,preferredExperimentId}:Props){
+function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOpenMeasurement,workspace=false,siteName,siteDomain,history,preferredExperimentId}:Props){
   const [data,setData]=useState<Listing|null>(null),[loadError,setLoadError]=useState(''),[attempt,setAttempt]=useState(0);
   const [details,setDetails]=useState<Record<string,Detail|{error:string}>>({});
   const [name,setName]=useState(''),[testId,setTestId]=useState(''),[testIdEdited,setTestIdEdited]=useState(false);
   const [a,setA]=useState(''),[b,setB]=useState(''),[traffic,setTraffic]=useState('');
+  const [counting,setCounting]=useState(()=>initialPageCountingForm(siteDomain));
   const [result,setResult]=useState<{pair:string;check:CheckResult}|null>(null);
   const [measurement,setMeasurement]=useState(preferredExperimentId??'');
   // A notice shows where its action was taken: 'form', 'list' or a test id.
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState<{at:string;text:string;error:boolean}|null>(null);
   const [pending,setPending]=useState<{at:string;text:string}|null>(null);
   const lock=useRef(false),loads=useRef(0),section=useRef<HTMLElement>(null),scrolled=useRef(false),stopFollow=useRef<()=>void>(()=>{});
-  const active=useRef(true),detailLoads=useRef<Record<string,number>>({});
+  const active=useRef(true),detailLoads=useRef<Record<string,number>>({}),countDefaultsApplied=useRef(false);
   const focusAt=useRef<string|null>(null);
   useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
 
@@ -95,6 +98,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
       // A slower earlier load never replaces a newer one, including a late error after a successful reload.
       if(!active.current||ticket!==loads.current)return;
       setData(next);setLoadError('');
+      if(!countDefaultsApplied.current){countDefaultsApplied.current=true;setCounting(old=>({...old,origins:old.origins||(next.pageCounting?.defaults?.allowedOrigins??[]).join('\n')}));}
       setTraffic(old=>old===''?String(next.defaults.trafficBPercent):old);
       if(next.current&&next.versions.some(version=>version.id===next.current&&version.state!=='unavailable'))setA(old=>old||next.current!);
       setMeasurement(current=>next.tests.some(test=>test.id===current)?current:'');
@@ -143,24 +147,27 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
   },[busy]);
   const noticeAt=(at:string)=>pending?.at===at?<p className="ab-tests-status" role="status">{pending.text}</p>:notice?.at!==at?null:notice.error?<p role="alert" className="runtime-error" tabIndex={-1} data-focus-at={at}>{notice.text}</p>
     :<p className="ab-tests-status" role="status" tabIndex={-1} data-focus-at={at}>{notice.text}</p>;
-  const pair=`${a}|${b}`,trafficValue=/^\d{1,3}$/.test(traffic)&&Number(traffic)<=100?Number(traffic):null;
+  const originalSources=Boolean(data?.versions.some(version=>(version.id===a||version.id===b)&&version.sourceKind==='original-script'));
+  const countingEnabled=Boolean(counting.enabled&&data?.pageCounting?.supported&&!testOnly&&!originalSources);
+  const countInput=pageCountingOptions({...counting,enabled:countingEnabled});
+  const pair=`${a}|${b}${countingEnabled?'|'+testId+'|'+JSON.stringify(countInput.options??counting):''}`,trafficValue=/^\d{1,3}$/.test(traffic)&&Number(traffic)<=100?Number(traffic):null;
   const checked=result?.pair===pair?result.check:null;
   const available=(id:string)=>Boolean(data?.versions.some(version=>version.id===id&&version.state!=='unavailable'));
-  const canSave=Boolean(checked?.compatible&&available(a)&&available(b)&&name.trim()&&TEST_ID.test(testId)&&trafficValue!==null);
+  const canSave=Boolean(checked?.compatible&&available(a)&&available(b)&&name.trim()&&TEST_ID.test(testId)&&trafficValue!==null&&!countInput.error);
   async function check(){
-    const response=await request('/check',{method:'POST',body:{a,b,...(!testOnly?{reportingKey:'VersionId'}:{})}});
+    const response=await request('/check',{method:'POST',body:{a,b,...(!testOnly?{reportingKey:'VersionId'}:{}),...(countInput.options?{testId,pageCounting:countInput.options}:{})}});
     if(!response.ok)throw await failure(response,'Could not check these versions.');
     setResult({pair,check:await response.json() as CheckResult});
   }
   async function create(){
     // An uncertain response may follow a committed save. Keep this exact TestId for an idempotent retry.
     setTestIdEdited(true);
-    const response=await request('',{method:'POST',body:{name:name.trim(),testId,a,b,trafficBPercent:trafficValue,...(!testOnly?{reportingKey:'VersionId'}:{})}});
+    const response=await request('',{method:'POST',body:{name:name.trim(),testId,a,b,trafficBPercent:trafficValue,...(!testOnly?{reportingKey:'VersionId'}:{}),...(countInput.options?{pageCounting:countInput.options}:{})}});
     // Reload saved state after a refusal while preserving every submitted value.
     if(!response.ok){const problem=await failure(response,'Could not save the A/B test.');await load().catch(()=>{});throw problem;}
     const saved=await response.json() as {created:boolean;deletedAt?:string|null;record:{name:string;id?:string}};
     // A new test starts from an empty name, the next proposed TestId and a new check.
-    if(saved.created){setName('');setTestIdEdited(false);setResult(null);}
+    if(saved.created){setName('');setTestIdEdited(false);setResult(null);setCounting(initialPageCountingForm(siteDomain??data?.pageCounting?.defaults?.allowedOrigins?.[0]));}
     await load();
     if(workspace&&saved.record.id)setMeasurement(saved.record.id);
     return saved.created?`A/B test "${saved.record.name}" saved. ${workspace?'Download its ZIP in Saved A/B tests.':'Download its ZIP below.'}`
@@ -245,9 +252,10 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
           <p id="ab-traffic-split" className="ab-tests-help">{trafficValue===null?'Use a whole number from 0 to 100.':`A: ${100-trafficValue}% · B: ${trafficValue}%`}</p></div>
       </div>
       {a&&a===b?<p className="ab-tests-note">A/A check: both groups get the same version.</p>:null}
+      {!testOnly&&data.pageCounting?<PageCountingFields value={counting} onChange={setCounting} disabled={busy} originalSources={originalSources} capability={data.pageCounting}/>:null}
       <p className="ab-tests-help">The test name, the Version ID and both script version names are published inside /ads.js. Do not use private notes.</p>
       <div className="runtime-actions">
-        <button type="button" disabled={busy||!available(a)||!available(b)} onClick={()=>void run('form',check,'Checking compatibility…')}>Check compatibility</button>
+        <button type="button" disabled={busy||!available(a)||!available(b)||Boolean(countInput.error)||(countingEnabled&&!TEST_ID.test(testId))} onClick={()=>void run('form',check,'Checking compatibility…')}>Check compatibility</button>
         <button type="submit" disabled={busy||!canSave}>Save A/B test</button>
       </div>
       {noticeAt('form')}
@@ -284,12 +292,13 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
     {noticeAt('list')}
     {!data.tests.length?<p>{workspace?'No A/B packages saved yet. Earlier packages are listed below.':'No A/B tests saved yet.'}</p>:data.tests.map(test=>{
       const detail=details[test.id],loaded=detail&&'record' in detail?detail:null,last=loaded?.events.at(-1);
-      const identityKey=loaded?(['1.2.0','1.3.0'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
+      const identityKey=loaded?(['1.2.0','1.3.0','1.4.0'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
       return <article key={test.id} className="ab-tests-item" aria-label={`A/B test: ${test.name}`}>
         <h4 className="ab-tests-name">{test.name}</h4>
         <p>Version ID <code>{test.testId}</code> · B {test.trafficBPercent}% · saved {when(test.createdAt)} by <span className="ab-tests-name">{test.createdBy}</span>{identityKey?<> · GAM key <code>{identityKey}</code></>:null}</p>
         <dl className="ab-tests-arms">{armLine('A',test.arms.A)}{armLine('B',test.arms.B)}</dl>
         {workspace&&loaded?.record.loader?<p>Saved loader <strong>{loaded.record.loader.version}</strong></p>:null}
+        {loaded?.record.pageCounting?<p className="ab-tests-help">Page counting included in this ZIP · {loaded.record.pageCounting.timeZone} · collection ends {when(loaded.record.pageCounting.endsAt)}. Deploying and receiving counts are separate from saving.</p>:null}
         {detail&&'error' in detail?<p role="alert" className="runtime-error">{detail.error} <button disabled={busy} onClick={()=>void loadDetail(test.id)}>Retry</button></p>:null}
         {detail&&'error' in detail?null:<p>{!loaded?'Reading live and stopped marks…':!last?'Not marked live yet.':last.type==='marked-live'?`Marked live ${when(last.at)}.`:`Marked stopped ${when(last.at)}.`}</p>}
         <div className="runtime-actions">
@@ -315,8 +324,8 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
           <div><dt>Version B</dt><dd className="ab-tests-name">{loaded.record.arms.B.name}</dd></div>
           <div><dt>Files</dt><dd><ul>{loaded.record.bundle.files.map(file=><li key={file.path}><code>{file.path}</code> · {file.bytes} bytes</li>)}</ul></dd></div>
         </dl>:<p>Reading test details…</p>}</details>
-        {workspace?<><button type="button" disabled={busy||!loaded} onClick={()=>setMeasurement(current=>current===test.id?'':test.id)}>{measurement===test.id?'Close GAM report':'Review GAM report'}</button>{measurement===test.id&&identityKey?<AbMeasurementPanel key={test.id} endpoint={`${endpoint}/${test.id}/measurement/plans`} experimentId={test.id} testId={test.testId} identityKey={identityKey} disabled={busy} expanded/>:null}</>:onOpenMeasurement?<button type="button" disabled={busy} onClick={()=>onOpenMeasurement(test.id)}>Open measurement</button>
-          :identityKey?<AbMeasurementPanel endpoint={`${endpoint}/${test.id}/measurement/plans`} experimentId={test.id} testId={test.testId} identityKey={identityKey} disabled={busy}/>:null}
+        {workspace?<><button type="button" disabled={busy||!loaded} onClick={()=>setMeasurement(current=>current===test.id?'':test.id)}>{loaded?.record.pageCounting?(measurement===test.id?'Close measurement':'Open measurement'):(measurement===test.id?'Close GAM report':'Review GAM report')}</button>{measurement===test.id&&identityKey?<AbMeasurementPanel key={test.id} endpoint={`${endpoint}/${test.id}/measurement/plans`} experimentId={test.id} testId={test.testId} identityKey={identityKey} pageCountingId={loaded?.record.pageCounting?.id} disabled={busy} expanded/>:null}</>:onOpenMeasurement?<button type="button" disabled={busy} onClick={()=>onOpenMeasurement(test.id)}>Open measurement</button>
+          :identityKey?<AbMeasurementPanel endpoint={`${endpoint}/${test.id}/measurement/plans`} experimentId={test.id} testId={test.testId} identityKey={identityKey} pageCountingId={loaded?.record.pageCounting?.id} disabled={busy}/>:null}
       </article>;
     })}
   </>:null;

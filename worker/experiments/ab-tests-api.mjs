@@ -1,4 +1,5 @@
 import {checkAbCompatibility} from './ab-bundle.mjs';
+import {validatePageCountingConfig} from './ab-page-count-contracts.mjs';
 import {AB_LIMITS,addAbTestEvent,changeAbTestDeletion,createAbTest,listAbTests,proposeTestId,readAbRecordBytes,readAbTest,readAbZip} from './ab-store.mjs';
 import {abMeasurementResponse} from './ab-measurement-api.mjs';
 import {gamReportV2Response} from './gam-report-v2-api.mjs';
@@ -19,7 +20,7 @@ const DRAFT=/^builtin-draft-[a-f0-9]{64}$/,SAVED=/^(?:builtin-(?:draft|release)|
 const CURSOR=/^[A-Za-z0-9_=+/.-]{1,1024}$/;
 const CONTROL=/[\u0000-\u001f\u007f-\u009f]/;
 const MAX_BODY=4096;
-const CREATE_FIELDS=['a','b','name','testId','trafficBPercent','reportingKey'];
+const CREATE_FIELDS=['a','b','name','testId','trafficBPercent','reportingKey','pageCounting'];
 // A storage fault can come after a write (the TestId claim, an event), so these never say that nothing was changed.
 const UNEXPECTED='The A/B test could not be read or saved. Retry.';
 // A failed create is completed by the same values: they give the same test id, which reuses its TestId claim.
@@ -74,7 +75,7 @@ function savedIds(body,testOnly){
 
 /** Routes one request. options: {bucket, site, actor, base, headers, testOnly, readVersion(id) -> {files, release},
  * listVersions() -> [{id, name, createdAt, runtimeVersion, prebidVersion}], current() -> versionId|null, defaults: {trafficBPercent}} */
-export async function abTestsResponse(request,{bucket,site,actor,base,headers,testOnly=false,readVersion,listVersions,current,defaults}){
+export async function abTestsResponse(request,{bucket,site,actor,base,headers,testOnly=false,readVersion,listVersions,current,defaults,pageCounting}){
   const url=new URL(request.url),path=url.pathname;
   if(path!==base&&!path.startsWith(base+'/'))return null;
   const detailed=await gamReportV2Response(request,{bucket,site,actor,base,headers,readVersion});
@@ -85,6 +86,14 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
   const route=rest===''?{name:'list',methods:['GET','POST']}:rest==='/check'?{name:'check',methods:['POST']}
     :item?{name:item[2]??'item',id:item[1],methods:item[2]==='events'?['POST']:item[2]?['GET']:['GET','PUT','DELETE']}:null;
   if(!route)return null;
+  async function prepareCounting(body,a,b){
+    if(body.pageCounting===undefined)return undefined;
+    if(testOnly||!pageCounting||typeof pageCounting.prepare!=='function'||typeof pageCounting.register!=='function')fail(422,'Page counting is unavailable for this workspace.');
+    if(body.reportingKey!==undefined&&body.reportingKey!=='VersionId')fail(422,'Counted packages use the VersionId GAM key.');
+    if([a,b].some(pkg=>pkg.release.id.startsWith('original-source-')))fail(422,'Page counting requires two saved built-in versions. Original scripts remain unchanged.');
+    if(typeof body.testId!=='string'||!/^[a-z0-9_]{1,24}$/.test(body.testId))fail(400,'Choose a Version ID before checking page counting.');
+    return validatePageCountingConfig(await pageCounting.prepare({site,testId:body.testId,a,b,options:body.pageCounting,actor}));
+  }
   const respond=(body,status=200,extra={})=>{
     const out=new Headers(headers);
     for(const [name,value] of Object.entries(extra))out.set(name,value);
@@ -99,7 +108,7 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
     if(listing){
       const [saved,proposedTestId,versions,selected]=await Promise.all([listAbTests(bucket,site),proposeTestId(bucket,site),listVersions(),current?current():null]);
       return respond({supported:true,site,testOnly:Boolean(testOnly),defaults:{trafficBPercent:defaults?.trafficBPercent??50},proposedTestId,current:selected??null,
-        versions,tests:saved.tests,deleted:saved.deleted,nextCursor:null,limits:{tests:AB_LIMITS.tests,name:AB_LIMITS.name}});
+        versions,tests:saved.tests,deleted:saved.deleted,nextCursor:null,limits:{tests:AB_LIMITS.tests,name:AB_LIMITS.name},...(pageCounting?{pageCounting:pageCounting.capabilities}:{})});
     }
     if(route.name==='check'){
       const body=await jsonBody(request,CREATE_FIELDS),[a,b]=savedIds(body,testOnly);
@@ -111,7 +120,8 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
         catch(error){if(error?.code!=='package-missing')throw error;missing??=error;}
       }
       if(missing)return respond({compatible:false,refusal:{code:missing.code,check:missing.check,message:missing.message},checks:[],warnings:[],configDiff:null,arms});
-      return respond({...await checkAbCompatibility({site,a:packages.A,b:packages.B,...(body.reportingKey==='VersionId'?{loaderVersion:'1.2.0'}:{})}),arms});
+      const counting=await prepareCounting(body,packages.A,packages.B);
+      return respond({...await checkAbCompatibility({site,a:packages.A,b:packages.B,...(counting?{pageCounting:counting}:body.reportingKey==='VersionId'?{loaderVersion:'1.2.0'}:{})}),arms});
     }
     if(route.name==='list'){
       const body=await jsonBody(request,CREATE_FIELDS);
@@ -119,7 +129,15 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
       if(typeof body.name==='string'&&CONTROL.test(body.name))fail(400,'Use a test name without line breaks, tabs or other control characters.',{code:'invalid-request'});
       const [a,b]=savedIds(body,testOnly);
       const A=await readSaved(readVersion,a,'A'),B=b===a?A:await readSaved(readVersion,b,'B');
-      const result=await createAbTest(bucket,{site,actor,a:A,b:B,name:typeof body.name==='string'?body.name.trim():body.name,testId:body.testId,trafficBPercent:body.trafficBPercent,reportingKey:body.reportingKey});
+      const counting=await prepareCounting(body,A,B);
+      const result=await createAbTest(bucket,{site,actor,a:A,b:B,name:typeof body.name==='string'?body.name.trim():body.name,testId:body.testId,trafficBPercent:body.trafficBPercent,reportingKey:body.reportingKey,...(counting?{pageCounting:counting}:{})});
+      if(counting){
+        try{await pageCounting.register({record:result.record,recordSha256:result.recordSha256});}
+        catch(error){
+          if([400,404,409,413,415,422,503].includes(error?.status))throw error;
+          fail(503,'The A/B ZIP was saved, but page counting registration was not confirmed. Retry with the same values.',{code:'page-count-registration-unconfirmed'});
+        }
+      }
       return result.created?respond({created:true,record:result.record,recordSha256:result.recordSha256},201)
         :respond({created:false,record:result.record,recordSha256:result.recordSha256,deletedAt:result.deletedAt});
     }

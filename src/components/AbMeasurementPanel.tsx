@@ -2,9 +2,10 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {AB_GAM_COLUMNS,AB_GAM_CSV_LIMIT} from '../../worker/experiments/ab-measurement-contracts.mjs';
 import type {GamReportPreview,MeasurementPlanDetail,MeasurementPlanListing,MeasurementReport} from '../../worker/experiments/ab-measurement-contracts.mjs';
 import DetailedGamReportPanel from './DetailedGamReportPanel';
+import PageCountsPanel from './PageCountsPanel';
 import './ab-measurement.css';
 
-type Props={endpoint:string;experimentId:string;testId:string;identityKey?:'TestId'|'VersionId';disabled?:boolean;expanded?:boolean};
+type Props={endpoint:string;experimentId:string;testId:string;identityKey?:'TestId'|'VersionId';pageCountingId?:string;disabled?:boolean;expanded?:boolean};
 type Action='plan'|'template'|'upload'|'preview'|'';
 const emptyReport:MeasurementReport={networkCode:'',inventoryPath:'',startDate:'',endDate:'',currency:'',timeZone:'UTC',revenueBasis:'unknown',revenueMetric:'total'};
 const basis=(value:MeasurementReport['revenueBasis'])=>value==='unknown'?'Unknown':value==='gross'?'Gross':'Net';
@@ -30,18 +31,20 @@ export default function AbMeasurementPanel(props:Props){
 }
 
 function ReportViews(props:Props){
-  const [mode,setMode]=useState<'detailed'|'summary'>('detailed'),[summaryOpened,setSummaryOpened]=useState(false);
+  const [mode,setMode]=useState<'counts'|'detailed'|'summary'>(props.pageCountingId?'counts':'detailed'),[summaryOpened,setSummaryOpened]=useState(false);
   return <div className="ab-measurement-views">
-    <div className="runtime-actions" role="group" aria-label="GAM report format">
+    <div className="runtime-actions" role="group" aria-label={props.pageCountingId?'Measurement view':'GAM report format'}>
+      {props.pageCountingId?<button type="button" aria-pressed={mode==='counts'} disabled={props.disabled} onClick={()=>setMode('counts')}>Page counts</button>:null}
       <button type="button" aria-pressed={mode==='detailed'} disabled={props.disabled} onClick={()=>setMode('detailed')}>Detailed report</button>
       <button type="button" aria-pressed={mode==='summary'} disabled={props.disabled} onClick={()=>{setSummaryOpened(true);setMode('summary');}}>Daily summary</button>
     </div>
+    {props.pageCountingId?<div hidden={mode!=='counts'}><PageCountsPanel endpoint={props.endpoint.replace(/\/measurement\/plans$/,'/measurement/page-counts')} collectionId={props.pageCountingId} versionId={props.testId} disabled={props.disabled}/></div>:null}
     <div hidden={mode!=='detailed'}><DetailedGamReportPanel endpoint={props.endpoint.replace(/\/measurement\/plans$/,'/measurement/v2/plans')} experimentId={props.experimentId} versionId={props.testId} identityKey={props.identityKey} disabled={props.disabled}/></div>
     {summaryOpened?<div hidden={mode!=='summary'}><MeasurementContent {...props}/></div>:null}
   </div>;
 }
 
-function MeasurementContent({endpoint,experimentId,testId,identityKey,disabled=false}:Props){
+function MeasurementContent({endpoint,experimentId,testId,identityKey,pageCountingId,disabled=false}:Props){
   const prefix=useId(),active=useRef(true),listTicket=useRef(0),detailTicket=useRef(0),previewTicket=useRef(0),fileTicket=useRef(0);
   const initialized=useRef(false),operation=useRef<Action>(''),fileInput=useRef<HTMLInputElement>(null),noticeRef=useRef<HTMLParagraphElement>(null);
   const reviewRef=useRef<HTMLElement>(null),previewErrorRef=useRef<HTMLParagraphElement>(null);
@@ -164,7 +167,7 @@ function MeasurementContent({endpoint,experimentId,testId,identityKey,disabled=f
   return <section className="ab-measurement-panel" aria-label="Measurement and GAM report">
     <h5>Prepare and review a GAM report</h5>
     <p>Bind a report to this saved test, then check its daily A/B rows. Saving a plan does not start the test or change GAM.</p>
-    <p className="ab-tests-note">External page counting is disabled. Page-local loader diagnostics are not a count of all assigned page views. Page RPM, uplift and a winner remain unavailable.</p>
+    <p className="ab-tests-note">{pageCountingId?'Received page assignments are shown separately in Page counts. Coverage remains unknown.':'External page counting is disabled. Page-local loader diagnostics are not a count of all assigned page views.'} Page RPM, uplift and a winner remain unavailable.</p>
     {listError?<p role="alert" className="runtime-error">{listError} <button type="button" disabled={locked} onClick={()=>setAttempt(value=>value+1)}>Reload reporting plans</button></p>
     :!listing?<p role="status" className="ab-tests-status">Loading reporting plans…</p>:<>
       <label htmlFor={field('saved-plan')}>Saved reporting plan</label>
