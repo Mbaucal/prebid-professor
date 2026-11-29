@@ -9,6 +9,8 @@ import * as memoryLoader from './ab-loader-1.1.0.mjs';
 import * as currentLoader from './ab-loader-1.1.1.mjs';
 import * as versionLoader from './ab-loader-1.2.0.mjs';
 import * as originalLoader from './ab-loader-1.3.0.mjs';
+import * as countingLoader from './ab-loader-1.4.0.mjs';
+import {validatePageCountingConfig} from './ab-page-count-contracts.mjs';
 import {verifyOriginalPackage} from '../site-runtime/original-sources.mjs';
 import {originalRuntimeLabel} from './original-source-catalog.mjs';
 import registry from './ab-loader-registry.json' with {type:'json'};
@@ -45,6 +47,7 @@ const same=(a,b)=>canonical(a)===canonical(b);
 const sorted=list=>[...new Set(list)].sort();
 const only=(list,other)=>list.filter(x=>!other.includes(x));
 function loaderFor(version=currentLoader.AB_LOADER_VERSION){
+  if(version===countingLoader.AB_LOADER_VERSION)return countingLoader;
   if(version===originalLoader.AB_LOADER_VERSION)return originalLoader;
   if(version===versionLoader.AB_LOADER_VERSION)return versionLoader;
   if(version===currentLoader.AB_LOADER_VERSION)return currentLoader;
@@ -118,7 +121,7 @@ async function compatibilityChecks(site,A,B,loaderVersion){
     return [...checks,{check:'original-source-hashes',result:'verified'},{check:'original-pair',result:A.original.pair},{check:'startup',result:'single-attempt-no-fallback'}];
   }
   if(loaderVersion==='1.3.0')refuse('original-sources-required','This loader is only for the reviewed original scripts.','sources');
-  if(loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0')for(const v of [A,B])if(!startupGuard(v.files))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
+  if(loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0')for(const v of [A,B])if(!startupGuard(v.files))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
   const pa=A.files['prebid.js'],pb=B.files['prebid.js'];
   if(!pa!==!pb)refuse('prebid-differs',`Version ${pa?'A':'B'} loads Prebid.js and version ${pa?'B':'A'} is GAM only. Choose two versions with the same Prebid setting.`,'prebid');
   if(pa&&await sha256(pa)!==await sha256(pb))refuse('prebid-differs','Versions A and B use different Prebid.js files. Generate both versions with the same Prebid build, then create the test again.','prebid');
@@ -233,6 +236,7 @@ function configDiff(A,B){
 export function abTestIdentity(record){
   return canonical({schema:record.schema,layout:record.bundle.layout,site:record.site,name:record.name,testId:record.testId,
     trafficBPercent:record.trafficBPercent,arms:record.arms,prebid:record.prebid,loader:record.loader,
+    ...(record.pageCounting?{pageCounting:record.pageCounting}:{}),
     files:record.bundle.files.filter(f=>f.path!=='ads.js')});
 }
 /** Presentation/export identity comes from the saved loader, including an old recovered package. */
@@ -241,7 +245,7 @@ export function abGamIdentity(record){
   const entry=typeof version==='string'&&Object.hasOwn(registry,version)?registry[version]:null;
   if(!entry||typeof entry.sha256!=='string'||record.loader.sha256!==entry.sha256||typeof record.testId!=='string'||!TEST_ID.test(record.testId))
     invalid('This saved package has no verified GAM identity.');
-  return {key:['1.2.0','1.3.0'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
+  return {key:['1.2.0','1.3.0','1.4.0'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.
 const zip=files=>zipSync(Object.fromEntries(Object.keys(files).sort().map(p=>[p,[files[p],{level:0,mtime:new Date(1980,0,1)}]])),{level:0});
@@ -260,11 +264,17 @@ function validate({site,a,b,trafficBPercent,testId,name}){
 
 /** Compatibility result and summary of differences without building a bundle (for a dry run).
  * {compatible, refusal:{code, check, message}|null, checks, warnings, configDiff|null} */
-export async function checkAbCompatibility({site,a,b,loaderVersion}){
+export async function checkAbCompatibility({site,a,b,loaderVersion,pageCounting}){
   let A,B,diff=null,notes=[];
   try{
     if(typeof site!=='string'||!SITE.test(site))invalid('Choose a site for the test.');
     A=await savedVersion(a,'A');B=await savedVersion(b,'B');diff=sourceDiff(A,B);notes=warnings(A,B);
+    if(pageCounting!==undefined){
+      validatePageCountingConfig(pageCounting);
+      if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
+      if(loaderVersion!==undefined&&loaderVersion!=='1.4.0')invalid('Page counting requires its separately selected loader.');
+      loaderVersion='1.4.0';
+    }else if(loaderVersion==='1.4.0')invalid('Choose page counting explicitly for the new package.');
     if(A.original||B.original)loaderVersion='1.3.0';
     return {compatible:true,refusal:null,checks:await compatibilityChecks(site,A,B,loaderFor(loaderVersion).AB_LOADER_VERSION),warnings:notes,configDiff:diff};
   }catch(e){
@@ -275,9 +285,15 @@ export async function checkAbCompatibility({site,a,b,loaderVersion}){
 
 /** Builds the publisher-ab-v1 bundle of one A/B test. Throws Error {status:400, code:'invalid-request'}
  * for invalid fields and {status:422, code, check} when the versions cannot be compared. */
-export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,loaderVersion}){
+export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,loaderVersion,pageCounting}){
   validate({site,a,b,trafficBPercent,testId,name});
   const A=await savedVersion(a,'A'),B=await savedVersion(b,'B');
+  if(pageCounting!==undefined){
+    pageCounting=validatePageCountingConfig(pageCounting);
+    if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
+    if(loaderVersion!==undefined&&loaderVersion!=='1.4.0')invalid('Page counting requires its separately selected loader.');
+    loaderVersion='1.4.0';
+  }else if(loaderVersion==='1.4.0')invalid('Choose page counting explicitly for the new package.');
   const selectedLoader=loaderFor(A.original||B.original?'1.3.0':loaderVersion);
   const checks=await compatibilityChecks(site,A,B,selectedLoader.AB_LOADER_VERSION);
   const arms={A:await arm(A),B:await arm(B)};
@@ -286,14 +302,15 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
   // For A/A both arms name the same path, so the bundle holds one arm file.
   for(const v of [A,B])files[`r/${v.id}/ads.js`]=v.files['ads.min.js'].slice();
   if(A.original)files['README.txt']=encode.encode(`Original Politika scripts\n\nReplace the existing A/B ads.js loader. Do not add another ads.js tag.\nKeep the existing CMP, GPT, Prebid.js, ad positions and page styles. These dependencies are not bundled.\nThe new loader sends VersionId=${testId} and Variant=A/B. It does not change historical requests.\nOne arm is loaded per page, without load-error or timeout fallback. Original A lacks a native startup guard.\nResults measure all script differences, not only caching. Config snapshots and assignment collection are unavailable.\n\nA: ${A.original.url}\nSHA256: ${A.original.sha256}\nB: ${B.original.url}\nSHA256: ${B.original.sha256}\n`);
+  if(pageCounting)files['README.txt']=encode.encode('Optional received page counting\n\nThis new ZIP explicitly selects the all-assigned-v1 population independently of the advertising CMP. Existing CMP, Prebid and ad-serving decisions are unchanged. The publisher must approve this counting population and its permitted deployment before installing the package.\nEvery randomized document assignment is attempted, including failed arms and pages with no ad. Forced QA and pre-assignment exclusions are not assigned pages. Background receipt delivery never delays ads.\nNo cookie, persistent visitor ID, page URL, TC data or IP is included in the application payload. Page-scoped deduplication records expire after 24 hours; daily totals after 90 days. Received counts are not guaranteed complete site pageviews, impressions, revenue, page RPM or a winner.\nThe page origins, collection window and time zone are fixed in this saved package. Changing them requires a new Version ID and ZIP. Existing packages are never upgraded automatically.\n');
   const inventory=async()=>Promise.all(Object.keys(files).sort().map(async path=>({path,sha256:await sha256(files[path]),bytes:files[path].length})));
   const loader={version:selectedLoader.AB_LOADER_VERSION,sha256:registry[selectedLoader.AB_LOADER_VERSION].sha256};
   const prebid=files['prebid.js']?{sha256:await sha256(files['prebid.js']),version:A.prebidVersion}:null;
-  const record={schema:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,
+  const record={schema:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,...(pageCounting?{pageCounting}:{}),
     compatibility:{checks,warnings:warnings(A,B)},configDiff:sourceDiff(A,B),
     bundle:{layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:null},createdBy:null,createdAt:null};
   record.id='abx-'+await sha256(encode.encode(abTestIdentity(record)));
-  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'?{site}:{}),testId,name,trafficBPercent,arms,loader}));
+  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
   const ordered=Object.fromEntries(Object.keys(files).sort().map(p=>[p,files[p]]));
   const archive=zip(ordered);
   record.bundle={layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:await sha256(archive)};
