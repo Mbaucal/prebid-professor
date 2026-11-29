@@ -2,6 +2,9 @@ import {abTestsResponse} from '../experiments/ab-tests-api.mjs';
 import {readPackage} from './releases.mjs';
 import {abHistoryResponse} from './ab-history.mjs';
 import {listOriginalSources,readOriginalSource,originalSourcesResponse} from './original-sources.mjs';
+import {createPageCountingProvider} from '../experiments/ab-page-count-store.mjs';
+import {pageCountPrivateResponse} from '../experiments/ab-page-count-api.mjs';
+import {PAGE_COUNT_ENDPOINT} from '../experiments/ab-page-count-contracts.mjs';
 
 const SITE=/^[a-z0-9][a-z0-9-]{0,97}$/;
 const RELEASE=/^builtin-release-[a-f0-9]{64}$/;
@@ -17,7 +20,10 @@ export async function mainAbTestsResponse(request,env,site,actor){
     if(!SITE.test(site))return json('Site not found.',404);
     if(!env.DB||!env.BUILDS)return json('A/B storage is unavailable. Retry.',503);
     const db=env.DB.withSession('first-primary');
-    if(!await db.prepare('SELECT id FROM publishers WHERE id=?').bind(site).first())return json('Site not found.',404);
+    const siteRow=await db.prepare('SELECT id,domain FROM publishers WHERE id=?').bind(site).first();
+    if(!siteRow)return json('Site not found.',404);
+    const countResponse=await pageCountPrivateResponse(request,env,{site,bucket:env.BUILDS,base:`/api/publishers/${site}/ab-tests`});
+    if(countResponse)return countResponse;
     const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers);
     if(originals)return originals;
     const history=await abHistoryResponse(request,env,site);
@@ -54,6 +60,7 @@ export async function mainAbTestsResponse(request,env,site,actor){
       // Full verified packages, never the manifest-only listing, are given to the composer.
       readVersion:id=>readVersion(id),listVersions:async()=>(await versions()).available,
       current:async()=>(await versions()).current,defaults:{trafficBPercent:50},
+      pageCounting:createPageCountingProvider({env,site,actor,domain:siteRow.domain,endpoint:new URL(request.url).origin+PAGE_COUNT_ENDPOINT,dryRun:new URL(request.url).pathname.endsWith('/check')}),
     });
     return response??json('A/B test route not found.',404);
   }catch(error){

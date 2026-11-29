@@ -1,6 +1,6 @@
 // Received assignment diagnostics only. A public capability is not visitor authentication.
 export const PAGE_COUNT_ENDPOINT='/api/ab-page-counts/collect';
-export const PAGE_COUNT_LIMITS=Object.freeze({bodyBytes:8192,receivedPerDay:100000,assignmentAgeMs:600000,futureSkewMs:60000,pageHours:24,dailyDays:90,maxPeriodDays:30,maxOrigins:10,maxSequence:255,pruneRows:500});
+export const PAGE_COUNT_LIMITS=Object.freeze({bodyBytes:8192,receivedPerDay:1000000,assignmentAgeMs:600000,futureSkewMs:60000,pageHours:24,dailyDays:90,maxPeriodDays:30,maxOrigins:10,maxSequence:255,pruneRows:500});
 export const PAGE_COUNT_COLLECTION_ID=/^apc-[a-f0-9]{64}$/;
 export const PAGE_COUNT_FLAGS=Object.freeze(['requestedA','requestedB','fallback','loadError','excluded','terminalFailure']);
 export const pageCountFail=(status,message,code='page-count-invalid')=>{throw Object.assign(new Error(message),{status,code});};
@@ -38,7 +38,10 @@ export function validatePageCountReceipt(input,now=Date.now()){
   check(Number.isInteger(input.sequence)&&input.sequence>=0&&input.sequence<=PAGE_COUNT_LIMITS.maxSequence,'Invalid page-counting sequence.');
   check(exact(input.observations,[...PAGE_COUNT_FLAGS,'executed'])&&PAGE_COUNT_FLAGS.every(key=>typeof input.observations[key]==='boolean')&&(input.observations.executed===null||['A','B'].includes(input.observations.executed)),'Invalid cumulative page observations.');
   check(!input.observations.fallback||input.assigned==='B','A fallback must retain its original assigned B group.');
-  check(!input.observations.fallback||input.observations.executed!=='B','A fallback cannot claim executed B.');
+  check(!input.observations.fallback||input.observations.executed==='A','An actual fallback must execute A.');
+  check(input.observations.executed!=='A'||input.observations.requestedA,'Executed A must have been requested.');
+  check(input.observations.executed!=='B'||input.observations.requestedB,'Executed B must have been requested.');
+  check(!input.observations.terminalFailure||input.observations.executed===null,'A terminal failure cannot claim a running script.');
   return structuredClone(input);
 }
 export function pageCountDay(now,timeZone){const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(now)).map(row=>[row.type,row.value]));return `${p.year}-${p.month}-${p.day}`;}
