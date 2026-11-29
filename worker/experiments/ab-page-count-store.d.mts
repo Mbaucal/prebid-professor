@@ -12,3 +12,5 @@ export function receivePageCount(env:PageCountEnv,input:PageCountReceipt|unknown
 export function readPageCounts(env:PageCountEnv,options:{site:string;record:unknown;recordSha256:string;now?:number}):Promise<PageCountDetail>;
 export function stopPageCounts(env:PageCountEnv,options:{site:string;record:unknown;recordSha256:string;confirmId:string;now?:number}):Promise<PageCountDetail>;
 export function pageCountOriginAllowed(env:PageCountEnv,origin:string,now?:number):Promise<boolean>;
+export function pageCountCleanupBacklog(env:PageCountEnv,options?:{now?:number;collectionId?:string|null}):Promise<{pages:boolean;daily:boolean}>;
+export function registerSavedPageCounts(env:PageCountEnv,options:{site:string;record:unknown;recordSha256:string;confirmId:string;actor:string|{email:string};readVersion?:(id:string)=>Promise<AbSavedPackage|null>;stoppedAt?:number|null;now?:number}):Promise<PageCountDetail>;

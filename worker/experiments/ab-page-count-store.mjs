@@ -67,7 +67,7 @@ export function createPageCountingProvider({env,site,endpoint,actor,domain=null,
       const row=await db.prepare('SELECT * FROM abpc_collections WHERE id=?').bind(config.id).first();
       check(row,409,'The prepared page-counting configuration is missing. Retry the original save.');
       const stored=await verifyCollection(row),identity=JSON.parse(row.identity_json);
-      check(record.site===site&&row.site===site&&record.testId===row.test_id&&ABX.test(record.id)&&HASH.test(recordSha256??'')&&await hash(JSON.stringify(record))===recordSha256&&HASH.test(record.bundle?.zipSha256??''),409,'The saved counted test does not match its immutable record.');
+      check(record.site===site&&row.site===site&&record.testId===row.test_id&&ABX.test(record.id)&&HASH.test(recordSha256??'')&&await hash(JSON.stringify(record,null,2)+'\n')===recordSha256&&HASH.test(record.bundle?.zipSha256??''),409,'The saved counted test does not match its immutable record.');
       check(canonical(stored)===canonical(config)&&record.loader?.version==='1.4.0',409,'The saved loader does not match this counting configuration.');
       for(const side of ['A','B'])check(record.arms?.[side]?.release===identity.sources[side].release&&record.arms[side].sha256===identity.sources[side].scriptSha256,409,'The counted source files differ from the prepared versions.');
       check((record.prebid?.sha256??null)===identity.sources.A.prebidSha256,409,'The counted Prebid file differs from the prepared version.');
@@ -79,7 +79,7 @@ export function createPageCountingProvider({env,site,endpoint,actor,domain=null,
 }
 export async function prunePageCounts(env,{now=Date.now(),limit=L.pruneRows}={}){
   const db=dbOf(env);if(!await pageCountSchemaReady(db))return {ready:false,pages:0,daily:0};
-  check(Number.isInteger(limit)&&limit>0&&limit<=L.pruneRows,422,'Use a bounded page-count cleanup.');
+  check(Number.isInteger(limit)&&limit>0&&limit<=L.cronBatchRows,422,'Use a bounded page-count cleanup.');
   const result=await batch(db,[db.prepare('DELETE FROM abpc_pages WHERE rowid IN (SELECT rowid FROM abpc_pages WHERE expires_at<=? ORDER BY expires_at LIMIT ?)').bind(now,limit),db.prepare('DELETE FROM abpc_daily WHERE rowid IN (SELECT rowid FROM abpc_daily WHERE expires_at<=? ORDER BY expires_at LIMIT ?)').bind(now,limit)]);
   return {ready:true,pages:result[0].meta?.changes??0,daily:result[1].meta?.changes??0};
 }
@@ -96,6 +96,7 @@ export async function receivePageCount(env,input,{origin,now=Date.now()}={}){
     check(row.stopped_at===null,403,'Page counting has been stopped.');
     check(now>=row.starts_at&&now<=row.ends_at+L.assignmentAgeMs,410,'Page counting is outside its collection period.');
     check(value.assignedAt>=now-L.assignmentAgeMs,410,'The original page assignment is too old.');
+    check(value.assignedAt>=row.starts_at&&value.assignedAt<row.ends_at,410,'The original page assignment is outside the collection period.');
     const observations=value.observations,date=pageCountDay(now,config.timeZone),pageExpiry=now+L.pageHours*3600000,dailyExpiry=now+L.dailyDays*86400000;
     const fields=['collection_id','page_id','assigned','assigned_at','first_received_at','received_date','expires_at','daily_expires_at','sequence','executed',...Object.values(flagColumns)];
     const values=[value.collectionId,value.pageId,value.assigned,value.assignedAt,now,date,pageExpiry,dailyExpiry,value.sequence,observations.executed,...PAGE_COUNT_FLAGS.map(key=>Number(observations[key]))];
@@ -126,6 +127,7 @@ const notes=[
   'Daily buckets use first server receipt in the collection time zone, not assignment date or GAM impression date.',
   'Public capability and origin checks bind routing but do not authenticate visitors or prove client-source execution.',
   'No URL, referrer, user-agent, IP address, visitor identifier, or raw consent string is stored by this feature.',
+  'Page IDs expire after 24 hours and daily totals after 90 days. Expired data is excluded immediately; physical deletion uses bounded intake/read cleanup and a separate 15-minute job.',
   'The operator selected this counting population independently of advertising CMP. This feature does not change permission to serve ads.',
   'Page RPM, uplift and a winner remain unavailable; GAM scope and revenue cohort are not verified by these counts.',
 ];
@@ -158,6 +160,8 @@ export async function readPageCounts(env,{site,record,recordSha256,now=Date.now(
   for(const side of ['A','B']){const total=detail.totals[side];detail.outcomes[side]={executedA:total.executedA,executedB:total.executedB,notObserved:total.received-total.executedA-total.executedB};}
   detail.limits.saturatedDays=detail.days.filter(day=>day.A.received+day.B.received>=L.receivedPerDay).map(day=>day.date);
   if(detail.limits.saturatedDays.length)detail.notes.unshift('The received-page limit was reached on the listed days. Additional first receipts were rejected; missing assignments are not zero.');
+  detail.limits.cleanupBacklog=await pageCountCleanupBacklog(env,{now,collectionId:config.id});
+  if(detail.limits.cleanupBacklog.pages||detail.limits.cleanupBacklog.daily)detail.notes.unshift('Expired rows are excluded from this view, but physical cleanup still has a backlog. The next bounded cleanup run will continue deleting them.');
   return detail;
 }
 export async function stopPageCounts(env,{site,record,recordSha256,confirmId,now=Date.now()}){
@@ -169,4 +173,40 @@ export async function stopPageCounts(env,{site,record,recordSha256,confirmId,now
 export async function pageCountOriginAllowed(env,origin,now=Date.now()){
   const db=dbOf(env);if(!await pageCountSchemaReady(db))return false;
   return Boolean(await db.prepare("SELECT 1 AS ok FROM abpc_collections c,json_each(c.config_json,'$.origins') o WHERE o.value=? AND c.record_id IS NOT NULL AND c.stopped_at IS NULL AND c.starts_at<=? AND c.ends_at+?>=? LIMIT 1").bind(origin,now,L.assignmentAgeMs,now).first());
+}
+/** Indexed existence checks expose cleanup progress without reading page identifiers. */
+export async function pageCountCleanupBacklog(env,{now=Date.now(),collectionId=null}={}){
+  const db=dbOf(env);if(!await pageCountSchemaReady(db))return {pages:false,daily:false};
+  const where=collectionId?'collection_id=? AND expires_at<=?':'expires_at<=?',args=collectionId?[collectionId,now]:[now];
+  const row=await db.prepare(`SELECT EXISTS(SELECT 1 FROM abpc_pages WHERE ${where}) AS pages,EXISTS(SELECT 1 FROM abpc_daily WHERE ${where}) AS daily`).bind(...args,...args).first();
+  return {pages:Boolean(row?.pages),daily:Boolean(row?.daily)};
+}
+/** Explicit private recovery; a missing config is rebuilt only from the exact saved source packages. */
+export async function registerSavedPageCounts(env,{site,record,recordSha256,confirmId,actor,readVersion,stoppedAt=null,now=Date.now()}){
+  recordContext(record,recordSha256,site);const config=validatePageCountingConfig(record.pageCounting);
+  check(confirmId===config.id,422,'Confirm the exact collection ID before completing setup.');
+  check(await hash(JSON.stringify(record,null,2)+'\n')===recordSha256,409,'The saved counted record differs from its checksum.');
+  const db=dbOf(env),ready=await pageCountSchemaReady(db),existing=ready?await db.prepare('SELECT * FROM abpc_collections WHERE id=?').bind(config.id).first():null;
+  check(stoppedAt===null||Number.isSafeInteger(stoppedAt)&&stoppedAt>=0,422,'The saved Stop timestamp is invalid.');
+  if(existing){const known=await verifyCollection(existing);check(canonical(known)===canonical(config)&&(existing.record_id===null||existing.record_id===record.id&&existing.record_sha256===recordSha256&&existing.zip_sha256===record.bundle.zipSha256),409,'The counting configuration conflicts with its immutable saved record.');}
+  if(!existing){
+    check(typeof readVersion==='function',422,'Restore the saved A and B source packages before completing page-count setup.');
+    const sources={};
+    for(const side of ['A','B']){
+      let pkg;try{pkg=await readVersion(record.arms?.[side]?.release);}catch(error){if(error?.status!==404)fail(503,'A saved counting source could not be read. Restore it or retry.');}
+      check(pkg,422,'Restore the saved A and B source packages before completing page-count setup.');sources[side]=await source(pkg,site);
+      check(sources[side].release===record.arms[side].release&&sources[side].scriptSha256===record.arms[side].sha256,409,'The saved source files differ from the counted ZIP.');
+    }
+    const options=normalizePageCountingOptions({population:config.population,timeZone:config.timeZone,allowedOrigins:config.origins,startsAt:config.startsAt,endsAt:config.endsAt});
+    const identityJson=canonical({schemaVersion:1,site,testId:record.testId,endpoint:config.endpoint,sources,options});
+    check('apc-'+await hash(identityJson)===config.id,409,'The original page-count source identity cannot be reconstructed. Restore the exact saved sources.');
+    const email=typeof actor==='string'?actor:actor?.email;check(typeof email==='string'&&email.length>0&&email.length<=254,401,'An authenticated operator is required.');
+    await ensureSchema(db);
+    await batch(db,[db.prepare('INSERT INTO abpc_collections (id,site,test_id,identity_json,config_json,created_by,created_at,starts_at,ends_at,stopped_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(config.id,site,record.testId,identityJson,JSON.stringify(config),email,now,Date.parse(config.startsAt),Date.parse(config.endsAt),stoppedAt)]);
+  }
+  // Apply a durable Stop before binding an unregistered row: no public activation gap.
+  if(stoppedAt!==null)await batch(db,[db.prepare('UPDATE abpc_collections SET stopped_at=coalesce(stopped_at,?) WHERE id=? AND (record_id IS NULL OR (record_id=? AND record_sha256=? AND zip_sha256=?))').bind(stoppedAt,config.id,record.id,recordSha256,record.bundle.zipSha256)]);
+  const provider=createPageCountingProvider({env,site,endpoint:config.endpoint,actor,now:()=>now});
+  await provider.register({record,recordSha256});
+  return readPageCounts(env,{site,record,recordSha256,now});
 }

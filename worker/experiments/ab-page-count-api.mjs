@@ -1,6 +1,7 @@
 import {PAGE_COUNT_ENDPOINT,PAGE_COUNT_LIMITS, pageCountFail as fail} from './ab-page-count-contracts.mjs';
-import {receivePageCount,pageCountOriginAllowed,readPageCounts,stopPageCounts} from './ab-page-count-store.mjs';
+import {receivePageCount,pageCountOriginAllowed,readPageCounts,registerSavedPageCounts} from './ab-page-count-store.mjs';
 import {readAbTest} from './ab-store.mjs';
+import {readPageCountStop,savePageCountStop} from './ab-page-count-stop.mjs';
 const baseHeaders={'cache-control':'private, no-store','content-type':'application/json; charset=utf-8','x-content-type-options':'nosniff','vary':'Origin'};
 const response=(value,status=200,origin=null,extra={})=>Response.json(value,{status,headers:{...baseHeaders,...(origin?{'access-control-allow-origin':origin}:{}),...extra}});
 async function body(request){
@@ -30,22 +31,29 @@ export async function pageCountIntakeResponse(request,env,{now=Date.now()}={}){
   }catch(error){return response({error:[400,403,404,409,410,413,415,422,429,503].includes(error?.status)?error.message:'Page-count receipt could not be confirmed. Retry the same page.',...(error?.code?{code:error.code}:{})},[400,403,404,409,410,413,415,422,429,503].includes(error?.status)?error.status:503,error.allowedOrigin??null);}
 }
 /** Caller owns sign-in, same-origin mutation checks and site existence. */
-export async function pageCountPrivateResponse(request,env,{site,bucket,base,now=Date.now()}){
+export async function pageCountPrivateResponse(request,env,{site,bucket,base,actor,readVersion,now=Date.now()}){
   const url=new URL(request.url),rest=url.pathname.slice(base.length);
   if(!/^\/abx-[a-f0-9]{64}\/measurement\/page-counts(?:\/|$)/.test(rest))return null;
-  const match=rest.match(/^\/(abx-[a-f0-9]{64})\/measurement\/page-counts(?:\/(export\.json|stop))?$/);
+  const match=rest.match(/^\/(abx-[a-f0-9]{64})\/measurement\/page-counts(?:\/(export\.json|stop|register))?$/);
   if(!match)return response({error:'Page-count route not found.'},404);
-  const [,id,action]=match,method=action==='stop'?'POST':'GET';
+  const [,id,action]=match,method=['stop','register'].includes(action)?'POST':'GET';
   if(request.method!==method)return response({error:'Method not allowed.'},405,null,{allow:method});
   if(url.search)return response({error:'Unknown page-count query.'},400);
   try{
     const saved=await readAbTest(bucket,site,id),context={site,record:saved.record,recordSha256:saved.recordSha256,now};
     let detail;
-    if(action==='stop'){
+    if(action==='stop'||action==='register'){
       const input=await body(request);
       if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).join(',')!=='confirmId')fail(422,'Confirm the exact collection ID.');
-      detail=await stopPageCounts(env,{...context,confirmId:input.confirmId});
-    }else detail=await readPageCounts(env,context);
+      if(input.confirmId!==saved.record.pageCounting?.id)fail(422,'Confirm the exact collection ID.');
+      const scope={site,record:saved.record,recordSha256:saved.recordSha256};
+      const marker=action==='stop'?await savePageCountStop(bucket,scope,now):await readPageCountStop(bucket,scope);
+      detail=await registerSavedPageCounts(env,{...context,confirmId:input.confirmId,actor,readVersion,stoppedAt:marker?Date.parse(marker.requestedAt):null});
+    }else{
+      detail=await readPageCounts(env,context);
+      const marker=saved.record.pageCounting?await readPageCountStop(bucket,{site,record:saved.record,recordSha256:saved.recordSha256}):null;
+      if(marker&&detail.status!=='stopped'){detail.stopPending=true;detail.notes.unshift('A Stop request is saved but counter confirmation is missing. Retry Stop or complete setup; the saved request prevents reactivation.');}
+    }
     return response(detail,200,null,action==='export.json'?{'content-disposition':`attachment; filename="page-counts-${saved.record.testId}-${id.slice(-8)}.json"`}:{});
   }catch(error){return response({error:[400,404,409,413,415,422,503].includes(error?.status)?error.message:'Page counts could not be read or changed. Retry.',...(error?.code?{code:error.code}:{})},[400,404,409,413,415,422,503].includes(error?.status)?error.status:503);}
 }
