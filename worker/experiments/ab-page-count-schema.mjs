@@ -9,6 +9,8 @@ export const pageCountDdl=[
   `CREATE TABLE abpc_daily (collection_id TEXT NOT NULL REFERENCES abpc_collections(id), received_date TEXT NOT NULL, assigned TEXT NOT NULL CHECK(assigned IN ('A','B')), ${aggregate}, expires_at INTEGER NOT NULL, PRIMARY KEY(collection_id,received_date,assigned))`,
   `CREATE INDEX abpc_pages_expiry ON abpc_pages(expires_at)`,
   `CREATE INDEX abpc_daily_expiry ON abpc_daily(expires_at)`,
+  `CREATE INDEX abpc_pages_collection_expiry ON abpc_pages(collection_id,expires_at)`,
+  `CREATE INDEX abpc_daily_collection_expiry ON abpc_daily(collection_id,expires_at)`,
   `CREATE INDEX abpc_collections_record ON abpc_collections(site,record_id)`,
   `CREATE TRIGGER abpc_page_insert AFTER INSERT ON abpc_pages BEGIN INSERT INTO abpc_daily (collection_id,received_date,assigned,${numbers.join(',')},expires_at) VALUES (NEW.collection_id,NEW.received_date,NEW.assigned,1,NEW.requested_a,NEW.requested_b,CASE WHEN NEW.executed='A' THEN 1 ELSE 0 END,CASE WHEN NEW.executed='B' THEN 1 ELSE 0 END,NEW.fallback,NEW.load_error,NEW.excluded,NEW.terminal_failure,NEW.daily_expires_at) ON CONFLICT(collection_id,received_date,assigned) DO UPDATE SET ${numbers.map(key=>`${key}=abpc_daily.${key}+excluded.${key}`).join(',')}; END`,
   `CREATE TRIGGER abpc_page_update AFTER UPDATE ON abpc_pages BEGIN UPDATE abpc_daily SET ${flags.map(key=>`${key}=${key}+NEW.${key}-OLD.${key}`).join(',')},executed_a=executed_a+(CASE WHEN NEW.executed='A' THEN 1 ELSE 0 END)-(CASE WHEN OLD.executed='A' THEN 1 ELSE 0 END),executed_b=executed_b+(CASE WHEN NEW.executed='B' THEN 1 ELSE 0 END)-(CASE WHEN OLD.executed='B' THEN 1 ELSE 0 END) WHERE collection_id=NEW.collection_id AND received_date=NEW.received_date AND assigned=NEW.assigned; END`,

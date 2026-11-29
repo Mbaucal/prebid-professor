@@ -22,8 +22,6 @@ export async function mainAbTestsResponse(request,env,site,actor){
     const db=env.DB.withSession('first-primary');
     const siteRow=await db.prepare('SELECT id,domain FROM publishers WHERE id=?').bind(site).first();
     if(!siteRow)return json('Site not found.',404);
-    const countResponse=await pageCountPrivateResponse(request,env,{site,bucket:env.BUILDS,base:`/api/publishers/${site}/ab-tests`});
-    if(countResponse)return countResponse;
     const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers);
     if(originals)return originals;
     const history=await abHistoryResponse(request,env,site);
@@ -33,6 +31,8 @@ export async function mainAbTestsResponse(request,env,site,actor){
       if(!RELEASE.test(id))fail('Saved built-in release not found.',404);
       return readPackage(env,site,id,options);
     };
+    const countResponse=await pageCountPrivateResponse(request,env,{site,bucket:env.BUILDS,base:`/api/publishers/${site}/ab-tests`,actor,readVersion});
+    if(countResponse)return countResponse;
     let listing;
     const versions=()=>listing??=(async()=>{
       const published=await db.prepare("SELECT id FROM releases WHERE publisher_id=? AND status='production' LIMIT 2").bind(site).all();
