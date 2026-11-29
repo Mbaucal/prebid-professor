@@ -329,6 +329,6 @@ export default {
   },
 
   async scheduled(controller, env): Promise<void> {
-    await pageCountScheduled(controller,env,()=>runMonitoringDailySchedule(env, `cloudflare-cron:${controller.cron}`));
+    await pageCountScheduled(controller,env,async()=>{await runMonitoringDailySchedule(env, `cloudflare-cron:${controller.cron}`);});
   },
 } satisfies ExportedHandler<Env>;
