@@ -22,6 +22,11 @@ test registers its collection, but does not deploy the package. Check the exact
 publisher page origins: the origin of the page running the tag is different from
 the host serving `/ads.js`.
 
+The publisher page's existing Content Security Policy must permit connections
+to the collection endpoint shown in the saved configuration. Review that exact
+endpoint with the page's existing policy; the feature does not change the policy
+or install a second advertising tag.
+
 The page unit is one document. Duplicate tags, SPA reinsertion and a BFCache
 return reuse that document's assignment; virtual SPA navigation does not create
 a new page count. Forced QA variants and exclusions before randomization are
@@ -43,12 +48,14 @@ budget. Atomic storage merges duplicate and out-of-order messages. Stopping a
 collection rejects subsequent intake, including outcome updates; it does not
 stop publisher ads or alter a deployed ZIP. Already received counters remain
 available under their original retention policy.
+The saved Stop marker survives registration repair; completing setup cannot
+reactivate an already stopped collection. A new collection needs a new package.
 
 Page nonce rows expire after 24 hours and daily aggregates after 90 days.
 Initial messages older than ten minutes are rejected, so an expired deduplication
 row cannot make a normal delayed retry count again. Expired data is excluded
 from reads immediately. Physical deletion is bounded and runs during a dedicated
-cleanup schedule as well as ordinary counting maintenance. Expiry is not a
+15-minute cleanup schedule as well as ordinary counting maintenance. Expiry is not a
 guarantee of deletion at that exact second; any remaining expired-data backlog
 is reported. The cleanup schedule does not run publisher monitoring or send
 additional notifications.
@@ -64,8 +71,9 @@ advertisement is displayed.
 Refresh reads the stored counters; JSON export preserves their collection scope
 and quality notes. If saving the ZIP succeeded but registration did not, use
 **Complete page-count setup** to retry registration of that exact saved package.
-Refreshing never starts collection or rewrites the package. Counts use the collection's immutable IANA time zone and the
-first server receipt date. They are not silently rebucketed into a different GAM
+Refreshing never starts collection or rewrites the package. Counts use the
+collection's immutable IANA time zone and the first server receipt date. They
+are not silently rebucketed into a different GAM
 time zone or treated as the date on which an impression happened.
 
 **Received assignments are not verified complete coverage.** A blocked request
@@ -80,6 +88,11 @@ coverage evidence, matching Version ID and assigned Variant, the same reporting
 scope, currency and revenue basis, and treatment of midnight, lost labels and
 fallback. Neither a checkbox nor a ratio of received messages can certify that
 join.
+
+On a page running the new ZIP, `window.AdVariant.pageCounting()` returns local
+transmission diagnostics without the capability or document nonce. Check origin,
+window, retry and acknowledgment status there when no counts arrive. A local
+acknowledgment does not certify complete site coverage.
 
 ## Verification boundary
 
