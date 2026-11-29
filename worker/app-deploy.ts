@@ -27,6 +27,7 @@ import { getPrebidMode, updatePrebidMode } from './prebid-mode';
 import { deleteRelease } from './release-deletion';
 import type { ReleaseEnv } from './releases';
 import { brandTesseraHtmlResponse } from './tessera-html-branding';
+import { prunePageCounts } from './experiments/ab-page-count-store.mjs';
 
 const RUNTIME_BUILD = '2026-07-29-ads-txt-combined-search-v33';
 
@@ -328,6 +329,9 @@ export default {
   },
 
   async scheduled(controller, env): Promise<void> {
+    // Read/filter expiry is immediate; bounded physical cleanup also runs on idle days.
+    // No schema is initialized here and a counting outage does not block monitoring.
+    try { await prunePageCounts(env); } catch { /* Independent best-effort cleanup; no payload logging. */ }
     await runMonitoringDailySchedule(env, `cloudflare-cron:${controller.cron}`);
   },
 } satisfies ExportedHandler<Env>;
