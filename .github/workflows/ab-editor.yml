@@ -59,6 +59,8 @@ jobs:
           python scripts/verify-ab-loader-main-browser.py .generated/ab-loader-main-browser
       - name: Verify counted packages with native Prebid and blocked measurement transport
         run: |
+          node tests/runtime/prepare-ab-page-count-loader-browser.mjs .generated/ab-page-count-loader-browser
+          python tests/runtime/ab-page-count-loader-browser.py .generated/ab-page-count-loader-browser
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-page-count-native.mjs .generated/ab-page-count-native
           python scripts/verify-ab-page-count-native.py .generated/ab-page-count-native
       - name: Verify slow-arm recovery with bounded real browser transport
@@ -94,6 +96,7 @@ jobs:
             .generated/ab-tests-main-workerd/**
             .generated/ab-loader-main-browser/**
             .generated/ab-page-count-native/**
+            .generated/ab-page-count-loader-browser/**
             .generated/ab-loader111-transport-qa/**
             .generated/ab-loader-real-gpt/**
             .generated/ab-loader120-real-gpt/**
