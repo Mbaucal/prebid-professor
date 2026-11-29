@@ -27,6 +27,7 @@ import { abEditorResponse } from './site-runtime/ab-editor.mjs';
 import {requireSupportedCacheGenerator} from './site-runtime/prebid-cache-settings.mjs';
 import { scriptLibraryResponse } from './site-runtime/script-library.mjs';
 import { mainAbTestsResponse } from './site-runtime/ab-tests.mjs';
+import { pageCountIntakeResponse } from './experiments/ab-page-count-api.mjs';
 interface Env extends AuthEnv, ReleaseEnv { ASSETS: Fetcher; GAM_CREDENTIALS_KEY?: string }
 const downstream = baseApp as {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
@@ -34,6 +35,8 @@ const downstream = baseApp as {
 };
 export default {
   async fetch(request, env, ctx): Promise<Response> {
+    const pageCount = await pageCountIntakeResponse(request, env);
+    if (pageCount) return pageCount;
     const country = countryResponse(request);
     if (country) return country;
     try { const cdn = await builtInCdn(request,env); if(cdn)return cdn; }
