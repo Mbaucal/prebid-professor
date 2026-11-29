@@ -1,4 +1,5 @@
 import {checkAbCompatibility} from './ab-bundle.mjs';
+import {validatePageCountingConfig} from './ab-page-count-contracts.mjs';
 import {AB_LIMITS,addAbTestEvent,changeAbTestDeletion,createAbTest,listAbTests,proposeTestId,readAbRecordBytes,readAbTest,readAbZip} from './ab-store.mjs';
 import {abMeasurementResponse} from './ab-measurement-api.mjs';
 import {gamReportV2Response} from './gam-report-v2-api.mjs';
@@ -90,7 +91,8 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
     if(testOnly||!pageCounting||typeof pageCounting.prepare!=='function'||typeof pageCounting.register!=='function')fail(422,'Page counting is unavailable for this workspace.');
     if(body.reportingKey!==undefined&&body.reportingKey!=='VersionId')fail(422,'Counted packages use the VersionId GAM key.');
     if([a,b].some(pkg=>pkg.release.id.startsWith('original-source-')))fail(422,'Page counting requires two saved built-in versions. Original scripts remain unchanged.');
-    return pageCounting.prepare({site,testId:body.testId,a,b,options:body.pageCounting,actor});
+    if(typeof body.testId!=='string'||!/^[a-z0-9_]{1,24}$/.test(body.testId))fail(400,'Choose a Version ID before checking page counting.');
+    return validatePageCountingConfig(await pageCounting.prepare({site,testId:body.testId,a,b,options:body.pageCounting,actor}));
   }
   const respond=(body,status=200,extra={})=>{
     const out=new Headers(headers);
