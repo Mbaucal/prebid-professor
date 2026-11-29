@@ -1,4 +1,5 @@
 import { GamError, numericId, text, parseSizes } from "./plan.mjs";
+import {reportingSetup,reportingOnlyPlan} from './reporting-catalog.mjs';
 
 export const MAX_LINE_ITEMS = 5000;
 export const ORDER_BATCH = 400;
@@ -234,13 +235,22 @@ export function customRules(source) {
             .map((x) => text(x, "Key-value vrednost", 40)),
         ),
       ];
+      // These plans create EXACT values, so GAM's dynamic-match wildcard
+      // exception for * and ~ does not apply. Google: valid key-value entry.
+      if (values.some(value => /["'=!+#*~;^()<>\[\],&]/.test(value)))
+        fail('Key-value vrednosti ne smeju sadržati rezervisane GAM znakove: " \' = ! + # * ~ ; ^ ( ) < > [ ] , &.');
       if (values.length > 20) fail("Najviše 20 vrednosti po dodatnom ključu.");
       return { key, values };
     });
 }
 export function normalizeLinePlan(input, now = Date.now()) {
+  if(input?.mode==='reporting')return reportingOnlyPlan(numericId(input.networkCode),input.reportingValues,input.reportingSelection,input.reportingWritePolicy);
   if (!input || !["single", "prebid"].includes(input.mode))
     fail("Izaberite pojedinačni line item ili Prebid.");
+  if(Object.hasOwn(input,'reportingSelection'))
+    fail('Izbor reporting ključeva i vrednosti koristite u zasebnoj Key-values pripremi.');
+  if(Object.hasOwn(input,'reportingWritePolicy'))
+    fail('Režim samo dodavanja koristite u zasebnoj Key-values pripremi.');
   const mode = input.mode,
     advertiser = selection(input.advertiser, "advertiser"),
     order = selection(input.order, "order");
@@ -442,6 +452,7 @@ export function normalizeLinePlan(input, now = Date.now()) {
     sizes: sizes.label,
     creative,
     rules,
+    reporting: reportingSetup(input.reportingValues),
     ranges: rangeRules,
     namePrefix,
     rows,
