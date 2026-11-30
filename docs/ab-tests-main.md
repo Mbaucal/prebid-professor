@@ -15,6 +15,16 @@ versions. To measure cache alone, generate both versions with **3.25.1**, the
 same Prebid build and settings, changing only cache OFF/ON. A new auction still
 runs when a valid cached bid exists; the experiment does not change that rule.
 
+For an isolated adaptive auction timeout comparison, generate **both arms with
+script 3.26.0**, keep their other settings and Prebid build identical, and change
+only the adaptive timeout policy. Check compatibility and each newly saved
+test show the effective OFF/ON state and, when enabled, all local bounds and
+adjustments in milliseconds. A script's adaptive-timeout capability does not
+mean that its policy is enabled. Missing policies in older scripts mean OFF;
+changed dormant values while OFF do not count as an effective policy difference.
+Comparing 3.25.1 with 3.26.0 measures all changes between the script versions.
+These admin summaries do not rewrite an earlier saved record, ZIP or identity.
+
 ## Manual delivery
 
 Download **A/B ZIP** and upload every file unchanged as one Pages deployment.

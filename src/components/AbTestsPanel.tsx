@@ -6,6 +6,7 @@ import PageCountingFields,{initialPageCountingForm,pageCountingOptions,type Page
 import type {PageCountingConfig} from '../../worker/experiments/ab-page-count-contracts.mjs';
 import {runtimeNotice, runtimeNoticeSuffix} from '../site-workspace/runtime-notices';
 import {runtimeLabel} from '../site-workspace/runtime-labels';
+import {ADAPTIVE_TIMEOUT_FIELDS} from '../../shared/admin/adaptive-timeout.mjs';
 
 /* A/B tests of one site (MBA-416): compare two saved versions, save an immutable test, download its ZIP and record,
  * mark it live or stopped, and move it to and from the trash. Shared by both lines: the caller passes the API endpoint
@@ -19,10 +20,12 @@ type Summary = {id:string;name:string;testId:string;trafficBPercent:number;creat
 type Listing = {supported:boolean;site:string;testOnly:boolean;defaults:{trafficBPercent:number};proposedTestId:string|null;current:string|null;
   versions:Version[];tests:Summary[];deleted:Summary[];limits:{tests:number;name:number};pageCounting?:PageCountingCapability};
 type DiffRow = {field:string;a:unknown;b:unknown};
-type CheckResult = {compatible:boolean;refusal:{code:string;check:string|null;message:string}|null;warnings:Array<{code:string;message:string}>;
+type AdaptivePolicy = {enabled:boolean;minMs?:number;maxMs?:number;mobileAdjustmentMs?:number;slowConnectionAdjustmentMs?:number;videoAdjustmentMs?:number;additionalPositionMs?:number;maxPositionAdjustmentMs?:number};
+type CompatibilityCheck = {check:string;result:string;a?:AdaptivePolicy;b?:AdaptivePolicy};
+type CheckResult = {compatible:boolean;refusal:{code:string;check:string|null;message:string}|null;warnings:Array<{code:string;message:string}>;checks?:CompatibilityCheck[];
   configDiff:DiffRow[]|null};
 type AbEvent = {seq:number;type:'marked-live'|'marked-stopped';at:string;by:string};
-type Detail = {record:{name:string;testId:string;loader?:{version:string};pageCounting?:PageCountingConfig;arms:{A:Arm;B:Arm};bundle:{files:Array<{path:string;bytes:number;sha256:string}>;zipSha256:string}};
+type Detail = {record:{name:string;testId:string;loader?:{version:string};pageCounting?:PageCountingConfig;arms:{A:Arm;B:Arm};compatibility?:{checks:CompatibilityCheck[]};bundle:{files:Array<{path:string;bytes:number;sha256:string}>;zipSha256:string}};
   recordSha256:string;deletedAt:string|null;events:AbEvent[]};
 type Props = {publisherId:string;endpoint:string;testOnly?:boolean;refreshKey?:number;onOpenMeasurement?:(id?:string)=>void;workspace?:boolean;siteName?:string;siteDomain?:string;history?:ReactNode;preferredExperimentId?:string};
 
@@ -32,7 +35,7 @@ const FIELD_LABELS: Record<string,string> = {
   runtimeVersion:'Script version',capabilities:'Script capabilities','bidCache.enabled':'Bid caching','bidCache.maxAgeSeconds':'Maximum bid age (seconds)',
   'bidCache.positions':'Bid cache positions','refresh.default':'Refresh','refresh.rules':'Refresh by position','refresh.stickySeconds':'Sticky refresh (seconds)',
   floors:'Floors',bidders:'Bidders',bidderParams:'Bidder settings',timeouts:'Timeouts','timeouts.rules':'Timeouts by position',otherSettings:'Other settings',
-  sourceBuild:'Original build',sourceUrl:'Original source',
+  sourceBuild:'Original build',sourceUrl:'Original source',adaptiveAuctionTimeout:'Adaptive auction timeout policy',
 };
 // List fields hold only what one side has and the other lacks (ab-bundle.mjs configDiff), so an empty side is not "None".
 const LIST_FIELDS = new Set(['capabilities','bidCache.positions','bidders']);
@@ -40,7 +43,24 @@ const when = (iso:string|null) => iso?new Date(iso).toLocaleString():'Unavailabl
 const short = (id:string) => id.slice(-8);
 const shown = (value:unknown) => value===null||value===undefined?'Not set':Array.isArray(value)&&!value.length?'None':typeof value==='boolean'?(value?'On':'Off')
   :typeof value==='string'||typeof value==='number'?String(value):JSON.stringify(value,null,2);
-const cell = (field:string,value:unknown) => LIST_FIELDS.has(field)&&Array.isArray(value)&&!value.length?'Nothing extra':shown(value);
+const policyText = (value:unknown) => {
+  if(!value||typeof value!=='object'||!('enabled' in value))return 'Unavailable';
+  if(value.enabled!==true)return 'Off — configured position timeouts retained';
+  const policy=value as Record<string,unknown>;
+  return 'On · '+ADAPTIVE_TIMEOUT_FIELDS.map(([key,label])=>`${label}: ${shown(policy[key])} ms`).join(' · ');
+};
+const cell = (field:string,value:unknown) => field==='adaptiveAuctionTimeout'?policyText(value):LIST_FIELDS.has(field)&&Array.isArray(value)&&!value.length?'Nothing extra':shown(value);
+function AdaptivePolicyReview({checks}:{checks?:CompatibilityCheck[]}){
+  const policy=checks?.find(row=>row.check==='adaptiveAuctionTimeout');
+  if(!policy?.a||!policy.b)return null;
+  const a=policy.a,b=policy.b;
+  return <div className="ab-tests-adaptive-policy"><h4>Adaptive auction timeout policy</h4>
+    <div className="ab-tests-diff"><table><thead><tr><th scope="col">Setting</th><th scope="col">A</th><th scope="col">B</th></tr></thead><tbody>
+      <tr><th scope="row">Adaptive auction timeout</th><td data-label="A">{a.enabled?'On':'Off'}</td><td data-label="B">{b.enabled?'On':'Off'}</td></tr>
+      {a.enabled||b.enabled?ADAPTIVE_TIMEOUT_FIELDS.map(([key,label])=><tr key={key}><th scope="row">{label} (ms)</th><td data-label="A">{a.enabled?shown(a[key]):'Not applied (off)'}</td><td data-label="B">{b.enabled?shown(b[key]):'Not applied (off)'}</td></tr>):null}
+    </tbody></table></div><p className="ab-tests-help">Off retains configured position timeouts. These are the effective policies in the saved scripts; script capability alone does not enable them.</p>
+  </div>;
+}
 async function sha256(bytes:ArrayBuffer){
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 }
@@ -254,6 +274,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
       {a&&a===b?<p className="ab-tests-note">A/A check: both groups get the same version.</p>:null}
       {!testOnly&&data.pageCounting?<PageCountingFields value={counting} onChange={setCounting} disabled={busy} originalSources={originalSources} capability={data.pageCounting}/>:null}
       <p className="ab-tests-help">The test name, the Version ID and both script version names are published inside /ads.js. Do not use private notes.</p>
+      <p className="ab-tests-help">To compare adaptive auction timeout alone, generate both A and B with script 3.26.0 and the same settings and Prebid build, changing only the timeout policy. Comparing different script versions measures all changes between them.</p>
       <div className="runtime-actions">
         <button type="button" disabled={busy||!available(a)||!available(b)||Boolean(countInput.error)||(countingEnabled&&!TEST_ID.test(testId))} onClick={()=>void run('form',check,'Checking compatibility…')}>Check compatibility</button>
         <button type="submit" disabled={busy||!canSave}>Save A/B test</button>
@@ -265,6 +286,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
         {checked.compatible&&!canSave?<p className="ab-tests-help">{!name.trim()?'Enter a test name to save.'
           :!TEST_ID.test(testId)?'Use 1 to 24 lowercase letters, digits or _ in the Version ID to save.':'Use a whole number from 0 to 100 for traffic to save.'}</p>:null}
         {checked.warnings.length?<ul className="ab-tests-warnings">{checked.warnings.map(w=><li key={w.code}>{w.message}</li>)}</ul>:null}
+        <AdaptivePolicyReview checks={checked.checks}/>
         {checked.configDiff?<><h4>Summary of differences</h4>{checked.configDiff.length?<>
           <div className="ab-tests-diff"><table><thead><tr><th scope="col">Setting</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
             <tbody>{checked.configDiff.map(row=><tr key={row.field}><th scope="row">{FIELD_LABELS[row.field]??row.field}<code>{row.field}</code></th>
@@ -297,6 +319,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
         <h4 className="ab-tests-name">{test.name}</h4>
         <p>Version ID <code>{test.testId}</code> · B {test.trafficBPercent}% · saved {when(test.createdAt)} by <span className="ab-tests-name">{test.createdBy}</span>{identityKey?<> · GAM key <code>{identityKey}</code></>:null}</p>
         <dl className="ab-tests-arms">{armLine('A',test.arms.A)}{armLine('B',test.arms.B)}</dl>
+        <AdaptivePolicyReview checks={loaded?.record.compatibility?.checks}/>
         {workspace&&loaded?.record.loader?<p>Saved loader <strong>{loaded.record.loader.version}</strong></p>:null}
         {loaded?.record.pageCounting?<p className="ab-tests-help">Page counting included in this ZIP · {loaded.record.pageCounting.timeZone} · collection ends {when(loaded.record.pageCounting.endsAt)}. Deploying and receiving counts are separate from saving.</p>:null}
         {detail&&'error' in detail?<p role="alert" className="runtime-error">{detail.error} <button disabled={busy} onClick={()=>void loadDetail(test.id)}>Retry</button></p>:null}

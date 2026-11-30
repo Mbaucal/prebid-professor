@@ -15,6 +15,8 @@ import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibi
 import { refreshSummary } from './refresh-summary.mjs';
 import { recommendedRuntimeRelease } from '../../shared/runtime-notices.mjs';
 import {normalizeAdaptiveTimeout,requireAdaptiveTimeoutRuntime} from '../../shared/auction-timeout/settings.mjs';
+import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
+import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -70,10 +72,10 @@ export async function siteRuntimeSettings(env,siteId){
  const recommended=recommendedRuntimeRelease(runtimeReleaseHistory);
  const current=recommended&&runtimeCatalog.find(r=>r.id===recommended.id&&r.version===recommended.version&&r.codeSha256===recommended.codeSha256&&r.channel==='stable');
  const pin=config.builtinRuntimeSelection?.runtime;let validationIssue=null,preview=null;
- try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=e.message;}
+ try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=adaptiveTimeoutValidationMessage(e)??e.message;}
  const positions=readPositions(config,saved.units),sticky=config.runtimeControls?.sticky;
  const stickyId=Object.hasOwn(sticky??{},'bottomAdUnitId')?sticky.bottomAdUnitId:(saved.units.some(u=>u.code==='Sticky'&&u.enabled===1)?'Sticky':'');
- let adaptivePolicy,adaptiveError=null;try{adaptivePolicy=normalizeAdaptiveTimeout(config.adaptiveAuctionTimeout);}catch(e){adaptivePolicy=normalizeAdaptiveTimeout();adaptiveError=e.message;}
+ let adaptivePolicy,adaptiveError=null;try{adaptivePolicy=normalizeAdaptiveTimeout(config.adaptiveAuctionTimeout);}catch(e){adaptivePolicy=normalizeAdaptiveTimeout();adaptiveError=configurationErrorMessage(e);}
  return {site:saved.site,revision:await digest(saved),selected:pin??null,validationIssue,enablePrebid:config.enablePrebid===true,...siteSetupState(saved),
   loadingSummary:loadingSummary(preview,saved.units,pin,validationIssue),
   refreshSummary:refreshSummary(preview,saved.units,pin,saved.rules),
@@ -90,7 +92,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
  if(typeof body?.revision!=='string'||body.revision!==await digest(saved))fail('Site settings changed. Reload before saving.',409);
  if(body.action==='auction-timeout'){
   keys(body,['action','revision','policy']);
-  try{config.adaptiveAuctionTimeout=normalizeAdaptiveTimeout(body.policy);requireAdaptiveTimeoutRuntime(config,config.builtinRuntimeSelection?.runtime?descriptorForPin(config.builtinRuntimeSelection.runtime):null);}catch(e){fail(e.message);}
+  try{config.adaptiveAuctionTimeout=normalizeAdaptiveTimeout(body.policy);requireAdaptiveTimeoutRuntime(config,config.builtinRuntimeSelection?.runtime?descriptorForPin(config.builtinRuntimeSelection.runtime):null);}catch(e){fail(configurationErrorMessage(e));}
   return commitSiteConfiguration(env,saved,JSON.stringify(config),actor);
  }
  if(body.action==='version'||body.action==='setup'){
@@ -102,7 +104,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   if(setup.nextStep==='prebid')fail(setup.setupMessage);
   if(setupAction){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
-   catch(e){fail(e.message);}
+   catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
   const currentId=saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:runtimeCatalog,expectedRevision:body.revision,
