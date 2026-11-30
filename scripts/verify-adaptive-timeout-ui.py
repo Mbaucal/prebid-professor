@@ -102,7 +102,7 @@ try:
       ab.get_by_label('Test name',exact=True).fill(f'QA adaptive custom {width}');ab.get_by_label('Version ID',exact=True).fill(f'adaptive_{width}')
       ab.get_by_role('button',name='Save A/B test',exact=True).click();saved=ab.get_by_role('article',name=f'A/B test: QA adaptive custom {width}',exact=True)
       expect(saved.locator('.ab-tests-adaptive-policy')).to_contain_text('2000');expect(saved.locator('.ab-tests-adaptive-policy')).to_contain_text('2500')
-      saved.locator('.ab-tests-adaptive-policy').scroll_into_view_if_needed();page.screenshot(path=str(OUT/f'main-ab-policy-{width}.png'));check(f'main {width}: saved A/B card retains effective policy and values')
+      saved.locator('.ab-tests-adaptive-policy').evaluate("element=>element.scrollIntoView({block:'start'})");page.screenshot(path=str(OUT/f'main-ab-policy-{width}.png'));check(f'main {width}: saved A/B card retains effective policy and values')
       check(f'main {width}: A/B policy readout has no horizontal overflow',page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
      page.close()
   finally:browser.close()
