@@ -96,6 +96,27 @@ verified shared `prebid.js` before `/ads.js`; keep the approved CMP and GPT setu
 
 On a page using the new bundle, inspect the copied ledger with
 `window.__tesseraAbLoader.measurement()` or `window.AdVariant.measurement()`.
+
+Offline inspection accepts the exact registered memory producers: loader 1.1.0
+uses schema 1; 1.1.1, 1.2.0 and 1.4.0 use schema 2. Original-script loader 1.3.0
+provides a snapshot, but no memory export. Its sources do not acquire a synthetic
+ledger or a Config-based reporting plan.
+
+For schema 2, allocating an arm attempt precedes DOM creation and Trusted Types
+URL assignment. A setup failure can therefore precede `script-requested`; it
+still consumes one of the two permitted attempts. Offline inspection preserves
+the original pending arm after a soft deadline and accepts either feasible A
+attempt as the winner of an A retry. It rejects an unauthorized extra attempt,
+execution after a definitive failure, and terminal failure while another arm
+remains eligible. These are diagnostic checks only: they do not alter serving,
+the opt-in page-count intake, consent or revenue readiness.
+
+The frozen schema-2 loaders can admit their second A attempt when a repeated
+post-assignment targeting conflict follows the first A failure. They suppress
+duplicate exclusion reasons and retain the earlier terminal event. Inspection
+keeps that historical row, enforces the same two-attempt limit, and reports a
+final terminal failure only when every feasible attempt interpretation is
+exhausted. A pending or recovered second attempt is not a final failure.
 Re-saving an existing test returns its original loader and ZIP. Use a new TestId
 for a new bundle; reporting plans do not retrofit instrumentation into old files.
 
