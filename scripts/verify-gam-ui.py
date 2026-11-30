@@ -385,7 +385,7 @@ try:
         conflict['counts']['lineItem'].update(done=0,existing=0,conflict=1)
         scenario['job']=conflict
         page.get_by_role('button',name='Otvori posao',exact=True).click()
-        expect(review).to_contain_text('1 konflikata. Proverite prikazane razlike i uskladite plan pre ponovne provere.')
+        expect(review).to_contain_text('1 konflikata. Proverite poruke ispod. Posle ispravke ponovite proveru istog posla.')
         assert page.get_by_role('button',name='Kreiraj potvrđenu postavku',exact=True).count()==0
         # A creating job whose pre-write read failed can retry one step
         # explicitly. Another read failure stops again, without an auto loop.

@@ -453,6 +453,13 @@ export function compatible(entity, actual, plan) {
 }
 function incompatibilityReason(entity, actual, plan) {
   const p = entity.payload, kind = entity.kind;
+  if (entity.reporting && ["key", "value"].includes(kind) &&
+      actual.status === "INACTIVE" && !flag(actual.isArchived)) {
+    const subject = kind === "key"
+      ? `Obavezni reporting ključ „${actual.name}“ nije aktivan`
+      : `Vrednost „${actual.name}“ obaveznog reporting ključa „${entity.depends[0].slice(4)}“ nije aktivna`;
+    return `${subject} (INACTIVE, GAM ID ${actual.id}). Ako treba da se koristi, aktivirajte postojeću stavku u GAM-u, pa izaberite „Ponovi proveru istog posla“.`;
+  }
   if (flag(actual.isArchived) || actual.status === "ARCHIVED" ||
       (actual.status === "INACTIVE" && ["key", "value", "association"].includes(kind)))
     return "Postojeći entitet nije aktivan ili je arhiviran.";

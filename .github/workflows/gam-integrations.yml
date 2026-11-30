@@ -40,9 +40,13 @@ jobs:
       - run: python scripts/verify-gam-ui.py
       - name: Verify the Key-values flow in the actual MAIN dashboard bundle
         run: python scripts/verify-gam-main-ui.py
+      - name: Verify inactive reporting guidance and same-job recovery on desktop and mobile
+        run: python scripts/verify-gam-reporting-inactive-ui.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: gam-ui-evidence
-          path: .generated/gam-ui-evidence/
+          path: |
+            .generated/gam-ui-evidence/
+            .generated/qa-gam-reporting-inactive-ui/
           retention-days: 14
