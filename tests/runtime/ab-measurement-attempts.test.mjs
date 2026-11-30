@@ -29,7 +29,16 @@ function blockedSetup(p,kind,which=()=>true){
   if(kind==='dom'){
     const native=p.document.createElement;
     p.document.createElement=function(){if(which(++calls))throw Error('Synthetic DOM construction failure');return native.apply(this,arguments);};
-  }else if(kind==='tt')p.sandbox.trustedTypes={createPolicy(){return {createScriptURL(url){if(which(++calls))throw TypeError('Synthetic Trusted Types denial');return url;}};}};
+  }else if(kind==='tt'){
+    const native=p.document.createElement;
+    p.document.createElement=function(){
+      const script=native.apply(this,arguments);let url;
+      // Exercise the src assignment boundary even when an earlier attempt has
+      // already cached its private Trusted Types policy.
+      Object.defineProperty(script,'src',{get(){return url;},set(value){if(which(++calls))throw TypeError('Synthetic Trusted Types denial');url=value;}});
+      return script;
+    };
+  }
   else{
     const native=p.document.head.appendChild;
     p.document.head.appendChild=function(){if(which(++calls))throw Error('Synthetic append failure');return native.apply(this,arguments);};
@@ -65,12 +74,14 @@ for(const kind of ['dom','tt']){
   });
   each(kind+' failure constructing control after B deadline does not invalidate the pending B',L=>{
     const p=page(L);p.flush();const b=p.scripts[0];blockedSetup(p,kind);p.advance(8000);accepted(p);
+    assert.equal(events(p,'arm-failed').at(-1).arm,'A');assert.equal(events(p,'arm-failed').at(-1).reason,kind==='tt'?'trusted-types-blocked':'error');
     assert.equal(p.load(b),true);const value=accepted(p);
     assert.equal(events(p,'fallback-requested').length,1);assert.equal(events(p,'fallback').length,0);
     assert.equal(events(p,'terminal-failure').length,0);assert.equal(preview(plan(value),[value]).execution.B.B,1);
   });
   each(kind+' failure constructing A retry leaves the first timed-out A eligible',L=>{
     const p=page(L,{random:0});p.flush();const a=p.scripts[0];blockedSetup(p,kind);p.advance(8000);accepted(p);
+    assert.equal(events(p,'arm-failed').at(-1).reason,kind==='tt'?'trusted-types-blocked':'error');
     assert.equal(p.load(a),true);accepted(p);assert.equal(events(p,'runtime-started').length,1);assert.equal(events(p,'fallback').length,0);
   });
   each(kind+' setup failure under forced or pre-assignment excluded traffic is terminal but never assigned',L=>{
@@ -132,6 +143,41 @@ each('a load without startup must fail as no-start, not a later network error',L
   assert.equal(value.events[failed].reason,'no-start');value.events=value.events.slice(0,failed);
   append(value,{type:'arm-failed',arm:'B',reason:'error'});
   assert.throws(()=>validate(plan(value),value),/eligible attempt/);
+});
+
+for(const conflict of ['set','clear'])for(const failure of ['error','no-start'])each('repeated '+conflict+' conflict can recover the second A after historical '+failure,L=>{
+  const p=page(L,{random:0});p.flush();
+  const exclude=()=>conflict==='set'?p.service.setTargeting('Variant','foreign'):p.service.clearTargeting();
+  exclude();if(failure==='error')p.error();else p.scripts[0].onload();
+  const first=accepted(p);assert.equal(preview(plan(first),[first]).terminalFailures,1);
+  exclude();const pending=accepted(p);
+  assert.equal(p.scripts.length,2);assert.equal(events(p,'exclusion').length,1,'The frozen loader suppresses the repeated reason');
+  assert.equal(events(p,'terminal-failure').length,1);assert.equal(preview(plan(pending),[pending]).terminalFailures,0);
+  const noConflict=structuredClone(pending);noConflict.events=noConflict.events.filter(row=>row.type!=='exclusion');noConflict.events.forEach((row,i)=>row.seq=i+1);
+  assert.throws(()=>validate(plan(noConflict),noConflict),/two-attempt/);
+  p.load();const recovered=accepted(p),result=preview(plan(recovered),[first,pending,recovered]);
+  assert.equal(result.terminalFailures,0);assert.equal(result.execution.A.A,1);assert.deepEqual(result.assignments,{A:1,B:0});
+  assert.equal(result.revenueReady,false);assert.equal(result.winner,null);
+});
+
+for(const failure of ['error','no-start','dom','tt'])each('second A '+failure+' after conflict recovery is finally failed without a second terminal row',L=>{
+  const p=page(L,{random:0});p.flush();p.service.setTargeting('Variant','foreign');p.error();
+  if(failure==='dom'||failure==='tt')blockedSetup(p,failure);
+  p.service.setTargeting('Variant','foreign');
+  if(failure==='error')p.error();else if(failure==='no-start')p.scripts.at(-1).onload();
+  const value=accepted(p);assert.equal(events(p,'terminal-failure').length,1);
+  assert.equal(preview(plan(value),[value]).terminalFailures,1);
+  forged(p,v=>append(v,{type:'script-requested',arm:'A'}),/two-attempt/);
+  forged(p,v=>append(v,{type:'terminal-failure',arm:'A',reason:failure==='tt'?'trusted-types-blocked':failure==='no-start'?'no-start':'error'}),/terminal failure/);
+});
+
+each('an observable post-assignment conflict can recover first A while retaining original B',L=>{
+  const p=page(L),native=p.service.setTargeting;
+  p.service.setTargeting=function(key,value){if(key==='TestId'||key==='VersionId')throw Error('Synthetic label failure');return native.call(this,key,value);};
+  p.flush();p.error();p.service.setTargeting('Variant','foreign');const pending=accepted(p);
+  assert.equal(p.scripts.length,2);assert.equal(preview(plan(pending),[pending]).terminalFailures,0);
+  p.load();const value=accepted(p),result=preview(plan(value),[value]);
+  assert.equal(value.assignment.variant,'B');assert.equal(result.execution.B.A,1);assert.equal(result.fallbacks.B,1);assert.equal(result.terminalFailures,0);
 });
 
 function append(value,...rows){for(const row of rows)value.events.push({seq:value.events.length+1,at:value.createdAt,...row});return value;}

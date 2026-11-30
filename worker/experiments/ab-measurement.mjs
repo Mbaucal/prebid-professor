@@ -23,10 +23,11 @@ function instant(value){return typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\
 function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTerminal,hasAssignment}){
   const next=[],copy=value=>structuredClone(value);
   const allocate=state=>{
-    if(state.winner!==null||state.terminal||state.blocked||state.attempts.length>=2||hasAssignment&&!assignment)return null;
+    const reentered=state.terminal&&assignment&&state.recoveryExclusion&&state.attempts.length===1&&state.attempts[0].arm==='A'&&!state.attempts[0].eligible;
+    if(state.winner!==null||state.terminal&&!reentered||state.blocked||state.attempts.length>=2||hasAssignment&&!assignment)return null;
     const first=state.attempts[0],expected=excluded||preAssignmentTerminal&&!forced?'A':assignment||forced||'A';
-    if(first?row.arm!=='A'||(!state.permit&&!(excluded&&first.arm==='B')):row.arm!==expected)return null;
-    const value=copy(state);value.permit=false;
+    if(first?row.arm!=='A'||(!state.permit&&!reentered&&!(excluded&&first.arm==='B')):row.arm!==expected)return null;
+    const value=copy(state);value.permit=false;value.terminal=false;
     value.attempts.push({arm:row.arm,requested:false,eligible:true,deadline:false,loaded:false,reason:null});return value;
   };
   for(const state of states){
@@ -35,13 +36,13 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
       const created=allocate(state);if(created){created.attempts.at(-1).requested=true;next.push(created);}continue;
     }
     if(row.type==='arm-failed'){
-      if(value.winner!==null||value.terminal||value.blocked||!['error','trusted-types-blocked','no-start'].includes(row.reason))continue;
+      if(value.winner!==null||value.blocked||!['error','trusted-types-blocked','no-start'].includes(row.reason))continue;
       // A failed setup consumes an attempt even though no script was requested.
       if(row.reason!=='no-start'){
         const created=allocate(state);
         if(created){Object.assign(created.attempts.at(-1),{eligible:false,reason:row.reason});created.lastReason=row.reason;next.push(created);}
       }
-      if(row.reason!=='trusted-types-blocked')for(let i=0;i<attempts.length;i++){
+      if(!value.terminal&&row.reason!=='trusted-types-blocked')for(let i=0;i<attempts.length;i++){
         const attempt=attempts[i];
         if(attempt.arm!==row.arm||!attempt.requested||!attempt.eligible||row.reason==='no-start'&&!attempt.loaded||row.reason==='error'&&attempt.loaded)continue;
         const failed=copy(value);Object.assign(failed.attempts[i],{eligible:false,reason:row.reason});failed.lastReason=row.reason;next.push(failed);
@@ -57,12 +58,13 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
     }
     if(row.type==='exclusion'){
       value.lastReason=row.reason;
+      value.recoveryExclusion=row.phase==='after-assignment'&&['excluded-key-conflict','excluded-targeting-cleared'].includes(row.reason);
       if(row.reason==='existing-runtime-conflict'||row.reason==='no-current-script')value.blocked=true;
       if(value.winner===null)for(const attempt of attempts)if(attempt.arm==='B'||value.blocked)attempt.eligible=false;
       next.push(value);continue;
     }
     if(row.type==='terminal-failure'){
-      if(value.winner===null&&!value.terminal&&!value.blocked&&attempts.length&&attempts.every(attempt=>!attempt.eligible)&&row.arm===attempts.at(-1).arm&&row.reason===value.lastReason){value.terminal=true;next.push(value);}continue;
+      if(value.winner===null&&!value.terminalObserved&&!value.blocked&&attempts.length&&attempts.every(attempt=>!attempt.eligible)&&row.arm===attempts.at(-1).arm&&row.reason===value.lastReason){value.terminal=value.terminalObserved=true;next.push(value);}continue;
     }
     if(['arm-deadline','script-loaded','runtime-started'].includes(row.type)){
       if(value.terminal||value.blocked)continue;
@@ -93,7 +95,7 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
   check(next.length,errors[row.type]??'The memory events do not match the frozen two-attempt loader contract.');
   return [...new Map(next.map(state=>[JSON.stringify(state),state])).values()];
 }
-export function validateAbMemoryMeasurement(plan,value){
+function inspectMemoryMeasurement(plan,value){
   assertReportPlan(plan);
   check(exact(value,TOP.split(','))&&(value.schemaVersion===1||value.schemaVersion===2)&&value.kind===AB_MEASUREMENT_KIND,'Use a complete memory measurement export.');
   const modern=value.schemaVersion===2;
@@ -106,7 +108,7 @@ export function validateAbMemoryMeasurement(plan,value){
   check(Number.isSafeInteger(value.droppedEvents)&&value.droppedEvents>=0&&Array.isArray(value.events)&&value.events.length<=64,'Invalid bounded memory event sequence.');
   check(value.assignment===null||exact(value.assignment,['variant','at'])&&side(value.assignment.variant)&&instant(value.assignment.at),'Invalid original assignment.');
   let assignment=null,execution=null,preAssignmentTerminal=false,fallbackCount=0,excluded=false,forced=null;
-  let states=[{attempts:[],permit:false,controlUsed:false,winner:null,terminal:false,blocked:false,lastReason:null}];
+  let states=[{attempts:[],permit:false,controlUsed:false,winner:null,terminal:false,terminalObserved:false,recoveryExclusion:false,blocked:false,lastReason:null}];
   for(let index=0;index<value.events.length;index++){
     const row=value.events[index],fields=(modern?EVENTS_V2:EVENTS)[row?.type];
     check(fields&&exact(row,['seq','at','type',...fields])&&row.seq===index+1&&instant(row.at),'Invalid memory event.');
@@ -126,15 +128,17 @@ export function validateAbMemoryMeasurement(plan,value){
   }
   check((assignment===null)===(value.assignment===null),'Original assignment is missing from the event sequence.');
   if(modern&&assignment==='B'&&execution==='A'&&value.droppedEvents===0)check(fallbackCount===1,'An executed control fallback is missing its observation.');
-  return value;
+  return {value,modern,states};
 }
+
+export function validateAbMemoryMeasurement(plan,value){return inspectMemoryMeasurement(plan,value).value;}
 
 /** Inspect copied exports in memory, without accepting a coverage claim or CSV revenue join. */
 export function previewAbMemoryMeasurements(plan,snapshots){
   assertReportPlan(plan);check(Array.isArray(snapshots)&&snapshots.length<=10000,'Use at most 10,000 copied memory exports per offline inspection.');
-  const pages=new Map();let duplicateExports=0,unidentifiedExports=0;
+  const pages=new Map(),inspections=new WeakMap();let duplicateExports=0,unidentifiedExports=0;
   for(const value of snapshots){
-    validateAbMemoryMeasurement(plan,value);
+    inspections.set(value,inspectMemoryMeasurement(plan,value));
     if(value.pageId===null){unidentifiedExports++;continue;}
     const old=pages.get(value.pageId);
     if(old){
@@ -155,7 +159,12 @@ export function previewAbMemoryMeasurements(plan,snapshots){
     if(original){assignments[original]++;const executed=value.events.find(row=>row.type==='runtime-started')?.arm??'none';execution[original][executed]++;if(value.events.some(row=>row.type==='fallback'))fallbacks[original]++;}
     if(value.events.some(row=>row.type==='exclusion'&&row.phase==='before-assignment'))exclusions.beforeAssignment++;
     if(value.events.some(row=>row.type==='exclusion'&&row.phase==='after-assignment'))exclusions.afterAssignment++;
-    if(value.events.some(row=>row.type==='terminal-failure'))terminalFailures++;
+    const inspected=inspections.get(value);
+    // Frozen schema-2 loaders latch the first terminal observation. A later
+    // repeated targeting exclusion may admit their second A attempt without
+    // emitting that same exclusion/terminal row again. Count a final failure
+    // only if every feasible interpretation is exhausted and has no winner.
+    if(inspected.modern?inspected.states.every(state=>state.terminalObserved&&state.winner===null&&state.attempts.every(attempt=>!attempt.eligible)):value.events.some(row=>row.type==='terminal-failure'))terminalFailures++;
   }
   const count=assignments.A+assignments.B;
   return {schemaVersion:1,kind:'tessera-ab-memory-preview',planId:plan.id,experimentId:plan.experimentId,testId:plan.testId,

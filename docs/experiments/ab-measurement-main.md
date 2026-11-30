@@ -110,6 +110,13 @@ attempt as the winner of an A retry. It rejects an unauthorized extra attempt,
 execution after a definitive failure, and terminal failure while another arm
 remains eligible. These are diagnostic checks only: they do not alter serving,
 the opt-in page-count intake, consent or revenue readiness.
+
+The frozen schema-2 loaders can admit their second A attempt when a repeated
+post-assignment targeting conflict follows the first A failure. They suppress
+duplicate exclusion reasons and retain the earlier terminal event. Inspection
+keeps that historical row, enforces the same two-attempt limit, and reports a
+final terminal failure only when every feasible attempt interpretation is
+exhausted. A pending or recovered second attempt is not a final failure.
 Re-saving an existing test returns its original loader and ZIP. Use a new TestId
 for a new bundle; reporting plans do not retrofit instrumentation into old files.
 
