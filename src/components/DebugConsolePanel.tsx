@@ -1,6 +1,7 @@
 import {contextualSignalsInspectCommand} from '../debug/contextual-signals-inspect.mjs';
 import { experimentInspectCommand } from '../debug/experiment-inspect.mjs';
 import { schainInspectCommand, schainPositionCommand } from '../debug/schain-inspect.mjs';
+import { slotHeightInspectCommand } from '../debug/slot-height-inspect.mjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { AdUnit, Bidder } from '../shared/types';
@@ -19,6 +20,7 @@ type DebugScope = {
   domain: string;
   adUnit: string;
   bidder: string;
+  adUnitCodes: string[];
 };
 
 type DebugCommand = {
@@ -28,6 +30,7 @@ type DebugCommand = {
   description: string;
   code: string;
   scope?: 'page';
+  bidderScope?: 'all';
 };
 
 const ALL = '__all__';
@@ -743,6 +746,14 @@ function liveLoggerCommand(scope: DebugScope): string {
 function buildCommands(scope: DebugScope): DebugCommand[] {
   return [
     {
+      id: 'slot-height',
+      category: 'Runtime',
+      title: 'Slot height and CSS reservation',
+      description: 'Inspect computed and inline CSS min-height, actual slot and iframe dimensions, parent spacing, hidden elements and duplicate IDs. A reserved height is not a creative size limit. Reads the selected ad unit or all positions, independently of bidder.',
+      code: slotHeightInspectCommand(scope),
+      bidderScope: 'all',
+    },
+    {
       id: 'ab-inspect',
       category: 'Runtime',
       title: 'A/B and bid cache inspect',
@@ -941,7 +952,8 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
     domain,
     adUnit: selectedAdUnit === ALL ? '' : selectedAdUnit === CUSTOM ? customAdUnit.trim() : selectedAdUnit,
     bidder: selectedBidder === ALL ? '' : selectedBidder === CUSTOM ? customBidder.trim() : selectedBidder,
-  }), [customAdUnit, customBidder, domain, publisherId, selectedAdUnit, selectedBidder, siteName]);
+    adUnitCodes: adUnits.map((unit) => unit.code),
+  }), [adUnits, customAdUnit, customBidder, domain, publisherId, selectedAdUnit, selectedBidder, siteName]);
 
   const effectiveTarget = positionTarget.trim() || scope.adUnit;
   const commands = useMemo<DebugCommand[]>(() => [{
@@ -1032,7 +1044,7 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
           ) : null}
           <label className="debug-search-field">
             <span>Find command</span>
-            <input onChange={(event) => setQuery(event.target.value)} placeholder="A/B, cache, bids, targeting…" value={query} />
+            <input onChange={(event) => setQuery(event.target.value)} placeholder="Height, min-height, A/B, bids, targeting…" value={query} />
           </label>
         </div>
         <div className="debug-scope-summary">
@@ -1076,7 +1088,7 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
                 </> : null}
                 <div className="debug-command-scope">
                   <code>{command.id === 'schain-position' ? effectiveTarget || 'Choose one position' : command.scope === 'page' ? 'Entire page' : scopeUnit}</code>
-                  <code>{command.scope === 'page' ? 'All bidders' : scopeBidder}</code>
+                  <code>{command.scope === 'page' || command.bidderScope === 'all' ? 'All bidders' : scopeBidder}</code>
                 </div>
                 <details className="debug-command-preview">
                   <summary>Preview command</summary>
