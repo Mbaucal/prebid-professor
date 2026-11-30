@@ -216,6 +216,74 @@ test('inactive or unknown reporting keys remain conflicts without reactivation o
   }
 });
 
+test('ad-plan inactive reporting conflicts identify the entity and recover the same job after manual activation',async()=>{
+  for(const [kind,fold,keyName] of [['key',false,'Variant'],['value',false,'Variant'],
+    ['key',true,'Variant'],['value',true,'Variant'],['key',false,'refresh_count']]) {
+    const f=await setup();seedReporting(f,{fold});
+    const parent=f.db.key.find(row=>row.name.toLowerCase()===keyName.toLowerCase());
+    const row=kind==='key'?parent:f.db.value.find(value=>value.customTargetingKeyId===parent.id&&value.name==='A');
+    if(fold&&kind==='value')row.name='a';
+    row.status='INACTIVE';
+    const before=structuredClone({keys:f.db.key,values:f.db.value});
+    let j=await review(f,await preview(f,prebidPlan()));
+    const jobId=j.id,ref=kind==='key'?`key:${keyName}`:`value:${keyName}:A`;
+    assert.equal(j.mode,'prebid');assert.equal(j.canStart,false);
+    const conflict=j.conflicts.find(item=>item.ref===ref);
+    assert(conflict,`${kind}, case variation ${fold}: ${JSON.stringify(j.conflicts)}`);
+    assert.equal(conflict.id,row.id);assert.equal(conflict.name,row.name);assert.equal(conflict.status,'INACTIVE');
+    assert(conflict.message.includes(`„${row.name}“`),conflict.message);
+    if(kind==='value')assert(conflict.message.includes('ključa „Variant“'),conflict.message);
+    assert(conflict.message.includes(`INACTIVE, GAM ID ${row.id}`),conflict.message);
+    assert.match(conflict.message,/aktivirajte postojeću stavku u GAM-u/);
+    assert.match(conflict.message,/Ponovi proveru istog posla/);
+    const rejected=await request(f,`/line-items/jobs/${j.id}/start`,{cursor:j.cursor,confirm:true,confirmNetwork:'123456'});
+    assert.equal(rejected.status,409);assert.equal(f.writes.length,0,'conflicted start must not write to GAM');
+    assert.deepEqual({keys:f.db.key,values:f.db.value},before,'review/start never reactivate or replace reporting entities');
+
+    // Simulate the operator's deliberate change outside the app. The saved
+    // job is rechecked, rather than replaced or given an optional reporting set.
+    row.status='ACTIVE';
+    const activated=structuredClone({keys:f.db.key,values:f.db.value});
+    j=await review(f,await action(f,j,'review',{retry:true}));
+    assert.equal(j.id,jobId);assert.equal(j.canStart,true);assert.equal(j.conflictCount,0);
+    assert.equal(f.writes.length,0,'same-job retry remains read-only');
+    const saved=storedJob(f,jobId).value;
+    assert.equal(saved.refs[ref].id,row.id);assert.equal(saved.refs[ref].state,'existing');
+    await finish(f,await start(f,j));
+    assert.deepEqual(f.db.key.filter(key=>key.name.toLowerCase()!=='hb_pb'),activated.keys);
+    assert.deepEqual(f.db.value.filter(value=>activated.keys.some(key=>key.id===value.customTargetingKeyId)),activated.values);
+    assert.equal(f.writes.filter(write=>write.method==='update').length,0,'manual activation is never repeated by the app');
+    assert.deepEqual(f.writes.filter(write=>write.kind==='key').flatMap(write=>write.payloads.map(payload=>payload.name)),['hb_pb'],
+      'only the missing serving key may be created after approval');
+    const writes=f.writes.length;
+    await finish(f,await start(f,await ready(f,prebidPlan())));
+    assert.equal(f.writes.length,writes,'a repeated compatible plan must not create duplicate objects');
+  }
+});
+
+test('reporting inactivity guidance does not mask ambiguous, archived or incompatible entities',async()=>{
+  for(const problem of ['duplicate','archived','matchType','ordinary-key']) {
+    const f=await setup();seedReporting(f);
+    const parent=f.db.key.find(row=>row.name==='Variant');
+    const row=f.db.value.find(value=>value.customTargetingKeyId===parent.id&&value.name==='A');
+    let ref='value:Variant:A',expected=/Key-value vrednost pripada drugom ključu ili nema EXACT poklapanje/;
+    if(problem==='duplicate') {
+      parent.status='INACTIVE';f.db.key.push({...parent,id:'900001',name:'variant'});
+      ref='key:Variant';expected=/Naziv nije jedinstven/;
+    } else if(problem==='archived') {
+      parent.status='INACTIVE';parent.isArchived=true;
+      ref='key:Variant';expected=/Postojeći entitet nije aktivan ili je arhiviran/;
+    } else if(problem==='ordinary-key') {
+      f.db.key.push({id:'900002',name:'hb_pb',type:'FREEFORM',status:'INACTIVE'});
+      ref='key:hb_pb';expected=/Postojeći entitet nije aktivan ili je arhiviran/;
+    } else row.matchType='BROAD';
+    const j=await review(f,await preview(f,prebidPlan())),conflict=j.conflicts.find(item=>item.ref===ref);
+    assert(conflict,`${problem}: ${JSON.stringify(j.conflicts)}`);
+    assert.match(conflict.message,expected);assert.doesNotMatch(conflict.message,/aktivirajte/);
+    assert.equal(j.canStart,false);assert.equal(f.writes.length,0);
+  }
+});
+
 test('explicit UNKNOWN activation status blocks reporting key updates/reuse and value reuse',async()=>{
   for(const [kind,reportableType] of [['key','OFF'],['key','ON'],['value','ON']]) {
     const f=await setup();seedReporting(f);
