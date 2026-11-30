@@ -13,6 +13,7 @@ import * as countingLoader from './ab-loader-1.4.0.mjs';
 import {validatePageCountingConfig} from './ab-page-count-contracts.mjs';
 import {verifyOriginalPackage} from '../site-runtime/original-sources.mjs';
 import {originalRuntimeLabel} from './original-source-catalog.mjs';
+import {normalizeAdaptiveTimeout} from '../../shared/auction-timeout/settings.mjs';
 import registry from './ab-loader-registry.json' with {type:'json'};
 
 /* Generic A/B bundle composer (MBA-416, layout publisher-ab-v1). It never rebuilds a script:
@@ -143,7 +144,19 @@ async function compatibilityChecks(site,A,B,loaderVersion){
   for(const {what,read} of [{what:'the CMP timeout (core.maxCmpTimeout)',read:c=>c.core?.maxCmpTimeout},{what:'user sync (core.userSync)',read:c=>c.core?.userSync},{what:'the country lookup (countrySignal)',read:c=>c.countrySignal}])
     if(!same(read(A.config),read(B.config)))refuse('consent-differs',`Versions A and B differ in ${what}. Consent, user sync and country lookup must be the same in both groups: generate both versions with the same setting, or choose other versions.`,'consent');
   checks.push({check:'consent',result:'same'});
+  const adaptive=adaptivePolicyCheck(A,B);
+  if(adaptive)checks.push(adaptive);
   return checks;
+}
+
+// Effective runtime policy, not feature availability. Dormant values have no effect
+// when off; older scripts without the capability also retain configured timeouts.
+const adaptivePolicy=v=>v.runtime.capabilities?.includes('adaptive-auction-timeout')&&v.config?.adaptiveAuctionTimeout?.enabled===true
+  ?normalizeAdaptiveTimeout(v.config.adaptiveAuctionTimeout):{enabled:false};
+function adaptivePolicyCheck(A,B){
+  if(![A,B].some(v=>v.runtime.capabilities?.includes('adaptive-auction-timeout')||Object.hasOwn(v.config??{},'adaptiveAuctionTimeout')))return null;
+  const a=adaptivePolicy(A),b=adaptivePolicy(B);
+  return {check:'adaptiveAuctionTimeout',result:same(a,b)?'same':'differs',a,b};
 }
 
 // Storage the arm may touch: storage APIs its code names, and the TakeOver interval cap,
@@ -186,10 +199,11 @@ const DIFF=[
   {field:'bidders',read:v=>sorted((v.config.core?.bidders??[]).map(b=>b.bidder)),list:true},
   {field:'timeouts',read:v=>({default:v.config.core?.defaultTimeout??null,atf:v.config.core?.atfTimeout??null,btf:v.config.core?.btfTimeout??null,sticky:v.config.core?.stickyTimeout??null})},
   {field:'timeouts.rules',read:v=>ruleField(v.config,'timeout')},
+  {field:'adaptiveAuctionTimeout',read:adaptivePolicy},
 ];
 // config.json paths left out of otherSettings: build stamps and the script pin differ on every
 // build, the prebid check compares the Prebid.js file itself, and DIFF above reports the rest.
-const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
+const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','adaptiveAuctionTimeout','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
   'core.globalRefresh','options.floors','core.bidders','core.bidderSlotParams','core.bidderDeviceParams','core.bidderAdUnitParams',
   'core.defaultTimeout','core.atfTimeout','core.btfTimeout','core.stickyTimeout']);
 // Values DIFF reports only in part: compare what is left.

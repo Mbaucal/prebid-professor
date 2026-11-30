@@ -2,7 +2,6 @@
 import {CACHE_POSITIONS,hasBidCache} from '../experiments/position-cache-settings.mjs';
 import {runtimeSupportsBidCache} from '../../shared/bid-cache/eligibility.mjs';
 import {validateAdUnitCode} from '../../shared/gam/ad-unit-code.mjs';
-import {requireAdaptiveTimeoutRuntime} from '../../shared/auction-timeout/settings.mjs';
 import {scriptVersionsWith,noticedScriptVersionApplies,noScriptVersionText,releaseLabel,versionList,accountsNeeding,rulesNeeded,timeoutNeeded,neededCapabilities,CAPABILITY_NAMES} from './script-versions.mjs';
 export {hasBidCache};
 export const DEFAULT_BID_CACHE = Object.freeze({enabled:false,maxBidAgeSeconds:60});
@@ -55,7 +54,7 @@ export function savedPrebidSettings(config) {
 /** Named scripts (Releases → Scripts and A/B tests) keep the reviewed Tanjug inventory of
  * CACHE_POSITIONS. A site override for any other position is refused, never silently dropped. */
 export function settingsForScript(config,refreshSeconds) {
-  requireAdaptiveTimeoutRuntime(config,null);
+  if(config?.adaptiveAuctionTimeout?.enabled===true)throw Object.assign(Error('Named scripts use the reviewed Tanjug baseline and cannot apply adaptive auction timeout. Turn off adaptive timeout in Config → Delivery → Refresh to create a named script, or use Generate with script 3.26.0.'),{status:409});
   const {enabled,bidCache}=savedPrebidSettings(config);
   if(!enabled)throw Object.assign(Error('Enable Prebid in Config → Demand → Prebid before creating a new script.'),{status:409});
   const outside=Object.keys(bidCache.positionOverrides??{}).filter(code=>!CACHE_POSITIONS.includes(code));
