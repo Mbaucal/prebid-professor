@@ -117,6 +117,23 @@ each('forced and pre-assignment excluded traffic is not converted into randomize
   }
 });
 
+each('a foreign runtime retires candidates without inventing a terminal failure',L=>{
+  const p=page(L);p.flush();p.document.currentScript={src:'https://publisher.example/foreign.js'};
+  p.sandbox.__TESSERA_RUNTIME_STARTED={external:true};const value=accepted(p);
+  assert.equal(p.state().executionArm,null);assert.equal(events(p,'terminal-failure').length,0);
+  assert.equal(events(p,'exclusion').at(-1).reason,'existing-runtime-conflict');
+  const forged=structuredClone(value);append(forged,{type:'terminal-failure',arm:'B',reason:'existing-runtime-conflict'});
+  assert.throws(()=>validate(plan(forged),forged),/terminal failure/);
+});
+
+each('a load without startup must fail as no-start, not a later network error',L=>{
+  const p=page(L);p.flush();p.scripts[0].onload();accepted(p);
+  const value=p.measurement(),failed=value.events.findIndex(row=>row.type==='arm-failed');
+  assert.equal(value.events[failed].reason,'no-start');value.events=value.events.slice(0,failed);
+  append(value,{type:'arm-failed',arm:'B',reason:'error'});
+  assert.throws(()=>validate(plan(value),value),/eligible attempt/);
+});
+
 function append(value,...rows){for(const row of rows)value.events.push({seq:value.events.length+1,at:value.createdAt,...row});return value;}
 function forged(p,change,pattern){const value=structuredClone(p.measurement());change(value);value.events.forEach((row,i)=>row.seq=i+1);assert.throws(()=>validate(plan(value),value),pattern);}
 

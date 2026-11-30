@@ -43,7 +43,7 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
       }
       if(row.reason!=='trusted-types-blocked')for(let i=0;i<attempts.length;i++){
         const attempt=attempts[i];
-        if(attempt.arm!==row.arm||!attempt.requested||!attempt.eligible||row.reason==='no-start'&&!attempt.loaded)continue;
+        if(attempt.arm!==row.arm||!attempt.requested||!attempt.eligible||row.reason==='no-start'&&!attempt.loaded||row.reason==='error'&&attempt.loaded)continue;
         const failed=copy(value);Object.assign(failed.attempts[i],{eligible:false,reason:row.reason});failed.lastReason=row.reason;next.push(failed);
       }
       continue;
@@ -62,7 +62,7 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
       next.push(value);continue;
     }
     if(row.type==='terminal-failure'){
-      if(value.winner===null&&!value.terminal&&attempts.length&&attempts.every(attempt=>!attempt.eligible)&&row.arm===attempts.at(-1).arm&&row.reason===value.lastReason){value.terminal=true;next.push(value);}continue;
+      if(value.winner===null&&!value.terminal&&!value.blocked&&attempts.length&&attempts.every(attempt=>!attempt.eligible)&&row.arm===attempts.at(-1).arm&&row.reason===value.lastReason){value.terminal=true;next.push(value);}continue;
     }
     if(['arm-deadline','script-loaded','runtime-started'].includes(row.type)){
       if(value.terminal||value.blocked)continue;
