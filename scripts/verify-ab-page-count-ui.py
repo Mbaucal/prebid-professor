@@ -228,6 +228,8 @@ try:
     expect(metric('Assigned A')).to_have_text('212');expect(metric('Assigned B')).to_have_text('328')
     page.wait_for_timeout(50)
     check(f'{width}: period switch recalculates locally from daily rows, not retained grand totals',len([r for r in requests if '/ab-tests/' in r['path']])==before_period)
+    check(f'{width}: chart axes remain readable at the rendered size',trend().locator('svg text').evaluate_all('els=>els.every(el=>parseFloat(getComputedStyle(el).fontSize)*Math.abs(el.getScreenCTM().a)>=12)'))
+    check(f'{width}: date axis labels do not overlap',trend().locator('svg text[text-anchor="middle"]').evaluate_all('els=>{const r=els.map(el=>el.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return r.every((box,i)=>i===0||r[i-1].right<=box.left+1)}'))
     activity_shot('30-days')
     # Force a refresh failure: the last success remains clearly stale, not a new success.
     mode['fail']=('GET',history_path);activity().get_by_role('button',name='Refresh page counts',exact=True).click()
