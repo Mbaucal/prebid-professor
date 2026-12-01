@@ -76,7 +76,7 @@ Assuming otherwise unused included account quotas, two or three POSTs per page,
 For example, 10 million documents with two POSTs and 11 written rows each give
 $5 base + $60 D1 writes + $3 Worker requests + $2.20 CPU = $70.20. At three POSTs
 and 13 written rows the same formula gives $94.60. Read and storage usage in
-these examples stays within the assumed free account allowances.
+these examples stays within the assumed included account allowances.
 
 These amounts exclude shared quota consumption by other applications, extra
 retries or abuse, observability, taxes and existing platform costs. They are not
