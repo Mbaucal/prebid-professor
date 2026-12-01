@@ -499,7 +499,10 @@ export default function GamLineItemsPanel({
       !stop.current &&
       ["reviewing", "creating"].includes(j.status) &&
       !j.awaitingCheck &&
-      !hasVerificationIssues(j) &&
+      // A read-only retry retains old IDs and pending states in later phases.
+      // The API sets error for a failed current read; let review reach those
+      // later phases, while creation still requires every verification.
+      (j.status === "reviewing" || !hasVerificationIssues(j)) &&
       !j.error
     ) {
       j = await api<Job>(
@@ -1965,7 +1968,6 @@ export default function GamLineItemsPanel({
           {!busy &&
             ["reviewing", "creating"].includes(job.status) &&
             !job.awaitingCheck &&
-            (job.status === "creating" || !hasVerificationIssues(job)) &&
             !(job.status === "reviewing" && job.error) && (
               <button
                 type="button"
