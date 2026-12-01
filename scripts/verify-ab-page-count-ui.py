@@ -14,7 +14,7 @@ try:
 except BaseException:
  process.terminate();process.wait(timeout=20);raise
 checks=[];requests=[];external=[];errors=[];held=[];dialogs=[]
-mode={'hold':None,'fail':None,'saveFail':False,'foreign':False,'registerFault':False,'saturated':False,'pendingStop':False,'cleanupBacklog':False,'action200':None,'activityEmpty':False,'activityForeign':False,'activityLimit':False}
+mode={'hold':None,'fail':None,'saveFail':False,'foreign':False,'registerFault':False,'saturated':False,'pendingStop':False,'cleanupBacklog':False,'action200':None,'activityEmpty':False,'activityForeign':False,'activityLimit':False,'activityWrongSource':False}
 ORIGINAL='original-source-'+'c'*64
 
 def send(path,method='GET',body=None):
@@ -45,6 +45,9 @@ def route(route):
   result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['activityLimit'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
   mode['activityLimit']=False;value=json.loads(base64.b64decode(result['body']));value['limits']['saturatedDays']=[fixture['activityToday']]
+  result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
+ if mode['activityWrongSource'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
+  mode['activityWrongSource']=False;value=json.loads(base64.b64decode(result['body']));value['source']['site']='foreign-site'
   result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['registerFault'] and req.method=='POST' and path.endswith('/measurement/page-counts/register'):
   mode['registerFault']=False;assert result['status']==200,result
@@ -208,7 +211,7 @@ try:
     expect(activity().get_by_label('Saved package',exact=True)).to_be_enabled()
     index=json.loads(base64.b64decode(snapshot['body']))
     assert index['site']=='alpha-site' and 'asOf' in index
-    assert all('capability' not in row and 'pageId' not in row for row in index['collections'])
+    assert all(key not in json.dumps(index) for key in ['"capability"','"pageId"','"page_id"','"config_json"'])
     assert all(row['experimentId'] not in {fixture['experiments']['alpha-site']['earlier']['id'],fixture['experiments']['beta-site']['earlier']['id']} for row in index['collections'])
     check(f'{width}: bounded private index exposes only safe registered package metadata')
     select_package(alpha['history']);expect(metric('Received total')).to_have_text('60')
@@ -235,6 +238,10 @@ try:
     mode['fail']=('GET',history_path);activity().get_by_role('button',name='Refresh page counts',exact=True).click()
     expect(activity().get_by_role('alert')).to_contain_text('Synthetic count read unavailable');activity_shot('read-error')
     activity().get_by_role('button',name='Refresh page counts',exact=True).click();expect(activity().get_by_role('alert')).to_have_count(0);expect(metric('Received total')).to_have_text('540')
+    mode['activityWrongSource']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
+    expect(activity().get_by_role('alert')).to_contain_text('does not match this saved package');expect(metric('Received total')).to_have_text('540')
+    check(f'{width}: a foreign-site detail cannot replace this package last verified totals')
+    activity().get_by_role('button',name='Refresh page counts',exact=True).click();expect(activity().get_by_role('alert')).to_have_count(0)
     mode['activityLimit']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
     expect(activity().get_by_role('alert')).to_contain_text('limit reached');activity_shot('limited')
     mode['pendingStop']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
