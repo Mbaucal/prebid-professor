@@ -196,6 +196,8 @@ try:
      return scope.locator('dt').filter(has_text=re.compile('^'+re.escape(name)+'$')).locator('xpath=..').locator('dd')
     def select_package(item):
      select=activity().get_by_label('Saved package',exact=True)
+     expect(select).to_be_enabled()
+     expect(select.locator('option').filter(has_text=item['testId'])).to_have_count(1)
      option=select.locator('option').evaluate_all('(options,version)=>options.find(option=>option.textContent.includes(version))?.value',item['testId'])
      assert option,item
      select.select_option(option)
