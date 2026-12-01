@@ -62,6 +62,26 @@ additional notifications.
 
 ## Reading the results
 
+The site's **Overview → Page activity** card also shows these stored counters.
+Choose one **Saved package / Version ID**, then use **7 days** or **30 days**.
+The same **Recorded A/B page views** chart is available beside the detailed counts
+in Measurement. One recorded page opening remains one page even if it displays
+several ads. The selector describes a saved package; it does not verify which
+package is deployed, and collections are never added together as total site traffic.
+
+Periods are calendar dates ending on the server's read date in the collection's
+immutable time zone. Cards sum only the selected dates, not the lifetime totals.
+Missing dates are gaps rather than invented zero pageviews. The chart marks
+partial boundary/today dates and collection limits; its daily table contains the
+exact values. A failed refresh keeps the last successful result and its read time.
+Stopped, ended, unregistered and expired collections retain their separate states.
+**Open Measurement** opens the selected package's full reporting controls.
+
+The current counted ZIP collects for a fixed period of **at most 30 days**.
+Its **90-day daily retention** is a separate limit, not an always-on collection
+promise. Refreshing a chart does not extend that period. For the storage model,
+retention options and sourced cost examples, see [Page-count capacity](page-count-capacity.md).
+
 Open the saved test in the site's **Measurement** workspace. Received assignments
 are shown separately for A and B, with script execution, fallback, load errors,
 exclusions and pending outcomes. Script execution is not an impression, a filled

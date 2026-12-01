@@ -20,6 +20,8 @@ test('Configured MAIN Check is authenticated and never initializes counting tabl
  const checked=await call(path+'/check',{method:'POST',body:input});assert.equal(checked.response.status,200);assert.equal(checked.value.compatible,true);
  assert.equal(h.f.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name GLOB 'abpc_*'").get().n,0);
  assert.equal(h.persistent(),before);assert.equal(h.r2.log.puts.length,puts);
+ const index=await call(path+'/page-counts');assert.equal(index.response.status,200);assert.deepEqual(index.value.collections,[]);
+ assert.equal(h.f.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name GLOB 'abpc_*'").get().n,0,'Overview GET must not initialize counting tables');
 });
 test('Actual MAIN Save registers the exact pretty R2 record and retry keeps its ZIP and capability',async()=>{
  const first=await call(path,{method:'POST',body:input});assert.equal(first.response.status,201,JSON.stringify(first.value));saved=first.value;
@@ -34,8 +36,23 @@ test('Private read/export contains auditable cross-site source pins without indi
  const read=await call(endpoint);assert.equal(read.response.status,200);assert.equal(read.value.supported,true);assert.equal(read.value.status,'active');
  assert.deepEqual(read.value.source,{site:'alpha-site',experimentId:saved.record.id,versionId:input.testId,reportingKey:'VersionId',recordSha256:saved.recordSha256,zipSha256:saved.record.bundle.zipSha256,loader:saved.record.loader,trafficBPercent:50,arms:{A:{release:input.a,scriptSha256:saved.record.arms.A.sha256},B:{release:input.b,scriptSha256:saved.record.arms.B.sha256}}});
  assert.equal(read.value.coverage,'unknown');assert.equal(read.value.revenueReady,false);assert(!JSON.stringify(read.value).includes('pageId'));
- const exported=await call(endpoint+'/export.json');assert.equal(exported.response.status,200);assert.deepEqual(exported.value,read.value);assert.match(exported.response.headers.get('content-disposition'),/attachment/);
+ const exported=await call(endpoint+'/export.json');assert.equal(exported.response.status,200);
+ const {asOf:readAt,...readPayload}=read.value,{asOf:exportAt,...exportPayload}=exported.value;assert(Number.isFinite(Date.parse(readAt)));assert(Number.isFinite(Date.parse(exportAt)));assert.deepEqual(exportPayload,readPayload);assert.match(exported.response.headers.get('content-disposition'),/attachment/);
  assert.equal((await call('/api/publishers/beta-site/ab-tests/'+saved.record.id+'/measurement/page-counts')).response.status,404);
+});
+test('Overview collections index is private, site-scoped, capability-free and has no source-manifest fanout',async()=>{
+ const endpoint=path+'/page-counts';assert.equal((await call(endpoint,{auth:false})).response.status,401);
+ const before=h.persistent(),puts=h.r2.log.puts.length,gets=h.r2.log.gets.length;
+ const read=await call(endpoint);assert.equal(read.response.status,200);assert.equal(read.value.site,'alpha-site');assert(Number.isFinite(Date.parse(read.value.asOf)));
+ assert.equal(read.value.collections.length,1);assert.equal(read.value.collections[0].id,saved.record.pageCounting.id);assert.equal(read.value.collections[0].experimentId,saved.record.id);assert.equal(read.value.collections[0].versionId,input.testId);
+ assert(!JSON.stringify(read.value).includes('capability'));assert(!JSON.stringify(read.value).includes(saved.record.pageCounting.capability));assert(h.r2.log.gets.slice(gets).every(key=>!key.endsWith('manifest.json')&&!key.includes('/records/')));
+ assert.equal(h.persistent(),before);assert.equal(h.r2.log.puts.length,puts);
+ assert.deepEqual((await call('/api/publishers/beta-site/ab-tests/page-counts')).value.collections,[]);
+ assert.equal((await call('/api/publishers/missing-site/ab-tests/page-counts')).response.status,404);
+ assert.equal((await call(endpoint+'?period=7')).response.status,400);assert.equal((await call(endpoint,{method:'POST',body:{}})).response.status,405);
+ const confirm={confirmId:saved.record.id,sha256:saved.record.bundle.zipSha256};
+ assert.equal((await call(path+'/'+saved.record.id,{method:'DELETE',body:confirm})).response.status,200);assert.deepEqual((await call(endpoint)).value.collections,[]);
+ assert.equal((await call(path+'/'+saved.record.id,{method:'PUT',body:confirm})).response.status,200);assert.equal((await call(endpoint)).value.collections[0].experimentId,saved.record.id);assert.equal((await call(path+'/'+saved.record.id)).value.recordSha256,saved.recordSha256);
 });
 test('Public intake precedes login while private and sibling routes keep their auth boundary',async()=>{
  const payload={schemaVersion:1,collectionId:saved.record.pageCounting.id,capability:saved.record.pageCounting.capability,pageId:'a'.repeat(32),assigned:'A',assignedAt:Date.now(),sequence:0,observations:{requestedA:false,requestedB:false,executed:null,fallback:false,loadError:false,excluded:false,terminalFailure:false}};
@@ -48,6 +65,7 @@ test('Reloaded pending setup is completed explicitly without rebuilding or chang
  const endpoint=path+'/'+saved.record.id+'/measurement/page-counts',before=h.r2.log.puts.length;
  h.f.sqlite.prepare('UPDATE abpc_collections SET record_id=NULL,record_sha256=NULL,zip_sha256=NULL WHERE id=?').run(saved.record.pageCounting.id);
  assert.equal((await call(endpoint)).value.status,'unregistered');
+ assert.equal((await call(path+'/page-counts')).value.collections.some(row=>row.id===saved.record.pageCounting.id),false,'The Overview index lists registered packages only');
  for(const origin of [null,'https://foreign.example.invalid'])assert.equal((await call(endpoint+'/register',{method:'POST',origin,body:{confirmId:saved.record.pageCounting.id}})).response.status,403);
  const repaired=await call(endpoint+'/register',{method:'POST',body:{confirmId:saved.record.pageCounting.id}});assert.equal(repaired.response.status,200);assert.equal(repaired.value.status,'active');assert.equal(repaired.value.totals.A.received,1);assert.equal(h.r2.log.puts.length,before);
  assert.equal((await call(path+'/'+saved.record.id)).value.recordSha256,saved.recordSha256);
