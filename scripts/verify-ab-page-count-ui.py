@@ -1,5 +1,5 @@
 """Actual dashboard + MAIN received-count actions. Every request is intercepted; no ads."""
-import base64,json,os,subprocess,time
+import base64,json,os,re,select,subprocess,time
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
@@ -8,9 +8,13 @@ ROOT=Path(__file__).resolve().parent.parent
 OUT=ROOT/'.generated/ab-page-count-ui';OUT.mkdir(parents=True,exist_ok=True)
 for name in ['result.json','failure.json']:(OUT/name).unlink(missing_ok=True)
 process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/ab-page-count-browser-fixture.mjs'],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
-fixture=json.loads(process.stdout.readline());assert fixture['ready'];origin=fixture['origin']
+try:
+ assert select.select([process.stdout],[],[],45)[0],'Local received-page fixture did not start within45seconds'
+ fixture=json.loads(process.stdout.readline());assert fixture['ready'];origin=fixture['origin']
+except BaseException:
+ process.terminate();process.wait(timeout=20);raise
 checks=[];requests=[];external=[];errors=[];held=[];dialogs=[]
-mode={'hold':None,'fail':None,'saveFail':False,'foreign':False,'registerFault':False,'saturated':False,'pendingStop':False,'cleanupBacklog':False,'action200':None}
+mode={'hold':None,'fail':None,'saveFail':False,'foreign':False,'registerFault':False,'saturated':False,'pendingStop':False,'cleanupBacklog':False,'action200':None,'activityEmpty':False,'activityForeign':False,'activityLimit':False,'activityWrongSource':False}
 ORIGINAL='original-source-'+'c'*64
 
 def send(path,method='GET',body=None):
@@ -34,6 +38,17 @@ def route(route):
  if mode['hold']==(req.method,path):mode['hold']=None;held.append((route,send(path,req.method,req.post_data)));return
  if mode['fail']==(req.method,path):mode['fail']=None;route.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'Synthetic count read unavailable'}));return
  result=send(path,req.method,req.post_data)
+ if req.method=='GET' and path.endswith('/ab-tests/page-counts'):
+  value=json.loads(base64.b64decode(result['body']))
+  if mode['activityEmpty']:mode['activityEmpty']=False;value['collections']=[]
+  if mode['activityForeign']:mode['activityForeign']=False;value['site']='foreign-site'
+  result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
+ if mode['activityLimit'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
+  mode['activityLimit']=False;value=json.loads(base64.b64decode(result['body']));value['limits']['saturatedDays']=[fixture['activityToday']]
+  result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
+ if mode['activityWrongSource'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
+  mode['activityWrongSource']=False;value=json.loads(base64.b64decode(result['body']));value['source']['site']='foreign-site'
+  result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['registerFault'] and req.method=='POST' and path.endswith('/measurement/page-counts/register'):
   mode['registerFault']=False;assert result['status']==200,result
   route.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'Synthetic setup response lost. Retry the same setup.'}));return
@@ -143,7 +158,7 @@ try:
     mode['fail']=('GET',path);count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_contain_text('Synthetic count read unavailable');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();shot('count-error',counts())
     count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
     mode['foreign']=True;count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_contain_text('does not match this saved package');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
-    mode['saturated']=True;count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_contain_text('Collection limit reached on 2026-11-29');expect(counts()).to_contain_text('these days are incomplete.');shot('count-limited',counts());count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
+    mode['saturated']=True;count_button('Refresh page counts').click();expect(counts().locator('.runtime-error[role="alert"]')).to_contain_text('Collection limit reached on 2026-11-29');expect(counts()).to_contain_text('these days are incomplete.');expect(counts().locator('.page-count-trend-warning[role="alert"]')).to_contain_text('Collection limit reached on 2026-11-29');shot('count-limited',counts());count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
     check(f'{width}: collection cap is visible without inventing complete coverage',True)
     mode['cleanupBacklog']=True;count_button('Refresh page counts').click();expect(counts()).to_contain_text('Physical cleanup is still pending');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();check(f'{width}: expired-data cleanup backlog is disclosed separately from retained totals',True)
     with page.expect_download() as event:count_button('Export page counts JSON').click()
@@ -164,6 +179,124 @@ try:
     article(beta).get_by_role('button',name='Close measurement',exact=True).click();earlier=fixture['experiments']['beta-site']['earlier'];article(earlier).get_by_role('button',name='Review GAM report',exact=True).click()
     expect(page.get_by_role('region',name='Received page assignments',exact=True)).to_have_count(0);check(f'{width}: earlier package is not retrofitted with collection',True)
     inspect=json.loads(base64.b64decode(send('/__qa/inspect')['body']));check(f'{width}: existing app and package data preserved',inspect['applicationDataUnchanged'] and inspect['originalObjectsUnchanged'] and inspect['outboundRequests']==0)
+    page.close()
+   # Overview reads the same retained daily counts as Measurement, without
+   # registering, stopping, deploying or issuing advertising requests.
+   for width in [1440,390]:
+    page=browser.new_page(viewport={'width':width,'height':1000},timezone_id='America/Los_Angeles')
+    page.route('**/*',route);page.on('pageerror',lambda e:errors.append(str(e)))
+    alpha=fixture['activity']['alpha-site'][str(width)];beta=fixture['activity']['beta-site'][str(width)]
+    index_path='/api/publishers/alpha-site/ab-tests/page-counts'
+    history_path='/api/publishers/alpha-site/ab-tests/'+alpha['history']['id']+'/measurement/page-counts'
+    request_start=len(requests)
+    def activity():return page.get_by_role('article',name='Page activity',exact=True)
+    def trend():return activity().get_by_role('group',name='Received page history',exact=True)
+    def metric(name,scope=None):
+     scope=scope or trend()
+     return scope.locator('dt').filter(has_text=re.compile('^'+re.escape(name)+'$')).locator('xpath=..').locator('dd')
+    def select_package(item):
+     select=activity().get_by_label('Saved package',exact=True)
+     expect(select).to_be_enabled()
+     expect(select.locator('option').filter(has_text=item['testId'])).to_have_count(1)
+     option=select.locator('option').evaluate_all('(options,version)=>options.find(option=>option.textContent.includes(version))?.value',item['testId'])
+     assert option,item
+     select.select_option(option)
+    def activity_shot(name,scope=None):
+     scope=scope or activity();scope.evaluate('(el)=>el.scrollIntoView({block:"start"})')
+     check(f'{width} {name}: no page overflow',page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'))
+     page.screenshot(path=str(OUT/f'activity-{name}-{width}.png'))
+    mode['hold']=('GET',index_path)
+    page.goto(origin+'/?section=publishers&publisher=measurement-publisher&site=alpha-site&tab=overview')
+    expect(activity()).to_contain_text('Loading');pending,snapshot=take_held(page)
+    expect(activity().get_by_role('group',name='Received page history',exact=True)).to_have_count(0)
+    activity_shot('loading');fulfill(pending,snapshot)
+    expect(activity().get_by_label('Saved package',exact=True)).to_be_enabled()
+    index=json.loads(base64.b64decode(snapshot['body']))
+    assert index['site']=='alpha-site' and 'asOf' in index
+    assert all(key not in json.dumps(index) for key in ['"capability"','"pageId"','"page_id"','"config_json"'])
+    assert all(row['experimentId'] not in {fixture['experiments']['alpha-site']['earlier']['id'],fixture['experiments']['beta-site']['earlier']['id']} for row in index['collections'])
+    check(f'{width}: bounded private index exposes only safe registered package metadata')
+    select_package(alpha['history']);expect(metric('Received total')).to_have_text('60')
+    expect(metric('Assigned A')).to_have_text('32');expect(metric('Assigned B')).to_have_text('28')
+    expect(trend()).to_contain_text('Pacific/Auckland');expect(trend()).to_contain_text(alpha['history']['testId'])
+    expect(trend().get_by_role('button',name='7 days',exact=True)).to_have_attribute('aria-pressed','true')
+    expect(trend().locator('g[data-date="'+fixture['activityToday']+'"]').first).to_have_attribute('data-recorded','true')
+    expect(trend().locator('g[data-date="'+fixture['activityMissingDay']+'"]').first).to_have_attribute('data-recorded','false')
+    trend().get_by_text('Daily values for the selected period',exact=True).click()
+    gap=trend().get_by_role('row',name=re.compile('^'+fixture['activityMissingDay']))
+    expect(gap.get_by_role('cell').nth(0)).to_have_text('—');expect(gap.get_by_role('cell').nth(1)).to_have_text('—');expect(gap).to_contain_text('No received data')
+    expect(trend().get_by_role('row',name=re.compile('^'+fixture['activityToday']))).to_contain_text('partial day')
+    trend().get_by_text('Daily values for the selected period',exact=True).click()
+    check(f'{width}: collection time zone governs received dates; missing dates remain gaps and today is partial')
+    before_period=len([r for r in requests if '/ab-tests/' in r['path']])
+    trend().get_by_role('button',name='30 days',exact=True).click();expect(metric('Received total')).to_have_text('540')
+    expect(metric('Assigned A')).to_have_text('212');expect(metric('Assigned B')).to_have_text('328')
+    page.wait_for_timeout(50)
+    check(f'{width}: period switch recalculates locally from daily rows, not retained grand totals',len([r for r in requests if '/ab-tests/' in r['path']])==before_period)
+    check(f'{width}: chart axes remain readable at the rendered size',trend().locator('svg text').evaluate_all('els=>els.every(el=>parseFloat(getComputedStyle(el).fontSize)*Math.abs(el.getScreenCTM().a)>=12)'))
+    check(f'{width}: date axis labels do not overlap',trend().locator('svg text[text-anchor="middle"]').evaluate_all('els=>{const r=els.map(el=>el.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return r.every((box,i)=>i===0||r[i-1].right<=box.left+1)}'))
+    activity_shot('30-days')
+    # Force a refresh failure: the last success remains clearly stale, not a new success.
+    mode['fail']=('GET',history_path);activity().get_by_role('button',name='Refresh page counts',exact=True).click()
+    expect(activity().get_by_role('alert')).to_contain_text('Synthetic count read unavailable');activity_shot('read-error')
+    activity().get_by_role('button',name='Refresh page counts',exact=True).click();expect(activity().get_by_role('alert')).to_have_count(0);expect(metric('Received total')).to_have_text('540')
+    mode['activityWrongSource']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
+    expect(activity().get_by_role('alert')).to_contain_text('does not match this saved package');expect(metric('Received total')).to_have_text('540')
+    check(f'{width}: a foreign-site detail cannot replace this package last verified totals')
+    activity().get_by_role('button',name='Refresh page counts',exact=True).click();expect(activity().get_by_role('alert')).to_have_count(0)
+    mode['activityLimit']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
+    expect(activity().get_by_role('alert')).to_contain_text('limit reached');activity_shot('limited')
+    mode['pendingStop']=True;activity().get_by_role('button',name='Refresh page counts',exact=True).click()
+    expect(activity()).to_contain_text('stop');expect(metric('Received total')).to_have_text('540')
+    activity().get_by_role('button',name='Refresh page counts',exact=True).click();expect(metric('Received total')).to_have_text('540')
+    select_package(alpha['stopped']);expect(activity()).to_contain_text('Collection stopped');expect(metric('Received total')).to_have_text('13')
+    activity_shot('stopped')
+    select_package(alpha['scheduled']);expect(activity()).to_contain_text('Scheduled');expect(metric('Received total')).to_have_text('—');expect(trend()).to_contain_text('not zero site traffic')
+    select_package(alpha['expired']);expect(activity()).to_contain_text('Collection period ended');expect(trend()).to_contain_text('daily history has expired');expect(metric('Received total')).to_have_text('—')
+    activity_shot('expired')
+    select_package(alpha['boundary']);expect(metric('Received total')).to_have_text('2');expect(metric('Assigned A')).to_have_text('1');expect(metric('Assigned B')).to_have_text('1')
+    trend().get_by_text('Daily values for the selected period',exact=True).click()
+    expect(trend().get_by_role('row',name=re.compile('^'+fixture['activityBoundaryDate']))).to_contain_text('Received data')
+    trend().get_by_text('Daily values for the selected period',exact=True).click()
+    check(f'{width}: a real exactly-at-midnight-end receipt remains visible after collection ends')
+    # Losing registration after index discovery must show unknown rather than zero.
+    send('/__qa/lose-registration','POST',json.dumps({'collectionId':alpha['empty']['collectionId']}))
+    select_package(alpha['empty']);expect(activity()).to_contain_text('Registration unconfirmed');expect(activity().get_by_role('group',name='Received page history',exact=True)).to_have_count(0)
+    check(f'{width}: missing registration is unavailable, never a zero-valued graph')
+    select_package(alpha['history']);expect(metric('Received total')).to_have_text('60')
+    # Late Alpha responses cannot overwrite a newly selected Beta site.
+    mode['hold']=('GET',history_path);activity().get_by_role('button',name='Refresh page counts',exact=True).click();pending,snapshot=take_held(page)
+    menu=page.get_by_role('button',name='Menu',exact=True)
+    if menu.is_visible():menu.click()
+    page.locator('.site-link').filter(has_text='beta-site.example.invalid').click()
+    select_package(beta['history']);expect(metric('Received total')).to_have_text('60')
+    fulfill(pending,snapshot);page.wait_for_timeout(50);expect(trend()).to_contain_text(beta['history']['testId']);expect(trend()).not_to_contain_text(alpha['history']['testId'])
+    check(f'{width}: late detail response cannot cross selected site/package identity')
+    requests_before_measurement=requests[request_start:]
+    assert all(r['method']=='GET' for r in requests_before_measurement),requests_before_measurement
+    assert not any(r['path'] in ['/api/publishers/alpha-site/ab-tests','/api/publishers/beta-site/ab-tests'] for r in requests_before_measurement),requests_before_measurement
+    check(f'{width}: Overview performs bounded reads without source-manifest listing or configuration mutations')
+    trend().get_by_role('button',name='30 days',exact=True).click();expect(metric('Received total')).to_have_text('540')
+    activity().get_by_role('button',name='Open Measurement',exact=True).click()
+    measurement=page.get_by_role('region',name='Received page assignments',exact=True)
+    expect(measurement).to_contain_text(beta['history']['testId'])
+    measured_trend=measurement.get_by_role('group',name='Received page history',exact=True)
+    measured_trend.get_by_role('button',name='30 days',exact=True).click();expect(metric('Received total',measured_trend)).to_have_text('540')
+    measured_trend.get_by_role('button',name='7 days',exact=True).click();expect(metric('Received total',measured_trend)).to_have_text('60')
+    check(f'{width}: Open Measurement preserves the selected package and yields identical period totals')
+    # Index failures and foreign-site payloads are distinct from an empty account.
+    for kind in ['failure','foreign','empty']:
+     if kind=='failure':mode['fail']=('GET','/api/publishers/alpha-site/ab-tests/page-counts')
+     elif kind=='foreign':mode['activityForeign']=True
+     else:mode['activityEmpty']=True
+     page.goto(origin+'/?section=publishers&publisher=measurement-publisher&site=alpha-site&tab=overview')
+     if kind=='empty':
+      expect(activity()).to_contain_text('No registered page-counting packages');expect(activity().get_by_role('group',name='Received page history',exact=True)).to_have_count(0)
+     else:
+      expect(activity().get_by_role('alert')).to_be_visible();expect(activity()).not_to_contain_text('No registered page-counting packages')
+      activity().get_by_role('button',name='Retry packages',exact=True).click();expect(activity().get_by_label('Saved package',exact=True)).to_be_enabled()
+     activity_shot('index-'+kind)
+    inspect=json.loads(base64.b64decode(send('/__qa/inspect')['body']));check(f'{width}: Overview and chart interactions preserve source packages and app configuration',inspect['applicationDataUnchanged'] and inspect['originalObjectsUnchanged'] and inspect['outboundRequests']==0)
     page.close()
   finally:browser.close()
  assert not external,external

@@ -131,7 +131,29 @@ const notes=[
   'The operator selected this counting population independently of advertising CMP. This feature does not change permission to serve ads.',
   'Page RPM, uplift and a winner remain unavailable; GAM scope and revenue cohort are not verified by these counts.',
 ];
-function detailBase(config,status,stoppedAt=null){return {supported:Boolean(config),collection:config,status,coverage:'unknown',revenueReady:false,totals:{A:emptyPageCountTotals(),B:emptyPageCountTotals()},days:[],outcomes:{A:{executedA:0,executedB:0,notObserved:0},B:{executedA:0,executedB:0,notObserved:0}},notes:[...notes],limits:{receivedPerDay:L.receivedPerDay,pageHours:L.pageHours,dailyDays:L.dailyDays,assignmentAgeMs:L.assignmentAgeMs,saturatedDays:[]},stoppedAt};}
+const collectionStatus=(row,now)=>row.stopped_at!==null?'stopped':now<row.starts_at?'scheduled':now>row.ends_at?'ended':'active';
+function detailBase(config,status,stoppedAt=null,now=Date.now()){return {supported:Boolean(config),collection:config,status,asOf:new Date(now).toISOString(),coverage:'unknown',revenueReady:false,totals:{A:emptyPageCountTotals(),B:emptyPageCountTotals()},days:[],outcomes:{A:{executedA:0,executedB:0,notObserved:0},B:{executedA:0,executedB:0,notObserved:0}},notes:[...notes],limits:{receivedPerDay:L.receivedPerDay,pageHours:L.pageHours,dailyDays:L.dailyDays,assignmentAgeMs:L.assignmentAgeMs,saturatedDays:[]},stoppedAt};}
+/** Private overview index. The caller supplies bounded, verified non-trashed R2
+ * summaries. No saved summary/record is rewritten and GET never initializes schema. */
+export async function readPageCountCollections(env,{site,tests,now=Date.now()}){
+  check(SITE.test(site)&&Array.isArray(tests)&&tests.length<=500&&tests.every(test=>ABX.test(test?.id??'')&&TEST.test(test?.testId??'')&&HASH.test(test?.zipSha256??'')&&typeof test.name==='string'&&typeof test.createdAt==='string'),422,'Use the saved packages of one site.');
+  const detail={supported:true,site,asOf:new Date(now).toISOString(),collections:[]};
+  const db=dbOf(env);
+  if(!tests.length)return detail;
+  if(!await pageCountSchemaReady(db))return detail;
+  const summaries=new Map(tests.map(test=>[test.id,test]));
+  const {results}=await db.prepare('SELECT * FROM abpc_collections WHERE site=? AND record_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC,id LIMIT 501').bind(site,JSON.stringify([...summaries.keys()])).all();
+  check(results.length<=tests.length,409,'Registered page-count packages are ambiguous.');
+  const seen=new Set();
+  for(const row of results){
+    const summary=summaries.get(row.record_id),config=await verifyCollection(row);
+    check(summary&&row.site===site&&row.test_id===summary.testId&&row.zip_sha256===summary.zipSha256&&HASH.test(row.record_sha256??'')&&!seen.has(row.record_id),409,'A registered page-count package differs from its saved package.');
+    seen.add(row.record_id);
+    detail.collections.push({id:config.id,experimentId:row.record_id,versionId:summary.testId,name:summary.name,createdAt:summary.createdAt,timeZone:config.timeZone,startsAt:config.startsAt,endsAt:config.endsAt,status:collectionStatus(row,now),stoppedAt:row.stopped_at===null?null:new Date(row.stopped_at).toISOString()});
+  }
+  detail.collections.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.experimentId.localeCompare(b.experimentId));
+  return detail;
+}
 function recordContext(record,recordSha256,site){check(record?.site===site&&ABX.test(record.id)&&HASH.test(recordSha256??''),404,'A saved site-scoped test is required.');}
 function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
 async function registeredRow(env,{site,record,recordSha256}){
@@ -146,11 +168,11 @@ async function registeredRow(env,{site,record,recordSha256}){
 export async function readPageCounts(env,{site,record,recordSha256,now=Date.now()}){
   const context=await registeredRow(env,{site,record,recordSha256});
   const source=sourceProjection(record,recordSha256);
-  if(!context)return {...detailBase(null,'unsupported'),source,reason:'This saved ZIP has no page-counting instrumentation. Create a new counted built-in test.'};
+  if(!context)return {...detailBase(null,'unsupported',null,now),source,reason:'This saved ZIP has no page-counting instrumentation. Create a new counted built-in test.'};
   const {db,config,row}=context;
-  if(!row)return {...detailBase(config,'unregistered'),source};
+  if(!row)return {...detailBase(config,'unregistered',null,now),source};
   await prunePageCounts(env,{now});
-  const status=row.stopped_at!==null?'stopped':now<row.starts_at?'scheduled':now>row.ends_at?'ended':'active',detail={...detailBase(config,status,row.stopped_at===null?null:new Date(row.stopped_at).toISOString()),source};
+  const status=collectionStatus(row,now),detail={...detailBase(config,status,row.stopped_at===null?null:new Date(row.stopped_at).toISOString(),now),source};
   const result=await db.prepare('SELECT * FROM abpc_daily WHERE collection_id=? AND expires_at>? ORDER BY received_date,assigned LIMIT 184').bind(config.id,now).all(),days=new Map();
   for(const daily of result.results){
     check(daily.assigned==='A'||daily.assigned==='B',409,'The stored assignment group is invalid.');

@@ -22,6 +22,7 @@ import SiteTestPagePanel from './components/SiteTestPagePanel';
 import MockupBuilderPanel from './components/MockupBuilderPanel';
 import MonitoringReadonlyPanel from './components/MonitoringReadonlyPanel';
 import SiteMeasurementPanel from './components/SiteMeasurementPanel';
+import SitePageActivityPanel from './components/SitePageActivityPanel';
 import type {
   HealthResponse,
   PublisherAccount,
@@ -392,6 +393,8 @@ export default function App() {
   function renderOverview() {
     return (
       <section className="content-grid">
+        {site?<SitePageActivityPanel publisherId={site.id} onOpenMeasurement={experimentId=>{setMeasurementEntry(experimentId?{siteId:site.id,experimentId}:null);setActiveTab('Measurement');}}/>:null}
+
         <article className="panel overview-panel">
           <div className="panel-heading">
             <div>
