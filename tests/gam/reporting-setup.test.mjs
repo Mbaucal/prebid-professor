@@ -261,6 +261,45 @@ test('ad-plan inactive reporting conflicts identify the entity and recover the s
   }
 });
 
+test('prior confirmed key/value retry keeps pending later checks distinct from a failed current read',async()=>{
+  const f=await setup();seedReporting(f);
+  let j=await ready(f,prebidPlan());const jobId=j.id;
+  const key=f.db.key.find(row=>row.name==='Variant');
+  const parent=f.db.key.find(row=>row.name==='aq_bid_origin');
+  const value=f.db.value.find(row=>row.customTargetingKeyId===parent.id&&row.name==='cached');
+  key.status=value.status='INACTIVE';
+  j=await review(f,await action(f,j,'review',{retry:true}));
+  assert.equal(j.canStart,false);assert(j.conflictCount>0);
+  assert(j.blockedCount>0,'inactive parent blocks its dependent values');
+  key.status=value.status='ACTIVE';
+  j=await action(f,j,'review',{retry:true});
+  assert.equal(j.status,'reviewing');assert.equal(j.phase,'Orderi');
+  assert(j.unverifiedCount>0,'later key/value phases still require a fresh read');
+  assert.equal(j.error,'','pending previous references are not a failed current advertiser read');
+  assert.equal(j.canStart,false);
+  const rejected=await request(f,`/line-items/jobs/${j.id}/start`,{confirm:true,confirmNetwork:'123456'});
+  assert.equal(rejected.status,409);assert.equal(f.writes.length,0);
+
+  const original=f.traffic.byIds.bind(f.traffic);let failedReads=0;
+  f.traffic.byIds=async(kind,...args)=>{
+    if(kind==='key'&&failedReads++===0)throw new GamError('Synthetic current read failure',502);
+    return original(kind,...args);
+  };
+  j=await review(f,j);
+  assert.equal(j.phase,'Key-value ključevi');assert(j.unverifiedCount>0);
+  assert.match(j.error,/Synthetic current read failure/);
+  assert.equal(j.canStart,false);assert.equal(f.writes.length,0);
+  f.traffic.byIds=original;
+  j=await review(f,await action(f,j,'review',{retry:true}));
+  assert.equal(j.id,jobId);assert.equal(j.status,'ready');assert.equal(j.canStart,true);
+  assert.equal(j.error,'');assert.equal(j.verificationCount,0);
+  const saved=storedJob(f,jobId).value;
+  for(const [ref,id] of [['key:Variant',key.id],['value:aq_bid_origin:cached',value.id]]){
+    assert.equal(saved.refs[ref].id,id);assert.equal(saved.refs[ref].state,'existing');
+  }
+  assert.equal(f.writes.length,0,'all rechecks remain read-only with original IDs');
+});
+
 test('reporting inactivity guidance does not mask ambiguous, archived or incompatible entities',async()=>{
   for(const problem of ['duplicate','archived','matchType','ordinary-key']) {
     const f=await setup();seedReporting(f);
