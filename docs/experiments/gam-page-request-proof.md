@@ -71,3 +71,28 @@ unfilled requests still needs verification in the target network. The count
 would describe documents reaching the marked GAM request, not all site visits
 or a certified A/B population. Keep the whole-cohort revenue report free of the
 `first` filter.
+
+## Reproduce and interpret the local result
+
+```sh
+node --test tests/gam/page-request-probe.test.mjs
+python scripts/verify-gam-page-request-probe.py --width 1440
+python scripts/verify-gam-page-request-probe.py --width 390 --case normal-refresh-lazy-duplicate --case immediate-same-slot
+```
+
+The native verifier writes `.generated/gam-page-request-probe/result-<width>.json`.
+The initial local run passed 10 unit checks and 13 desktop/2 core mobile native
+scenarios. The native results intentionally retain `productionReady: false` and
+list the unsupported all-targeting-APIs-broken case. A passed diagnostic failure
+case does not mean its count is reliable.
+
+Observed outgoing slot markers with the pinned GPT:
+
+| Mechanism | Initial/queued requests | Later refresh |
+| --- | --- | --- |
+| Retained marker, negative control | `Billboard=first`, `P1=other` | `Billboard=first` again |
+| Consume on native return, immediate same-slot refresh | GPT cancels queued Billboard; `P1=other`, then `Billboard=other` | No first reaches the wire |
+| Pending until native request event | Same cancellation: `P1=other`, then `Billboard=first` | `Billboard=other` |
+
+Thus `first` identifies the one reserved request that reached the wire; it need
+not be the chronologically earliest network request after GPT coalescing.
