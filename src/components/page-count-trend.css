@@ -1,0 +1,31 @@
+.page-count-trend{min-width:0;margin:18px 0;padding:16px;border:1px solid #d7dfec;border-radius:10px;background:#fff;color:#233442}
+.page-count-trend-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.page-count-trend-heading h4{margin:0;font-size:17px}
+.page-count-trend-periods{display:flex;gap:6px}
+.page-count-trend-periods button{min-height:36px;padding:7px 12px;border:1px solid #c8d2e1;border-radius:7px;background:#fff;color:#233442;font:inherit;font-weight:600;cursor:pointer}
+.page-count-trend-periods button[aria-pressed=true]{background:#eef5fc;border-color:#2875aa;color:#175781}
+.page-count-trend-periods button:focus-visible{outline:2px solid #175781;outline-offset:2px}
+.page-count-trend-scope,.page-count-trend-note{font-size:13px;line-height:1.5;color:#52647a;overflow-wrap:anywhere}
+.page-count-trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.page-count-trend-metrics>div{min-width:0;padding:12px;border-radius:8px;background:#f3f6fa}
+.page-count-trend-metrics :is(dt,dd){margin:0;overflow-wrap:anywhere}
+.page-count-trend-metrics dt{font-size:12px;color:#52647a;line-height:1.4}
+.page-count-trend-metrics dd{font-size:23px;font-weight:700;margin-top:4px}
+.page-count-trend-figure{margin:16px 0 8px;min-width:0}
+.page-count-trend-figure svg{display:block;width:100%;height:auto;max-width:100%;overflow:visible}
+.page-count-trend-figure text{font-family:inherit;font-size:14px;fill:#52647a}
+.page-count-trend-grid{stroke:#dfe5ed;stroke-width:1}
+.page-count-trend-a,.page-count-trend-key-a{fill:#db6f1c;background:#db6f1c}
+.page-count-trend-b,.page-count-trend-key-b{fill:#2479b4;background:#2479b4}
+.page-count-trend-missing,.page-count-trend-key-gap{fill:#edf0f4;background:#edf0f4}
+.page-count-trend-limited{fill:none;stroke:#99630e;stroke-width:2;stroke-dasharray:5 4}
+.page-count-trend-figure figcaption{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;line-height:1.5}
+.page-count-trend-figure figcaption span{display:inline-flex;align-items:center;gap:6px}
+.page-count-trend-figure figcaption i{width:12px;height:12px;display:inline-block;border-radius:2px}
+.page-count-trend-warning{padding:10px 12px;border:1px solid #e4b668;border-radius:8px;background:#fff7e6;color:#6c490e;overflow-wrap:anywhere}
+.page-count-trend-table summary{cursor:pointer;font-size:13px;font-weight:600;line-height:1.5}
+.page-count-trend-table>div{max-width:100%;overflow:auto;margin-top:10px;border:1px solid #d7dfec;border-radius:8px}
+.page-count-trend-table table{border-collapse:collapse;width:100%;min-width:360px;font-size:13px}
+.page-count-trend-table caption{text-align:left;padding:10px 12px;color:#52647a}
+.page-count-trend-table :is(th,td){padding:9px 10px;border-top:1px solid #e2e7ef;text-align:left;line-height:1.4}
+@media(max-width:600px){.page-count-trend{padding:12px}.page-count-trend-metrics{gap:6px}.page-count-trend-metrics>div{padding:9px 7px}.page-count-trend-metrics dd{font-size:20px}.page-count-trend-table table{min-width:320px}}

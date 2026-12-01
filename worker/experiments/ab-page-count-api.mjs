@@ -1,6 +1,6 @@
 import {PAGE_COUNT_ENDPOINT,PAGE_COUNT_LIMITS, pageCountFail as fail} from './ab-page-count-contracts.mjs';
-import {receivePageCount,pageCountOriginAllowed,readPageCounts,registerSavedPageCounts} from './ab-page-count-store.mjs';
-import {readAbTest} from './ab-store.mjs';
+import {receivePageCount,pageCountOriginAllowed,readPageCounts,readPageCountCollections,registerSavedPageCounts} from './ab-page-count-store.mjs';
+import {readAbTest,listAbTests} from './ab-store.mjs';
 import {readPageCountStop,savePageCountStop} from './ab-page-count-stop.mjs';
 const baseHeaders={'cache-control':'private, no-store','content-type':'application/json; charset=utf-8','x-content-type-options':'nosniff','vary':'Origin'};
 const response=(value,status=200,origin=null,extra={})=>Response.json(value,{status,headers:{...baseHeaders,...(origin?{'access-control-allow-origin':origin}:{}),...extra}});
@@ -32,7 +32,16 @@ export async function pageCountIntakeResponse(request,env,{now=Date.now()}={}){
 }
 /** Caller owns sign-in, same-origin mutation checks and site existence. */
 export async function pageCountPrivateResponse(request,env,{site,bucket,base,actor,readVersion,now=Date.now()}){
-  const url=new URL(request.url),rest=url.pathname.slice(base.length);
+  const url=new URL(request.url);if(!url.pathname.startsWith(base+'/'))return null;
+  const rest=url.pathname.slice(base.length);
+  if(rest==='/page-counts'){
+    if(request.method!=='GET')return response({error:'Method not allowed.'},405,null,{allow:'GET'});
+    if(url.search)return response({error:'Unknown page-count query.'},400);
+    try{
+      const {tests}=await listAbTests(bucket,site);
+      return response(await readPageCountCollections(env,{site,tests,now}));
+    }catch(error){return response({error:[400,404,409,422,503].includes(error?.status)?error.message:'Page-count packages could not be read. Retry.'},[400,404,409,422,503].includes(error?.status)?error.status:503);}
+  }
   if(!/^\/abx-[a-f0-9]{64}\/measurement\/page-counts(?:\/|$)/.test(rest))return null;
   const match=rest.match(/^\/(abx-[a-f0-9]{64})\/measurement\/page-counts(?:\/(export\.json|stop|register))?$/);
   if(!match)return response({error:'Page-count route not found.'},404);
