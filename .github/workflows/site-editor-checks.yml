@@ -84,7 +84,7 @@ jobs:
       - name: 3.23.0 bid caching, package QA and the policy in the whole generated ads.min.js (node:vm, synthetic bids)
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime323-package-qa.test.mjs tests/runtime/bid-cache323.test.mjs tests/runtime/bid-cache-eligibility.test.mjs
       - name: Combined admission, request reporting and immutable-source regressions
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime324*.test.mjs tests/runtime/bid-cache324.test.mjs tests/runtime/bid-cache3251.test.mjs tests/runtime/runtime325*.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime324*.test.mjs tests/runtime/bid-cache324.test.mjs tests/runtime/bid-cache3251.test.mjs tests/runtime/runtime325*.test.mjs tests/runtime/runtime327*.test.mjs
       - name: Adaptive timeout policy, native watchdog, MAIN and isolated TEST package boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/adaptive-auction-timeout-qa.test.mjs tests/runtime/adaptive-auction-timeout-readiness-qa.test.mjs tests/runtime/adaptive-timeout-integration.test.mjs
       - name: Verify audited 3.22.x composition, lazy auction ownership and immutable history
