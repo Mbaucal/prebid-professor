@@ -114,6 +114,13 @@ export function createGamPageRequestMarker(win, {owns} = {}) {
       try { before(service, list); } catch (_) { lockOut(); }
       try { return original.call(service, list, options); }
       catch (error) { lockOut(); throw error; }
+      finally {
+        // GPT snapshots targeting for this invocation before refresh returns.
+        // Keep the reservation pending until its request event, but remove the
+        // live first value so a retained raw native refresh cannot repeat it.
+        // A queued same-slot managed call restores first while still pending.
+        reset();
+      }
     },
     snapshot() { return {schemaVersion: 2, claimed: state.phase !== 'idle' && state.phase !== 'unavailable', phase: state.phase,
       taggingFailed: state.taggingFailed, resetFailed: state.resetFailed}; },
