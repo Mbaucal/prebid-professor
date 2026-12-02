@@ -42,6 +42,7 @@ import {dirname, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parse} from 'acorn';
 import {build, transformSync} from 'esbuild';
+import {verifyActiveCompiler} from '../../scripts/verify-active-compiler.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const repoPath = file => relative(root, file).replaceAll('\\', '/');
@@ -58,19 +59,29 @@ function wranglerConfigs(directory = '.') {
   return found.sort();
 }
 const configs = wranglerConfigs();
+// This exact third-party bundle replaces the node_modules compiler dependency.
+// Reproduce every source/package byte before giving it the same dependency boundary.
+await verifyActiveCompiler(root);
+const attestedCompiler = 'vendor/terser-compatible-security/index.mjs';
 const productionEntry = repoPath(resolve(root, JSON.parse(readFileSync(resolve(root, 'wrangler.jsonc'), 'utf8')).main));
 const entries = [...new Set(configs.map(config =>
   repoPath(resolve(root, dirname(config), JSON.parse(readFileSync(resolve(root, config), 'utf8')).main))))];
 const graphs = new Map();
 for (const entry of entries) {
+  const aliases = configs.filter(path => repoPath(resolve(root, dirname(path), JSON.parse(readFileSync(resolve(root,path),'utf8')).main)) === entry)
+    .map(path => Object.fromEntries(Object.entries(JSON.parse(readFileSync(resolve(root,path),'utf8')).alias ?? {})
+      .map(([name,target]) => [name,resolve(root,dirname(path),target)])));
+  for (const alias of aliases) assert.deepEqual(alias,aliases[0],`${entry} has inconsistent executable aliases across its Wrangler configurations`);
   const result = await build({absWorkingDir: root, entryPoints: [entry], bundle: true, write: false, metafile: true, format: 'esm', platform: 'neutral',
-    mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent'});
+    alias: aliases[0], mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent'});
   graphs.set(entry, new Set(Object.keys(result.metafile.inputs)));
 }
 /** Repository source files bundled into a Worker entry (dependencies excluded). */
 const workerFiles = [...new Set([...graphs.values()].flatMap(graph => [...graph]))]
   .filter(path => !path.split('/').includes('node_modules') && /\.(?:[cm]?js|jsx|tsx?)$/.test(path)).sort();
 const inWorker = new Set(workerFiles);
+// All other vendor/application modules retain the strict source serialization scan.
+const applicationWorkerFiles = workerFiles.filter(path => path !== attestedCompiler);
 
 const nativeText = Function.prototype.toString;
 // Recorded before any Worker module loads: a bundled module that serializes a
@@ -440,10 +451,16 @@ function serializationSites(files, {strict}) {
   return {sites, refused, unproven};
 }
 
+test('the exact verified compiler dependency stays in the actual Worker graph without legacy Terser', () => {
+  assert(graphs.get(productionEntry).has(attestedCompiler));
+  assert(![...graphs.get(productionEntry)].some(path => /(?:^|\/)node_modules\/terser(?:\/|$)/.test(path)));
+  assert.deepEqual(workerFiles.filter(path => !applicationWorkerFiles.includes(path)), [attestedCompiler]);
+});
+
 test('every function serialized by a Worker-bundled file is listed for a canonical-text installer', () => {
   // The scan follows the bundles, not a directory list.
   for (const prefix of ['worker/', 'shared/', 'scripts/', 'vendor/', '.generated/']) assert(workerFiles.some(path => path.startsWith(prefix)), `no ${prefix} file in the Worker graph`);
-  const {sites, refused, unproven} = serializationSites(workerFiles, {strict: true});
+  const {sites, refused, unproven} = serializationSites(applicationWorkerFiles, {strict: true});
   const problems = [...refused];
   for (const {file, how, fn} of sites) {
     if (!fn.name) problems.push(`${file} ${how} ${fn.local}: not exported from ${fn.path}, so no installer can reach it; export it and list it in worker/runtime-canonical/functions.mjs`);
@@ -491,7 +508,7 @@ const pathFilter = glob => new RegExp('^' + glob.split('**').map(part => part.sp
 
 test('each Worker entry imports first the installer for every serialized function it bundles', () => {
   assert(entries.includes(productionEntry) && entries.includes('worker/test-workspace/index.mjs'), `Worker entries: ${entries.join(', ')}`);
-  const {sites} = serializationSites(workerFiles, {strict: false});
+  const {sites} = serializationSites(applicationWorkerFiles, {strict: false});
   for (const [entry, graph] of graphs) {
     const bundled = sites.filter(({file}) => graph.has(file.replace(/:\d+$/, '')));
     // A Worker that serializes nothing (the ops/test-worker bootstrap shell) needs no installer.

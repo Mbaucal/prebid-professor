@@ -44,13 +44,14 @@ jobs:
       - name: Verify default command guards without remote operations
         run: node --experimental-strip-types --test tests/runtime/local-toolchain.test.mjs tests/runtime/admin-toolchain.test.mjs tests/runtime/local-server-response.test.mjs
 
+      - name: Build dashboard and Worker
+        run: npm run build
+
       - name: Verify fixed active compiler and strict advisory guards
         run: |
           node scripts/verify-active-compiler.mjs
           node --test tests/security/active-compiler-audit.mjs tests/security/active-compiler-receipts.mjs tests/security/*.test.mjs
-
-      - name: Build dashboard and Worker
-        run: npm run build
+          TESSERA_TEST_TOOLCHAIN=isolated node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-active-compiler-generation-receipts.mjs
 
       - name: Verify default local servers on loopback
         run: node scripts/verify-default-local-servers.mjs
