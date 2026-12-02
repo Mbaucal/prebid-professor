@@ -344,7 +344,9 @@ with sync_playwright() as p:
     expect(page.get_by_role('heading',name='Koji ključevi su ti potrebni?',exact=True)).to_be_visible()
     preview=page.get_by_role('button',name='Proveri izabrane key-values u GAM-u',exact=True)
     expect(preview).to_be_enabled()
-    assert page.get_by_role('checkbox',name='Uključi ključ ',exact=False).count()==14
+    assert page.get_by_role('checkbox',name='Uključi ključ ',exact=False).count()==15
+    expect(page.get_by_role('checkbox',name='Uključi ključ aq_page_request',exact=True)).not_to_be_checked()
+    expect(page.locator('.gam-kv-selected-count')).to_have_text('14 ključeva · 283 vrednosti')
     page.screenshot(path=str(out/f'tab-{width}.png'),full_page=False)
     page.get_by_role('button',name='Poništi izbor',exact=True).click();expect(preview).to_be_disabled()
     page.get_by_role('checkbox',name='Uključi ključ aq_bid_origin',exact=True).check()
