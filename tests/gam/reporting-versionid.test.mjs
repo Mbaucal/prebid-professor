@@ -56,7 +56,7 @@ const savedKey=id=>`api-integrations/gam/line-items/v1/jobs/${id}.json`;
 test('catalog exposes selectable predefined VersionId without fake/default values or another numeric open key',async()=>{
   const f=trafficFixture();f.client.network=async()=>assert.fail('Catalog is read-only and needs no Google connection');
   const response=await request(f,'/key-values/catalog');assert.equal(response.status,200);
-  assert.equal(response.data.keys.length,14);
+  assert.equal(response.data.keys.length,15);
   assert.deepEqual(response.data.keys.find(row=>row.key==='VersionId'),{
     key:'VersionId',type:'PREDEFINED',reportableType:'ON',values:[],openDomain:false,valueInput:'version-id'});
   assert.deepEqual(OPEN_REPORTING_KEYS,['refresh_count','refresh_interval','aq_bid_count','aq_bidder_count']);

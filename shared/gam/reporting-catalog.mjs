@@ -2,8 +2,10 @@ import {GamError} from './plan.mjs';
 import {normalizeCountry} from '../geo-country.mjs';
 import {reportingContract} from '../../worker/runtime-reporting-v1/contract.mjs';
 import {requestReportingContract} from '../../worker/runtime-325/contract.mjs';
+import {pageRequestReportingContract} from '../../worker/runtime-327/contract.mjs';
 
 export const REPORTING_PROFILE = 'ads-js-3.25';
+export const STANDALONE_REPORTING_PROFILE = 'ads-js-3.27';
 export const OPEN_REPORTING_KEYS = Object.freeze([
   'refresh_count','refresh_interval','aq_bid_count','aq_bidder_count',
 ]);
@@ -35,15 +37,17 @@ function additionalValues(value) {
 }
 
 /** A saved plan owns this materialized catalog; older jobs are never upgraded. */
-export function reportingSetup(extra, selection) {
+function materializeReporting(extra, selection, includePageRequest) {
   const additional=additionalValues(extra);
   const definitions={...reportingContract.keys,...requestReportingContract.keys,
-    geo_country:{values:COUNTRIES},Variant:{values:['A','B']},TestId:{values:[],valueInput:'test-id'},VersionId:{values:[],valueInput:'version-id'}};
-  const catalog={schemaVersion:1,profile:REPORTING_PROFILE,keys:Object.entries(definitions).map(([key,definition])=>{
+    geo_country:{values:COUNTRIES},Variant:{values:['A','B']},TestId:{values:[],valueInput:'test-id'},VersionId:{values:[],valueInput:'version-id'},
+    ...(includePageRequest?pageRequestReportingContract.keys:{})};
+  const catalog={schemaVersion:1,profile:includePageRequest?STANDALONE_REPORTING_PROFILE:REPORTING_PROFILE,keys:Object.entries(definitions).map(([key,definition])=>{
     const openDomain=OPEN_REPORTING_KEYS.includes(key);
     const values=openDomain?[...new Set([...seeds[key],...(additional[key]??[])])]:[...definition.values];
     return {key,type:openDomain?'FREEFORM':'PREDEFINED',reportableType:'ON',values,openDomain,
-      ...(definition.valueInput?{valueInput:definition.valueInput}:{})};
+      ...(definition.valueInput?{valueInput:definition.valueInput}:{}),
+      ...(key==='aq_page_request'?{defaultSelected:false,runtimeVersion:'3.27.0'}:{})};
   })};
   if(selection===undefined)return catalog;
   if(!Array.isArray(selection)||!selection.length||selection.length>catalog.keys.length)
@@ -92,7 +96,18 @@ export function reportingSetup(extra, selection) {
     fail('Dodatne reporting vrednosti zahtevaju izabran odgovarajući ključ.');
   if([...selected.values()].filter(key=>key.openDomain).reduce((count,key)=>count+key.values.length,0)>4000)
     fail('Najviše 4.000 numeričkih reporting vrednosti ukupno.');
-  return {...catalog,keys:catalog.keys.filter(key=>selected.has(key.key)).map(key=>selected.get(key.key))};
+  return {...catalog,profile:includePageRequest&&selected.has('aq_page_request')?STANDALONE_REPORTING_PROFILE:REPORTING_PROFILE,
+    keys:catalog.keys.filter(key=>selected.has(key.key)).map(key=>selected.get(key.key))};
+}
+
+/** Ordinary ad plans keep their original materialized reporting requirements. */
+export function reportingSetup(extra, selection) {
+  return materializeReporting(extra,selection,false);
+}
+
+/** Current selectable catalog; optional runtime keys require an explicit choice. */
+export function reportingCatalog(extra, selection) {
+  return materializeReporting(extra,selection,true);
 }
 
 /** Key/value-only setup can prepare an existing network without an ad plan. */
@@ -105,5 +120,5 @@ export function reportingOnlyPlan(networkCode, extra, selection, writePolicy) {
     namePrefix:'GAM reporting',type:'REPORTING',costType:'',
     goal:{goalType:'NONE',unitType:'IMPRESSIONS',units:0},start:null,end:null,
     counts:{lineItems:0,orders:0,creatives:0,associations:0},
-    reporting:{...reportingSetup(extra,selection),writePolicy:'add_only'}};
+    reporting:{...(selection===undefined?reportingSetup(extra):reportingCatalog(extra,selection)),writePolicy:'add_only'}};
 }

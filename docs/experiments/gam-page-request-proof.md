@@ -1,5 +1,15 @@
 # GAM first-request marker: offline proof (MBA-473)
 
+**Historical prototype, superseded for runtime integration.** The pending/event
+policy below passed its bounded local matrix but failed a later full generated
+runtime test: a publisher listener registered earlier could reenter public
+`refresh()` before the marker listener and emit two `first` requests. Its
+generic exact-one/coalescing claims are not production guarantees. The 3.27
+candidate instead consumes one initial-attempt reservation before the native
+call and cleans it in `finally`; canceled/coalesced attempts may yield zero.
+See [the 3.27 reporting guide](../gam-initial-request327.md). The unregistered
+prototype and its tests remain historical proof, not the shipping algorithm.
+
 This is an unregistered local prototype. No shipping runtime, loader, saved ZIP,
 GAM catalog, site configuration or account is changed. It does not yet provide a
 page count in a publisher's GAM reports.
