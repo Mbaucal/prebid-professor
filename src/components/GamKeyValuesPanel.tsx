@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type CatalogKey = {key:string;type:string;reportableType:string;values:string[];openDomain:boolean;valueInput?:'test-id'|'version-id'};
+type CatalogKey = {key:string;type:string;reportableType:string;values:string[];openDomain:boolean;valueInput?:'test-id'|'version-id';defaultSelected?:boolean;runtimeVersion?:string};
 type Catalog = {schemaVersion:number;profile:string;keys:CatalogKey[]};
 type Pick = {enabled:boolean;values:string[];extra:string};
 type Outcome = 'created'|'existing'|'updated'|'new'|'update'|'unverified'|'blocked'|'conflict'|'pending';
@@ -26,6 +26,7 @@ const descriptions:Record<string,string> = {
   aq_bid_origin:'Poreklo glavnog bida poslatog GAM-u: svež, keširan ili bez bida.',
   aq_first_request:'Vreme od otvaranja stranice do prvog GAM zahteva.',
   aq_consent_wait:'Vreme čekanja na CMP odluku; timeout označava prekoračen podešeni rok.',
+  aq_page_request:'Označeni početni display GAM zahtev: first jednom po dokumentu, other za kasnije zahteve (ads.js 3.27.0+). TakeOver, Interstitial i zaštitni slotovi ne dobijaju first. Otkazani zahtev može izostati iz brojanja; ovo nije ukupan broj pregleda stranica.',
   aq_timed_out:'Da li je aukcija dostigla svoj rok čekanja.',
   aq_bid_count:'Broj raspoloživih bidova u aukciji.',
   aq_bidder_count:'Broj biddera sa raspoloživim bidom.',
@@ -48,8 +49,8 @@ const issues = (j:Job) => Boolean(j.conflictCount||j.verificationCount||j.unveri
 const completed = (j:Job) => j.status==='completed'&&!j.awaitingCheck&&!j.error&&!issues(j);
 const addOnly = (j:Job) => j.mode==='reporting'&&j.reporting?.writePolicy==='add_only'&&j.executionAllowed===true;
 const closable = (j:ActiveJob) => j.canClosePreview===true&&!j.awaitingCheck&&['reviewing','ready'].includes(j.status)&&Object.values(j.counts).every(count=>count.created===0);
-const freshPicks = (catalog:Catalog, enabled:(key:string)=>boolean=()=>true):Record<string,Pick> =>
-  Object.fromEntries(catalog.keys.map(key=>[key.key,{enabled:enabled(key.key),values:[...key.values],extra:''}]));
+const freshPicks = (catalog:Catalog, enabled?:(key:string)=>boolean):Record<string,Pick> =>
+  Object.fromEntries(catalog.keys.map(key=>[key.key,{enabled:enabled?enabled(key.key):key.defaultSelected!==false,values:[...key.values],extra:''}]));
 const identityInput = (key:CatalogKey) => key.valueInput==='test-id'||key.valueInput==='version-id';
 
 function valuesFor(key:CatalogKey,pick:Pick):string[] {
@@ -343,6 +344,7 @@ export default function GamKeyValuesPanel({endpoint,connections,network,onNetwor
         {catalogError&&<div className="gam-message error" role="alert">{catalogError}<button type="button" disabled={false} onClick={()=>void loadCatalog()}>Ponovi učitavanje ključeva</button></div>}
         <div className="gam-li-actions gam-kv-presets"><button type="button" onClick={()=>selectPreset('all')}>Izaberi sve</button><button type="button" onClick={()=>selectPreset('none')}>Poništi izbor</button><button type="button" onClick={()=>selectPreset('new')}>Samo tri nove oznake</button><button type="button" onClick={()=>selectPreset('ab')}>Samo A/B oznake</button></div>
         <p className="gam-help">Novi ključevi pripremaju se sa uključenim reportingom. Postojeći ključevi zadržavaju svoja podešavanja, uključujući isključen reporting. Vrednosti moraju biti definisane unapred da bi ulazile u GAM izveštaje; nema retroaktivne dopune podataka.</p>
+        {picks?.aq_page_request?.enabled&&<p className="gam-message info" role="note">Za upareni izveštaj proveri da li su <code>aq_page_request</code>, <code>VersionId</code> i <code>Variant</code> podešeni kao zasebne Custom dimensions u GAM-u. Ovaj korak dodaje samo nedostajuće ključeve i vrednosti; postojeće reporting opcije se ne menjaju. Dostupnost kombinacije sa brojem zahteva i nepopunjenim zahtevima proverava se posebno. Za poređenje brojanja obe A/B skripte moraju slati ovu oznaku. Priprema ključeva ne potvrđuje da je report spreman.</p>}
         <div className="gam-kv-key-list">{catalog?.keys.map(key=>{
           const pick=picks?.[key.key];if(!pick)return null;
           const query=queries[key.key]??'',visible=key.values.filter(value=>value.toLowerCase().includes(query.toLowerCase()));

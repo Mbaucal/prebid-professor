@@ -2,7 +2,7 @@ name: GAM API integration checks
 on:
   pull_request:
     branches: [main, feature/isolated-runtime-workspace-v1]
-    paths: [tools/**, ops/runtime-test/**, package.json, package-lock.json, tsconfig*.json, vite.config.ts, wrangler.jsonc, tests/runtime/test-toolchain-targets.test.mjs, shared/gam/**, worker/integrations/**, worker/test-workspace/**, src/components/ApiIntegrationsPanel.tsx, src/components/GamLineItemsPanel.tsx, src/components/GamKeyValuesPanel.tsx, src/api-integrations/**, src/api-integrations.css, src/App.tsx, scripts/**, tests/gam/**, vendor/gam-xml-parser/**, .github/workflows/gam-integrations.yml]
+    paths: [tools/**, ops/runtime-test/**, package.json, package-lock.json, tsconfig*.json, vite.config.ts, wrangler.jsonc, tests/runtime/test-toolchain-targets.test.mjs, shared/gam/**, worker/integrations/**, worker/experiments/gam-page-request-probe.mjs, worker/test-workspace/**, src/components/ApiIntegrationsPanel.tsx, src/components/GamLineItemsPanel.tsx, src/components/GamKeyValuesPanel.tsx, src/api-integrations/**, src/api-integrations.css, src/App.tsx, scripts/**, tests/gam/**, vendor/gam-xml-parser/**, .github/workflows/gam-integrations.yml]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,10 @@ jobs:
         run: python scripts/verify-gam-main-ui.py
       - name: Verify inactive reporting guidance and same-job recovery on desktop and mobile
         run: python scripts/verify-gam-reporting-inactive-ui.py
+      - name: Verify offline first-request marker with pinned real GPT
+        run: |
+          python scripts/verify-gam-page-request-probe.py --width 1440
+          python scripts/verify-gam-page-request-probe.py --width 390 --case normal-refresh-lazy-duplicate --case immediate-same-slot
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,4 +53,5 @@ jobs:
           path: |
             .generated/gam-ui-evidence/
             .generated/qa-gam-reporting-inactive-ui/
+            .generated/gam-page-request-probe/
           retention-days: 14

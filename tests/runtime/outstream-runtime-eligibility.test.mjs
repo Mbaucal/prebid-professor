@@ -38,6 +38,25 @@ test('3.20.1 and 3.21.0 retain 3.19.1 exact-code fixed and responsive Outstream 
   }
 });
 
+test('3.27 retains 3.26 exact-code Outstream validation without changing the saved pin',()=>{
+  for(const code of ['Billboard','m.box_3','123_banner','__proto__'])for(const value of [fixed,responsive]){
+    const saved=snapshot('3.27.0',code),before=structuredClone(saved),context=outstreamContext(saved);
+    assert.equal(context.gamCodeCompatibility,true);assert.equal(context.responsiveSizing,true);assert.equal(context.positionScoped,true);
+    assert.deepEqual(normalizeOutstream(settings(code,value),context),normalizeOutstream(settings(code,value),outstreamContext(snapshot('3.26.0',code))));
+    assert.deepEqual(saved,before,'validation preserves the explicitly selected 3.27 version and metadata');
+  }
+  for(const runtime of [
+    {runtimeId:'tessera-3.27.0',runtimeVersion:'3.26.0'},
+    {runtimeId:'tessera-3.26.0',runtimeVersion:'3.27.0'},
+  ]){
+    const saved=snapshot('3.27.0'),config=JSON.parse(saved.config.config_json);
+    config.builtinRuntimeSelection.runtime=runtime;saved.config.config_json=JSON.stringify(config);
+    const context=outstreamContext(saved);
+    assert.equal(context.gamCodeCompatibility,undefined);assert.equal(context.responsiveSizing,undefined);
+    assert.throws(()=>normalizeOutstream(settings('Billboard'),context),/Responsive video sizes require Script version 3\.16\.0/);
+  }
+});
+
 test('3.20 uses supported responsive dimensions but does not imply extended GAM-code support',()=>{
   const context=outstreamContext(snapshot('3.20.0'));
   assert.equal(context.responsiveSizing,true);assert.equal(context.gamCodeCompatibility,undefined);
@@ -57,8 +76,8 @@ test('legacy and unselected versions keep their prior Outstream restrictions',()
   assert.equal(outstreamContext(invalid).gamCodeCompatibility,undefined,'an inconsistent version pair cannot select the new validator');
 });
 
-test('3.20.1 and 3.21.0 keep width-only video, partner and display validation',()=>{
-  for(const version of ['3.20.1','3.21.0','3.22.0'])for(const modify of [
+test('code-compatible versions keep width-only video, partner and display validation',()=>{
+  for(const version of ['3.20.1','3.21.0','3.22.0','3.27.0'])for(const modify of [
     s=>s.maps[0].map_json=JSON.stringify([{viewport:[0,600],sizes:[[300,250]]}]),
     s=>s.bidders[0].enabled=0,
     s=>{const c=JSON.parse(s.config.config_json);c.runtimeControls.sticky.bottomAdUnitId='m.box_3';s.config.config_json=JSON.stringify(c);},
@@ -84,7 +103,7 @@ function store(version,code='Billboard') {
 }
 
 test('Formats API exposes new versions, saves exact responsive choices and preserves explicit selection',async()=>{
-  for(const [version,code] of [['3.22.0','m.box_3'],['3.21.0','m.box_3'],['3.20.0','Billboard'],['3.20.1','m.box_3'],['3.19.1','m.box_3']]){
+  for(const [version,code] of [['3.27.0','m.box_3'],['3.22.0','m.box_3'],['3.21.0','m.box_3'],['3.20.0','Billboard'],['3.20.1','m.box_3'],['3.19.1','m.box_3']]){
     const f=store(version,code);
     try{
       const before=await (await f.request()).json();

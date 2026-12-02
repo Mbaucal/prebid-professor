@@ -86,6 +86,8 @@ try:
         page.get_by_role('button',name='Pripremi GAM reporting',exact=True).click()
         expect(page.get_by_role('button',name='Key-values',exact=True)).to_have_attribute('aria-current','page')
         expect(page.locator('.gam-kv-selected-count')).to_have_text('14 ključeva · 283 vrednosti')
+        page_request_key=page.get_by_role('checkbox',name='Uključi ključ aq_page_request',exact=True)
+        expect(page_request_key).not_to_be_checked()
         assert all(r['method']=='GET' for r in requests[before_reporting:])
         page.get_by_role('button',name='Poništi izbor',exact=True).click()
         reporting_preview_button=page.get_by_role('button',name='Proveri izabrane key-values u GAM-u',exact=True)
@@ -99,12 +101,14 @@ try:
         page.get_by_role('button',name='Bez vrednosti za aq_bid_origin',exact=True).click()
         expect(page.locator('.gam-kv-selected-count')).to_have_text('3 ključeva · 14 vrednosti')
         page.get_by_role('button',name='Izaberi sve',exact=True).click()
+        expect(page_request_key).to_be_checked()
+        expect(page.locator('.gam-kv-selected-count')).to_have_text('15 ključeva · 285 vrednosti')
         page.get_by_text('Vrednosti za refresh_count · numeričke vrednosti',exact=True).click()
         page.get_by_label('Dodatne vrednosti za refresh_count',exact=True).fill('-1')
         expect(reporting_preview_button).to_be_disabled()
         expect(page.locator('.gam-kv-key').filter(has=page.get_by_role('checkbox',name='Uključi ključ refresh_count',exact=True))).to_contain_text('Proveri unos')
         page.get_by_label('Dodatne vrednosti za refresh_count',exact=True).fill('1, 2, 2')
-        expect(page.locator('.gam-kv-selected-count')).to_have_text('14 ključeva · 285 vrednosti')
+        expect(page.locator('.gam-kv-selected-count')).to_have_text('15 ključeva · 287 vrednosti')
         expect(page.locator('.gam-kv-key').filter(has=page.get_by_role('checkbox',name='Uključi ključ refresh_count',exact=True))).to_contain_text('3 izabrano')
         page.get_by_role('button',name='Izaberi sve',exact=True).click()
         page.get_by_text('Vrednosti za geo_country · pripremljena lista',exact=True).click()
@@ -112,8 +116,13 @@ try:
         expect(page.get_by_role('checkbox',name='geo_country: RS',exact=True)).to_be_checked()
         page.get_by_role('button',name='Bez vrednosti za geo_country',exact=True).click()
         page.get_by_role('checkbox',name='geo_country: RS',exact=True).check()
-        expect(page.locator('.gam-kv-selected-count')).to_have_text('14 ključeva · 34 vrednosti')
+        expect(page.locator('.gam-kv-selected-count')).to_have_text('15 ključeva · 36 vrednosti')
         page.get_by_role('button',name='Izaberi sve',exact=True).click()
+        # Preserve the legacy add-only reporting scenario below while proving
+        # that the optional marker is included only by an explicit selection.
+        expect(page_request_key).to_be_checked()
+        page_request_key.uncheck()
+        expect(page.locator('.gam-kv-selected-count')).to_have_text('14 ključeva · 283 vrednosti')
         reporting_submitted=[];reporting_progress=[]
         # Context rendering is a display-only DTO addition here. The MAIN shell
         # verifier separately executes the real handler under a seeded legacy

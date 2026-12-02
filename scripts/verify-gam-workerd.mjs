@@ -117,8 +117,9 @@ try {
   const catalogEvents=events.length;
   const catalogResponse=await call('/key-values/catalog');
   assert.equal(catalogResponse.status,200,JSON.stringify(catalogResponse.data));
-  assert.equal(catalogResponse.data.keys.length,14);
-  assert.equal(catalogResponse.data.keys.reduce((sum,key)=>sum+key.values.length,0),283);
+  assert.equal(catalogResponse.data.keys.length,15);
+  assert.equal(catalogResponse.data.keys.reduce((sum,key)=>sum+key.values.length,0),285);
+  assert.equal(catalogResponse.data.keys.find(key=>key.key==='aq_page_request')?.defaultSelected,false);
   checked('Compiled authenticated Key-values catalog needs no connection or Google read',events.length===catalogEvents);
   const crossOrigin = await mf.dispatchFetch(origin + apiPath + '/connect', {method:'POST',
     headers:{cookie, origin:'https://unexpected.invalid', 'content-type':'application/json'}, body:'{}'});

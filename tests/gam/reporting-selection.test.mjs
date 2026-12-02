@@ -116,8 +116,12 @@ test('read-only key-values catalog is available without a GAM connection or Goog
   const f=await setup(false),before=structuredClone(f.env.BUILDS.data);
   f.client.network=async()=>assert.fail('catalog cannot call Google');
   const r=await request(f,'/key-values/catalog');assert.equal(r.status,200,JSON.stringify(r.data));
-  assert.equal(r.data.profile,'ads-js-3.25');assert.deepEqual(r.data.keys.map(row=>row.key),knownKeys);
-  assert.equal(r.data.keys.reduce((n,row)=>n+row.values.length,0),283);
+  assert.equal(r.data.profile,'ads-js-3.27');assert.deepEqual(r.data.keys.map(row=>row.key),[...knownKeys,'aq_page_request']);
+  assert.equal(r.data.keys.reduce((n,row)=>n+row.values.length,0),285);
+  assert.deepEqual(r.data.keys.find(row=>row.key==='aq_page_request'),{
+    key:'aq_page_request',type:'PREDEFINED',reportableType:'ON',values:['first','other'],openDomain:false,
+    defaultSelected:false,runtimeVersion:'3.27.0',
+  });
   assert.deepEqual(r.data.keys.find(row=>row.key==='aq_bid_origin').values,['fresh','cached','none']);
   assert.deepEqual(r.data.keys.find(row=>row.key==='aq_first_request').values,timeValues);
   assert.deepEqual(r.data.keys.find(row=>row.key==='aq_consent_wait').values,[...timeValues,'na','timeout']);
@@ -131,9 +135,33 @@ test('no explicit selection retains the complete existing default and ordinary-a
   }
 });
 
+test('the optional marked-initial-request key is add-only and preserves existing OFF metadata and IDs',async()=>{
+  const input=selection({key:'AQ_PAGE_REQUEST',values:['FIRST','other']});
+  const plan=normalizeLinePlan(input);
+  assert.equal(plan.reporting.profile,'ads-js-3.27');
+  assert.deepEqual(shape(plan),[{key:'aq_page_request',values:['first','other']}]);
+  assert.equal(normalizeLinePlan(prebidPlan()).reporting.keys.some(row=>row.key==='aq_page_request'),false);
+  const f=await setup();
+  const key=seedKey(f,{name:'aq_page_request',reportableType:'OFF',values:['first']});
+  const oldKey=structuredClone(key),oldValue=structuredClone(f.db.value.find(row=>row.customTargetingKeyId===key.id));
+  let job=await ready(f,input);
+  const before=stored(f,job.id).plan;
+  assert.equal(result(job,'aq_page_request').reportableType,'OFF');
+  job=await finish(f,await start(f,job));
+  assert.deepEqual(key,oldKey);assert.deepEqual(f.db.value.find(row=>row.id===oldValue.id),oldValue);
+  assert.deepEqual(stored(f,job.id).plan,before,'materialized selection remains unchanged');
+  assert.deepEqual(f.writes.map(write=>({method:write.method,kind:write.kind,names:write.payloads.map(row=>row.name)})),
+    [{method:'create',kind:'value',names:['other']}]);
+  const writes=f.writes.length;
+  await finish(f,await start(f,await ready(f,input)));
+  assert.equal(f.writes.length,writes,'a second plan reuses both values and their original key');
+  assert.equal(f.db.key.filter(row=>row.name.toLowerCase()==='aq_page_request').length,1);
+});
+
 test('selection is canonical, detached and contains only chosen keys and finite values',()=>{
   const input=selection({key:'VARIANT',values:['b','A','A']},{key:'AQ_BID_ORIGIN',values:['CACHED','fresh']});
   const before=structuredClone(input),p=normalizeLinePlan(input);assert.deepEqual(input,before);
+  assert.equal(p.reporting.profile,'ads-js-3.25','existing selections keep their materialized profile and active-job identity');
   assert.deepEqual(shape(p),[{key:'aq_bid_origin',values:['fresh','cached']},{key:'Variant',values:['A','B']}]);
   assert.deepEqual(p.rules,[]);assert.deepEqual(p.rows,[]);assert.deepEqual(p.orders,[]);
   p.reporting.keys[0].values.push('mutated');
