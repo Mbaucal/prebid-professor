@@ -27,7 +27,10 @@ test('config changes, symlinks and ambient target overrides fail closed',async()
   const path=join(dir,'ops/runtime-test/wrangler.active.jsonc'),original=await readFile(path,'utf8');
   const config=JSON.parse(original);config.build={command:'unexpected'};await writeFile(path,JSON.stringify(config));await assert.rejects(testCompilationTargets(dir,'test-dry-run',{}),/allowlist/);
   await writeFile(path,original);await rm(path);await symlink(join(root,'ops/runtime-test/wrangler.active.jsonc'),path);await assert.rejects(testCompilationTargets(dir,'test-dry-run',{}),/symlink/);
-  const bootstrap=join(dir,'ops/test-worker/wrangler.jsonc');const other=JSON.parse(await readFile(bootstrap,'utf8'));other.name='production';await writeFile(bootstrap,JSON.stringify(other));await assert.rejects(testCompilationTargets(dir,'test-bootstrap-dry-run',{}),/allowlist/);
+  const bootstrap=join(dir,'ops/test-worker/wrangler.jsonc'),originalBootstrap=await readFile(bootstrap,'utf8');
+  for(const mutate of [x=>x.name='production',x=>delete x.alias,x=>x.alias.terser='../../node_modules/terser/main.js',x=>x.alias.extra='unexpected.mjs',x=>x.build={command:'unexpected'}]){
+   const other=JSON.parse(originalBootstrap);mutate(other);await writeFile(bootstrap,JSON.stringify(other));await assert.rejects(testCompilationTargets(dir,'test-bootstrap-dry-run',{}),/allowlist/);
+  }
  }finally{await rm(dir,{recursive:true,force:true});}
 });
 test('actual locked Wrangler explicit config bypasses root and target redirect files',async()=>{
