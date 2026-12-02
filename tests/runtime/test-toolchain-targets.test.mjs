@@ -16,7 +16,7 @@ test('runner rejects missing, unknown, profile and extra arguments before instal
 test('fixed targets use absolute locked tool/config/output and dedicated cwd with dry-run only',async()=>{
  for(const command of ['test-dry-run','test-bootstrap-dry-run']){
   const targets=await testCompilationTargets(root,command,{});assert.equal(targets.length,command==='test-dry-run'?2:1);
-  for(const target of targets){assert.equal(target.args[0],resolve(root,'tools/node_modules/wrangler/bin/wrangler.js'));assert.equal(target.args[1],'deploy');assert.equal(target.args[4],'--dry-run');assert.equal(target.args.length,7);assert(target.args[3].startsWith(target.cwd+'/'));assert(target.args[6].startsWith(resolve(root,'.generated')+'/'));}
+  for(const target of targets){assert.equal(target.args[0],resolve(root,'tools/node_modules/wrangler/bin/wrangler.js'));assert.equal(target.args[1],'deploy');assert.equal(target.args[4],'--dry-run');assert.equal(target.args.length,9);assert.equal(target.args[7],'--metafile');assert.equal(target.args[8],target.metafilePath);assert.equal(target.requireCompiler,command==='test-dry-run');assert(target.args[3].startsWith(target.cwd+'/'));assert(target.args[6].startsWith(resolve(root,'.generated')+'/'));}
  }
 });
 test('config changes, symlinks and ambient target overrides fail closed',async()=>{

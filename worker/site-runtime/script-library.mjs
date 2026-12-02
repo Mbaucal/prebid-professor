@@ -1,3 +1,4 @@
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {deletedPackage,changePackageDeletion} from './saved-package-trash.mjs';
 import {Buffer} from 'node:buffer';
 import {baseReadable,previousArchiveBase64,preparedTemplates} from '../../.generated/site-ab-baseline.mjs';
@@ -127,7 +128,11 @@ export async function scriptLibraryResponse(request,env,site,kind,id,actor,{scri
     }
     check(validId(kind,result.id)&&result.archive.length<1048576&&sha256(result.archive)===result.archiveSha256,'Generated version verification failed.',500);
     const current=await readSite(env,site);check(supports(current)&&revision(current)===body.revision,'Site identity changed during generation. Reload.');
-    if(await env.BUILDS.get(key(site,kind,result.id,'json'))){const record=await recordAt(env,site,kind,result.id);await archiveAt(env,site,record);check(record.archiveSha256===result.archiveSha256,'Existing version differs.');return json({item:summary(record),alreadySaved:true});}
+    const generationReceipt=disposition=>appendCompilerGenerationReceipt(env.DB,{siteId:site,actor,artifactId:result.id,
+      contentSha256:result.archiveSha256,hashKind:'zip-sha256',disposition,
+      operation:kind==='scripts'?'minify-script-and-loader':'minify-loader-preserve-saved-arms',
+      inputs:[{kind:'site-revision',sha256:body.revision},{kind:'accepted-baseline-zip',sha256:BASELINE_SHA}]});
+    if(await env.BUILDS.get(key(site,kind,result.id,'json'))){const record=await recordAt(env,site,kind,result.id);await archiveAt(env,site,record);check(record.archiveSha256===result.archiveSha256,'Existing version differs.');await generationReceipt('reused');return json({item:summary(record),alreadySaved:true});}
     await put(env,key(site,kind,result.id,'zip'),result.archive,{sha256:result.archiveSha256},'application/zip');
     const record={schemaVersion:1,siteId:site,collection:kind,id:result.id,name,baseline:BASELINE_SHA,createdAt:new Date().toISOString(),createdBy:actor,
       bytes:result.archive.length,archiveSha256:result.archiveSha256,manifest:result.manifest,
@@ -135,8 +140,9 @@ export async function scriptLibraryResponse(request,env,site,kind,id,actor,{scri
     await archiveAt(env,site,record);
     const finalSite=await readSite(env,site);check(supports(finalSite)&&revision(finalSite)===body.revision,'Site identity changed during save. Reload.');
     const bytes=Buffer.from(JSON.stringify(record)),index={...summary(record),schemaVersion:1,archiveSha256:record.archiveSha256};
-    await put(env,key(site,kind,record.id,'json'),bytes,{sha256:sha256(bytes),summary:JSON.stringify(index)},'application/json');
+    const committed=await put(env,key(site,kind,record.id,'json'),bytes,{sha256:sha256(bytes),summary:JSON.stringify(index)},'application/json');
     const saved=await recordAt(env,site,kind,record.id);check(saved.archiveSha256===result.archiveSha256,'Saved version differs.');
+    await generationReceipt(committed===null?'reused':'created');
     return json({item:summary(saved),alreadySaved:false},201);
   }catch(e){return json({error:e.status?e.message:'Could not complete the script library request. Reload and retry.'},e.status??500);}
 }

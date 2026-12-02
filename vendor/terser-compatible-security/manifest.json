@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 1,
+  "executor": {
+    "schemaVersion": 1,
+    "name": "terser-compatible-security",
+    "version": "5.44.0-security.1",
+    "base": {
+      "name": "terser",
+      "version": "5.44.0"
+    },
+    "upstreamPatch": "bab93bde6e2156cdd2fdd27eadc4dffd7362dee3",
+    "sourceIdentitySha256": "04a35ab63fce2c253370989fca0ce75df027568ff146ea20d74b16cc98ec2af0"
+  },
+  "rootLockSha256": "7d9787650ad10fcafee21db223ce2bb76b2e9dc6ac6b943404b260e3b7f47280",
+  "builder": {
+    "name": "esbuild",
+    "version": "0.28.1",
+    "recipe": {
+      "builderScriptSha256": "2641d19dd2ea0858c8a7fbb395b703f0862fe714e98524c16ca1aaf61604929f",
+      "esbuildPackages": {
+        "node_modules/esbuild": {
+          "bin/esbuild": "fe9a7b65a540d8df1a0f59941d52e7c1260c36fed9a2af3dd966f15381b6eb76",
+          "install.js": "612294e278914443bdcf81cb17f54afec34dbdd2ebd999a6ee187912320cc315",
+          "lib/main.d.ts": "161c8e0690c46021506e32fda85956d785b70f309ae97011fd27374c065cac9b",
+          "lib/main.js": "8331fe1d8b3a07381f33cc425fcfaa94776e263113653f80ec3ba433e9657e73",
+          "LICENSE.md": "b40ec5baec7bb34fa5b1c09521fa3cd52d5fad7adafed74932a2010d3612a681",
+          "package.json": "d55d1d19fcc5b6079e4a71dd4111340c79c682bc36835ac7058a0c364c7db58a",
+          "README.md": "6d481cd60ec3c679e5e395f547ab4221147f35642894f6b95a8df38fd25c87bd"
+        },
+        "node_modules/@esbuild/linux-x64": {
+          "bin/esbuild": "0c6588b092a2c291a72bab90659f3c9e0e25e0fe59c9ac12b4dae4d945e5548c",
+          "package.json": "2332dc7d04175b16730f136b5bf32b31203eecea5be03b66e9453a4658b3d971",
+          "README.md": "3b0ebdffe92e5b77c948c4ac0bf4bc4a38803b15405d0425b517705221c27a2f"
+        }
+      },
+      "entryTemplateSha256": "ad8e8b55c8b1f8a58e5a043ec2792976fb9df810c05e85c401418fafd6722765",
+      "options": {
+        "bundle": true,
+        "write": false,
+        "format": "esm",
+        "platform": "neutral",
+        "target": "es2018",
+        "legalComments": "inline",
+        "metafile": true,
+        "minify": false,
+        "logLevel": "silent"
+      }
+    }
+  },
+  "patch": {
+    "source": "https://github.com/terser/terser/commit/bab93bde6e2156cdd2fdd27eadc4dffd7362dee3",
+    "files": {
+      "lib/minify.js": {
+        "before": "7da656126e4e608a0f606deb9d2a60fb51cca349425cbe01782f9cf062b2cc5c",
+        "after": "c3499bb2d8eb5487b9fa22701c6bc16f7cb8d02641b6627845dc737667a7b3c9"
+      },
+      "lib/sourcemap.js": {
+        "before": "89c2326255fbcecb8dc831b52cc09dc5fee71579135f0b6a7bc5d155786330eb",
+        "after": "51933b1e8b9d0a23c3933a3a5731069dc43cab2c7901d3efd59ea36f427ea178"
+      }
+    }
+  },
+  "entrySha256": "224dc3d5e0c4929aa68828abec7840f76a33ec40b27511f7083879edf6d7498b",
+  "inputs": {
+    "node_modules/@jridgewell/gen-mapping/dist/gen-mapping.mjs": {
+      "originalSha256": "06678ac1de98e6697f68acc5f34c1967a88acff9995e4adefc6cb3bf563465c9",
+      "compiledSha256": "06678ac1de98e6697f68acc5f34c1967a88acff9995e4adefc6cb3bf563465c9"
+    },
+    "node_modules/@jridgewell/gen-mapping/node_modules/@jridgewell/trace-mapping/dist/trace-mapping.mjs": {
+      "originalSha256": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f",
+      "compiledSha256": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f"
+    },
+    "node_modules/@jridgewell/resolve-uri/dist/resolve-uri.mjs": {
+      "originalSha256": "92bc7d86f012f0a1a38447512014d2decabeec0663bcebf49b95ca6081722b90",
+      "compiledSha256": "92bc7d86f012f0a1a38447512014d2decabeec0663bcebf49b95ca6081722b90"
+    },
+    "node_modules/@jridgewell/source-map/dist/source-map.mjs": {
+      "originalSha256": "176b26ccbe4a2045324796f68ee8ffca00bb67c5bdea43144614344a39a466ab",
+      "compiledSha256": "176b26ccbe4a2045324796f68ee8ffca00bb67c5bdea43144614344a39a466ab"
+    },
+    "node_modules/@jridgewell/source-map/node_modules/@jridgewell/trace-mapping/dist/trace-mapping.mjs": {
+      "originalSha256": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f",
+      "compiledSha256": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f"
+    },
+    "node_modules/@jridgewell/sourcemap-codec/dist/sourcemap-codec.mjs": {
+      "originalSha256": "e276b90d09864ee9cc96a49b84dbfdf311b8c65a986f78417b95a3d930968e77",
+      "compiledSha256": "e276b90d09864ee9cc96a49b84dbfdf311b8c65a986f78417b95a3d930968e77"
+    },
+    "node_modules/terser/lib/ast.js": {
+      "originalSha256": "617bd38cdc7741ac53c3bdd11928d290c8e1b46051543f50598c4b35f3d33faa",
+      "compiledSha256": "617bd38cdc7741ac53c3bdd11928d290c8e1b46051543f50598c4b35f3d33faa"
+    },
+    "node_modules/terser/lib/compress/common.js": {
+      "originalSha256": "e32dfb38dcb2fbe3f597a4f7a84cd11b9727a5df207effe301dc26b55ad09ef0",
+      "compiledSha256": "e32dfb38dcb2fbe3f597a4f7a84cd11b9727a5df207effe301dc26b55ad09ef0"
+    },
+    "node_modules/terser/lib/compress/compressor-flags.js": {
+      "originalSha256": "bdb58c6284c5ff4606ba9bdf42a8ac7724d896909f897af5fdadb1530bf64b60",
+      "compiledSha256": "bdb58c6284c5ff4606ba9bdf42a8ac7724d896909f897af5fdadb1530bf64b60"
+    },
+    "node_modules/terser/lib/compress/drop-side-effect-free.js": {
+      "originalSha256": "3b8e50eed415d567ffd21bb7b668d778d6852f2556147c24861f9e7407b79fa4",
+      "compiledSha256": "3b8e50eed415d567ffd21bb7b668d778d6852f2556147c24861f9e7407b79fa4"
+    },
+    "node_modules/terser/lib/compress/drop-unused.js": {
+      "originalSha256": "89d263dcfb54bb45532a48676d71cea33975ce797d006ab77e7dcf382cf2210a",
+      "compiledSha256": "89d263dcfb54bb45532a48676d71cea33975ce797d006ab77e7dcf382cf2210a"
+    },
+    "node_modules/terser/lib/compress/evaluate.js": {
+      "originalSha256": "f072961af6588e1662e0dfc16279ba4aa7aa80ef66d58cf385830388e6842cb4",
+      "compiledSha256": "f072961af6588e1662e0dfc16279ba4aa7aa80ef66d58cf385830388e6842cb4"
+    },
+    "node_modules/terser/lib/compress/global-defs.js": {
+      "originalSha256": "159075833bd0d620ee748f1bc00d0f1bb9d432e916ab52360af6a828c4669027",
+      "compiledSha256": "159075833bd0d620ee748f1bc00d0f1bb9d432e916ab52360af6a828c4669027"
+    },
+    "node_modules/terser/lib/compress/index.js": {
+      "originalSha256": "e0f50e8d80e0a1482dfbb2c429becb2a88345ce7d209893a5239f3d760fa18b6",
+      "compiledSha256": "e0f50e8d80e0a1482dfbb2c429becb2a88345ce7d209893a5239f3d760fa18b6"
+    },
+    "node_modules/terser/lib/compress/inference.js": {
+      "originalSha256": "25cb281b5beef75c300c42c789a2b34899d42cdb78f43f00f632e66f44742349",
+      "compiledSha256": "25cb281b5beef75c300c42c789a2b34899d42cdb78f43f00f632e66f44742349"
+    },
+    "node_modules/terser/lib/compress/inline.js": {
+      "originalSha256": "0faa9e4fb642aadaa79c01da07dd0bc14998b1feebbaf703965c4a2988dbcceb",
+      "compiledSha256": "0faa9e4fb642aadaa79c01da07dd0bc14998b1feebbaf703965c4a2988dbcceb"
+    },
+    "node_modules/terser/lib/compress/native-objects.js": {
+      "originalSha256": "840bbc3db7db9a5b4815a35b6179b60a9ac839068863cec4371a775265f59e08",
+      "compiledSha256": "840bbc3db7db9a5b4815a35b6179b60a9ac839068863cec4371a775265f59e08"
+    },
+    "node_modules/terser/lib/compress/reduce-vars.js": {
+      "originalSha256": "51f0f631ab8c501290d5629c9048de6018f69ef7e63025e26992782d687305c9",
+      "compiledSha256": "51f0f631ab8c501290d5629c9048de6018f69ef7e63025e26992782d687305c9"
+    },
+    "node_modules/terser/lib/compress/tighten-body.js": {
+      "originalSha256": "1d69adbe7cc905c689d92879e837e21e12786bda8749bcc968f80c023edfaa73",
+      "compiledSha256": "1d69adbe7cc905c689d92879e837e21e12786bda8749bcc968f80c023edfaa73"
+    },
+    "node_modules/terser/lib/equivalent-to.js": {
+      "originalSha256": "2927728f6556f6155c498789be9e79a36457eb33b922cff16c752eebd17e95e5",
+      "compiledSha256": "2927728f6556f6155c498789be9e79a36457eb33b922cff16c752eebd17e95e5"
+    },
+    "node_modules/terser/lib/minify.js": {
+      "originalSha256": "7da656126e4e608a0f606deb9d2a60fb51cca349425cbe01782f9cf062b2cc5c",
+      "compiledSha256": "c3499bb2d8eb5487b9fa22701c6bc16f7cb8d02641b6627845dc737667a7b3c9"
+    },
+    "node_modules/terser/lib/mozilla-ast.js": {
+      "originalSha256": "d58f831d8fdf0dfd8e4d0e68e96a5e7a181848435338901effb252b558d65620",
+      "compiledSha256": "d58f831d8fdf0dfd8e4d0e68e96a5e7a181848435338901effb252b558d65620"
+    },
+    "node_modules/terser/lib/output.js": {
+      "originalSha256": "83c8e034bc8c64a1b4303eca373f5105c204692dd8456813226934b3575ae017",
+      "compiledSha256": "83c8e034bc8c64a1b4303eca373f5105c204692dd8456813226934b3575ae017"
+    },
+    "node_modules/terser/lib/parse.js": {
+      "originalSha256": "7e020057193a4091534a5723b6b30024ca673a8d2a8d5bed6cdbadb3e7d2a400",
+      "compiledSha256": "7e020057193a4091534a5723b6b30024ca673a8d2a8d5bed6cdbadb3e7d2a400"
+    },
+    "node_modules/terser/lib/propmangle.js": {
+      "originalSha256": "60c5d4b773892e8b531ecf9c25b32ae9f4d40da829ed38a73fed1f78766b676d",
+      "compiledSha256": "60c5d4b773892e8b531ecf9c25b32ae9f4d40da829ed38a73fed1f78766b676d"
+    },
+    "node_modules/terser/lib/scope.js": {
+      "originalSha256": "751fed6755cfebe241e6e4a848478194bb3730a29e54df23ddca683c7934967c",
+      "compiledSha256": "751fed6755cfebe241e6e4a848478194bb3730a29e54df23ddca683c7934967c"
+    },
+    "node_modules/terser/lib/size.js": {
+      "originalSha256": "98953a72395007de516869419f23b2f47475d155ac0bb156b6f7bd6443946dd6",
+      "compiledSha256": "98953a72395007de516869419f23b2f47475d155ac0bb156b6f7bd6443946dd6"
+    },
+    "node_modules/terser/lib/sourcemap.js": {
+      "originalSha256": "89c2326255fbcecb8dc831b52cc09dc5fee71579135f0b6a7bc5d155786330eb",
+      "compiledSha256": "51933b1e8b9d0a23c3933a3a5731069dc43cab2c7901d3efd59ea36f427ea178"
+    },
+    "node_modules/terser/lib/transform.js": {
+      "originalSha256": "8dfe6b95424a9b5b2bb723f6a141e8925a29ba461899fb6b44ddc72f66428294",
+      "compiledSha256": "8dfe6b95424a9b5b2bb723f6a141e8925a29ba461899fb6b44ddc72f66428294"
+    },
+    "node_modules/terser/lib/utils/first_in_statement.js": {
+      "originalSha256": "6b8546458d54c0304bea3a582625b1ec05cf4276de735859d3f2a0599f3f90bf",
+      "compiledSha256": "6b8546458d54c0304bea3a582625b1ec05cf4276de735859d3f2a0599f3f90bf"
+    },
+    "node_modules/terser/lib/utils/index.js": {
+      "originalSha256": "c1593a9415a8b818d51223698ae8b52eb02a92a4b691b8d6396b80a10463f20c",
+      "compiledSha256": "c1593a9415a8b818d51223698ae8b52eb02a92a4b691b8d6396b80a10463f20c"
+    },
+    "node_modules/terser/tools/domprops.js": {
+      "originalSha256": "014bf279ca57603f7d5df9182f08cf3bb46a3d84c7536fd70363cf4f9cac833d",
+      "compiledSha256": "014bf279ca57603f7d5df9182f08cf3bb46a3d84c7536fd70363cf4f9cac833d"
+    }
+  },
+  "packages": {
+    "node_modules/@jridgewell/gen-mapping": {
+      "name": "@jridgewell/gen-mapping",
+      "version": "0.3.13",
+      "integrity": "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/gen-mapping.mjs": "06678ac1de98e6697f68acc5f34c1967a88acff9995e4adefc6cb3bf563465c9",
+        "dist/gen-mapping.mjs.map": "8602b1ebfdecfcdec3b2fc451bcefd23b422e0466f90928f922e4c1a8f794d81",
+        "dist/gen-mapping.umd.js": "1d501e1cc3755fbc9a1b12a8722fc87930c71b15e1d21a664ddfa4fed0d5fad7",
+        "dist/gen-mapping.umd.js.map": "6313840d7942232daf274a1be8fa92c9d1acd1cd8229247cdd90a8ab3eab7578",
+        "dist/types/gen-mapping.d.ts": "164ccbac657daf184a119544c1f9c22c3aa4e54e07ed07d13e00971ca4135553",
+        "dist/types/set-array.d.ts": "fe8ada2c63a36980a740044bd5a4a7f7c9b5a921e4f480429646fc813644dff8",
+        "dist/types/sourcemap-segment.d.ts": "604887bbd5b0a93234ce882543a465f008636185c52e0f0353330e2bc38b03b6",
+        "dist/types/types.d.ts": "867221aac2e8897cdc9c68873501542874d24a4fbd0dd668584d8d4fba763092",
+        "LICENSE": "769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c",
+        "package.json": "6264fca78382a9782f8e8d5e653e7bf43dc8aa6d469f3322a82e531093896a01",
+        "README.md": "9cbfc0d691ff46b615214d836ec6be24393d324f14baba23b12f27dc399f436b",
+        "src/gen-mapping.ts": "13c814446a99d7291266d9ab9103f839bc57920e64c06882877b334ea602e926",
+        "src/set-array.ts": "6af3dab0ec8190787f145f0932bfeea75990b5968b18660762628167d655d602",
+        "src/sourcemap-segment.ts": "13f3805eb7fafa8320646f26502067f40e41c45731b62c958cb5d71d1c33576d",
+        "src/types.ts": "8ab1c0c1c2f3c933b138416d740273ddf62537cd9b9df4229f3ec4085695b56c",
+        "types/gen-mapping.d.cts": "18db34db4204067bc6619904217d3a75f7b519666090247cd9f217117c5599ea",
+        "types/gen-mapping.d.cts.map": "d33327e328e3852e571e191e246a23b9875c8c9733297603a50b803321287bd9",
+        "types/gen-mapping.d.mts": "37c45712b3c400a513d0e21a030104460fedb5c9e1780cd4d3da9776646cd011",
+        "types/gen-mapping.d.mts.map": "d33327e328e3852e571e191e246a23b9875c8c9733297603a50b803321287bd9",
+        "types/set-array.d.cts": "7456db4ce4d7a97a7fad851cb1d5d0cd4bf8a437c41490e13a8d8f48be8a47e2",
+        "types/set-array.d.cts.map": "6221c24cf499d3c0fd70d3b99037869f24a7df443df3f5da3051f12c1352d4c7",
+        "types/set-array.d.mts": "7456db4ce4d7a97a7fad851cb1d5d0cd4bf8a437c41490e13a8d8f48be8a47e2",
+        "types/set-array.d.mts.map": "6221c24cf499d3c0fd70d3b99037869f24a7df443df3f5da3051f12c1352d4c7",
+        "types/sourcemap-segment.d.cts": "550badd6d062cba495619f18cbf85bfe3c6c32dcc6785a721c406d05abf5cb61",
+        "types/sourcemap-segment.d.cts.map": "d7ce782fd5c7ad5a5d30bcd31f31d0e892fd540799bac26b5da73825356acde4",
+        "types/sourcemap-segment.d.mts": "550badd6d062cba495619f18cbf85bfe3c6c32dcc6785a721c406d05abf5cb61",
+        "types/sourcemap-segment.d.mts.map": "d7ce782fd5c7ad5a5d30bcd31f31d0e892fd540799bac26b5da73825356acde4",
+        "types/types.d.cts": "1b4dd8a068e3033a54a734bc4e852a9fe9ed26a7d0e3ed0fc504aa41459d4ae8",
+        "types/types.d.cts.map": "15ebf3b0fd182082af22e6ff9aedb3ca5666eb5e603450068ed879ee6eaac541",
+        "types/types.d.mts": "0884364374819bf8ad7a7e3c6b63cdb5884b37902193536f1879bba0af5f4ddb",
+        "types/types.d.mts.map": "15ebf3b0fd182082af22e6ff9aedb3ca5666eb5e603450068ed879ee6eaac541"
+      }
+    },
+    "node_modules/@jridgewell/gen-mapping/node_modules/@jridgewell/trace-mapping": {
+      "name": "@jridgewell/trace-mapping",
+      "version": "0.3.31",
+      "integrity": "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/trace-mapping.mjs": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f",
+        "dist/trace-mapping.mjs.map": "8d6c357eaa626e6809cde55d373b7d3bfa17d2d6fc6bc05d2ac0a36308163567",
+        "dist/trace-mapping.umd.js": "5ad4ec0709f78aa806c70965d4c162270e1df605f5572aa3a1ced31fe73dd07a",
+        "dist/trace-mapping.umd.js.map": "deb2abbb333a3c55331d1e3cfbf31dadd68e4e2ea127f826501ba26edab47608",
+        "LICENSE": "769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c",
+        "package.json": "7f5eacc669d36013f9b792ab15721a97d48b26b093100122aa6c8691ebe656be",
+        "README.md": "bc4a19f3e6ac9a3faeefa0687570a6d32ea925365a0705523c064b721c47c799",
+        "src/binary-search.ts": "ae7ae4c8879a66c98ab0b1197e8e4110d121ac21cf52482dd66f6a4788e6c933",
+        "src/by-source.ts": "dc8a55d9a17dfbe75334c6f274d50e86677a334daa4c68c1c3ab1451ddb722ff",
+        "src/flatten-map.ts": "5b1194dcdafd44aedfe0076c72e2ac6757e617c9a5e3bc8fd5712189a7de6491",
+        "src/resolve.ts": "c7e1c5732de10ed3801666733cc8130fa72e55a91a8d74d8ed7dabc114aba57f",
+        "src/sort.ts": "afc9d966ec471f1be9f6e6843d009b30ce0a37853cbc31ec9834c8d273286403",
+        "src/sourcemap-segment.ts": "691633f8781f475dfe47b2c91d2ef0e253b0b58f004c6fc51b81fc903138cbcb",
+        "src/strip-filename.ts": "66f7d317bfda55df933db5a029f646cb25aebec305773edfc2d84605307492b7",
+        "src/trace-mapping.ts": "f37d9db53896dd9adb199cb75b79ab33c8c588b5a25793b714e20dad2f77187b",
+        "src/types.ts": "ee844c77a35506b757cd0bf21e8170b3422989c2cb13f2839cf6264e8bbef241",
+        "types/binary-search.d.cts": "f6cff70e413f1e8f5b3b5649a08b05421dacb07b526f58f9fb8819d95a273f39",
+        "types/binary-search.d.cts.map": "eb1efc4186cc9692582372f788f5d7dddb0cd9f37e2e02e549d381dca7f75b76",
+        "types/binary-search.d.mts": "62fba7df9c1fef09dc568f43ada328e06161274b7ea0e2d14ccb65f852fe05c6",
+        "types/binary-search.d.mts.map": "eb1efc4186cc9692582372f788f5d7dddb0cd9f37e2e02e549d381dca7f75b76",
+        "types/by-source.d.cts": "99d91012694196b2a4f793c4e94365fb71411678f510fb1238e65ba804eb7680",
+        "types/by-source.d.cts.map": "703132ce95a792475cfc9538210faedc6c54a789ce67688fb9d978a15fd13f66",
+        "types/by-source.d.mts": "440b7897a0537788ba5b018bf8cabaa7287ba9012145134151d1e2f36bbe587a",
+        "types/by-source.d.mts.map": "703132ce95a792475cfc9538210faedc6c54a789ce67688fb9d978a15fd13f66",
+        "types/flatten-map.d.cts": "db2e3685e0cd88f135134d9072b5fd684059b7bd9089fb19292853409af3b7f8",
+        "types/flatten-map.d.cts.map": "eb8e7f1763d0a16e2d25bda4a816cf1f7f346cf872fef28a829ddb74660e9bc0",
+        "types/flatten-map.d.mts": "fabb88dfd85ea8b0224522c17011292454279f86d834c444f3346b5696ac192b",
+        "types/flatten-map.d.mts.map": "eb8e7f1763d0a16e2d25bda4a816cf1f7f346cf872fef28a829ddb74660e9bc0",
+        "types/resolve.d.cts": "7aad6f4f525f3b80355197be0755b01023f7cf95dd15c1e4626d5461eb5395b8",
+        "types/resolve.d.cts.map": "b867e2ca531527332c0920fe87ad933af55047a3cce7bc2432d3b9a743771969",
+        "types/resolve.d.mts": "db6f954c51cb59eb52aa03a44528879122fbe4c0c2ace3829c10736682ff28ae",
+        "types/resolve.d.mts.map": "b867e2ca531527332c0920fe87ad933af55047a3cce7bc2432d3b9a743771969",
+        "types/sort.d.cts": "bdb5286f265f02985927b37222ea2493654dd62b6a53c482220fbeebc899d3fe",
+        "types/sort.d.cts.map": "5cddcbc6aedd6f1c99a3cd9a0000e2a44b7e432246732ccd9d250a87f2f56a1d",
+        "types/sort.d.mts": "2b8bec35d40f910fec455f0e6dfd3716b9c10424e9b2176f4b519009b361311e",
+        "types/sort.d.mts.map": "5cddcbc6aedd6f1c99a3cd9a0000e2a44b7e432246732ccd9d250a87f2f56a1d",
+        "types/sourcemap-segment.d.cts": "3889f1cc96a1a391148469172d625936f5382f3bd8241d0e7951739eec768d40",
+        "types/sourcemap-segment.d.cts.map": "40cbbb2ff7f7314ed9f006fa7f2a35b6bc1fc82fa5ea508851cefb93fba4872f",
+        "types/sourcemap-segment.d.mts": "3889f1cc96a1a391148469172d625936f5382f3bd8241d0e7951739eec768d40",
+        "types/sourcemap-segment.d.mts.map": "40cbbb2ff7f7314ed9f006fa7f2a35b6bc1fc82fa5ea508851cefb93fba4872f",
+        "types/strip-filename.d.cts": "4b9e87caf3d6ed692325b40815612243edf5bf9e0d435ad87b30fc54f7902b2f",
+        "types/strip-filename.d.cts.map": "e81ff1d320e8816ef15c94461c2892cb34a426095903ecd01b9ed1e91ec13f1e",
+        "types/strip-filename.d.mts": "184f81c13671fc2b767bf04fa51d09e1ec3be21248713443f0f6d7949870a809",
+        "types/strip-filename.d.mts.map": "e81ff1d320e8816ef15c94461c2892cb34a426095903ecd01b9ed1e91ec13f1e",
+        "types/trace-mapping.d.cts": "961d5e56f27129f1f6181b43390b865d79e50d0408187d2c64aa869e1ff93ce2",
+        "types/trace-mapping.d.cts.map": "c6b5346cf5fc3d1a8e15c3a9e97915318811e9d365e488dcf3a4f1496534622a",
+        "types/trace-mapping.d.mts": "b33ce07211389c7c95b50703770aed983f78d4193969886618d0da02ae1b993c",
+        "types/trace-mapping.d.mts.map": "c6b5346cf5fc3d1a8e15c3a9e97915318811e9d365e488dcf3a4f1496534622a",
+        "types/types.d.cts": "8984cc992aa87e144923c005dbf7570e9fdc3417b70cdca9b7bba06be3aaf57c",
+        "types/types.d.cts.map": "9125aa139cfadc7103a3c369b075b17eebbf4efb0c0c51ae8849b1cae887e492",
+        "types/types.d.mts": "bd0249ee262db66dca0236137a039f175441740674f8b1b6c24b118c312fffc4",
+        "types/types.d.mts.map": "9125aa139cfadc7103a3c369b075b17eebbf4efb0c0c51ae8849b1cae887e492"
+      }
+    },
+    "node_modules/@jridgewell/resolve-uri": {
+      "name": "@jridgewell/resolve-uri",
+      "version": "3.1.2",
+      "integrity": "sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/resolve-uri.mjs": "92bc7d86f012f0a1a38447512014d2decabeec0663bcebf49b95ca6081722b90",
+        "dist/resolve-uri.mjs.map": "2f383492f757607f39ac325f7523815cb6755ae4c970337faddc9bed1715d3ad",
+        "dist/resolve-uri.umd.js": "2d46a62531a9ffa1e6e04995a94ae35d7a10869e2116132068a8755a15d46663",
+        "dist/resolve-uri.umd.js.map": "cfd9b97e6b263660096db012fe3b5012f7c25ec10785a96a4b201dc542d93bb5",
+        "dist/types/resolve-uri.d.ts": "36fa2acbe42db6888b14a1202a9922a2532fae87f795ecc294d0884ed84a582b",
+        "LICENSE": "b8778b155bfde5a28b023a558753c0fa058a52bb9de35c343c250be1bbcdedab",
+        "package.json": "0793e722ffe08f3b4f1862c4dc96d920a62d6811a3648b4feb02f06c63227e8b",
+        "README.md": "17439eff29e4d28023e6b50554c81e3f565d304eeb7bb19f56041ded2a0f0d21"
+      }
+    },
+    "node_modules/@jridgewell/source-map": {
+      "name": "@jridgewell/source-map",
+      "version": "0.3.11",
+      "integrity": "sha512-ZMp1V8ZFcPG5dIWnQLr3NSI1MiCU7UETdS/A0G8V/XWHvJv3ZsFqutJn1Y5RPmAPX6F3BiE397OqveU/9NCuIA==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/source-map/-/source-map-0.3.11.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/source-map.mjs": "176b26ccbe4a2045324796f68ee8ffca00bb67c5bdea43144614344a39a466ab",
+        "dist/source-map.mjs.map": "cea2b6ee353b5bf9e1742ed7bf67e28f9355e144a691fd525d74b6e7b87e67e4",
+        "dist/source-map.umd.js": "68e83dbdbdf4b54fd0dfdfd8a48abe79d48e65f5f0ab21abc0c980a3e33c4e7b",
+        "dist/source-map.umd.js.map": "4557d8a4e3833018507253cda3d7913cb4c24fec3822de81a9a2b1cbabbc4a48",
+        "LICENSE": "769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c",
+        "package.json": "03170bfbcccd1c0c5bbc09faaf8c8ed54caf3ba404c41835ce1c8b2c8079a989",
+        "README.md": "991a233b7f617dfd4b6d1eb01119b25f315e8cd906300be30bfe4cc3bd8c5eba",
+        "src/source-map.ts": "7151ceca349fa0664a9e85419c779ebc6172f8cee9186e0238427e97f082ba5a",
+        "types/source-map.d.cts": "0b8dd310736f24410a0740f7f851f5ff305ad367d08040ba2807a70805ce1d88",
+        "types/source-map.d.cts.map": "94746e52a9bf5af3ce94664ee57d973200961c04067f7ad6dc83144352b802c0",
+        "types/source-map.d.mts": "0b8dd310736f24410a0740f7f851f5ff305ad367d08040ba2807a70805ce1d88",
+        "types/source-map.d.mts.map": "94746e52a9bf5af3ce94664ee57d973200961c04067f7ad6dc83144352b802c0"
+      }
+    },
+    "node_modules/@jridgewell/source-map/node_modules/@jridgewell/trace-mapping": {
+      "name": "@jridgewell/trace-mapping",
+      "version": "0.3.31",
+      "integrity": "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/trace-mapping.mjs": "ddcf6097a82c7b16c267f6fb592578205c31e09adf54d3978b6250cca18ed86f",
+        "dist/trace-mapping.mjs.map": "8d6c357eaa626e6809cde55d373b7d3bfa17d2d6fc6bc05d2ac0a36308163567",
+        "dist/trace-mapping.umd.js": "5ad4ec0709f78aa806c70965d4c162270e1df605f5572aa3a1ced31fe73dd07a",
+        "dist/trace-mapping.umd.js.map": "deb2abbb333a3c55331d1e3cfbf31dadd68e4e2ea127f826501ba26edab47608",
+        "LICENSE": "769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c",
+        "package.json": "7f5eacc669d36013f9b792ab15721a97d48b26b093100122aa6c8691ebe656be",
+        "README.md": "bc4a19f3e6ac9a3faeefa0687570a6d32ea925365a0705523c064b721c47c799",
+        "src/binary-search.ts": "ae7ae4c8879a66c98ab0b1197e8e4110d121ac21cf52482dd66f6a4788e6c933",
+        "src/by-source.ts": "dc8a55d9a17dfbe75334c6f274d50e86677a334daa4c68c1c3ab1451ddb722ff",
+        "src/flatten-map.ts": "5b1194dcdafd44aedfe0076c72e2ac6757e617c9a5e3bc8fd5712189a7de6491",
+        "src/resolve.ts": "c7e1c5732de10ed3801666733cc8130fa72e55a91a8d74d8ed7dabc114aba57f",
+        "src/sort.ts": "afc9d966ec471f1be9f6e6843d009b30ce0a37853cbc31ec9834c8d273286403",
+        "src/sourcemap-segment.ts": "691633f8781f475dfe47b2c91d2ef0e253b0b58f004c6fc51b81fc903138cbcb",
+        "src/strip-filename.ts": "66f7d317bfda55df933db5a029f646cb25aebec305773edfc2d84605307492b7",
+        "src/trace-mapping.ts": "f37d9db53896dd9adb199cb75b79ab33c8c588b5a25793b714e20dad2f77187b",
+        "src/types.ts": "ee844c77a35506b757cd0bf21e8170b3422989c2cb13f2839cf6264e8bbef241",
+        "types/binary-search.d.cts": "f6cff70e413f1e8f5b3b5649a08b05421dacb07b526f58f9fb8819d95a273f39",
+        "types/binary-search.d.cts.map": "eb1efc4186cc9692582372f788f5d7dddb0cd9f37e2e02e549d381dca7f75b76",
+        "types/binary-search.d.mts": "62fba7df9c1fef09dc568f43ada328e06161274b7ea0e2d14ccb65f852fe05c6",
+        "types/binary-search.d.mts.map": "eb1efc4186cc9692582372f788f5d7dddb0cd9f37e2e02e549d381dca7f75b76",
+        "types/by-source.d.cts": "99d91012694196b2a4f793c4e94365fb71411678f510fb1238e65ba804eb7680",
+        "types/by-source.d.cts.map": "703132ce95a792475cfc9538210faedc6c54a789ce67688fb9d978a15fd13f66",
+        "types/by-source.d.mts": "440b7897a0537788ba5b018bf8cabaa7287ba9012145134151d1e2f36bbe587a",
+        "types/by-source.d.mts.map": "703132ce95a792475cfc9538210faedc6c54a789ce67688fb9d978a15fd13f66",
+        "types/flatten-map.d.cts": "db2e3685e0cd88f135134d9072b5fd684059b7bd9089fb19292853409af3b7f8",
+        "types/flatten-map.d.cts.map": "eb8e7f1763d0a16e2d25bda4a816cf1f7f346cf872fef28a829ddb74660e9bc0",
+        "types/flatten-map.d.mts": "fabb88dfd85ea8b0224522c17011292454279f86d834c444f3346b5696ac192b",
+        "types/flatten-map.d.mts.map": "eb8e7f1763d0a16e2d25bda4a816cf1f7f346cf872fef28a829ddb74660e9bc0",
+        "types/resolve.d.cts": "7aad6f4f525f3b80355197be0755b01023f7cf95dd15c1e4626d5461eb5395b8",
+        "types/resolve.d.cts.map": "b867e2ca531527332c0920fe87ad933af55047a3cce7bc2432d3b9a743771969",
+        "types/resolve.d.mts": "db6f954c51cb59eb52aa03a44528879122fbe4c0c2ace3829c10736682ff28ae",
+        "types/resolve.d.mts.map": "b867e2ca531527332c0920fe87ad933af55047a3cce7bc2432d3b9a743771969",
+        "types/sort.d.cts": "bdb5286f265f02985927b37222ea2493654dd62b6a53c482220fbeebc899d3fe",
+        "types/sort.d.cts.map": "5cddcbc6aedd6f1c99a3cd9a0000e2a44b7e432246732ccd9d250a87f2f56a1d",
+        "types/sort.d.mts": "2b8bec35d40f910fec455f0e6dfd3716b9c10424e9b2176f4b519009b361311e",
+        "types/sort.d.mts.map": "5cddcbc6aedd6f1c99a3cd9a0000e2a44b7e432246732ccd9d250a87f2f56a1d",
+        "types/sourcemap-segment.d.cts": "3889f1cc96a1a391148469172d625936f5382f3bd8241d0e7951739eec768d40",
+        "types/sourcemap-segment.d.cts.map": "40cbbb2ff7f7314ed9f006fa7f2a35b6bc1fc82fa5ea508851cefb93fba4872f",
+        "types/sourcemap-segment.d.mts": "3889f1cc96a1a391148469172d625936f5382f3bd8241d0e7951739eec768d40",
+        "types/sourcemap-segment.d.mts.map": "40cbbb2ff7f7314ed9f006fa7f2a35b6bc1fc82fa5ea508851cefb93fba4872f",
+        "types/strip-filename.d.cts": "4b9e87caf3d6ed692325b40815612243edf5bf9e0d435ad87b30fc54f7902b2f",
+        "types/strip-filename.d.cts.map": "e81ff1d320e8816ef15c94461c2892cb34a426095903ecd01b9ed1e91ec13f1e",
+        "types/strip-filename.d.mts": "184f81c13671fc2b767bf04fa51d09e1ec3be21248713443f0f6d7949870a809",
+        "types/strip-filename.d.mts.map": "e81ff1d320e8816ef15c94461c2892cb34a426095903ecd01b9ed1e91ec13f1e",
+        "types/trace-mapping.d.cts": "961d5e56f27129f1f6181b43390b865d79e50d0408187d2c64aa869e1ff93ce2",
+        "types/trace-mapping.d.cts.map": "c6b5346cf5fc3d1a8e15c3a9e97915318811e9d365e488dcf3a4f1496534622a",
+        "types/trace-mapping.d.mts": "b33ce07211389c7c95b50703770aed983f78d4193969886618d0da02ae1b993c",
+        "types/trace-mapping.d.mts.map": "c6b5346cf5fc3d1a8e15c3a9e97915318811e9d365e488dcf3a4f1496534622a",
+        "types/types.d.cts": "8984cc992aa87e144923c005dbf7570e9fdc3417b70cdca9b7bba06be3aaf57c",
+        "types/types.d.cts.map": "9125aa139cfadc7103a3c369b075b17eebbf4efb0c0c51ae8849b1cae887e492",
+        "types/types.d.mts": "bd0249ee262db66dca0236137a039f175441740674f8b1b6c24b118c312fffc4",
+        "types/types.d.mts.map": "9125aa139cfadc7103a3c369b075b17eebbf4efb0c0c51ae8849b1cae887e492"
+      }
+    },
+    "node_modules/@jridgewell/sourcemap-codec": {
+      "name": "@jridgewell/sourcemap-codec",
+      "version": "1.5.5",
+      "integrity": "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==",
+      "resolved": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz",
+      "license": "MIT",
+      "files": {
+        "dist/sourcemap-codec.mjs": "e276b90d09864ee9cc96a49b84dbfdf311b8c65a986f78417b95a3d930968e77",
+        "dist/sourcemap-codec.mjs.map": "7f14b50b5cbd1710f6073cb7dc6e9914afeaf6dbe24d81892702357535ec499b",
+        "dist/sourcemap-codec.umd.js": "25f02490d5179a4c28d6799e2c290be162be1010e6a101d77f5511683ccd0ca3",
+        "dist/sourcemap-codec.umd.js.map": "ca577b575f6fdd28181e08ab3e435fd4d68b30e88ca935f5114e273f89c84ddf",
+        "LICENSE": "769d154fbde32a915af110b1123650bc79f4cbe675acc66e005265bf069c6c6c",
+        "package.json": "398fc774628ec1592c794e8c14ecdc0096206a2521545e527e5a06429dac6006",
+        "README.md": "50e5282b46bafe5e2c87a0f224a86876067694f0434c5b27c0ea2d5bbceba5d7",
+        "src/scopes.ts": "1db13eedacbcb83d4c0ca6023379de51240be2b50cfe96b2d6513789a31ab9af",
+        "src/sourcemap-codec.ts": "d3fe1debb387fc47fad36e4624eca9fe46928f14374d8ed749c94f0aaae9ef2e",
+        "src/strings.ts": "d9c2ebe7557f5bd45a06a34d7e88d58d554f4a091a9384204f2933582e3ef390",
+        "src/vlq.ts": "dd0d7471c014cb6b65d3bfd6b32bc9cfab8a1e3afcc5305d84cec8e12bdd4812",
+        "types/scopes.d.cts": "9215cd205d56527b92fe419ee695fc44aab8401725fa8bc6cb1415287689abdf",
+        "types/scopes.d.cts.map": "4648b2216cf2dfa12eb81b786c62d6ae52c522e8861d8f7c2178470f3013be29",
+        "types/scopes.d.mts": "9215cd205d56527b92fe419ee695fc44aab8401725fa8bc6cb1415287689abdf",
+        "types/scopes.d.mts.map": "4648b2216cf2dfa12eb81b786c62d6ae52c522e8861d8f7c2178470f3013be29",
+        "types/sourcemap-codec.d.cts": "29fa06dc682489232f9dbb7aa841fe191a3a6db71fbcbd0acd08b8271bab61bc",
+        "types/sourcemap-codec.d.cts.map": "6ea45d22e586c07a1fa7a19ee5be8c73e44b6c5659eeab3d2b6fa2f9bdff65d4",
+        "types/sourcemap-codec.d.mts": "5dd2f77f43dbcf9a146023c7df2b4b56b13a141741fb1840be99e879e908c2d2",
+        "types/sourcemap-codec.d.mts.map": "6ea45d22e586c07a1fa7a19ee5be8c73e44b6c5659eeab3d2b6fa2f9bdff65d4",
+        "types/strings.d.cts": "28fae3d88328335f864e689b012e5d12c9dbe4df4b5537a3bd1bb4a3bab153cf",
+        "types/strings.d.cts.map": "01801f41a1f267a7fef5576710998d477ea647b27ae75b7c3e47ac87874f085f",
+        "types/strings.d.mts": "28fae3d88328335f864e689b012e5d12c9dbe4df4b5537a3bd1bb4a3bab153cf",
+        "types/strings.d.mts.map": "01801f41a1f267a7fef5576710998d477ea647b27ae75b7c3e47ac87874f085f",
+        "types/vlq.d.cts": "74aa834329a3a320abd9efb47f8496b5be0b557c2655dd18583e0d71cd7ff225",
+        "types/vlq.d.cts.map": "9e95ab088727ad7778086299e22bf0a3af9d641f1d0fbc26d712a974ed2c6868",
+        "types/vlq.d.mts": "43504e7ab93cba4503fa62dfe8903fb0cc44e8812d586d8d6e47f985d3292fb5",
+        "types/vlq.d.mts.map": "9e95ab088727ad7778086299e22bf0a3af9d641f1d0fbc26d712a974ed2c6868"
+      }
+    },
+    "node_modules/terser": {
+      "name": "terser",
+      "version": "5.44.0",
+      "integrity": "sha512-nIVck8DK+GM/0Frwd+nIhZ84pR/BX7rmXMfYwyg+Sri5oGVE99/E3KvXqpC2xHFxyqXyGHTKBSioxxplrO4I4w==",
+      "resolved": "https://registry.npmjs.org/terser/-/terser-5.44.0.tgz",
+      "license": "BSD-2-Clause",
+      "files": {
+        "bin/package.json": "980b11e17fa34b6e3c0fdb3acbbe605d7f003a4292ea4c881f3974f9a924a412",
+        "bin/terser": "312a3f9b37d3f5316ee384bfdc347313dae6f0f9056c44b3cae56c8e4e9f4496",
+        "bin/uglifyjs": "650aee5af0105c96f8b82eae649ff0d3b97a416b870be08d10ab8cbcb3238ff1",
+        "CHANGELOG.md": "62a57398ec2f0485eb136097d7f914bdbf1bb09c2caf168f95861000ec43c93b",
+        "dist/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "dist/bundle.min.js": "a0224e16d41297dee2b303c71c8732f1b016d9d20a762c3dd71482a57e7c0221",
+        "dist/package.json": "fcecd9fc7ff349865529f8cd955b8b156b6fe09ac8d6d7a79ded03cef32a3523",
+        "lib/ast.js": "617bd38cdc7741ac53c3bdd11928d290c8e1b46051543f50598c4b35f3d33faa",
+        "lib/cli.js": "d59d841ced56d320936a3c3917b4ea6d2bd649fe16cc84295627c9842420c903",
+        "lib/compress/common.js": "e32dfb38dcb2fbe3f597a4f7a84cd11b9727a5df207effe301dc26b55ad09ef0",
+        "lib/compress/compressor-flags.js": "bdb58c6284c5ff4606ba9bdf42a8ac7724d896909f897af5fdadb1530bf64b60",
+        "lib/compress/drop-side-effect-free.js": "3b8e50eed415d567ffd21bb7b668d778d6852f2556147c24861f9e7407b79fa4",
+        "lib/compress/drop-unused.js": "89d263dcfb54bb45532a48676d71cea33975ce797d006ab77e7dcf382cf2210a",
+        "lib/compress/evaluate.js": "f072961af6588e1662e0dfc16279ba4aa7aa80ef66d58cf385830388e6842cb4",
+        "lib/compress/global-defs.js": "159075833bd0d620ee748f1bc00d0f1bb9d432e916ab52360af6a828c4669027",
+        "lib/compress/index.js": "e0f50e8d80e0a1482dfbb2c429becb2a88345ce7d209893a5239f3d760fa18b6",
+        "lib/compress/inference.js": "25cb281b5beef75c300c42c789a2b34899d42cdb78f43f00f632e66f44742349",
+        "lib/compress/inline.js": "0faa9e4fb642aadaa79c01da07dd0bc14998b1feebbaf703965c4a2988dbcceb",
+        "lib/compress/native-objects.js": "840bbc3db7db9a5b4815a35b6179b60a9ac839068863cec4371a775265f59e08",
+        "lib/compress/reduce-vars.js": "51f0f631ab8c501290d5629c9048de6018f69ef7e63025e26992782d687305c9",
+        "lib/compress/tighten-body.js": "1d69adbe7cc905c689d92879e837e21e12786bda8749bcc968f80c023edfaa73",
+        "lib/equivalent-to.js": "2927728f6556f6155c498789be9e79a36457eb33b922cff16c752eebd17e95e5",
+        "lib/minify.js": "7da656126e4e608a0f606deb9d2a60fb51cca349425cbe01782f9cf062b2cc5c",
+        "lib/mozilla-ast.js": "d58f831d8fdf0dfd8e4d0e68e96a5e7a181848435338901effb252b558d65620",
+        "lib/output.js": "83c8e034bc8c64a1b4303eca373f5105c204692dd8456813226934b3575ae017",
+        "lib/parse.js": "7e020057193a4091534a5723b6b30024ca673a8d2a8d5bed6cdbadb3e7d2a400",
+        "lib/propmangle.js": "60c5d4b773892e8b531ecf9c25b32ae9f4d40da829ed38a73fed1f78766b676d",
+        "lib/scope.js": "751fed6755cfebe241e6e4a848478194bb3730a29e54df23ddca683c7934967c",
+        "lib/size.js": "98953a72395007de516869419f23b2f47475d155ac0bb156b6f7bd6443946dd6",
+        "lib/sourcemap.js": "89c2326255fbcecb8dc831b52cc09dc5fee71579135f0b6a7bc5d155786330eb",
+        "lib/transform.js": "8dfe6b95424a9b5b2bb723f6a141e8925a29ba461899fb6b44ddc72f66428294",
+        "lib/utils/first_in_statement.js": "6b8546458d54c0304bea3a582625b1ec05cf4276de735859d3f2a0599f3f90bf",
+        "lib/utils/index.js": "c1593a9415a8b818d51223698ae8b52eb02a92a4b691b8d6396b80a10463f20c",
+        "LICENSE": "901d0a7fcaccaae9917d165039c0473c354e5da2e0e94140dde67aad9ffb19da",
+        "main.js": "3ad9e454673cf22659f32a321eca3d6ceca190cf3073f7445b1002d0371334f2",
+        "package.json": "8ae3bc0348bd24b1abffe3305e1273db20a9b41590b0a96f370f80a74037970f",
+        "PATRONS.md": "332881629a461a74fbb004e7fed65c0202da3eb1112daaee8c81f40f0494d60a",
+        "README.md": "9a69a5c7b85271cc859d726afe2a48d4ea0d992f5a815aa2888ac1d8a9303d05",
+        "tools/domprops.js": "014bf279ca57603f7d5df9182f08cf3bb46a3d84c7536fd70363cf4f9cac833d",
+        "tools/exit.cjs": "a8c9e1c3263fc01bcfed1b1271714e5f8995b62bac13c0b54ff471f5ede9eb81",
+        "tools/props.html": "a2aa91141fa169e5784e92ea085c251ad462504249fa88447bfa25dd8950c3e7",
+        "tools/terser.d.ts": "b8cb3b69c0e8114f758bb8ef8efeef1cc80f8911bfd21126def73d2174ce479e"
+      }
+    }
+  },
+  "bundleSha256": "187d08f4d47ef36b6d5914d243b53fa4d4895623dfd19586a6e402b852e5acb7",
+  "licensesSha256": "49b46fee5583203611c0b83c2bb95506bec95eb0fd45add814b4524b5a50c199",
+  "provenance": {
+    "advisory.json": "01fdb1b60e0390e51206d779efecfa8d2909f76d2a61ba4509fe46cc850174d1",
+    "npm-advisory.json": "cd8ca3c83ccd50ba939378b5470ed58653ba296502effe7358a4f62dfa2eb885",
+    "upstream-patch.json": "c5c39f3665d8f091ff0b4789ceeeb1c33253852e315b9e05a9f58c8e27ccd7e4"
+  }
+}
