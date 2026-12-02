@@ -7,9 +7,10 @@ import {spawnSync} from 'node:child_process';
 import {parseEnv} from 'node:util';
 import {assertMainBuiltinSource} from './builtin-toolchain.mjs';
 import {verifyIsolation,sha} from './verify-toolchain-isolation.mjs';
+import {verifyActiveCompilerBuild} from './active-compiler-build.mjs';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-// MAIN keeps its reviewed resources and daily cron; the additional cron is collector-only.
-const ROOT_CONFIG_SHA='7e2aa10f622ed47440c92425fa64f8c90e1f7fd343419226f21c6bcdb34d269e';
+// Reviewed resources/crons stay fixed; direct Wrangler also verifies and aliases the active compiler.
+const ROOT_CONFIG_SHA='a992bdb861714e636a55545a44b6ac9293847b8ab41ca95d5e019647ce1701e4';
 // Actual locked Vite 8.2.4/plugin 1.54.7 build; normalize only checkout-dependent config paths.
 const GENERATED_CONFIG_SHA='299d63b14682d17d7d61177ec4918e97a5ad6b448cfe2162b1de347faebb7b68';
 const commands=['deploy','deploy-dry-run','types','db-local','db-remote'];
@@ -40,6 +41,7 @@ export async function assertAdminBuild(root){
  const normalized={...generated,configPath:'<ROOT>/wrangler.jsonc',userConfigPath:'<ROOT>/wrangler.jsonc'};
  assert.equal(sha(canonical(normalized)),GENERATED_CONFIG_SHA,'Generated deployment config differs from the locked MAIN build');
  await fixedPath(root,'dist/prebid_professor/index.js');await noSymlinks(root,'dist/client');
+ await verifyActiveCompilerBuild(root);
  return path;
 }
 export async function runAdmin(args,{root=ROOT,env=process.env,execute=spawnSync,verify=verifyIsolation}={}){

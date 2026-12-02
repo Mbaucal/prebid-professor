@@ -1,3 +1,4 @@
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {abTestsResponse} from '../experiments/ab-tests-api.mjs';
 import {readPackage} from './releases.mjs';
 import {abHistoryResponse} from './ab-history.mjs';
@@ -22,7 +23,8 @@ export async function mainAbTestsResponse(request,env,site,actor){
     const db=env.DB.withSession('first-primary');
     const siteRow=await db.prepare('SELECT id,domain FROM publishers WHERE id=?').bind(site).first();
     if(!siteRow)return json('Site not found.',404);
-    const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers);
+    const onGeneration=context=>appendCompilerGenerationReceipt(db,{siteId:site,actor,...context});
+    const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers,{onGeneration});
     if(originals)return originals;
     const history=await abHistoryResponse(request,env,site);
     if(history)return history;
@@ -56,7 +58,7 @@ export async function mainAbTestsResponse(request,env,site,actor){
       return {available,current:available.some(v=>v.id===selected&&v.state==='stored')?selected:null};
     })();
     const response=await abTestsResponse(request,{
-      bucket:env.BUILDS,site,actor:{email:actor},base:`/api/publishers/${site}/ab-tests`,headers,
+      bucket:env.BUILDS,site,actor:{email:actor},onGeneration,base:`/api/publishers/${site}/ab-tests`,headers,
       // Full verified packages, never the manifest-only listing, are given to the composer.
       readVersion:id=>readVersion(id),listVersions:async()=>(await versions()).available,
       current:async()=>(await versions()).current,defaults:{trafficBPercent:50},

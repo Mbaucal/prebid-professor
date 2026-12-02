@@ -47,6 +47,12 @@ jobs:
       - name: Build dashboard and Worker
         run: npm run build
 
+      - name: Verify fixed active compiler and strict advisory guards
+        run: |
+          node scripts/verify-active-compiler.mjs
+          node --test tests/security/active-compiler-audit.mjs tests/security/active-compiler-receipts.mjs tests/security/*.test.mjs
+          TESSERA_TEST_TOOLCHAIN=isolated node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-active-compiler-generation-receipts.mjs
+
       - name: Verify default local servers on loopback
         run: node scripts/verify-default-local-servers.mjs
 
@@ -59,6 +65,7 @@ jobs:
       - name: Verify isolation rejection guards and compiled artifact parity
         run: |
           node --test tests/runtime/toolchain-isolation.test.mjs
+          node tests/security/active-compiler-parity.mjs
           node --experimental-strip-types tools/verify-compiled-parity.mjs
       - name: Package locally without deployment
         run: node scripts/isolated-toolchain.mjs dry-run
@@ -73,4 +80,5 @@ jobs:
           path: |
             .generated/toolchain-evidence/
             .generated/toolchain-validation/
+            .generated/active-compiler-evidence/
           retention-days: 14

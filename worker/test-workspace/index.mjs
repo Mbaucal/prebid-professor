@@ -1,5 +1,6 @@
 // First: functions embedded in generated code must serialize to their source text.
 import '../runtime-canonical/install-test-workspace.mjs';
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {agenciesResponse} from './agencies.mjs';
 import { layoutPreviewResponse } from './layout-preview.mjs';
 import {testIntegrationsResponse} from './api-integrations.mjs';
@@ -215,6 +216,10 @@ async function route(request,env) {
     if(await digest(await snapshot(env))!==await digest(settings))throw new WorkspaceError(409,'Test settings changed. Generate again.');
     const receipt=await issueReceipt({audience:origin,actor:actor.email,configHash:await digest(settings),runtimeHash:descriptor.runtime.runtimeSha256,
       buildTimestamp,takeOverEnabled:takeOver.enabled,packageHash:descriptor.packageSha256},env.TEST_SESSION_SECRET);
+    await appendCompilerGenerationReceipt(env.DB,{siteId:TEST_SITE,actor:actor.email,artifactId:descriptor.releaseId,
+      contentSha256:descriptor.packageSha256,hashKind:'candidate-inventory-sha256',disposition:'generated',
+      operation:'minify-test-candidate-review',inputs:[{kind:'configuration-snapshot',sha256:await digest(settings)},
+        {kind:'runtime-source',sha256:descriptor.runtime.runtimeSha256}]});
     return json({descriptor,receipt,adsJs:new TextDecoder().decode(files['ads.js']),takeOver,publishable:false});
   }
   const body=await jsonBody(request,['receipt','acknowledge','note']);
@@ -226,7 +231,12 @@ async function route(request,env) {
   const generated=await candidate(settings,review.buildTimestamp,review.takeOverEnabled,env.BUILDS);
   if((await describeCandidate(TEST_SITE,generated)).descriptor.packageSha256!==review.packageHash)throw new WorkspaceError(409,'Package changed since review. Nothing was saved.');
   if(await digest(await snapshot(env))!==review.configHash)throw new WorkspaceError(409,'Test settings changed during preparation. Generate again.');
-  return json(await saveDraftRelease(store(env),{siteId:TEST_SITE,candidate:generated,actor:actor.email,note:body.note}));
+  const result=await saveDraftRelease(store(env),{siteId:TEST_SITE,candidate:generated,actor:actor.email,note:body.note});
+  await appendCompilerGenerationReceipt(env.DB,{siteId:TEST_SITE,actor:actor.email,artifactId:result.draft.id,
+    contentSha256:result.draft.packageSha256,hashKind:'candidate-inventory-sha256',disposition:result.created?'created':'reused',
+    operation:'minify-test-candidate-save',inputs:[{kind:'configuration-snapshot',sha256:review.configHash},
+      {kind:'runtime-source',sha256:result.draft.runtime.runtimeSha256}]});
+  return json(result);
 }
 export default {
   async fetch(request,env) {

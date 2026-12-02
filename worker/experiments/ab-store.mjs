@@ -157,7 +157,7 @@ async function recoverClaimedTest(bucket,site,testId,candidate){
 /** Composes and stores one A/B test. a and b are saved packages as readPackage returns them.
  * Everything that can refuse runs before the first put, and the record is written last.
  * Returns {created, record, recordSha256, deletedAt}. Throws Error {status, code, check?}. */
-export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPercent,reportingKey,pageCounting,now=new Date()}){
+export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPercent,reportingKey,pageCounting,now=new Date(),onGeneration}){
   if(typeof actor?.email!=='string'||!actor.email)throw new TypeError('An authenticated actor is required.');
   if(reportingKey!==undefined&&reportingKey!=='TestId'&&reportingKey!=='VersionId')throw Object.assign(new Error('Choose TestId or VersionId as the GAM identity key.'),{status:422,code:'invalid-request'});
   if(pageCounting!==undefined&&reportingKey!==undefined&&reportingKey!=='VersionId')throw Object.assign(new Error('Counted packages use the VersionId GAM key.'),{status:422,code:'invalid-request'});
@@ -168,11 +168,19 @@ export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPe
   // Version names are cut to fit, so only the test name (and the actor) can make the summary too long.
   const summary=JSON.stringify(abSummary(record));
   if(encode.encode(summary).length>AB_LIMITS.summary)fail(422,'The test name is too long to store. Shorten the test name and try again.','names-too-long');
-  // The same inputs give the same id: a saved test is returned as it is, with no write.
+  // The same inputs give the same id: a saved test is returned without artifact writes.
+  // An optional callback records this execution attempt separately from saved bytes.
+  const completed=async result=>{
+    if(onGeneration)await onGeneration({artifactId:result.record.id,contentSha256:result.record.bundle.zipSha256,
+      hashKind:'zip-sha256',disposition:result.created?'created':'reused',operation:'compose-loader-preserve-saved-arms',
+      actualExecutor:null,inputs:[{kind:'arm-A-ads',sha256:result.record.arms.A.sha256},
+        {kind:'arm-B-ads',sha256:result.record.arms.B.sha256}]});
+    return result;
+  };
   const existing=await readRecord(bucket,site,id);
-  if(existing)return {created:false,record:existing.record,recordSha256:existing.recordSha256,deletedAt:await deletedAtOf(bucket,site,id)};
+  if(existing)return completed({created:false,record:existing.record,recordSha256:existing.recordSha256,deletedAt:await deletedAtOf(bucket,site,id)});
   const recovered=await recoverClaimedTest(bucket,site,testId,record);
-  if(recovered)return recovered;
+  if(recovered)return completed(recovered);
   if((await listAll(bucket,abPrefix(site)+'records/')).length>=AB_LIMITS.tests)
     fail(409,`This site has reached its lifetime limit of ${AB_LIMITS.tests} A/B tests. Deleted tests still count, because their bytes are kept.`,'limit');
   // The claim makes the TestId unique per site; a retry of this exact test reuses it.
@@ -182,7 +190,7 @@ export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPe
   const claimed=await storedBytes(bucket,claimKey,{kind:'ab-test-id',max:1024});
   if(!claimed?.bytes)storageFault('The TestId claim was not stored.');
   const concurrentRecovery=await recoverClaimedTest(bucket,site,testId,record);
-  if(concurrentRecovery)return concurrentRecovery;
+  if(concurrentRecovery)return completed(concurrentRecovery);
   for(const path of Object.keys(bundle.files))await immutablePut(bucket,keys.file(site,id,path),bundle.files[path],{kind:'ab-bundle-file',max:AB_LIMITS.file});
   await immutablePut(bucket,keys.zip(site,id),bundle.zip,{kind:'ab-bundle-zip',max:AB_LIMITS.zip,metadata:{zipByteSize:String(bundle.zip.length)}});
   const recordSha256=await sha256(recordBytes);
@@ -191,9 +199,9 @@ export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPe
   const stored=await readRecord(bucket,site,id);
   if(!stored)storageFault('The A/B test record was not stored.');
   // put returns null when an identical concurrent create wrote the record first.
-  if(put===null)return {created:false,record:stored.record,recordSha256:stored.recordSha256,deletedAt:await deletedAtOf(bucket,site,id)};
+  if(put===null)return completed({created:false,record:stored.record,recordSha256:stored.recordSha256,deletedAt:await deletedAtOf(bucket,site,id)});
   if(stored.recordSha256!==recordSha256)storageFault('The A/B test record differs from what was written.');
-  return {created:true,record:stored.record,recordSha256};
+  return completed({created:true,record:stored.record,recordSha256});
 }
 
 /** Every saved test of the site from the record summaries, newest first: {tests, deleted}.
