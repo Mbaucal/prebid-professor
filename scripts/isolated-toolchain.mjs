@@ -3,8 +3,8 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {verifyIsolation,verifyOutputs,sha} from './verify-toolchain-isolation.mjs';
-import {parseToolchainCommand,testCompilationTargets} from './test-toolchain-targets.mjs';
-import {activeCompilerFingerprint,recordWranglerCompilerBuild,verifyActiveCompilerBuild} from './active-compiler-build.mjs';
+import {parseToolchainCommand,productionCompilationTarget,testCompilationTargets} from './test-toolchain-targets.mjs';
+import {activeCompilerFingerprint,clearWranglerCompilerEvidence,recordWranglerCompilerBuild,verifyActiveCompilerBuild} from './active-compiler-build.mjs';
 import {verifyActiveCompiler} from './verify-active-compiler.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const command=parseToolchainCommand(process.argv.slice(2));
@@ -20,12 +20,12 @@ if(command==='test-dry-run'||command==='test-bootstrap-dry-run'){
   await verifyOutputs(root);
   run(['scripts/prepare-test-workspace.mjs']);
  }
- for(const target of targets){run(target.args,target.cwd);await recordWranglerCompilerBuild(root,{...target,label:command,expectedCompiler});await verifyActiveCompilerBuild(root,target.receiptPath,{requireCompiler:target.requireCompiler});}
+ for(const target of targets){await clearWranglerCompilerEvidence(root,target);run(target.args,target.cwd);await recordWranglerCompilerBuild(root,{...target,label:command,expectedCompiler});await verifyActiveCompilerBuild(root,target.receiptPath,{requireCompiler:target.requireCompiler});}
 }else if(command==='typecheck'){
  for(const config of ['app','worker','tooling'])run(['tools/node_modules/typescript/bin/tsc','--noEmit','-p',`tools/tsconfig.${config}.json`]);
 }else if(command==='dry-run'){
- const target={cwd:root,outputDir:'.generated/toolchain-dry-run',metafilePath:'.generated/toolchain-dry-run/metafile.json',receiptPath:'.generated/toolchain-dry-run/active-compiler-receipt.json',label:'wrangler-production-dry-run'};
- run(['tools/node_modules/wrangler/bin/wrangler.js','deploy','--dry-run','--outdir',target.outputDir,'--metafile',target.metafilePath]);
+ const target=await productionCompilationTarget(root);await clearWranglerCompilerEvidence(root,target);
+ run(target.args,target.cwd);
  await recordWranglerCompilerBuild(root,{...target,expectedCompiler});await verifyActiveCompilerBuild(root,target.receiptPath);
 }else{
  run(['scripts/prepare-builtin-runtime.mjs']);
