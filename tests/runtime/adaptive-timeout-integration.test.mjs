@@ -45,9 +45,11 @@ test('admin validation maps only exact known frozen diagnostics to visible label
  assert.deepEqual(normalizeAdaptiveTimeout(null),DEFAULT_ADAPTIVE_TIMEOUT,'Intentional null/default compatibility is unchanged');
 });
 
-test('explicit new Preview retains every old release and full combined capability without changing the recommendation',async()=>{
+test('3.26 Preview retains its earlier release history, source and full combined capabilities',async()=>{
  const old=JSON.parse(execFileSync('git',['show','f9cac007a1287ec1f108a8445a198f925d49ccbd:worker/runtime/runtime-releases.json'],{encoding:'utf8'}));
- assert.deepEqual(runtimeReleaseHistory.slice(1),old);assert.equal(descriptor.channel,'preview');assert.throws(()=>pinRuntime(descriptor),/explicit opt-in/);
+ const index=runtimeReleaseHistory.findIndex(row=>row.id===descriptor.id&&row.version===descriptor.version&&row.codeSha256===descriptor.codeSha256);
+ assert(index>=0,'The exact frozen 3.26 source must remain registered');
+ assert.deepEqual(runtimeReleaseHistory.slice(index+1),old);assert.equal(descriptor.channel,'preview');assert.throws(()=>pinRuntime(descriptor),/explicit opt-in/);
  for(const capability of runtimeCatalog.find(row=>row.version==='3.25.1').capabilities)assert(descriptor.capabilities.includes(capability));
  assert(descriptor.capabilities.includes('adaptive-auction-timeout'));assert.equal((await runtime326Source(process.cwd())).codeSha256,descriptor.codeSha256);
  const oldSource=await import('../../scripts/prepare-runtime3251.mjs');assert.equal((await oldSource.runtime3251Source(process.cwd())).codeSha256,'e92b88fcb1ea6e48b1e7f4c92a6b78543e3682f6348833cfdefa072c593527c7');
