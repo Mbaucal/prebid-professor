@@ -1,7 +1,7 @@
 /** Bind the active compiler's actual build inputs to the exact emitted Worker bytes. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readFile,writeFile,mkdir,realpath,lstat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,realpath,lstat,rm} from 'node:fs/promises';
 import {resolve,relative,dirname,isAbsolute} from 'node:path';
 import {verifyActiveCompiler} from './verify-active-compiler.mjs';
 
@@ -23,6 +23,27 @@ async function vendor(root){
  return {path:VENDOR+'/index.mjs',bundleSha256:hash(bundle),manifestSha256:hash(manifestBytes),executor:manifest.executor};
 }
 export async function activeCompilerFingerprint(root){return vendor(root);}
+/** Remove only the fixed target's previous proof, so a successful no_bundle run cannot reuse it. */
+export async function clearWranglerCompilerEvidence(root,target){
+ const outputs=['.generated/toolchain-dry-run','.generated/test-workspace-dry-run','.generated/test-workspace-active-dry-run','.generated/test-worker-dry-run'];
+ assert(outputs.includes(target.outputDir),'Unknown fixed compiler output target');
+ const metafile=resolve(root,target.outputDir,'metafile.json'),receipt=resolve(root,target.outputDir,'active-compiler-receipt.json');
+ assert.equal(resolve(root,target.metafilePath),metafile,'Unexpected compiler metafile path');
+ assert.equal(resolve(root,target.receiptPath),receipt,'Unexpected compiler receipt path');
+ // Validate both complete paths before deleting either proof file.
+ for(const path of [metafile,receipt]){
+  let cursor=resolve(root);assert.equal(await realpath(cursor),cursor,'Compiler output checkout is redirected');
+  const parts=within(cursor,path).split('/');
+  for(const [index,part] of parts.entries()){
+   cursor=resolve(cursor,part);let entry;
+   try{entry=await lstat(cursor);}catch(error){if(error.code==='ENOENT')break;throw error;}
+   assert(!entry.isSymbolicLink(),'Compiler proof path is a symlink: '+cursor);
+   assert(index===parts.length-1?entry.isFile():entry.isDirectory(),'Compiler proof path has an unexpected file type: '+cursor);
+  }
+ }
+ await rm(metafile,{force:true});await rm(receipt,{force:true});
+}
+
 async function localModules(root,ids){
  const modules=[];
  for(const id of [...new Set(ids)].sort()){
