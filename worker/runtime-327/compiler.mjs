@@ -13,8 +13,8 @@ export function compileRuntime327(input) {
     '  var pageRequestMarker=null;\n'+
     '  try { pageRequestMarker=createGamPageRequestMarker(window,{owns:config.owns}); } catch (_) {}\n'+
     '  try { window.__AD_PAGE_REQUEST={snapshot:function(){return pageRequestMarker?pageRequestMarker.snapshot():{schemaVersion:1,claimed:false,phase:"unavailable",initFailed:true,coverage:"unknown",serverReceipt:false};}}; } catch (_) {}');
-  source=once(source,'      var result = original.call(service, list, options);',
-    '      var result = pageRequestMarker ? pageRequestMarker.dispatch(original,service,list,options) : original.call(service, list, options);');
+  source=once(source,'      var result = original.call(service, list, options);\n      try { metrics.commit(measurement); }',
+    '      var result = pageRequestMarker ? pageRequestMarker.dispatch(original,service,list,options) : original.call(service, list, options);\n      try { metrics.commit(measurement); }');
   source=once(source,"if(k==='geo_country'||k==='aq_bid_origin'||k==='aq_first_request'||k==='aq_consent_wait')return;",
     "if(k==='geo_country'||k==='aq_bid_origin'||k==='aq_first_request'||k==='aq_consent_wait'||k==='aq_page_request')return;");
   source=once(source,'setPage(service, {aq_bid_origin:null, aq_first_request:first.navigation, aq_consent_wait:first.consent});',
