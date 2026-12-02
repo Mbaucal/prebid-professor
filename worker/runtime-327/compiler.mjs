@@ -11,8 +11,11 @@ export function compileRuntime327(input) {
   source=once(source,'  var metrics = createTesseraRequestMetrics(window, config);',
     '  var metrics = createTesseraRequestMetrics(window, config);\n'+
     '  var pageRequestMarker=null;\n'+
-    '  try { pageRequestMarker=createGamPageRequestMarker(window,{owns:config.owns}); } catch (_) {}\n'+
+    '  try { pageRequestMarker=createGamPageRequestMarker(window,{owns:config.owns,countable:config.pageRequestCountable}); } catch (_) {}\n'+
     '  try { window.__AD_PAGE_REQUEST={snapshot:function(){return pageRequestMarker?pageRequestMarker.snapshot():{schemaVersion:1,claimed:false,phase:"unavailable",initFailed:true,coverage:"unknown",serverReceipt:false};}}; } catch (_) {}');
+  source=once(source,'  var _gamReporting=createGamReporting({\n',
+    '  var _gamReporting=createGamReporting({\n'+
+    '    pageRequestCountable:function(slot){if(!slot||slot===_takeOverSlot||slot===_takeOverCodelessGuardSlot)return false;var code=slot.getSlotElementId();return code!=="Interstitial"&&(!TESSERA_OVERLAY||code!==TESSERA_OVERLAY.code);},\n');
   source=once(source,'      var result = original.call(service, list, options);\n      try { metrics.commit(measurement); }',
     '      var result = pageRequestMarker ? pageRequestMarker.dispatch(original,service,list,options) : original.call(service, list, options);\n      try { metrics.commit(measurement); }');
   source=once(source,"if(k==='geo_country'||k==='aq_bid_origin'||k==='aq_first_request'||k==='aq_consent_wait')return;",

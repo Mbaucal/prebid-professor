@@ -1,9 +1,9 @@
-/** 3.27: one marked initial request attempt per document, never a pageview claim.
+/** 3.27: one marked initial display attempt per document, never a pageview claim.
  * Caller supplies the final consent/visibility-authorized explicit slot list.
  * No request, timer, listener, storage or delivery policy is added here.
  */
 export function createGamPageRequestMarker(win, config) {
-  if (!win || !win.document || !config || typeof config.owns !== 'function') throw new TypeError('A document and explicit slot ownership are required.');
+  if (!win || !win.document || !config || typeof config.owns !== 'function' || typeof config.countable !== 'function') throw new TypeError('A document, ownership and explicit display eligibility are required.');
   var key = Symbol.for('aq.gam-initial-attempt.v1');
   var descriptor = Object.getOwnPropertyDescriptor(win.document, key);
   if (!descriptor) {
@@ -44,23 +44,26 @@ export function createGamPageRequestMarker(win, config) {
   }
   function before(service, list) {
     if (!Array.isArray(list)) throw new TypeError('Pass the explicit final slot list.');
-    var slots = [], seen = new Set();
+    var slots = [], countable = [], seen = new Set();
     list.forEach(function(slot) {
       if (!slot || seen.has(slot)) return;
       seen.add(slot);
-      try { if (config.owns(slot)) slots.push(slot); } catch (_) {}
+      try {
+        if (!config.owns(slot)) return;
+        slots.push(slot);
+        if (config.countable(slot) === true) countable.push(slot);
+      } catch (_) {}
     });
     if (!slots.length) return {eligible: 0, first: false};
-    var first = !state.attempted;
+    var first = !state.attempted && countable.length > 0;
     // Consume before setters/native refresh; even an earlier publisher event
     // listener that reenters cannot get a second first. Never re-arm a canceled
     // or destroyed first attempt: that would trade missing data for duplicates.
-    state.attempted = true;
-    if (first) state.firstSlot = slots[0];
-    slots.forEach(function(slot, index) {
-      if (!mark(slot, first && index === 0 ? 'first' : 'other')) state.taggingFailed = true;
+    if (first) { state.attempted = true; state.firstSlot = countable[0]; }
+    slots.forEach(function(slot) {
+      if (!mark(slot, first && slot === state.firstSlot ? 'first' : 'other')) state.taggingFailed = true;
     });
-    return {eligible: slots.length, first: first};
+    return {eligible: slots.length, countable: countable.length, first: first};
   }
   return {
     before: before,
