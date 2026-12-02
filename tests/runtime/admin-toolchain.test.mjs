@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,cp,readFile,writeFile,rm,symlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {tmpdir} from 'node:os';
+import {createHash} from 'node:crypto';
 import {runAdmin,assertAdminBuild} from '../../scripts/admin-toolchain.mjs';
 const repo=resolve(import.meta.dirname,'../..');
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 async function fixture(){
  const root=await mkdtemp(resolve(tmpdir(),'main-admin-'));
  for(const p of ['wrangler.jsonc','package-lock.json','tools/historical-inputs.json','tools/package-lock.json']){await mkdir(resolve(root,p,'..'),{recursive:true});await cp(resolve(repo,p),resolve(root,p));}
@@ -13,6 +15,10 @@ async function fixture(){
  await mkdir(resolve(root,'migrations'));await mkdir(resolve(root,'dist/prebid_professor'),{recursive:true});await mkdir(resolve(root,'dist/client'));
  const generated=JSON.parse(await readFile(resolve(repo,'tests/fixtures/main-generated-wrangler.json'),'utf8'));generated.configPath=generated.userConfigPath=resolve(root,'wrangler.jsonc');
  const save=()=>writeFile(resolve(root,'dist/prebid_professor/wrangler.json'),JSON.stringify(generated));await save();await writeFile(resolve(root,'dist/prebid_professor/index.js'),'synthetic');await writeFile(resolve(root,'dist/client/index.html'),'synthetic');
+ const forkPath='vendor/terser-compatible-security/index.mjs',fork='synthetic fixed compiler fixture',executor={name:'synthetic-attested-executor'};
+ await mkdir(resolve(root,'vendor/terser-compatible-security'),{recursive:true});await writeFile(resolve(root,forkPath),fork);
+ const manifest=JSON.stringify({bundleSha256:sha(fork),executor});await writeFile(resolve(root,'vendor/terser-compatible-security/manifest.json'),manifest);
+ await mkdir(resolve(root,'.generated/active-compiler-evidence'),{recursive:true});await writeFile(resolve(root,'.generated/active-compiler-evidence/vite-worker.json'),JSON.stringify({schema:1,label:'synthetic test evidence',requireCompiler:true,compiler:{path:forkPath,bundleSha256:sha(fork),manifestSha256:sha(manifest),executor},modules:[{path:forkPath,sha256:sha(fork)}],outputs:[{path:'dist/prebid_professor/index.js',sha256:sha('synthetic')}],external:[]}));
  const calls=[];let verifies=0;const options={root,env:{},verify:async()=>{verifies++;},execute:(file,args,opts)=>{calls.push({file,args,opts});return{status:0};}};
  return{root,generated,save,calls,options,get verifies(){return verifies;},close:()=>rm(root,{recursive:true,force:true})};
 }
@@ -81,4 +87,17 @@ test('failed build, source change during build and output symlinks prevent mutat
  }finally{await f.close();}
 });
 
-test('cache symlink cannot redirect local metadata into dependency closure',async()=>{const f=await fixture();try{await mkdir(resolve(f.root,'.generated'));await symlink(resolve(f.root,'tools/node_modules'),resolve(f.root,'.generated/local-miniflare-cache'),'dir');await assert.rejects(runAdmin(['db-local'],f.options),/symlink/);assert.equal(f.calls.length,0);}finally{await f.close();}});
+test('cache symlink cannot redirect local metadata into dependency closure',async()=>{const f=await fixture();try{await mkdir(resolve(f.root,'.generated'),{recursive:true});await symlink(resolve(f.root,'tools/node_modules'),resolve(f.root,'.generated/local-miniflare-cache'),'dir');await assert.rejects(runAdmin(['db-local'],f.options),/symlink/);assert.equal(f.calls.length,0);}finally{await f.close();}});
+
+test('missing or stale compiler module provenance prevents deployment',async()=>{
+ for(const mode of ['missing','worker','compiler','legacy','bootstrap']){
+  const f=await fixture();try{
+   const path=resolve(f.root,'.generated/active-compiler-evidence/vite-worker.json');
+   if(mode==='missing')await rm(path);
+   if(mode==='worker')await writeFile(resolve(f.root,'dist/prebid_professor/index.js'),'changed compiled Worker');
+   if(mode==='compiler')await writeFile(resolve(f.root,'vendor/terser-compatible-security/index.mjs'),'changed compiler');
+   if(mode==='legacy'||mode==='bootstrap'){const receipt=JSON.parse(await readFile(path));if(mode==='legacy')receipt.modules.push({path:'node_modules/terser/lib/minify.js',sha256:'invented'});else receipt.requireCompiler=false;await writeFile(path,JSON.stringify(receipt));}
+   await assert.rejects(runAdmin(['deploy'],f.options));assert.equal(f.calls.length,1,'Only the synthetic build may run; deploy must stay blocked');
+  }finally{await f.close();}
+ }
+});

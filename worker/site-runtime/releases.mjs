@@ -1,3 +1,4 @@
+import {appendCompilerGenerationReceipt,prepareCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
 import { sha256 } from '../runtime/prebid-artifact-check.mjs';
@@ -74,6 +75,10 @@ export async function generatePackage(env,site,actor,body,{testOnly=false}={}){
  if(testOnly){
   check(site==='test-site','Only the existing TEST site is allowed.',403);
   const result=await saveDraftRelease({isolation:'explicit-test-store',db:env.DB,bucket:env.BUILDS},{siteId:site,candidate,actor,note:body.notes});
+  await appendCompilerGenerationReceipt(db(env),{siteId:site,actor,artifactId:result.draft.id,
+   contentSha256:result.draft.packageSha256,hashKind:'candidate-inventory-sha256',disposition:result.created?'created':'reused',
+   operation:'minify-builtin-test-draft',inputs:[{kind:'configuration-snapshot',sha256:body.revision},
+    {kind:'runtime-source',sha256:result.draft.runtime.runtimeSha256}]});
   return {release:{...result.draft,notes:result.draft.note},testOnly:true};
  }
  const {descriptor}=await describeCandidate(site,candidate);
@@ -111,9 +116,14 @@ export async function generatePackage(env,site,actor,body,{testOnly=false}={}){
  const projections=[['publishers','id,name,domain,gam_path','id',saved.site,true],['publisher_configs','config_json','publisher_id',saved.config,true],['ad_units','code,type,media_type,size_map_key,enabled,sort_order','publisher_id',saved.units,false,'sort_order,code'],['bidders','bidder,params_json,account_json,enabled','publisher_id',saved.bidders,false,'bidder'],['bidder_overrides','bidder,scope_type,scope_key,params_json,enabled','publisher_id',saved.overrides,false,'bidder,scope_type,scope_key'],['size_maps','name,map_json','publisher_id',saved.maps,false,'name'],['unit_rules','rule_key,rule_json','publisher_id',saved.rules,false,'rule_key'],['prebid_builds','id,publisher_id,version,file_key,modules_json,status,uploaded_at','publisher_id',saved.prebidBuilds,false,'uploaded_at DESC,id'," AND status='current' LIMIT 2"]];
  const conditions=[],args=[];
  for(const [table,cols,where,rows,single,order,extra] of projections){conditions.push(`(SELECT json_group_array(json_array(${cols})) FROM (SELECT ${cols} FROM ${table} WHERE ${where}=?${extra?.includes('status')?" AND status='current'":''}${order?' ORDER BY '+order:''}${extra?' LIMIT 2':single?' LIMIT 1':''}))=?`);args.push(site,JSON.stringify((single?[rows]:rows).map(row=>cols.split(',').map(c=>row[c]))));}
+ const generationReceipt=prepareCompilerGenerationReceipt(db(env),{siteId:site,actor,artifactId:id,
+  contentSha256:await sha256(files['manifest.json']),hashKind:'manifest-sha256',disposition:'created',
+  operation:'minify-builtin-release',onlyIfPreviousWrite:true,inputs:[{kind:'configuration-snapshot',sha256:body.revision},
+   {kind:'runtime-source',sha256:descriptor.runtime.runtimeSha256}]});
  const result=await db(env).batch([
   db(env).prepare(`INSERT INTO releases(id,publisher_id,version,status,config_hash,ads_js_key,ads_min_js_key,prebid_js_key,config_key,manifest_key,notes,created_by,created_at) SELECT ?,?,?,'draft',?,?,?,?,?,?,?,?,? WHERE ${conditions.join(' AND ')} ON CONFLICT(id) DO NOTHING`).bind(id,site,id,manifest.configHash,key(site,id,'ads.js'),key(site,id,'ads.min.js'),manifest.prebidBuild?key(site,id,'prebid.js'):null,key(site,id,'config.json'),key(site,id,'manifest.json'),body.notes.trim()||null,actor,created,...args),
   db(env).prepare("INSERT INTO audit_log(id,actor,action,publisher_id,entity_type,entity_id,details_json) SELECT ?,?,'builtin_release.generated',?,'release',?,? WHERE changes()=1").bind(crypto.randomUUID(),actor,site,id,JSON.stringify({runtime:manifest.runtime.runtimeVersion})),
+  ...(generationReceipt?[generationReceipt]:[]),
  ]);
  check(result[0].meta.changes===1,'Settings changed or package already exists. Reload releases.');
  return {release:payload(await db(env).prepare('SELECT * FROM releases WHERE publisher_id=? AND id=?').bind(site,id).first()),testOnly:false};

@@ -9,7 +9,7 @@ permissions:
 jobs:
   audit-report:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,32 +17,37 @@ jobs:
           node-version: 22.23.3
       - name: Install verified historical compiler and locked tools
         run: node scripts/bootstrap-toolchain.mjs
-      - name: Capture complete and production dependency audit reports
+      - name: Build and bind the actual active Worker module graph
+        run: npm run build
+      - name: Verify exact security backport and all active advisory findings
+        run: node scripts/audit-isolated-toolchain.mjs
+      - name: Preserve compatible raw report filenames and summarize scopes
+        if: always()
         run: |
-          mkdir -p dependency-audit
           node --input-type=module <<'JS'
-          import { spawnSync } from 'node:child_process';
-          import { writeFileSync, appendFileSync } from 'node:fs';
-          const summaries = [];
-          for (const [scope, role, cwd, args] of [['all', 'historical-full-lock', '.', []], ['production', 'active-root-production', '.', ['--omit=dev']], ['active-tools', 'active-tools', 'tools', []]]) {
-            const run = spawnSync('npm', ['audit', '--package-lock-only', '--ignore-scripts', '--json', ...args], { cwd, encoding: 'utf8', timeout: 120000, maxBuffer: 20 * 1024 * 1024 });
-            writeFileSync(`dependency-audit/${scope}.json`, run.stdout || '{}');
-            writeFileSync(`dependency-audit/${scope}.stderr.txt`, run.stderr || '');
-            if (run.error || ![0, 1].includes(run.status)) throw new Error(`The ${scope} audit could not be completed.`);
-            const report = JSON.parse(run.stdout);
-            if (report.error || !report.metadata?.vulnerabilities) throw new Error(`The ${scope} audit did not return valid advisory metadata.`);
-            summaries.push({ scope, role, exitCode: run.status, vulnerabilities: report.metadata.vulnerabilities, packages: Object.keys(report.vulnerabilities ?? {}) });
+          import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
+          await mkdir('dependency-audit', { recursive: true });
+          for (const [source, target] of [['historical-full-lock', 'all'], ['active-root-production', 'production'], ['active-tools', 'active-tools']]) {
+            for (const [extension, output] of [['json', 'json'], ['stderr.txt', 'stderr.txt']]) {
+              try { await copyFile(`.generated/toolchain-evidence/${source}.${extension}`, `dependency-audit/${target}.${output}`); }
+              catch (error) { if (error.code !== 'ENOENT') throw error; }
+            }
           }
-          writeFileSync('dependency-audit/summary.json', JSON.stringify({ note: 'Historical full lock is retained as inventory, not a zero-findings claim. Active root-production and tools must have zero findings. No automatic fixes or package changes.', summaries }, null, 2));
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Dependency audit — separate historical and active scopes\n\nHistorical inventory may retain findings; active scopes are gated separately. No automatic changes.\n\n\`\`\`json\n${JSON.stringify(summaries, null, 2)}\n\`\`\`\n`);
-          console.log(JSON.stringify(summaries, null, 2));
-          if (summaries.some(row => row.role !== 'historical-full-lock' && row.vulnerabilities.total !== 0)) throw new Error('Active dependency findings require triage.');
+          try {
+            const summary = await readFile('.generated/toolchain-evidence/audit-summary.json', 'utf8');
+            await writeFile('dependency-audit/summary.json', summary);
+            if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY,
+              `## Dependency audit — verified active executor\n\nRaw historical findings remain visible. Active findings require exact source, patch, current advisory and deployed module proof; unknown findings fail.\n\n\`\`\`json\n${summary}\n\`\`\`\n`, { flag: 'a' });
+          } catch (error) { if (error.code !== 'ENOENT') throw error; }
           JS
       - name: Retain advisory evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: dependency-audit-report
-          path: dependency-audit/
+          path: |
+            dependency-audit/
+            .generated/toolchain-evidence/
+            .generated/active-compiler-evidence/
           retention-days: 14
           if-no-files-found: error

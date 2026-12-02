@@ -22,10 +22,11 @@ export async function testCompilationTargets(root,command,env=process.env){
   if(command==='test-dry-run')assertTestDeployment(value,{active});
   else {
    const {vars,...expected}=JSON.parse(await readFile(resolve(root,'ops/runtime-test/wrangler.jsonc'),'utf8'));
-   assertTestDeployment({...expected,vars});expected.main='./worker.mjs';
+   assertTestDeployment({...expected,vars});expected.main='./worker.mjs';delete expected.build; // Bootstrap has no application/compiler imports.
    assert.deepEqual(value,expected,'Bootstrap config differs from the reviewed TEST-only allowlist');
   }
-  targets.push({cwd:dirname(config),args:[resolve(root,'tools/node_modules/wrangler/bin/wrangler.js'),'deploy','--config',config,'--dry-run','--outdir',resolve(root,output)]});
+  const metafile=resolve(root,output,'metafile.json');
+  targets.push({cwd:dirname(config),outputDir:output,metafilePath:metafile,requireCompiler:command==='test-dry-run',receiptPath:output+'/active-compiler-receipt.json',args:[resolve(root,'tools/node_modules/wrangler/bin/wrangler.js'),'deploy','--config',config,'--dry-run','--outdir',resolve(root,output),'--metafile',metafile]});
  }
  return targets;
 }

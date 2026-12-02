@@ -75,7 +75,7 @@ function savedIds(body,testOnly){
 
 /** Routes one request. options: {bucket, site, actor, base, headers, testOnly, readVersion(id) -> {files, release},
  * listVersions() -> [{id, name, createdAt, runtimeVersion, prebidVersion}], current() -> versionId|null, defaults: {trafficBPercent}} */
-export async function abTestsResponse(request,{bucket,site,actor,base,headers,testOnly=false,readVersion,listVersions,current,defaults,pageCounting}){
+export async function abTestsResponse(request,{bucket,site,actor,base,headers,testOnly=false,readVersion,listVersions,current,defaults,pageCounting,onGeneration}){
   const url=new URL(request.url),path=url.pathname;
   if(path!==base&&!path.startsWith(base+'/'))return null;
   const detailed=await gamReportV2Response(request,{bucket,site,actor,base,headers,readVersion});
@@ -130,7 +130,7 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
       const [a,b]=savedIds(body,testOnly);
       const A=await readSaved(readVersion,a,'A'),B=b===a?A:await readSaved(readVersion,b,'B');
       const counting=await prepareCounting(body,A,B);
-      const result=await createAbTest(bucket,{site,actor,a:A,b:B,name:typeof body.name==='string'?body.name.trim():body.name,testId:body.testId,trafficBPercent:body.trafficBPercent,reportingKey:body.reportingKey,...(counting?{pageCounting:counting}:{})});
+      const result=await createAbTest(bucket,{site,actor,a:A,b:B,name:typeof body.name==='string'?body.name.trim():body.name,testId:body.testId,trafficBPercent:body.trafficBPercent,reportingKey:body.reportingKey,...(counting?{pageCounting:counting}:{}),...(onGeneration?{onGeneration}:{})});
       if(counting){
         try{await pageCounting.register({record:result.record,recordSha256:result.recordSha256});}
         catch(error){

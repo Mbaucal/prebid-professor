@@ -1,5 +1,6 @@
 // First: functions embedded in generated code must serialize to their source text.
 import './runtime-canonical/install-app.mjs';
+import {activeCompilerExecutor,appendCompilerGenerationReceipt} from '../scripts/active-compiler-executor.mjs';
 import {contextualBuildKitResponse} from './site-runtime/contextual-signals-build-kit.mjs';
 import {requireContextualRuntime} from '../shared/contextual-signals/settings.mjs';
 import {requireBidderRulesRuntime} from '../shared/bidder-rules/settings.mjs';
@@ -130,7 +131,8 @@ export default {
     if (!match) return downstream.fetch(request, env, ctx);
     const headers = { 'content-type': 'application/json', 'cache-control': 'private, no-store' };
     const fail = (error: string, status: number) => new Response(JSON.stringify({ error }), { status, headers });
-    if (!await getAuthenticatedUser(request, env)) return fail('Authentication required.', 401);
+    const actor=await getAuthenticatedUser(request, env);
+    if (!actor) return fail('Authentication required.', 401);
     const prebidCheck = match[2] === 'builtin-runtime-prebid-check';
     const bundle = match[2] === 'builtin-runtime-bundle';
     if (bundle ? request.method !== 'POST' : prebidCheck ? request.method !== 'GET' : !['GET', 'POST'].includes(request.method)) return fail('Method not allowed.', 405);
@@ -141,7 +143,17 @@ export default {
     if(revenueConfig){try{requireRevenueRuntime(JSON.parse(revenueConfig.config_json),null);requireContextualRuntime(JSON.parse(revenueConfig.config_json),null);requireBidderRulesScript(JSON.parse(revenueConfig.config_json),null);requireBidderRulesRuntime(JSON.parse(revenueConfig.config_json),null);}catch(e){return fail((e as Error).message,409);}}
     if (bundle) {
       if(revenueConfig){try{requireSupportedCacheGenerator(JSON.parse(revenueConfig.config_json));}catch(e){return fail((e as Error).message,409);}}
-      return handleArtifactBundle(request, env, siteId);
+      const reviewedRequest=activeCompilerExecutor()?request.clone():null;
+      const response=await handleArtifactBundle(request, env, siteId);
+      if(reviewedRequest&&response.ok){
+        const bytes=await response.clone().arrayBuffer();
+        const contentSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),value=>value.toString(16).padStart(2,'0')).join('');
+        const review=await reviewedRequest.json() as {reviewHash:string};
+        await appendCompilerGenerationReceipt(env.DB,{siteId,actor:actor.email,artifactId:`candidate-${contentSha256}`,
+          contentSha256,hashKind:'zip-sha256',disposition:'generated',operation:'minify-legacy-builtin-candidate-download',
+          inputs:[{kind:'reviewed-configuration',sha256:review.reviewHash},{kind:'runtime-source',sha256:runtimeDescriptor.codeSha256}]});
+      }
+      return response;
     }
     if (prebidCheck) return handlePrebidPreflight(request, env, siteId, {
       readSnapshot: readPreviewSnapshot, normalizeInput: previewInput, digest, runtime: runtimeDescriptor,

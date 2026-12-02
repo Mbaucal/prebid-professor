@@ -1,3 +1,4 @@
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {deletedPackage,changePackageDeletion} from './saved-package-trash.mjs';
 import {Buffer} from 'node:buffer';
 import {baseReadable, previousArchiveBase64, preparedTemplates} from '../../.generated/site-ab-baseline.mjs';
@@ -88,7 +89,7 @@ export async function acceptedAbBaseline(env,site,{download=false}={}) {
 }
 
 async function putOnce(env,key,bytes,customMetadata,contentType) {
-  await env.BUILDS.put(key,bytes,{onlyIf:new Headers({'If-None-Match':'*'}),customMetadata,
+  return env.BUILDS.put(key,bytes,{onlyIf:new Headers({'If-None-Match':'*'}),customMetadata,
     httpMetadata:{contentType,cacheControl:'private, no-store'}});
 }
 
@@ -132,10 +133,14 @@ export async function abEditorResponse(request,env,site,resource,actor,{build=bu
     check(ID.test(result.release)&&result.archive.length<1048576&&sha256(result.archive)===result.archiveSha256,'Generated package verification failed.',500);
     const current=await readSite(env,site);
     check(supports(current)&&revision(current)===body.revision,'Site identity changed during generation. Reload.');
+    const generationReceipt=disposition=>appendCompilerGenerationReceipt(env.DB,{siteId:site,actor,artifactId:result.release,
+      contentSha256:result.archiveSha256,hashKind:'zip-sha256',disposition,operation:'minify-configurable-arms-and-loader',
+      inputs:[{kind:'site-revision',sha256:body.revision},{kind:'accepted-baseline-zip',sha256:ARCHIVE_SHA}]});
     let existing=await env.BUILDS.get(metaKey(site,result.release));
     if(existing) {
       const record=await readRecord(env,site,result.release);await archive(env,site,record);
       check(record.archiveSha256===result.archiveSha256,'Existing release differs.');
+      await generationReceipt('reused');
       return json({package:summary(record),alreadySaved:true});
     }
     await putOnce(env,zipKey(site,result.release),result.archive,{sha256:result.archiveSha256},'application/zip');
@@ -145,9 +150,10 @@ export async function abEditorResponse(request,env,site,resource,actor,{build=bu
     // Register only a verified complete archive. Concurrent identical generation
     // keeps the first record and its timestamp/note; never overwrites history.
     const bytes=Buffer.from(JSON.stringify(record));
-    await putOnce(env,metaKey(site,result.release),bytes,{sha256:sha256(bytes),summary:JSON.stringify(record)},'application/json');
+    const committed=await putOnce(env,metaKey(site,result.release),bytes,{sha256:sha256(bytes),summary:JSON.stringify(record)},'application/json');
     const saved=await readRecord(env,site,result.release);
     check(saved.archiveSha256===result.archiveSha256,'Saved release differs.');
+    await generationReceipt(committed===null?'reused':'created');
     return json({package:summary(saved),alreadySaved:false},201);
   } catch(e) {return json({error:e.status?e.message:'Could not complete the A/B package request. Reload and retry.'},e.status??500);}
 }
