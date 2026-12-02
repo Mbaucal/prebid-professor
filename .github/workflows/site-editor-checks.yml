@@ -233,6 +233,11 @@ jobs:
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime325-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime325-browser-${{ matrix.prebid }}"
           python scripts/verify-runtime325-browser.py ".generated/runtime325-browser-${{ matrix.prebid }}"
+      - name: Initial display marker, publisher callback reentry and canceled-attempt limit on complete programs
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime327-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime327-browser-${{ matrix.prebid }}"
+          python scripts/verify-runtime327-browser.py ".generated/runtime327-browser-${{ matrix.prebid }}"
       - name: Local adaptive timeout, actual native timeout and matching watchdog with synthetic demand
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-adaptive-timeout-qa.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
@@ -252,6 +257,8 @@ jobs:
             vendor/gpt/m202611120201/manifest.json
             .generated/runtime325-browser-${{ matrix.prebid }}/manifest.json
             .generated/runtime325-browser-${{ matrix.prebid }}/browser-results.json
+            .generated/runtime327-browser-${{ matrix.prebid }}/manifest.json
+            .generated/runtime327-browser-${{ matrix.prebid }}/browser-results.json
             .generated/runtime3251-browser-${{ matrix.prebid }}/manifest.json
             .generated/runtime3251-browser-${{ matrix.prebid }}/browser-results.json
           if-no-files-found: ignore

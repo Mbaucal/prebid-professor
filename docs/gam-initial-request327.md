@@ -1,12 +1,13 @@
-# Marked initial GAM requests in 3.27 (MBA-473)
+# Marked initial display GAM requests in 3.27 (MBA-473)
 
 The 3.27 Preview candidate adds the slot-level `aq_page_request` key, with
-predefined values `first` and `other`. It describes **marked initial GAM
+predefined values `first` and `other`. It describes **marked initial display GAM
 requests**, not complete site pageviews, unique visitors or impressions.
 
 The document spends its one initial-attempt reservation before calling native
-GPT. One owned slot gets `first`; other slots and every later managed request
-get `other`. The live first slot is reset after the native call, including the
+GPT. One owned regular display slot gets `first`; other slots and every later
+managed request get `other`. TakeOver, Interstitial and control slots do not
+consume this reservation. The live first slot is reset after the native call, including the
 error path. No timer, listener, additional ad request, collection endpoint or
 change to auction/refresh scheduling is introduced. Native returns and errors
 retain their behavior. A duplicate tag and BFCache return do not create a new
