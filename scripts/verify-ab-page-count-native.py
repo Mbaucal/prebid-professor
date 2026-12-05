@@ -25,7 +25,11 @@ for name, digest in M['files'].items():
 record = json.loads((OUT / 'bundles/ab/record.json').read_text())
 archive = (OUT / 'bundles/ab/bundle.zip').read_bytes()
 assert sha(archive) == record['bundle']['zipSha256'] == M['bundles']['ab']['zipSha256']
-assert record['loader']['version'] == '1.4.0'
+LOADER = M.get('loaderVersion', '1.4.0')
+assert LOADER in ('1.4.0', '1.4.1')
+assert record['loader']['version'] == LOADER
+REGISTRY = json.loads((ROOT / 'worker/experiments/ab-loader-registry.json').read_text())
+assert record['loader']['sha256'] == REGISTRY[LOADER]['sha256']
 with zipfile.ZipFile(io.BytesIO(archive)) as zipped:
     FILES = {name: zipped.read(name) for name in zipped.namelist()}
 assert sorted(FILES) == [row['path'] for row in record['bundle']['files']]

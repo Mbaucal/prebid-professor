@@ -10,12 +10,13 @@ import * as v111 from '../../worker/experiments/ab-loader-1.1.1.mjs';
 import * as v120 from '../../worker/experiments/ab-loader-1.2.0.mjs';
 import * as v130 from '../../worker/experiments/ab-loader-1.3.0.mjs';
 import * as v140 from '../../worker/experiments/ab-loader-1.4.0.mjs';
+import * as v141 from '../../worker/experiments/ab-loader-1.4.1.mjs';
 import {pageCountPage} from '../support/ab-page-count-page.mjs';
 
 const {validateAbMemoryMeasurement:validate,previewAbMemoryMeasurements:preview}=await import(
   process.env.MBA437_MEASUREMENT_MODULE?pathToFileURL(process.env.MBA437_MEASUREMENT_MODULE):new URL('../../worker/experiments/ab-measurement.mjs',import.meta.url));
 const registry=JSON.parse(readFileSync(new URL('../../worker/experiments/ab-loader-registry.json',import.meta.url),'utf8'));
-const modern=[v111,v120,v140];
+const modern=[v111,v120,v140,v141];
 const page=(L,options={})=>pageCountPage({L,ready:false,...options});
 const events=(p,type)=>p.measurement().events.filter(row=>row.type===type);
 function plan(value){return {schemaVersion:1,kind:'tessera-ab-report-plan',id:'abm-'+'d'.repeat(64),site:value.site,experimentId:value.experimentId,testId:value.testId,recordSha256:'f'.repeat(64),zipSha256:'e'.repeat(64),

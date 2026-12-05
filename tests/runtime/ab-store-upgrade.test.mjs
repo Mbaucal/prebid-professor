@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {memoryR2} from '../support/memory-r2.mjs';
 import {syntheticDraft} from '../support/ab-synthetic-drafts.mjs';
+import {pageCountingConfig} from '../support/ab-page-count-page.mjs';
 import {composeAbBundle} from '../../worker/experiments/ab-bundle.mjs';
 import {abPrefix,abSummary,createAbTest,readAbZip,changeAbTestDeletion} from '../../worker/experiments/ab-store.mjs';
 
@@ -15,8 +16,8 @@ test.before(async()=>{
   b=await syntheticDraft({runtimeVersion:'9.0.1',script:'window.arm="B";',note:'Candidate'});
 });
 const input=()=>({site,actor,a,b,name:'Upgrade retry',testId:'upgrade_retry',trafficBPercent:50});
-async function oldSave(loaderVersion='1.0.1'){
-  const r2=memoryR2(),bundle=await composeAbBundle({...input(),loaderVersion});
+async function oldSave(loaderVersion='1.0.1',extra={}){
+  const r2=memoryR2(),bundle=await composeAbBundle({...input(),...extra,loaderVersion});
   const record={...bundle.record,createdBy:actor.email,createdAt:'2026-11-18T00:00:00.000Z'};
   async function put(key,bytes,kind,metadata={}){
     const sha256=hash(bytes);
@@ -71,4 +72,18 @@ test('an incomplete older save remains reserved and a corrupt older ZIP cannot b
   const before=snapshot(second.r2),secondPuts=second.r2.log.puts.length;
   await refuses(createAbTest(second.r2.bucket,input()),'zip-unverified');
   assert.equal(second.r2.log.puts.length,secondPuts);assert.deepEqual(snapshot(second.r2),before);
+});
+
+
+test('a counted retry across 1.4.1 deployment retains the exact frozen 1.4.0 ZIP, record and capability',async()=>{
+  const pageCounting=pageCountingConfig(),{r2,bundle,record}=await oldSave('1.4.0',{pageCounting});
+  const before=snapshot(r2),puts=r2.log.puts.length;
+  const candidate=await composeAbBundle({...input(),pageCounting});
+  assert.equal(candidate.record.loader.version,'1.4.1');assert.notEqual(candidate.id,record.id);
+  const retry=await createAbTest(r2.bucket,{...input(),pageCounting});
+  assert.equal(retry.created,false);assert.equal(retry.record.loader.version,'1.4.0');assert.deepEqual(retry.record,record);
+  assert.deepEqual(retry.record.pageCounting,pageCounting);assert.equal(r2.log.puts.length,puts);assert.deepEqual(snapshot(r2),before);
+  assert.deepEqual((await readAbZip(r2.bucket,site,record.id)).bytes,bundle.zip);
+  await refuses(createAbTest(r2.bucket,{...input(),pageCounting:pageCountingConfig({endsAt:'2026-12-01T00:00:00.000Z'})}),'testid-taken');
+  assert.deepEqual(snapshot(r2),before);
 });

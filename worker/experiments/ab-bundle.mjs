@@ -9,7 +9,8 @@ import * as memoryLoader from './ab-loader-1.1.0.mjs';
 import * as currentLoader from './ab-loader-1.1.1.mjs';
 import * as versionLoader from './ab-loader-1.2.0.mjs';
 import * as originalLoader from './ab-loader-1.3.0.mjs';
-import * as countingLoader from './ab-loader-1.4.0.mjs';
+import * as previousCountingLoader from './ab-loader-1.4.0.mjs';
+import * as countingLoader from './ab-loader-1.4.1.mjs';
 import {validatePageCountingConfig} from './ab-page-count-contracts.mjs';
 import {verifyOriginalPackage} from '../site-runtime/original-sources.mjs';
 import {originalRuntimeLabel} from './original-source-catalog.mjs';
@@ -49,6 +50,7 @@ const sorted=list=>[...new Set(list)].sort();
 const only=(list,other)=>list.filter(x=>!other.includes(x));
 function loaderFor(version=currentLoader.AB_LOADER_VERSION){
   if(version===countingLoader.AB_LOADER_VERSION)return countingLoader;
+  if(version===previousCountingLoader.AB_LOADER_VERSION)return previousCountingLoader;
   if(version===originalLoader.AB_LOADER_VERSION)return originalLoader;
   if(version===versionLoader.AB_LOADER_VERSION)return versionLoader;
   if(version===currentLoader.AB_LOADER_VERSION)return currentLoader;
@@ -122,7 +124,7 @@ async function compatibilityChecks(site,A,B,loaderVersion){
     return [...checks,{check:'original-source-hashes',result:'verified'},{check:'original-pair',result:A.original.pair},{check:'startup',result:'single-attempt-no-fallback'}];
   }
   if(loaderVersion==='1.3.0')refuse('original-sources-required','This loader is only for the reviewed original scripts.','sources');
-  if(loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0')for(const v of [A,B])if(!startupGuard(v.files))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
+  if(loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0'||loaderVersion==='1.4.1')for(const v of [A,B])if(!startupGuard(v.files))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
   const pa=A.files['prebid.js'],pb=B.files['prebid.js'];
   if(!pa!==!pb)refuse('prebid-differs',`Version ${pa?'A':'B'} loads Prebid.js and version ${pa?'B':'A'} is GAM only. Choose two versions with the same Prebid setting.`,'prebid');
   if(pa&&await sha256(pa)!==await sha256(pb))refuse('prebid-differs','Versions A and B use different Prebid.js files. Generate both versions with the same Prebid build, then create the test again.','prebid');
@@ -259,7 +261,7 @@ export function abGamIdentity(record){
   const entry=typeof version==='string'&&Object.hasOwn(registry,version)?registry[version]:null;
   if(!entry||typeof entry.sha256!=='string'||record.loader.sha256!==entry.sha256||typeof record.testId!=='string'||!TEST_ID.test(record.testId))
     invalid('This saved package has no verified GAM identity.');
-  return {key:['1.2.0','1.3.0','1.4.0'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
+  return {key:['1.2.0','1.3.0','1.4.0','1.4.1'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.
 const zip=files=>zipSync(Object.fromEntries(Object.keys(files).sort().map(p=>[p,[files[p],{level:0,mtime:new Date(1980,0,1)}]])),{level:0});
@@ -286,9 +288,9 @@ export async function checkAbCompatibility({site,a,b,loaderVersion,pageCounting}
     if(pageCounting!==undefined){
       validatePageCountingConfig(pageCounting);
       if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
-      if(loaderVersion!==undefined&&loaderVersion!=='1.4.0')invalid('Page counting requires its separately selected loader.');
-      loaderVersion='1.4.0';
-    }else if(loaderVersion==='1.4.0')invalid('Choose page counting explicitly for the new package.');
+      if(loaderVersion!==undefined&&loaderVersion!=='1.4.0'&&loaderVersion!=='1.4.1')invalid('Page counting requires its separately selected loader.');
+      loaderVersion=loaderVersion??countingLoader.AB_LOADER_VERSION;
+    }else if(loaderVersion==='1.4.0'||loaderVersion==='1.4.1')invalid('Choose page counting explicitly for the new package.');
     if(A.original||B.original)loaderVersion='1.3.0';
     return {compatible:true,refusal:null,checks:await compatibilityChecks(site,A,B,loaderFor(loaderVersion).AB_LOADER_VERSION),warnings:notes,configDiff:diff};
   }catch(e){
@@ -305,9 +307,9 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
   if(pageCounting!==undefined){
     pageCounting=validatePageCountingConfig(pageCounting);
     if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
-    if(loaderVersion!==undefined&&loaderVersion!=='1.4.0')invalid('Page counting requires its separately selected loader.');
-    loaderVersion='1.4.0';
-  }else if(loaderVersion==='1.4.0')invalid('Choose page counting explicitly for the new package.');
+    if(loaderVersion!==undefined&&loaderVersion!=='1.4.0'&&loaderVersion!=='1.4.1')invalid('Page counting requires its separately selected loader.');
+    loaderVersion=loaderVersion??countingLoader.AB_LOADER_VERSION;
+  }else if(loaderVersion==='1.4.0'||loaderVersion==='1.4.1')invalid('Choose page counting explicitly for the new package.');
   const selectedLoader=loaderFor(A.original||B.original?'1.3.0':loaderVersion);
   const checks=await compatibilityChecks(site,A,B,selectedLoader.AB_LOADER_VERSION);
   const arms={A:await arm(A),B:await arm(B)};
@@ -324,7 +326,7 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
     compatibility:{checks,warnings:warnings(A,B)},configDiff:sourceDiff(A,B),
     bundle:{layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:null},createdBy:null,createdAt:null};
   record.id='abx-'+await sha256(encode.encode(abTestIdentity(record)));
-  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
+  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'||loader.version==='1.4.1'?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
   const ordered=Object.fromEntries(Object.keys(files).sort().map(p=>[p,files[p]]));
   const archive=zip(ordered);
   record.bundle={layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:await sha256(archive)};

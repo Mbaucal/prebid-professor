@@ -25,7 +25,7 @@ test('Configured MAIN Check is authenticated and never initializes counting tabl
 });
 test('Actual MAIN Save registers the exact pretty R2 record and retry keeps its ZIP and capability',async()=>{
  const first=await call(path,{method:'POST',body:input});assert.equal(first.response.status,201,JSON.stringify(first.value));saved=first.value;
- assert.equal(saved.record.loader.version,'1.4.0');assert.equal(hash(JSON.stringify(saved.record,null,2)+'\n'),saved.recordSha256);
+ assert.equal(saved.record.loader.version,'1.4.1');assert.equal(hash(JSON.stringify(saved.record,null,2)+'\n'),saved.recordSha256);
  const registered=h.f.sqlite.prepare('SELECT record_id,record_sha256,zip_sha256 FROM abpc_collections WHERE id=?').get(saved.record.pageCounting.id);
  assert.equal(registered.record_id,saved.record.id);assert.equal(registered.record_sha256,saved.recordSha256);assert.equal(registered.zip_sha256,saved.record.bundle.zipSha256);
  const retry=await call(path,{method:'POST',body:input});assert.equal(retry.response.status,200);assert.deepEqual(retry.value.record,saved.record);assert.equal(retry.value.recordSha256,saved.recordSha256);

@@ -68,7 +68,7 @@ export function createPageCountingProvider({env,site,endpoint,actor,domain=null,
       check(row,409,'The prepared page-counting configuration is missing. Retry the original save.');
       const stored=await verifyCollection(row),identity=JSON.parse(row.identity_json);
       check(record.site===site&&row.site===site&&record.testId===row.test_id&&ABX.test(record.id)&&HASH.test(recordSha256??'')&&await hash(JSON.stringify(record,null,2)+'\n')===recordSha256&&HASH.test(record.bundle?.zipSha256??''),409,'The saved counted test does not match its immutable record.');
-      check(canonical(stored)===canonical(config)&&record.loader?.version==='1.4.0',409,'The saved loader does not match this counting configuration.');
+      check(canonical(stored)===canonical(config)&&['1.4.0','1.4.1'].includes(record.loader?.version),409,'The saved loader does not match this counting configuration.');
       for(const side of ['A','B'])check(record.arms?.[side]?.release===identity.sources[side].release&&record.arms[side].sha256===identity.sources[side].scriptSha256,409,'The counted source files differ from the prepared versions.');
       check((record.prebid?.sha256??null)===identity.sources.A.prebidSha256,409,'The counted Prebid file differs from the prepared version.');
       await batch(db,[db.prepare('UPDATE abpc_collections SET record_id=?,record_sha256=?,zip_sha256=? WHERE id=? AND (record_id IS NULL OR (record_id=? AND record_sha256=? AND zip_sha256=?))').bind(record.id,recordSha256,record.bundle.zipSha256,config.id,record.id,recordSha256,record.bundle.zipSha256)]);
@@ -155,7 +155,7 @@ export async function readPageCountCollections(env,{site,tests,now=Date.now()}){
   return detail;
 }
 function recordContext(record,recordSha256,site){check(record?.site===site&&ABX.test(record.id)&&HASH.test(recordSha256??''),404,'A saved site-scoped test is required.');}
-function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
+function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0','1.4.1'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
 async function registeredRow(env,{site,record,recordSha256}){
   recordContext(record,recordSha256,site);
   if(!record.pageCounting)return null;

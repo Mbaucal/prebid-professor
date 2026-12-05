@@ -58,7 +58,7 @@ def route(route):
  if mode['foreign'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
   mode['foreign']=False;value=json.loads(base64.b64decode(result['body']));value['collection']['id']='apc-'+'f'*64;result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['saturated'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
-  mode['saturated']=False;value=json.loads(base64.b64decode(result['body']));value['limits']['saturatedDays']=['2026-11-29'];result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
+  value=json.loads(base64.b64decode(result['body']));value['limits']['saturatedDays']=[mode['saturated']];mode['saturated']=False;result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['pendingStop'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
   mode['pendingStop']=False;value=json.loads(base64.b64decode(result['body']));value['stopPending']=True;value['notes'].insert(0,'A stop was requested; database confirmation is pending. Retry stop.');result={**result,'body':base64.b64encode(json.dumps(value).encode()).decode()}
  if mode['cleanupBacklog'] and req.method=='GET' and path.endswith('/measurement/page-counts'):
@@ -124,7 +124,7 @@ try:
     mode['saveFail']=True;form.get_by_role('button',name='Save A/B test',exact=True).click();expect(form.get_by_role('alert')).to_contain_text('Synthetic counted save unavailable')
     expect(form.get_by_label('Count assigned page views',exact=True)).to_be_checked();expect(form.get_by_label('Page count time zone',exact=True)).to_have_value('UTC')
     form.get_by_role('button',name='Save A/B test',exact=True).click()
-    new_item=page.get_by_role('article',name=f'A/B test: Counted UI package {width}',exact=True);expect(new_item).to_be_visible();expect(new_item).to_contain_text('Saved loader 1.4.0')
+    new_item=page.get_by_role('article',name=f'A/B test: Counted UI package {width}',exact=True);expect(new_item).to_be_visible();expect(new_item).to_contain_text('Saved loader 1.4.1')
     expect(form.get_by_label('Count assigned page views',exact=True)).not_to_be_checked()
     # New package defaults directly to received counts, not a fabricated GAM result.
     expect(counts()).to_be_visible();expect(counts().get_by_role('row',name='Received assignments 0 0',exact=True)).to_be_visible()
@@ -158,7 +158,11 @@ try:
     mode['fail']=('GET',path);count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_contain_text('Synthetic count read unavailable');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();shot('count-error',counts())
     count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
     mode['foreign']=True;count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_contain_text('does not match this saved package');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
-    mode['saturated']=True;count_button('Refresh page counts').click();expect(counts().locator('.runtime-error[role="alert"]')).to_contain_text('Collection limit reached on 2026-11-29');expect(counts()).to_contain_text('these days are incomplete.');expect(counts().locator('.page-count-trend-warning[role="alert"]')).to_contain_text('Collection limit reached on 2026-11-29');shot('count-limited',counts());count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
+    # Seeded receipt dates follow the selected collection's time zone. Keep
+    # the saturation marker inside its visible seven-day period as time moves.
+    saturated_day=max(row['date'] for row in json.loads(base64.b64decode(snapshot['body']))['days'])
+    expect(counts().locator('g[data-date="'+saturated_day+'"]').first).to_be_visible()
+    mode['saturated']=saturated_day;count_button('Refresh page counts').click();expect(counts().locator('.runtime-error[role="alert"]')).to_contain_text('Collection limit reached on '+saturated_day);expect(counts()).to_contain_text('these days are incomplete.');expect(counts().locator('.page-count-trend-warning[role="alert"]')).to_contain_text('Collection limit reached on '+saturated_day);shot('count-limited',counts());count_button('Refresh page counts').click();expect(counts().get_by_role('alert')).to_have_count(0)
     check(f'{width}: collection cap is visible without inventing complete coverage',True)
     mode['cleanupBacklog']=True;count_button('Refresh page counts').click();expect(counts()).to_contain_text('Physical cleanup is still pending');expect(counts().get_by_role('row',name='Received assignments 4 4',exact=True)).to_be_visible();check(f'{width}: expired-data cleanup backlog is disclosed separately from retained totals',True)
     with page.expect_download() as event:count_button('Export page counts JSON').click()

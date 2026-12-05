@@ -30,11 +30,11 @@ const snapshot=r2=>[...r2.objects].map(([key,row])=>[key,hash(row.bytes),row.eta
 
 test('explicit counting creates one new immutable VersionId ZIP with exact saved arm bytes',async()=>{
   const legacy=await composeAbBundle(input()),counted=await composeAbBundle(input({pageCounting:pageCountingConfig()}));
-  assert.equal(legacy.record.loader.version,'1.1.1');assert.equal('pageCounting' in legacy.record,false);assert.equal(counted.record.loader.version,'1.4.0');
+  assert.equal(legacy.record.loader.version,'1.1.1');assert.equal('pageCounting' in legacy.record,false);assert.equal(counted.record.loader.version,'1.4.1');
   assert.deepEqual(counted.record.pageCounting,pageCountingConfig());assert.notEqual(counted.id,legacy.id);assert.equal(abGamIdentity(counted.record).key,'VersionId');
   for(const side of ['A','B'])assert.deepEqual(counted.files[counted.record.arms[side].path],legacy.files[legacy.record.arms[side].path]);
   const zip=unzipSync(counted.zip);for(const file of counted.record.bundle.files)assert.equal(hash(zip[file.path]),file.sha256);
-  assert.match(text(zip['README.txt']),/not guaranteed complete site pageviews/);assert.match(text(zip['ads.js']),/tessera-ab-loader 1\.4\.0/);
+  assert.match(text(zip['README.txt']),/not guaranteed complete site pageviews/);assert.match(text(zip['ads.js']),/tessera-ab-loader 1\.4\.1/);
 });
 
 test('counting options are hashed independently of loader identity and render deterministically',async()=>{
@@ -64,7 +64,7 @@ test('counted saved test still creates, lists and reopens an offline GAM plan wi
   const report={networkCode:'999',inventoryPath:'/999/count-site/',startDate:'2026-11-29',endDate:'2026-11-29',currency:'EUR',timeZone:'Europe/Belgrade',revenueBasis:'net',revenueMetric:'total'};
   const created=await createMeasurementPlan(r.bucket,{site,id:saved.record.id,actor,report,readVersion:reader.readVersion,now:stamp});
   assert.equal(created.created,true);assert.deepEqual(created.plan.measurement,{collection:'disabled',coverage:'unknown',revenueReady:false});
-  assert.equal(created.plan.loader.version,'1.4.0');assert.equal((await listMeasurementPlans(r.bucket,{site,id:saved.record.id,readVersion:reader.readVersion})).plans.length,1);
+  assert.equal(created.plan.loader.version,'1.4.1');assert.equal((await listMeasurementPlans(r.bucket,{site,id:saved.record.id,readVersion:reader.readVersion})).plans.length,1);
   assert.deepEqual((await readMeasurementPlan(r.bucket,{site,id:saved.record.id,planId:created.plan.id})).plan,created.plan);
   const template=abGamReportTemplate(created.plan);assert.match(template,/date,TestId,Variant/);
   assert.equal(abGamIdentity(saved.record).key,'VersionId');
@@ -93,7 +93,7 @@ test('counted API check is read-only, exposes capability support and passes exac
 
 test('registration failure after saved ZIP can be repaired by same-value retry without new R2 writes',async()=>{
   const a=api({failRegistration:true}),first=await a.call('POST','',body());assert.equal(first.status,503);assert.match(first.value.error,/ZIP was saved/);assert.equal(first.value.code,'page-count-registration-unconfirmed');
-  const puts=a.r.log.puts.length,retry=await a.call('POST','',body());assert.equal(retry.status,200);assert.equal(retry.value.created,false);assert.equal(retry.value.record.loader.version,'1.4.0');assert.equal(a.r.log.puts.length,puts);assert.equal(a.calls.registered.length,2);
+  const puts=a.r.log.puts.length,retry=await a.call('POST','',body());assert.equal(retry.status,200);assert.equal(retry.value.created,false);assert.equal(retry.value.record.loader.version,'1.4.1');assert.equal(a.r.log.puts.length,puts);assert.equal(a.calls.registered.length,2);
   assert.deepEqual(a.calls.registered[0],a.calls.registered[1]);assert.equal(a.calls.registered[0].recordSha256,retry.value.recordSha256);
   const detail=await a.call('GET','/'+retry.value.record.id);assert.deepEqual(detail.value.record.pageCounting,pageCountingConfig());
 });

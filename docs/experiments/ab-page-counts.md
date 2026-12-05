@@ -114,6 +114,28 @@ transmission diagnostics without the capability or document nonce. Check origin,
 window, retry and acknowledgment status there when no counts arrive. A local
 acknowledgment does not certify complete site coverage.
 
+## Counted loader 1.4.1
+
+New packages with **Count assigned page views** explicitly selected use counted
+loader **1.4.1**. Packages without counting retain their existing selection.
+A retry of an already saved 1.4.0 package returns that exact record, ZIP and
+capability; it does not upgrade the package. To use 1.4.1, save a new package with
+a new Version ID and deploy its complete ZIP through the normal installation.
+
+The in-memory history still records an earlier failed arm. On the counting
+receipt, `terminalFailure` means both permitted attempts have been consumed,
+none remains eligible, and no own or external runtime is running. A failed first
+control arm remains unresolved while a second control attempt is still possible;
+a slow eligible arm remains unresolved after the loading deadline. Successful
+recovery reports the executing arm with `terminalFailure:false`. If both attempts
+finally fail, the receipt reports `executed:null` and `terminalFailure:true`, even
+when the historical memory event was already recorded after the first failure.
+
+This changes the receipt projection only. Native startup, targeting, ad requests,
+collection opt-in, transport limits and the receiver's cumulative merge rules
+stay unchanged. Coverage remains unknown; received counts do not enable page RPM,
+revenue uplift or an A/B winner.
+
 ## Verification boundary
 
 Automated verification uses local D1/R2, generated packages, intercepted browser

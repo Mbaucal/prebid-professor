@@ -13,8 +13,10 @@ import {checkAbCompatibility, composeAbBundle} from '../worker/experiments/ab-bu
 import {PAGES_HEADERS} from '../shared/pages/headers.mjs';
 
 // node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs
-//   scripts/prepare-ab-page-count-native.mjs [.generated/ab-page-count-native]
-const root=resolve(import.meta.dirname,'..'),owned=resolve(root,'.generated/ab-page-count-native');
+//   scripts/prepare-ab-page-count-native.mjs [output] [1.4.0|1.4.1]
+const loaderVersion=process.argv[3]??'1.4.0';
+assert(['1.4.0','1.4.1'].includes(loaderVersion),'Choose a registered counted loader for this proof.');
+const root=resolve(import.meta.dirname,'..'),owned=resolve(root,'.generated/ab-page-count-native'+(loaderVersion==='1.4.1'?'141':''));
 const out=process.argv[2]?resolve(process.argv[2]):owned;
 assert(out!==root&&(!out.startsWith(root+sep)||out===owned),'Use the owned .generated/ab-page-count-native directory or a new external directory.');
 assert.equal((await readdir(out).catch(()=>[])).length,0,'Use an empty fixture directory.');
@@ -76,10 +78,10 @@ try{
       origins:['https://counted-page.example.invalid'],timeZone:'Europe/Belgrade',
       startsAt:'2026-11-29T00:00:00.000Z',endsAt:'2026-11-30T23:59:59.000Z',
       population:'all-assigned-v1',retention:{pageHours:24,dailyDays:90}};
-    const input={site:SITE,a:A,b,trafficBPercent,testId:`counted_${name}`,name:`Counted MAIN 3.25.1 ${name}`,loaderVersion:'1.4.0',pageCounting};
+    const input={site:SITE,a:A,b,trafficBPercent,testId:`counted_${name}`,name:`Counted MAIN 3.25.1 ${name}`,loaderVersion,pageCounting};
     assert.equal((await checkAbCompatibility(input)).compatible,true);
     const bundle=await composeAbBundle(input);
-    assert.equal(bundle.record.loader.version,'1.4.0','This proof pins the new nonblocking received-page loader.');
+    assert.equal(bundle.record.loader.version,loaderVersion,'This proof pins the selected nonblocking received-page loader.');
     assert.deepEqual(bundle.record.pageCounting,pageCounting);
     for(const [side,p]of [['A',A],['B',b]])assert.equal(bundle.record.arms[side].sha256,hash(p.files['ads.min.js']));
     assert.deepEqual(bundle.files['prebid.js'],prebidBytes);
@@ -90,7 +92,7 @@ try{
   await put('direct/ads.js',A.files['ads.min.js']);await put('direct/prebid.js',prebidBytes);await put('direct/_headers',PAGES_HEADERS);
   for(const [side,p]of [['A',A],['B',B]])await put(`source-${side}-manifest.json`,p.files['manifest.json']);
   const versions=Object.fromEntries([['A',A],['B',B]].map(([side,p])=>[side,{release:p.release.id,name:p.release.notes,runtimeVersion:'3.25.1',runtimeSha256:p.manifest.runtime.runtimeSha256,packageManifestSha256:hash(p.files['manifest.json']),adsMinSha256:hash(p.files['ads.min.js']),cache:side==='B',completeRelease:true}]));
-  await writeFile(resolve(out,'manifest.json'),JSON.stringify({schema:'tessera-counted-native-browser-1',site:SITE,versions,bundles,
+  await writeFile(resolve(out,'manifest.json'),JSON.stringify({schema:'tessera-counted-native-browser-1',loaderVersion,site:SITE,versions,bundles,
     prebid:{version:prebidConfig.version,modules:prebidConfig.modules,sha256:hash(prebidBytes)},nodeVersion:process.version,files:written},null,2)+'\n',{flag:'wx'});
-  console.log(JSON.stringify({scope:'Synthetic counted MAIN3.25.1 Generate/readPackage; no hosted collection or deployment',site:SITE,runtime:'3.25.1',prebid:prebidConfig.version,bundles:Object.keys(bundles),output:out}));
+  console.log(JSON.stringify({scope:'Synthetic counted MAIN3.25.1 Generate/readPackage; no hosted collection or deployment',site:SITE,runtime:'3.25.1',loaderVersion,prebid:prebidConfig.version,bundles:Object.keys(bundles),output:out}));
 }finally{globalThis.Date=NativeDate;fixture.close();}
