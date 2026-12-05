@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "recordedOn": "2026-12-05",
+  "issue": "MBA-478",
+  "implementationStatus": "mutable_handoff_not_implemented",
+  "auditedMainCommit": "f7644a2fa8b9293c373cabb4248ee3e77dae8435",
+  "nativePrebid": {
+    "version": "11.34.0",
+    "sourceCommit": "195e0c6069928ed906bde550cb4e4183d1dc8474",
+    "buildSha256": "5fe83e3e306040e4f33c7f6ce43f95a0d243772af7b60be6383043c6489a20d6"
+  },
+  "externalModule": {
+    "version": "1.0.104",
+    "downloadUrl": "https://cdn.id5-sync.com/api/1.0/id5PrebidModule.js",
+    "sha256": "78c814feffc4de97ff92a993c2f5d4ba0892f803ca507c58f75d5732e8a0fd60"
+  },
+  "nativeRegularFlow": {
+    "checks": {
+      "initial_native_request": true,
+      "configuration_only_update_does_not_send_new_hash": true,
+      "selective_refresh_sends_updated_hash": true,
+      "other_user_id_preserved": true,
+      "hash_present_only_in_expected_id5_requests": true,
+      "logout_refresh_omits_pd": true,
+      "no_unexpected_outbound_requests": true,
+      "updated_native_pd_decodes_to_second_synthetic_sha256": true
+    },
+    "requestCounts": {
+      "initial": 1,
+      "afterConfigUpdate": 1,
+      "afterSelectiveRefresh": 2,
+      "afterLogout": 3
+    }
+  },
+  "nativeRaceScenarios": [
+    {
+      "case": "clear-pending-config",
+      "oldInFlightFlowUsesCapturedPdAfterClear": true,
+      "currentConfigHasNoPd": true,
+      "currentId5EidAvailable": true,
+      "networkBlocked": true
+    },
+    {
+      "case": "overlapping-refresh",
+      "concurrentFetches": 2,
+      "olderResponseOverwritesNativeStorage": true,
+      "currentConfigHasNoPd": true,
+      "networkBlocked": true
+    },
+    {
+      "case": "revoke-pending-config",
+      "oldInFlightFlowUsesCapturedPdAfterClear": true,
+      "currentConfigHasNoPd": true,
+      "currentId5EidAvailable": false,
+      "networkBlocked": true
+    }
+  ],
+  "externalReproduction": {
+    "initialMultiFetchCount": 1,
+    "afterClearMultiFetchCount": 2,
+    "currentConfigPdAbsent": true,
+    "otherUserIdPreserved": true,
+    "configHasPd": [
+      true,
+      false
+    ],
+    "multiFetches": [
+      {
+        "entryCount": 1,
+        "hasPd": [
+          true
+        ]
+      },
+      {
+        "entryCount": 2,
+        "hasPd": [
+          true,
+          false
+        ]
+      }
+    ]
+  },
+  "independentExternalReproduction": {
+    "initialMultiFetchCount": 1,
+    "afterClearMultiFetchCount": 2,
+    "currentConfigPdAbsent": true,
+    "otherUserIdPreserved": true,
+    "configHasPd": [
+      true,
+      false
+    ],
+    "multiFetches": [
+      {
+        "entryCount": 1,
+        "hasPd": [
+          true
+        ]
+      },
+      {
+        "entryCount": 2,
+        "hasPd": [
+          true,
+          false
+        ]
+      }
+    ],
+    "assertions": {
+      "initial_batch_contains_one_pd_entry": true,
+      "current_config_has_no_pd_after_clear": true,
+      "a_new_batch_occurs_after_clear": true,
+      "new_batch_repeats_prior_pd_entry": true,
+      "other_user_id_remains_available": true
+    }
+  },
+  "scope": {
+    "allIdentityAndDemandRequestsIntercepted": true,
+    "liveIdentityOrPaidDemandRequests": 0,
+    "publisherConfigurationWrites": 0,
+    "realVisitorIdentitiesUsed": 0,
+    "realOrSyntheticHemValuesIncluded": false,
+    "integrationIdsIncluded": false,
+    "externalModuleBytesIncluded": false,
+    "applicationRuntimeChanges": false,
+    "testOrProductionDeployment": false,
+    "revenueAcceptance": false
+  }
+}
