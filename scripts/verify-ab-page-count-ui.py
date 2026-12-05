@@ -124,7 +124,7 @@ try:
     mode['saveFail']=True;form.get_by_role('button',name='Save A/B test',exact=True).click();expect(form.get_by_role('alert')).to_contain_text('Synthetic counted save unavailable')
     expect(form.get_by_label('Count assigned page views',exact=True)).to_be_checked();expect(form.get_by_label('Page count time zone',exact=True)).to_have_value('UTC')
     form.get_by_role('button',name='Save A/B test',exact=True).click()
-    new_item=page.get_by_role('article',name=f'A/B test: Counted UI package {width}',exact=True);expect(new_item).to_be_visible();expect(new_item).to_contain_text('Saved loader 1.4.0')
+    new_item=page.get_by_role('article',name=f'A/B test: Counted UI package {width}',exact=True);expect(new_item).to_be_visible();expect(new_item).to_contain_text('Saved loader 1.4.1')
     expect(form.get_by_label('Count assigned page views',exact=True)).not_to_be_checked()
     # New package defaults directly to received counts, not a fabricated GAM result.
     expect(counts()).to_be_visible();expect(counts().get_by_role('row',name='Received assignments 0 0',exact=True)).to_be_visible()

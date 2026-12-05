@@ -63,6 +63,8 @@ jobs:
           python tests/runtime/ab-page-count-loader-browser.py .generated/ab-page-count-loader-browser
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-page-count-native.mjs .generated/ab-page-count-native
           python scripts/verify-ab-page-count-native.py .generated/ab-page-count-native
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-page-count-native.mjs .generated/ab-page-count-native141 1.4.1
+          python scripts/verify-ab-page-count-native.py .generated/ab-page-count-native141
       - name: Verify slow-arm recovery with bounded real browser transport
         run: |
           node scripts/prepare-ab-loader111-transport-qa.mjs .generated/ab-loader-main-browser .generated/ab-loader111-transport-qa
@@ -96,6 +98,7 @@ jobs:
             .generated/ab-tests-main-workerd/**
             .generated/ab-loader-main-browser/**
             .generated/ab-page-count-native/**
+            .generated/ab-page-count-native141/**
             .generated/ab-page-count-loader-browser/**
             .generated/ab-loader111-transport-qa/**
             .generated/ab-loader-real-gpt/**

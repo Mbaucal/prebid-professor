@@ -20,7 +20,7 @@ export const fixtures=[];export async function setup(label,settings={}){
  const provider=S.createPageCountingProvider({env:f.env,site,endpoint:'https://control.example.invalid'+C.PAGE_COUNT_ENDPOINT,actor:{email:'qa@example.invalid'},domain:'page.example.invalid',now:()=>f.now});
  const opts={population:'all-assigned-v1',timeZone:settings.timeZone??'Europe/Belgrade',allowedOrigins:[f.origin],startsAt:new Date(f.now-3600000).toISOString(),endsAt:new Date(f.now+2*86400000).toISOString(),...settings.options};
  f.config=await provider.prepare({site,testId:'qa_'+label,a,b,options:opts});
- f.record={id:'abx-'+hash(label),site,testId:'qa_'+label,trafficBPercent:50,loader:{version:'1.4.0',sha256:'c'.repeat(64)},arms:{A:{release:a.release.id,sha256:hash('/*synthetic A*/')},B:{release:b.release.id,sha256:hash('/*synthetic B*/')}},prebid:null,bundle:{zipSha256:'d'.repeat(64)},pageCounting:f.config};f.digest=hash(JSON.stringify(f.record,null,2)+'\n');
+ f.record={id:'abx-'+hash(label),site,testId:'qa_'+label,trafficBPercent:50,loader:settings.loader??{version:'1.4.0',sha256:'c'.repeat(64)},arms:{A:{release:a.release.id,sha256:hash('/*synthetic A*/')},B:{release:b.release.id,sha256:hash('/*synthetic B*/')}},prebid:null,bundle:{zipSha256:'d'.repeat(64)},pageCounting:f.config};f.digest=hash(JSON.stringify(f.record,null,2)+'\n');
  f.site=site;f.provider=provider;f.options=opts;f.a=a;f.b=b;f.readVersion=async id=>id===a.release.id?a:id===b.release.id?b:null;
  await provider.register({record:f.record,recordSha256:f.digest});
  f.receive=(value,opts={})=>S.receivePageCount(f.env,value,{origin:f.origin,now:f.now,...opts});

@@ -1,17 +1,21 @@
-import test from 'node:test';
+import test,{describe} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {parse} from 'acorn';
-import * as L from '../../worker/experiments/ab-loader-1.4.0.mjs';
+import * as v140 from '../../worker/experiments/ab-loader-1.4.0.mjs';
+import * as v141 from '../../worker/experiments/ab-loader-1.4.1.mjs';
 import * as uncounted from '../../worker/experiments/ab-loader-1.2.0.mjs';
-import {pageCountPage,pageCountingConfig,PAGE_COUNT_STAMP} from '../support/ab-page-count-page.mjs';
+import {pageCountPage as createPage,pageCountingConfig,PAGE_COUNT_STAMP} from '../support/ab-page-count-page.mjs';
 const registry=JSON.parse(readFileSync(new URL('../../worker/experiments/ab-loader-registry.json',import.meta.url),'utf8'));
 const plain=v=>JSON.parse(JSON.stringify(v));
 
+for (const L of [v140,v141]) describe('Counted loader '+L.AB_LOADER_VERSION,()=>{
+const pageCountPage=(options={})=>createPage({L,...options});
+
 test('new opt-in loader is pinned ES5 and uncounted packages make no receipt requests',()=>{
   parse(L.AB_LOADER_TEMPLATE,{ecmaVersion:5});
-  assert.equal(createHash('sha256').update(L.AB_LOADER_TEMPLATE).digest('hex'),registry['1.4.0'].sha256);
+  assert.equal(createHash('sha256').update(L.AB_LOADER_TEMPLATE).digest('hex'),registry[L.AB_LOADER_VERSION].sha256);
   const p=pageCountPage({L:uncounted});assert.equal(p.load(),true);assert.equal(p.requests.length,0);
   assert.equal(p.state().loader,'1.2.0');
   for(const token of ['localStorage','sessionStorage','document.cookie','__tcfapi','__gpp','__uspapi','sendBeacon'])assert.equal(L.AB_LOADER_TEMPLATE.includes(token),false,token);
@@ -117,4 +121,6 @@ test('throwing Window fetch getter stays unavailable without a timer or uncaught
   // First in-flight request times out; the next attempt reads the hostile getter.
   p.advance(3000);assert.equal(p.load(),true);p.advance(120000);
   assert.equal(p.requests.length,1);assert.equal(p.counting().status,'unavailable');assert.equal(p.timers.size,0);
+});
+
 });

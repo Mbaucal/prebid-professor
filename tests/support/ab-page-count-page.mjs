@@ -37,7 +37,7 @@ export function pageCountPage({L=measured,ready=true,search='',random=0xffffffff
   Object.defineProperty(document,'cookie',{get(){throw Error('cookie read');},set(){throw Error('cookie write');}});
   sandbox.window=sandbox;vm.createContext(sandbox);
   const config={schema:L.AB_LOADER_CONFIG_SCHEMA,site:'count-site',id:'abx-'+'c'.repeat(64),testId:'count_1',name:'Received counts',trafficBPercent:50,
-    arms:{A:arm('A'),B:arm('B')},loader:{version:L.AB_LOADER_VERSION,sha256:createHash('sha256').update(L.AB_LOADER_TEMPLATE).digest('hex')},...(L.AB_LOADER_VERSION==='1.4.0'?{pageCounting:counting}:{})};
+    arms:{A:arm('A'),B:arm('B')},loader:{version:L.AB_LOADER_VERSION,sha256:createHash('sha256').update(L.AB_LOADER_TEMPLATE).digest('hex')},...(['1.4.0','1.4.1'].includes(L.AB_LOADER_VERSION)?{pageCounting:counting}:{})};
   const program=L.renderAbLoader(config);vm.runInContext(program,sandbox);
   const result={sandbox,document,service,scripts,starts,requests,order,timers,listeners,program,config,
     state(){return JSON.parse(JSON.stringify(sandbox.__tesseraAbLoader.snapshot()));},
