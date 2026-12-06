@@ -264,7 +264,7 @@ def run(browser, fixture, gpt, version, case):
 def behavior(result):
     def keys(values):
         return {key: value for key, value in values.items()
-                if key not in ['aq_page_request','aq_bid_origin'] and not key.startswith('hb_adid')}
+                if key != 'aq_page_request' and (key != 'aq_bid_origin' or result['scenario'] != 'owned-pressure') and not key.startswith('hb_adid')}
 
     dispatch = [{'page': keys(row['page']), 'slots': [
         {'code': slot['code'], 'keys': keys(slot['keys']), 'bids': slot['bids']} for slot in row['slots']
