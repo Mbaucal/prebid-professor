@@ -1,9 +1,10 @@
 # Bid cache recovery in 3.25.1 (MBA-422)
 
 3.25.1 retains the combined 3.24 serving program and all 3.25 GAM request
-labels. Every allowed refresh still starts a new Prebid auction; valid unused
-earlier bids compete with fresh bids. This release does not implement the
-separate cache-first strategy in MBA-60.
+labels. With Prebid enabled, every allowed refresh still starts a new Prebid
+auction; where caching is enabled, valid unused earlier bids compete with fresh
+bids. GAM-only packages do not create Prebid auctions. This release does not
+implement the separate cache-first strategy in MBA-60.
 
 ## Recovery behavior
 
@@ -37,6 +38,13 @@ object when that object is emitted. The implementation example also states
 whether caching is active. Cache-off generated JavaScript retains the 3.25
 reporting program unchanged for the same normalized input.
 
+The frozen 3.25.1 README also contains generic cache-on wording after that
+package-specific state. In cache-off packages this does not enable cached bids;
+in GAM-only packages it does not create Prebid auctions. Check the saved
+configuration and generated program rather than treating that generic paragraph
+as the package's effective policy. Corrected generated wording requires a new
+explicitly selected runtime; existing ZIP text is not rewritten.
+
 The existing `refresh_policy=fresh_auction` describes the request path; that
 request may contain a valid cached bid. `aq_bid_origin` identifies the primary
 bid offered to GAM. A cached secondary bidder does not label a fresh primary
@@ -49,6 +57,25 @@ and configured maximum age, subject to the other checks. TTL does not prove
 that a commercial deal remains active. Positions requiring authoritative live
 deal expiry can explicitly disable bid caching. This limitation is documented
 instead of inventing an expiry timestamp or changing partner deal semantics.
+The saved Deals `endsAt` participates in date filtering when preparing managed
+deal input for an auction. It does not revoke a previously returned deal bid
+from Prebid's pool: that bid can remain eligible under the checks above.
+
+## Known diagnostic limits in the frozen version
+
+The reporting history keeps at most 64 auctions and 4096 bid identities, while
+the cache's tracked history has no separate fixed bid-count cap. A still-valid
+cached primary can therefore outlive its reporting evidence and be sent without
+`aq_bid_origin`. A single auction with more than 4096 identities can evict its
+own reporting entry, so a fresh primary can also lose the label. Missing evidence
+is omitted, not relabelled as `none` or guessed as `cached`.
+
+The separate 4096-entry diagnostic decision map can also reset during repeated
+targeting reads and count an already refused bid again. Thus 3.25.1
+`filterRejections` is not a reliable count of distinct rejected bids on large
+histories. These reporting and diagnostic limitations are tracked in MBA-439;
+they do not make a previously rejected bid eligible. Fixes need a new runtime
+and new packages, rather than edits to the frozen 3.25.1 artifacts.
 
 ## Selection and validation
 
@@ -91,7 +118,10 @@ An additional local synthetic run exercised both pinned Prebid 11.11.0 and
 11.34.0 for sixty virtual minutes: 240 GAM requests and 960 bidder requests per
 core, caching active at all thirteen samples, no exceptions, duplicate requests
 or reuse of previously submitted ad IDs. The wrapper stayed within its existing
-64-auction/512-bid bounds. A generated test configuration raised the refresh cap;
+64-auction history bound. There is no 512-bid cap: the wrapper separately limits
+request bookkeeping to 128 requests and the diagnostic map to 4096 decisions.
+Tracked bid count depends on bids in the retained auctions; these limits are
+not a fixed heap budget. A generated test configuration raised the refresh cap;
 the normal fixture's cap correctly stopped and plateaued. No frozen source or
 publisher configuration was modified.
 
