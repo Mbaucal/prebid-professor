@@ -723,3 +723,24 @@ test('a delayed browser timer cannot retain or return observing state after the 
     f.root.__AD_POSITION_DEBUG.stop();
   }
 });
+
+test('request retention cannot make a reused bid ID falsely unique when the response lacks auction identity', () => {
+  const events = [ request('old', 'P1', 'openx', 'reused'), ...Array.from({
+    length: 101
+  }, (_, i) => request('middle' + i, 'P1', 'openx', 'bid' + i)), request('latest', 'P1', 'openx', 'reused') ], late = response('latest', 'reused');
+  delete late.args.auctionId;
+  events.push(late);
+  const f = fixture(events), r = inspectPositionDelivery({
+    root: f.root,
+    adUnit: 'P1'
+  });
+  assert(r.truncated.requests > 0);
+  assert.equal(r.auction.id, 'latest');
+  assert.equal(r.bids.responses.length, 0);
+  assert.equal(r.bids.unmatched, 1);
+  late.args.auctionId = 'latest';
+  assert.equal(inspectPositionDelivery({
+    root: f.root,
+    adUnit: 'P1'
+  }).bids.responses.length, 1);
+});
