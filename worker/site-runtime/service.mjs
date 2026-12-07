@@ -19,6 +19,8 @@ import { recommendedRuntimeRelease } from '../../shared/runtime-notices.mjs';
 import {normalizeAdaptiveTimeout,requireAdaptiveTimeoutRuntime} from '../../shared/auction-timeout/settings.mjs';
 import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
+import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
+import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -76,16 +78,20 @@ export async function siteRuntimeSettings(env,siteId){
  const pin=config.builtinRuntimeSelection?.runtime;let validationIssue=null,preview=null;
  try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=adaptiveTimeoutValidationMessage(e)??e.message;}
  const positions=readPositions(config,saved.units),sticky=config.runtimeControls?.sticky;
+ let placementSignals,placementIssue=null;
+ try{placementSignals=normalizePlacementSignals(config.runtimeControls?.placementSignals,saved.units);}catch(e){placementSignals=normalizePlacementSignals();placementIssue=placementSignalsValidationMessage(e)??configurationErrorMessage(e);}
  const stickyId=Object.hasOwn(sticky??{},'bottomAdUnitId')?sticky.bottomAdUnitId:(saved.units.some(u=>u.code==='Sticky'&&u.enabled===1)?'Sticky':'');
  let adaptivePolicy,adaptiveError=null;try{adaptivePolicy=normalizeAdaptiveTimeout(config.adaptiveAuctionTimeout);}catch(e){adaptivePolicy=normalizeAdaptiveTimeout();adaptiveError=configurationErrorMessage(e);}
  return {site:saved.site,revision:await digest(saved),selected:pin??null,validationIssue,enablePrebid:config.enablePrebid===true,...siteSetupState(saved),
   loadingSummary:loadingSummary(preview,saved.units,pin,validationIssue),
   refreshSummary:refreshSummary(preview,saved.units,pin,saved.rules),
+  placementSignals:{supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('prebid-placement-signals')),validationIssue:placementIssue},
   adaptiveTimeout:{policy:adaptivePolicy,validationIssue:adaptiveError,supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('adaptive-auction-timeout')),baseMs:preview?.core?.defaultTimeout??2500},
   currentRuntime:current?{version:current.version,channel:current.channel,pin:pinRuntime(current)}:null,
   runtimes:runtimeCatalog.map(r=>({version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})})),history:describeRuntimeReleases(runtimeCatalog,pin),
   positions:saved.units.filter(u=>u.media_type==='banner'&&u.type!=='DRAFT').map(u=>({code:u.code,type:u.type,sizeMap:u.size_map_key,enabled:u.enabled===1,
    display:positions[u.code]?'takeover':stickyId===u.code?'sticky':'standard',overlay:positions[u.code]??null,
+   signals:Object.hasOwn(placementSignals.units,u.code)?placementSignals.units[u.code]:normalizePlacementSignal(),
    lazy:Object.hasOwn(config.advancedUnitRules?.[u.code]??{},'lazy')?config.advancedUnitRules[u.code].lazy:JSON.parse(saved.rules.find(r=>r.rule_key===u.code)?.rule_json??'{}').lazy??null})),
   publishable:false};
 }
@@ -115,7 +121,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   return commitSiteConfiguration(env,saved,nextConfig,actor);
  }
  if(body.action!=='position')fail('Unknown settings action.');
- keys(body,['action','revision','position']);keys(body.position,['code','display','overlay','lazy']);
+ keys(body,['action','revision','position']);keys(body.position,['code','display','overlay','lazy',...(Object.hasOwn(body.position??{},'signals')?['signals']:[])]);
  const p=body.position,unit=saved.units.find(u=>u.code===p.code&&u.media_type==='banner'&&u.type!=='DRAFT');
  if(!unit)fail('Choose an existing banner ad unit for this site.');
  if(!['standard','sticky','takeover'].includes(p.display))fail('Choose a display format.');
@@ -133,10 +139,25 @@ export async function changeSiteRuntime(env,siteId,actor,body){
  if(p.display==='sticky'){if(!unit.enabled)fail('Enable this ad unit before selecting bottom Sticky.');config.runtimeControls.sticky.bottomAdUnitId=p.code;}
  else if(oldSticky===p.code)config.runtimeControls.sticky.bottomAdUnitId='';
  config.runtimeControls.adPositions=positions;
- // GAM codes can match Object.prototype names. Treat them as ordinary own keys.
- config.advancedUnitRules=Object.assign(Object.create(null),config.advancedUnitRules??{});
- config.advancedUnitRules[p.code]??={};
- config.advancedUnitRules[p.code].lazy=normalizeLazy(p.lazy);
+ // Older editor tabs omit signals and must preserve this independent metadata.
+ if(Object.hasOwn(p,'signals')){
+  let metadata,signal;
+  try{metadata=normalizePlacementSignals(config.runtimeControls.placementSignals,saved.units);signal=normalizePlacementSignal(p.signals);}catch(e){fail(placementSignalsValidationMessage(e)??configurationErrorMessage(e));}
+  Object.defineProperty(metadata.units,p.code,{value:signal,enumerable:true,writable:true,configurable:true});
+  metadata=normalizePlacementSignals(metadata,saved.units);
+  if(Object.keys(metadata.units).length)config.runtimeControls.placementSignals=metadata;
+  else delete config.runtimeControls.placementSignals;
+ }
+ // A metadata-only save must not invent a per-unit lazy entry. Explicit null
+ // still clears a saved unit override, including one in the basic unit rule.
+ const lazy=normalizeLazy(p.lazy),previousAdvanced=Object.hasOwn(config.advancedUnitRules??{},p.code)?config.advancedUnitRules[p.code]:null;
+ const basicLazy=JSON.parse(saved.rules.find(r=>r.rule_key===p.code)?.rule_json??'{}').lazy;
+ if(lazy!==null||previousAdvanced||basicLazy!=null){
+  // GAM codes can match Object.prototype names. Treat them as ordinary own keys.
+  config.advancedUnitRules=Object.assign(Object.create(null),config.advancedUnitRules??{});
+  config.advancedUnitRules[p.code]??={};
+  config.advancedUnitRules[p.code].lazy=lazy;
+ }
  const next={...saved,config:{config_json:JSON.stringify(config)}};
  previewInput(next,descriptor,'20000101_000000');
  return commitSiteConfiguration(env,saved,next.config.config_json,actor);
