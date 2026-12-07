@@ -276,5 +276,5 @@ export function slotHeightInspectCommand(scope) {
     siteName: typeof scope.siteName === 'string' ? scope.siteName : '',
     domain: typeof scope.domain === 'string' ? scope.domain : ''
   };
-  return '/* Tessera Debug — Slot height and CSS reservation */\n(' + inspectSlotHeights.toString() + ')(' + JSON.stringify(options).replace(/</g, '\\u003c') + ');\n';
+  return '/* Slot height and CSS reservation */\n(' + inspectSlotHeights.toString() + ')(' + JSON.stringify(options).replace(/</g, '\\u003c') + ');\n';
 }
