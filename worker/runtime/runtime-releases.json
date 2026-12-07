@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.30.0",
     "version": "3.30.0",
-    "codeSha256": "4505427c757f8da37af381889fc279f86be7db0702fcd5db04654657bf9763cd",
+    "codeSha256": "ce91720aa55ac08d7a3853e5ba5dd0fbfd66baa763be2a23e34f5ede4d9da073",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -42,7 +42,7 @@
     "date": "2026-12-07",
     "title": "Ad runtime 3.30.0 — neutral public output and UUID auctions",
     "sourceManifest": "scripts/prepare-runtime330.mjs",
-    "sourceCommit": "a58b5b00cbd7acd5c2474a786a4bb27fbcf5aecc",
+    "sourceCommit": "a4546ff370080b4e2fc733f40ec30d8d20e81181",
     "changes": [
       "Uses neutral runtime and loader ownership names, UUID auction identities and neutral package metadata for newly generated publisher packages. Existing published and saved artifacts retain their original bytes.",
       "Retains 3.29 consent, fresh auctions with admitted cache, placement signals, SChain, deals, request timing and GAM reporting. Neutral A/B pairs use uncounted loader 1.5.0; mixed or counted neutral pairs are refused.",
