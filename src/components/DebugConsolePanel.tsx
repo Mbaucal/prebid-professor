@@ -1003,6 +1003,7 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
       setCopiedId(command.id);
       window.setTimeout(() => setCopiedId((current) => current === command.id ? null : current), 1800);
     } catch {
+      if (copyScope.current !== selectedScope) return;
       setError('Clipboard access was blocked. Open the command preview and copy it manually.');
     }
   }
