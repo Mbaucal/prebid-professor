@@ -37,7 +37,7 @@ for(const module of ['openxBidAdapter','pubmaticBidAdapter','gptPreAuction'])ass
 
 function snapshotFor(cache){
   const snapshot=bidCacheSite({cache:{enabled:cache,maxBidAgeSeconds:120},takeOver:true});
-  snapshot.site={id:'placement-site',name:'Placement native QA',domain:'placement.example.invalid',gam_path:'/999/placement/'};
+  snapshot.site={id:'placement-site',name:'Placement native QA',domain:'placement.example.invalid',gam_path:'/999,123/placement/'};
   snapshot.units.push({code:'Sticky',type:'ATF',media_type:'banner',size_map_key:'display',enabled:1,sort_order:3});
   snapshot.units.find(unit=>unit.code==='P1').type='BTF';
   snapshot.maps=snapshot.maps.map(map=>({...map,map_json:JSON.stringify([{viewport:[0,0],sizes:[[300,250]]}])}));

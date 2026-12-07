@@ -4,6 +4,7 @@ Four executions per existing pinned core: readable/minified x cache OFF/ON.
 Every execution runs the exact generated arm through the uncounted shipped
 loader, initial and refresh auctions, a same-size position-only resize, lazy,
 Sticky and physical TakeOver, plus native module/CMP/activity controls.
+One additional focused mobile-start minified/cache-ON probe checks specials.
 No bidder adapter is replaced or registered. All network is intercepted.
 """
 import argparse
@@ -99,12 +100,12 @@ def native_code(imp):
     return ext.get('divid') or ext.get('pbcode')
 
 
-def run(browser, fixture, gpt, program, arm):
+def run(browser, fixture, gpt, program, arm, mobile_focus=False):
     manifest, read = fixture
     meta = next(row for row in manifest['packages'] if row['program'] == program)
     result = {'program': program, 'arm': arm, 'cache': arm == 'B', 'prebid': manifest['prebid']['version'],
-              'checks': [], 'wire': [], 'gamWire': [], 'served': [], 'blocked': [], 'errors': [], 'console': []}
-    context = browser.new_context(viewport={'width': 1440, 'height': 900}, timezone_id='UTC', service_workers='block')
+              'mobileFocus': mobile_focus, 'checks': [], 'wire': [], 'gamWire': [], 'served': [], 'blocked': [], 'errors': [], 'console': []}
+    context = browser.new_context(viewport={'width': 390 if mobile_focus else 1440, 'height': 900}, timezone_id='UTC', service_workers='block')
     page = context.new_page()
     page.on('pageerror', lambda error: result['errors'].append(str(error)))
     page.on('console', lambda message: result['console'].append({'type': message.type, 'text': message.text}) if message.type in ['error', 'warning'] else None)
@@ -177,41 +178,44 @@ def run(browser, fixture, gpt, program, arm):
         advance(page, 2500)
         initial = page.evaluate('__dispatch')
         require(result, 'initial native demand and native GPT dispatch both occur', bool(result['wire']) and bool(initial))
-        page.evaluate("window.__phase='refresh'")
-        advance(page, 35000)
-        page.evaluate("window.__phase='resize'")
-        page.set_viewport_size({'width': 390, 'height': 900})
-        advance(page, 35000)
-        # Native configuration changes stay authoritative; the generated helper
-        # neither invokes callbacks itself nor re-enables the module.
-        page.evaluate("window.__phase='custom';pbjs.setConfig({gptPreAuction:{customPreAuction:(unit)=>{__customCalls++;return 'publisher:'+unit.code;}}})")
-        advance(page, 35000)
-        page.evaluate("window.__phase='disabled';pbjs.setConfig({gptPreAuction:{enabled:false}})")
-        advance(page, 35000)
-        page.evaluate("window.__phase='no-default';pbjs.setConfig({gptPreAuction:{enabled:true,customPreAuction:null,useDefaultPreAuction:false}})")
-        advance(page, 35000)
-        page.evaluate("window.__phase='tid-denied';pbjs.setConfig({gptPreAuction:{enabled:false},allowActivities:{transmitTid:{rules:[{condition:()=>true,allow:false}]}}})")
-        advance(page, 35000)
-        before = (len(result['wire']), len(result['gamWire']))
-        page.evaluate("window.__phase='revoked';__setConsent(false)")
-        advance(page, 35000)
-        require(result, 'later pending CMP blocks refresh traffic', before == (len(result['wire']), len(result['gamWire'])))
-        page.evaluate("window.__phase='bidder-denied';pbjs.setConfig({allowActivities:{fetchBids:{rules:[{condition:p=>p.componentName==='openx',allow:false}]}}});__setConsent(true)")
-        advance(page, 35000)
-        page.evaluate('''()=>{window.__phase='foreign';window.__foreignDone=false;
-          pbjs.setConfig({allowActivities:{fetchBids:{rules:[]}}});
-          pbjs.requestBids({adUnits:[{code:'Billboard',mediaTypes:{banner:{sizes:[[300,250]]}},ortb2Imp:{ext:{data:{publisher:'untouched'}}},
-            bids:[{bidder:'openx',params:{unit:'1',delDomain:'synthetic.example.invalid'}},{bidder:'pubmatic',params:{publisherId:'1',adSlot:'a'}}]}],
-            timeout:1500,bidsBackHandler:()=>{window.__foreignDone=true;}});
-        }''')
-        advance(page, 2500)
+        if not mobile_focus:
+            page.evaluate("window.__phase='refresh'")
+            advance(page, 35000)
+            page.evaluate("window.__phase='resize'")
+            page.set_viewport_size({'width': 390, 'height': 900})
+            advance(page, 35000)
+            # Native configuration changes stay authoritative; the generated helper
+            # neither invokes callbacks itself nor re-enables the module.
+            page.evaluate("window.__phase='mcm-normalize';pbjs.setConfig({gptPreAuction:{mcmEnabled:true}})")
+            advance(page, 35000)
+            page.evaluate("window.__phase='custom';pbjs.setConfig({gptPreAuction:{customPreAuction:(unit)=>{__customCalls++;return 'publisher:'+unit.code;}}})")
+            advance(page, 35000)
+            page.evaluate("window.__phase='disabled';pbjs.setConfig({gptPreAuction:{enabled:false}})")
+            advance(page, 35000)
+            page.evaluate("window.__phase='no-default';pbjs.setConfig({gptPreAuction:{enabled:true,customPreAuction:null,useDefaultPreAuction:false}})")
+            advance(page, 35000)
+            page.evaluate("window.__phase='tid-denied';pbjs.setConfig({gptPreAuction:{enabled:false},allowActivities:{transmitTid:{rules:[{condition:()=>true,allow:false}]}}})")
+            advance(page, 35000)
+            before = (len(result['wire']), len(result['gamWire']))
+            page.evaluate("window.__phase='revoked';__setConsent(false)")
+            advance(page, 35000)
+            require(result, 'later pending CMP blocks refresh traffic', before == (len(result['wire']), len(result['gamWire'])))
+            page.evaluate("window.__phase='bidder-denied';pbjs.setConfig({allowActivities:{fetchBids:{rules:[{condition:p=>p.componentName==='openx',allow:false}]}}});__setConsent(true)")
+            advance(page, 35000)
+            page.evaluate('''()=>{window.__phase='foreign';window.__foreignDone=false;
+              pbjs.setConfig({allowActivities:{fetchBids:{rules:[]}}});
+              pbjs.requestBids({adUnits:[{code:'Billboard',mediaTypes:{banner:{sizes:[[300,250]]}},ortb2Imp:{ext:{data:{publisher:'untouched'}}},
+                bids:[{bidder:'openx',params:{unit:'1',delDomain:'synthetic.example.invalid'}},{bidder:'pubmatic',params:{publisherId:'1',adSlot:'a'}}]}],
+                timeout:1500,bidsBackHandler:()=>{window.__foreignDone=true;}});
+            }''')
+            advance(page, 2500)
         result['state'] = page.evaluate('''()=>({native:__native,dispatch:__dispatch,customCalls:__customCalls,
           foreignDone:window.__foreignDone,
           assignment:window.AdVariant?.snapshot(),measurement:window.AdVariant?.measurement(),
           cache:window.__tesseraBidCache?.snapshot(),placement:window.__AD_PLACEMENT?.snapshot(),
           config:{enableTIDs:pbjs.getConfig('enableTIDs'),consistentTIDs:pbjs.getConfig('consistentTIDs')},
           events:pbjs.getEvents().filter(e=>['auctionInit','bidRejected','bidResponse'].includes(e.eventType)).map(e=>({type:e.eventType,auction:e.args.auctionId,code:e.args.adUnitCode,reason:e.args.reason}))})''')
-        validate(result)
+        validate_mobile(result) if mobile_focus else validate(result)
         result['passed'] = True
     except Exception as error:
         result['passed'], result['failure'] = False, repr(error)
@@ -242,13 +246,14 @@ def validate(result):
             code, phase = bid['code'], row['phase']
             require(result, 'adapter parameters and actual logical unit IDs survive', native_code(imp) == code and
                     (bid['params'].get('unit') == '1' if row['bidder'] == 'openx' else bid['params'].get('publisherId') == '1'))
-            if phase in ['initial', 'refresh', 'resize']:
-                expected = (3 if phase == 'resize' else 1) if code == 'Billboard' else {'P1': 3, 'Sticky': 5, 'Overlay': 7}[code]
+            if phase in ['initial', 'refresh', 'resize', 'mcm-normalize']:
+                expected = (3 if phase in ['resize', 'mcm-normalize'] else 1) if code == 'Billboard' else {'P1': 3, 'Sticky': 5, 'Overlay': 7}[code]
                 require(result, 'serialized banner.pos follows explicit metadata and same-size resize', imp.get('banner', {}).get('pos') == expected)
                 adserver = imp.get('ext', {}).get('data', {}).get('adserver', {})
-                require(result, 'native wire carries full actual GAM path', adserver.get('name') == 'gam' and adserver.get('adslot') == '/999/placement/' + code)
+                expected_path = ('/999/placement/' if phase == 'mcm-normalize' else '/999,123/placement/') + code
+                require(result, 'native wire carries full actual GAM path', adserver.get('name') == 'gam' and adserver.get('adslot') == expected_path)
                 physical = 'adsx-takeover-slot' if code == 'Overlay' else code
-                expected_gpid = '/999/placement/' + code
+                expected_gpid = expected_path
                 # The physical TakeOver retains the logical GAM path, while its
                 # ID is confirmed separately in the real GPT dispatch below.
                 require(result, 'automatic native GPID follows exact GAM placement', imp.get('ext', {}).get('gpid') == expected_gpid)
@@ -280,20 +285,45 @@ def validate(result):
     require(result, 'real GAM wire includes regular initial, refresh and resize requests', bool(result['gamWire']) and
             all(any(wire['phase'] == phase and {'Billboard', 'P1'} <= set(wire['slots']) for wire in result['gamWire'])
                 if phase != 'initial' else {'Billboard', 'P1'} <= {code for wire in result['gamWire'] if wire['phase'] == phase for code in wire['slots']}
-                for phase in ['initial', 'refresh', 'resize']))
+                for phase in ['initial', 'refresh', 'resize', 'mcm-normalize']))
     for wire in result['gamWire']:
         for fields in wire['slots'].values():
             effective = {**wire['page'], **fields}
             require(result, 'VersionId, Variant and publisher targeting survive native GAM serialization', effective.get('VersionId') == ['placement_329'] and effective.get('Variant') == [result['arm']] and effective.get('publisher_key') == ['preserved'])
-    regular = {phase: [slot for dispatch in state['dispatch'] if dispatch['phase'] == phase for slot in dispatch['slots'] if slot['code'] in ['Billboard', 'P1']] for phase in ['refresh', 'resize']}
+    regular = {phase: [slot for dispatch in state['dispatch'] if dispatch['phase'] == phase for slot in dispatch['slots'] if slot['code'] in ['Billboard', 'P1']] for phase in ['refresh', 'resize', 'mcm-normalize']}
     require(result, 'natural refresh has primary native targeting', bool(regular['refresh']) and all(slot['bid'] for slot in regular['refresh']))
     if result['cache']:
         require(result, 'unchanged placement still admits an unused cached bid despite fresh TIDs', all(slot['keys'].get('aq_bid_origin') == ['cached'] for slot in regular['refresh']))
+        require(result, 'native MCM policy change rejects incompatible earlier placement bids', bool(regular['mcm-normalize']) and all(slot['keys'].get('aq_bid_origin') == ['fresh'] for slot in regular['mcm-normalize']))
         require(result, 'position-only resize rejects earlier Billboard bids without disabling other cache',
                 any(slot['code'] == 'Billboard' and slot['keys'].get('aq_bid_origin') == ['fresh'] for slot in regular['resize']) and
                 any(slot['code'] == 'P1' and slot['keys'].get('aq_bid_origin') == ['cached'] for slot in regular['resize']))
     else:
         require(result, 'cache OFF remains fresh throughout refresh and resize', all(slot['keys'].get('aq_bid_origin') == ['fresh'] for values in regular.values() for slot in values))
+
+
+def validate_mobile(result):
+    state = result['state']
+    require(result, 'mobile focused probe starts the exact minified cache-ON arm', result['program'] == 'ads.min.js' and result['arm'] == 'B' and state['assignment']['variant'] == 'B' and state['assignment']['armStatus'] == 'loaded')
+    require(result, 'mobile focused probe has no browser errors', not result['errors'])
+    require(result, 'mobile starts actual native adapters for ordinary and special placements', {row['bidder'] for row in result['wire']} == {'openx', 'pubmatic'} and {'Billboard', 'P1', 'Overlay', 'Sticky'} <= {native_code(imp) for row in result['wire'] for imp in row['body']['imp']})
+    native = {row['bidId']: row for row in state['native']}
+    tids = {}
+    for row in result['wire']:
+        for imp in row['body']['imp']:
+            code = native_code(imp)
+            require(result, 'mobile-start native banner position is explicit', imp.get('banner', {}).get('pos') == {'Billboard': 3, 'P1': 3, 'Overlay': 7, 'Sticky': 5}[code])
+            require(result, 'mobile physical special and regular GPIDs retain full MCM identity', imp.get('ext', {}).get('gpid') == '/999,123/placement/' + code and imp.get('ext', {}).get('data', {}).get('adserver', {}).get('adslot') == '/999,123/placement/' + code)
+            require(result, 'mobile wire maps to a real native bid', imp['id'] in native)
+            bid = native[imp['id']]
+            tids.setdefault(bid['auction'], []).append(row['body'].get('source', {}).get('tid'))
+    require(result, 'mobile natural auction TIDs are present and consistent across adapters', bool(tids) and all(all(values) and len(set(values)) == 1 for values in tids.values()))
+    actual = {code for wire in result['gamWire'] for code in wire['slots']}
+    require(result, 'mobile-start physical TakeOver, Sticky and display have real GAM wire', {'adsx-takeover-slot', 'Sticky', 'Billboard', 'P1'} <= actual)
+    for wire in result['gamWire']:
+        for fields in wire['slots'].values():
+            effective = {**wire['page'], **fields}
+            require(result, 'mobile GAM wire retains A/B reporting labels', effective.get('VersionId') == ['placement_329'] and effective.get('Variant') == ['B'])
 
 
 def main():
@@ -315,7 +345,7 @@ def main():
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
     report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
-              'limitations': ['Full generated comma-MCM, duplicate-path slots and publisher GPID/FPD overrides are not exercised by this native fixture; separate helper/cache controls cover these cases. Remote SSP/GAM acceptance and revenue remain unverified.']}
+              'limitations': ['Duplicate-path slots and publisher GPID/FPD overrides are not exercised by this native fixture; separate helper/cache controls cover these cases. Remote SSP/GAM acceptance and revenue remain unverified.']}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox', '--disable-dev-shm-usage'])
         try:
@@ -328,13 +358,21 @@ def main():
                         failure = folder / 'failure-traces'
                         failure.mkdir(exist_ok=True)
                         (failure / f'{program}-{arm}.json').write_text(json.dumps(row, indent=2) + '\n')
+            row = run(browser, (manifest, read), gpt, 'ads.min.js', 'B', mobile_focus=True)
+            report['cases'].append(row)
+            print(json.dumps({'program': row['program'], 'arm': row['arm'], 'mobileFocus': True, 'passed': row['passed'], 'failure': row.get('failure')}), flush=True)
+            if not row['passed']:
+                failure = folder / 'failure-traces'
+                failure.mkdir(exist_ok=True)
+                (failure / 'mobile-specials.json').write_text(json.dumps(row, indent=2) + '\n')
         finally:
             browser.close()
-    report['passed'] = len(report['cases']) == 4 and all(row['passed'] for row in report['cases'])
+    report['lifecycleExecutions'], report['focusedMobileExecutions'] = 4, 1
+    report['passed'] = len(report['cases']) == 5 and all(row['passed'] for row in report['cases'])
     output = args.out.resolve() if args.out else folder / 'browser-results.json'
     output.write_text(json.dumps(report, indent=2) + '\n')
     (folder / 'wire-results.json').write_text(json.dumps({'passed': report['passed'], 'scope': manifest['scope'], 'prebid': manifest['prebid']['version'],
-        'cases': [{key: row[key] for key in ['program', 'arm', 'passed', 'wire', 'gamWire', 'checks']} for row in report['cases']]}, indent=2) + '\n')
+        'cases': [{key: row[key] for key in ['program', 'arm', 'mobileFocus', 'passed', 'wire', 'gamWire', 'checks']} for row in report['cases']]}, indent=2) + '\n')
     print(json.dumps({'passed': report['passed'], 'executions': len(report['cases']), 'output': str(output)}))
     return 0 if report['passed'] else 1
 
