@@ -9,6 +9,20 @@ function browser(name){if(typeof browserSources[name]!=='string')throw Error('3.
 export function compileRuntime329(input){
   if(!input.placementSignals||!Array.isArray(input.placementSignals.positions)||!Array.isArray(input.placementSignals.placements))throw Error('3.29 requires validated placement signals.');
   const previous=compileRuntime328(input);let source=previous.adsJs;
+  if(input.placementCompilerPath){
+    const {safe,raw}=input.placementCompilerPath,edits=[];
+    (function restore(node,parent){
+      if(!node||typeof node!=='object')return;
+      if(node.type==='Literal'&&typeof node.value==='string'&&node.value.includes(safe)){
+        if(parent?.type!=='VariableDeclarator'||!['adUnitPath','TAKEOVER_CODELESS_AD_UNIT_PATH'].includes(parent.id?.name)||!node.value.startsWith(safe))throw Error('3.29 private MCM path escaped its owned GAM declaration.');
+        edits.push({start:node.start,end:node.end,text:literal(raw+node.value.slice(safe.length)),name:parent.id.name});
+      }
+      for(const value of Object.values(node))if(Array.isArray(value))value.forEach(child=>restore(child,node));else if(value&&typeof value==='object')restore(value,node);
+    })(parse(source,{ecmaVersion:2015}));
+    if(edits.filter(edit=>edit.name==='adUnitPath').length!==1||edits.filter(edit=>edit.name==='TAKEOVER_CODELESS_AD_UNIT_PATH').length>1)throw Error('3.29 expected unique owned GAM path declarations.');
+    for(const edit of edits.sort((a,b)=>b.start-a.start))source=source.slice(0,edit.start)+edit.text+source.slice(edit.end);
+    if(source.includes(safe))throw Error('3.29 private MCM compiler prefix escaped.');
+  }
   const matches=[];
   (function walk(node){if(!node||typeof node!=='object')return;if(node.type==='FunctionDeclaration'&&node.id?.name==='createTesseraBidCache')matches.push(node);for(const value of Object.values(node))if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);})(parse(source,{ecmaVersion:2015}));
   if(matches.length>1)throw Error('3.29 expected at most one active cache helper.');
@@ -28,6 +42,9 @@ export function compileRuntime329(input){
     '    placementUnits:function(units,ownedUnits){var codes=Object.create(null);(ownedUnits||[]).forEach(function(unit){if(unit&&typeof unit.code==="string")codes[unit.code]=true;});return (units||[]).map(function(unit){return unit&&Object.prototype.hasOwnProperty.call(codes,unit.code)?_tesseraPlacement.decorate(unit):unit;});},\n');
   const boundary=matches.length?'            if(options.cacheRequest)options.cacheRequest(next.adUnits,next.auctionId);\n':'            var callback=next.bidsBackHandler;\n';
   source=once(source,boundary,'            if(options.placementUnits)next=Object.assign({},next,{adUnits:options.placementUnits(next.adUnits,input.adUnits)});\n'+boundary);
+  source=once(source,'            return pb.requestBids(Object.assign({},next,{bidsBackHandler:function(){\n',
+    '            if(settled||!consent.ready||consent.epoch!==epoch){finish(null,null,null,\"consent-changed\");return;}\n'+
+    '            return pb.requestBids(Object.assign({},next,{bidsBackHandler:function(){\n');
   source=once(source,'          enableTIDs: true,','          enableTIDs: true,\n          consistentTIDs: true,');
   parse(source,{ecmaVersion:2015});
   return {...previous,adsJs:source,adsMinJs:source,patches:[...previous.patches,

@@ -4,6 +4,7 @@ import {parse} from 'acorn';
 import {previewInput} from '../../worker/runtime-329/snapshot.mjs';
 import {previewInput as previousInput} from '../../worker/runtime-328/snapshot.mjs';
 import {compileRuntime329} from '../../worker/runtime-329/compiler.mjs';
+import {compileRuntime328} from '../../worker/runtime-328/compiler.mjs';
 import {buildArtifactCandidate} from '../../worker/runtime-329/artifact-candidate.mjs';
 import {descriptor} from '../../.generated/runtime-329-manifest.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
@@ -60,4 +61,13 @@ test('checked actual core version governs support despite any stale saved build 
 test('GAM-only package needs no Prebid artifact and still emits inherited request reporting',async()=>{
   const s=site(),c=JSON.parse(s.config.config_json);c.enablePrebid=false;s.config.config_json=JSON.stringify(c);const result=await build(s,null);
   assert.equal(result.files['prebid.js'],undefined);assert.equal(result.manifest.prebidBuild,null);assert(decode(result.files['ads.js']).includes('aq_first_request'));
+});
+
+test('new runtime compiles the full MCM GAM path without changing frozen bridge or exposing a private prefix',()=>{
+  const s=site(),before=structuredClone(s);s.site.gam_path='/999,123/placement/';
+  const input=previewInput(s,descriptor,TS),source=compileRuntime329(input).adsJs;
+  assert.equal(input.core.gamPath,s.site.gam_path);assert.equal(input.options.takeOver.codelessAdUnitPath,'/999,123/placement/Interstitial');
+  assert(input.placementSignals.placements.every(p=>p.path.startsWith('/999,123/placement/')));assert(source.includes('"/999,123/placement/"'));assert(source.includes('"/999,123/placement/Interstitial"'));assert(!source.includes('TesseraMcm329'));
+  const old=structuredClone(before);old.site.gam_path=s.site.gam_path;assert.throws(()=>compileRuntime328(previousInput(old,descriptor,TS)),/complete GAM path/);
+  for(const path of ['/999,123/../','/999,123//x/','/999,123/space here/','/999,abc/placement/','/999,123,456/placement/']){const bad=site();bad.site.gam_path=path;assert.throws(()=>previewInput(bad,descriptor,TS),/MCM GAM path/);}
 });

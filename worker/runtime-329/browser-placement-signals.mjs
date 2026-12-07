@@ -63,11 +63,11 @@ export function createTesseraPlacementSignals(win, settings, options) {
     var config=pb.getConfig('gptPreAuction');
     if (config === undefined || config === null) return result;
     if (!object(config)) throw Error('Unproved GPT configuration');
-    var enabled=data(config,'enabled'), custom=data(config,'customPreAuction'), mcm=data(config,'mcmEnabled');
+    var enabled=data(config,'enabled'), custom=data(config,'customPreAuction'), mcm=data(config,'mcmEnabled'), useDefault=data(config,'useDefaultPreAuction');
     if (mcm !== undefined && typeof mcm !== 'boolean') throw Error('Unproved MCM setting');
     result.mcm=mcm === true;
     result.custom=typeof custom === 'function' ? custom : null;
-    result.mode=enabled === false ? 'disabled' : result.custom ? 'custom' : 'default';
+    result.mode=enabled === false ? 'disabled' : result.custom ? 'custom' : useDefault === false ? 'no-default' : 'default';
     return result;
   }
   function normalizePath(path, config) { return config.mcm ? path.replace(/(^\/\d*),\d*\//,'$1/') : path; }
@@ -117,7 +117,7 @@ export function createTesseraPlacementSignals(win, settings, options) {
       var existingName=data(server,'name'), existingAdslot=data(server,'adslot');
       var addPos=object(banner) && pos !== null && pos !== 0 && existingPos === undefined && ortbPos === undefined;
       var manual=positions[code] && positions[code].gpid;
-      var addGpid=existingGpid === undefined && (manual !== undefined || stamp && stamp.mode !== 'disabled' && stamp.mode !== 'custom');
+      var addGpid=existingGpid === undefined && (manual !== undefined || stamp && stamp.mode !== 'disabled' && stamp.mode !== 'custom' && stamp.mode !== 'no-default');
       var gpid=existingGpid !== undefined ? existingGpid : manual !== undefined ? manual : stamp ? stamp.autoGpid : undefined;
       var canMetadata=stamp && stamp.mode !== 'disabled';
       var addName=canMetadata && existingName === undefined, addAdslot=canMetadata && existingAdslot === undefined;
