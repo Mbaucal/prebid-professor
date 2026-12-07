@@ -18,3 +18,4 @@ export const PUBLIC_AB_MEASUREMENT_PREVIEW_KIND: 'ad-ab-memory-preview';
 export const PUBLIC_AB_QA_PARAMETER: 'ad_variant';
 export const PUBLIC_AB_TRUSTED_TYPES_POLICY: 'ad-ab-loader';
 export const PUBLIC_AB_CONFIG_PLACEHOLDER: '__AD_AB_CONFIG__';
+export const PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE: string;
