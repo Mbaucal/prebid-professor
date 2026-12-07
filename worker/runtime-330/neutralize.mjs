@@ -18,6 +18,23 @@ function neutralIdentifier(name){
  if(/^tessera[A-Z]/.test(name))return name.replace(/^tessera/,'ad');
  return name;
 }
+const metadataSource=`function initializeAdRuntimeMetadata(root, values) {
+  try {
+    if(existingAdRuntime(root))return false;
+    var names=['ADS_BUILD_TS','ADOPS_RELEASE','ADOPS_SITE_ID','ADOPS_GENERATOR_PROFILE'], descriptors={};
+    for(var i=0;i<names.length;i++){
+      var property=Object.getOwnPropertyDescriptor(root,names[i]);
+      if(property&&!property.configurable&&(!Object.prototype.hasOwnProperty.call(property,'value')||!property.writable&&property.value!==values[i]))return false;
+      descriptors[names[i]]={value:values[i],writable:property?property.writable!==false:true,enumerable:property?!!property.enumerable:true,configurable:property?!!property.configurable:true};
+    }
+    Object.defineProperties(root,descriptors);
+    for(var j=0;j<names.length;j++){
+      var written=Object.getOwnPropertyDescriptor(root,names[j]);
+      if(!written||!Object.prototype.hasOwnProperty.call(written,'value')||written.value!==values[j])return false;
+    }
+    return true;
+  }catch(_){return false;}
+}`;
 const key=node=>node?.computed?node.property?.value:node?.property?.name;
 const propertyKey=node=>node?.computed?node.key?.value:node.key?.name??node.key?.value;
 function walk(node,fn,ancestors=[]){
@@ -33,10 +50,11 @@ export function neutralizePublisherRuntime(source,auctionFactorySource){
  const identifiers=new Set();walk(tree,n=>{if(n.type==='Identifier')identifiers.add(n.name);});
  for(const name of identifiers){const next=neutralIdentifier(name);if(next!==name&&identifiers.has(next))throw Error('Neutral runtime identifier collision: '+next);}
  function edit(start,end,text){const id=start+':'+end,old=edits.get(id);if(old&&old.text!==text)throw Error('Conflicting neutral runtime edits.');edits.set(id,{start,end,text});}
- let readiness=null,startup=null;
+ let readiness=null,startup=null;const metadata=[];
  walk(tree,(node,ancestors)=>{
   const parent=ancestors.at(-1);
   if(node.type==='FunctionDeclaration'&&node.id?.name==='createTesseraReadiness')readiness=node;
+  if(node.type==='ExpressionStatement'&&node.expression?.type==='AssignmentExpression'&&node.expression.operator==='='&&node.expression.left?.object?.name==='window'&&['ADS_BUILD_TS','ADOPS_RELEASE','ADOPS_SITE_ID','ADOPS_GENERATOR_PROFILE'].includes(key(node.expression.left)))metadata.push({node,parent,name:key(node.expression.left),value:node.expression.right});
   if(node.type==='IfStatement'&&node.test?.type==='MemberExpression'&&node.test.object?.name==='window'&&key(node.test)==='__TESSERA_RUNTIME_STARTED'&&node.consequent?.type==='ReturnStatement'&&node.consequent.argument===null){
    if(parent?.type!=='BlockStatement'||parent.body.filter(item=>!item.directive)[0]!==node)throw Error('Neutral startup guard is not first in its runtime body.');
    startup={node,body:parent};counts.startup++;
@@ -67,7 +85,12 @@ export function neutralizePublisherRuntime(source,auctionFactorySource){
  if(counts.startup!==1||counts.auction!==1||!readiness)throw Error('Neutral runtime requires one startup and owned auction boundary.');
  const assignment=startup.body.body.filter(item=>!item.directive)[1];
  if(assignment?.type!=='ExpressionStatement'||assignment.expression?.type!=='AssignmentExpression'||assignment.expression.left?.object?.name!=='window'||key(assignment.expression.left)!=='__TESSERA_RUNTIME_STARTED')throw Error('Neutral runtime requires its exact startup claim after the guard.');
- edit(assignment.end,assignment.end,'\n  if(existingAdRuntime(window))return;\n'+PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE+'\n'+auctionFactorySource+'\n');
+ edit(assignment.end,assignment.end,'\n  if(existingAdRuntime(window))return;\n'+PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE+'\n'+metadataSource+'\n'+auctionFactorySource+'\n');
+ const names=['ADS_BUILD_TS','ADOPS_RELEASE','ADOPS_SITE_ID','ADOPS_GENERATOR_PROFILE'];
+ if(metadata.length!==4||names.some(name=>metadata.filter(row=>row.name===name).length!==1)||metadata.some(row=>row.parent!==startup.body||row.value.type!=='Literal'||typeof row.value.value!=='string'))throw Error('Neutral runtime requires its four exact owned metadata literals.');
+ const values=names.map(name=>metadata.find(row=>row.name===name).value.value);
+ const first=metadata.slice().sort((a,b)=>a.node.start-b.node.start)[0];
+ for(const row of metadata)edit(row.node.start,row.node.end,row===first?'if(!initializeAdRuntimeMetadata(window,'+literal(values)+'))return;':'');
  edit(readiness.body.start+1,readiness.body.start+1,'\n  var _adNextAuctionId=createAdAuctionId(win);\n');counts.factory++;
  for(const comment of comments)if(/tessera/i.test(comment.value))edit(comment.start,comment.end,(comment.type==='Line'?'//':'/*')+comment.value.replace(/tessera/gi,'ad')+(comment.type==='Line'?'':'*/'));
  const ranges=[...edits.values()].sort((a,b)=>b.start-a.start||b.end-a.end);

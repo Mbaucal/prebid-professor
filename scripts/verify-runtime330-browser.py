@@ -113,7 +113,39 @@ def native_code(imp):
     return ext.get('divid') or ext.get('pbcode')
 
 
-def run(browser, fixture, gpt, program, arm, mobile_focus=False):
+def entropy_probe(page, result):
+    page.evaluate("""()=>{const originalCrypto=window.crypto;window.__entropyBroken=true;
+      Object.defineProperty(window,'crypto',{configurable:true,get(){return __entropyBroken?null:originalCrypto;}});
+      window.__phase='entropy-cold';__setConsent(true);} """)
+    advance(page, 2500)
+    page.evaluate('__fireLazy()')
+    advance(page, 2500)
+    require(result, 'cold missing entropy completes without native demand and still dispatches GAM', not result['wire'] and bool(result['gamWire']))
+    page.evaluate("window.__phase='entropy-cold-recovery';__entropyBroken=false")
+    advance(page, 35000)
+    before = page.evaluate('({native:__native.length,dispatch:__dispatch.length,cache:window.__AD_BID_CACHE?.snapshot()})')
+    require(result, 'native demand recovers and produces tracked unused bids', before['native'] > 0 and before['cache']['trackedBids'] > 0)
+    page.evaluate("window.__phase='entropy-warm';__entropyBroken=true")
+    advance(page, 35000)
+    require(result, 'warm-cache missing entropy skips only current native opportunity', not any(row['phase'] == 'entropy-warm' for row in result['wire']))
+    for phase in ['entropy-cold', 'entropy-warm']:
+        wires = [fields for row in result['gamWire'] if row['phase'] == phase for fields in row['slots'].values()]
+        require(result, phase + ' reaches GAM with clean bid targeting and released gates', bool(wires) and all(not any(key.startswith('hb_') and key not in ['hb_ver','hb_version'] and bool(value) for key,value in fields.items()) for fields in wires))
+    page.evaluate("window.__phase='entropy-warm-recovery';__entropyBroken=false")
+    advance(page, 35000)
+    result['state'] = page.evaluate('({native:__native,dispatch:__dispatch,cache:window.__AD_BID_CACHE?.snapshot(),readiness:window.__AD_READINESS?.snapshot(),assignment:window.AdVariant?.snapshot()})')
+    require(result, 'later native opportunity recovers after warm failure', any(row['phase'] == 'entropy-warm-recovery' for row in result['wire']) and any(row['phase'] == 'entropy-warm-recovery' for row in result['gamWire']))
+    native = {row['bidId']:row for row in result['state']['native']}
+    for row in result['wire']:
+        for imp in row['body']['imp']:
+            bid = native[imp['id']]
+            require(result, 'recovered native source.tid stays exact fresh UUIDv4', row['body'].get('source',{}).get('tid') == bid['auction'] and re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',bid['auction']))
+    require(result, 'entropy controls have no browser execution errors', not result['errors'])
+    result['passed'] = True
+    return result
+
+
+def run(browser, fixture, gpt, program, arm, mobile_focus=False, entropy_focus=False):
     manifest, read = fixture
     meta = next(row for row in manifest['packages'] if row['program'] == program)
     result = {'program': program, 'arm': arm, 'cache': arm == 'B', 'prebid': manifest['prebid']['version'],
@@ -184,6 +216,8 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
         page.wait_for_function('window.__AD_RUNTIME_STARTED')
         advance(page, 500)
         require(result, 'pending CMP causes no SSP or GAM traffic', not result['wire'] and not result['gamWire'])
+        if entropy_focus:
+            return entropy_probe(page, result)
         page.evaluate("window.__phase='initial';__setConsent(true)")
         advance(page, 2500)
         require(result, 'late lazy position does not bid before its observer', not any(native_code(imp) == 'P1' for row in result['wire'] for imp in row['body']['imp']))
@@ -380,11 +414,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('fixtures', type=Path)
     parser.add_argument('--out', type=Path)
-    parser.add_argument('--control', choices=['refusal'], help='Run only the bounded mobile/completed-refusal native control.')
+    parser.add_argument('--control', choices=['refusal','no-gpt','entropy'], help='Run only the bounded mobile/completed-refusal native control, optionally requiring the checked build without gptPreAuction.')
     args = parser.parse_args()
     folder = args.fixtures.resolve()
     manifest = json.loads((folder / 'manifest.json').read_text())
     assert manifest['version'] == '3.30.0' and manifest['prebid']['version'] in ['11.11.0', '11.34.0']
+    if args.control == 'no-gpt':
+        assert manifest['hasNativeGptPreAuction'] is False and 'gptPreAuction' not in manifest['prebid']['modules']
 
     def read(relative):
         path = folder / relative
@@ -412,7 +448,7 @@ def main():
                         failure = folder / 'failure-traces'
                         failure.mkdir(exist_ok=True)
                         (failure / f'{program}-{arm}.json').write_text(json.dumps(row, indent=2) + '\n')
-            row = run(browser, (manifest, read), gpt, 'ads.min.js', 'B', mobile_focus=True)
+            row = run(browser, (manifest, read), gpt, 'ads.min.js', 'B', mobile_focus=args.control != 'entropy', entropy_focus=args.control == 'entropy')
             report['cases'].append(row)
             print(json.dumps({'program': row['program'], 'arm': row['arm'], 'mobileFocus': True, 'passed': row['passed'], 'failure': row.get('failure')}), flush=True)
             if not row['passed']:
@@ -423,7 +459,7 @@ def main():
             browser.close()
     report['lifecycleExecutions'], report['focusedMobileExecutions'], report['completedRefusalExecutions'] = (0 if args.control else 4), 1, 1
     report['passed'] = len(report['cases']) == (1 if args.control else 5) and all(row['passed'] for row in report['cases'])
-    suffix = '-refusal' if args.control else ''
+    suffix = '-' + args.control if args.control else ''
     output = args.out.resolve() if args.out else folder / f'browser{suffix}-results.json'
     output.write_text(json.dumps(report, indent=2) + '\n')
     (folder / f'wire{suffix}-results.json').write_text(json.dumps({'passed': report['passed'], 'scope': manifest['scope'], 'prebid': manifest['prebid']['version'],

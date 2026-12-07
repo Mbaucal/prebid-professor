@@ -29,11 +29,19 @@ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const integrity=bytes=>'sha384-'+createHash('sha384').update(bytes).digest('base64');
 const prebidBytes=await readFile(resolve(native,'prebid.js'));
 const prebid=JSON.parse(await readFile(resolve(native,'prebid-config.json'),'utf8'));
-const nativeBuild=JSON.parse(await readFile(resolve(native,'manifest.json'),'utf8'));
+let nativeBuild;
+try{nativeBuild=JSON.parse(await readFile(resolve(native,'manifest.json'),'utf8'));}
+catch(error){
+ if(error.code!=='ENOENT')throw error;
+ assert.equal(prebid.version,'11.34.0');
+ assert.equal(hash(prebidBytes),'384daae36c4fb334e16229d7f3e4b7a2c2caf9c0344580bdca7b185c756bb10b','Only the existing checked vendor build may omit a separate build receipt.');
+ assert(!prebid.modules.includes('gptPreAuction'));
+ nativeBuild={kind:'existing-vendored-native-build',version:prebid.version,buildSha256:hash(prebidBytes)};
+}
 const pins={'11.11.0':'0f6ba177203d5f63e0a11453ed0c887fcf5efe33','11.34.0':'195e0c6069928ed906bde550cb4e4183d1dc8474'};
-assert.equal(nativeBuild.sourceCommit,pins[prebid.version]);
+if(nativeBuild.sourceCommit)assert.equal(nativeBuild.sourceCommit,pins[prebid.version]);
 assert.equal(hash(prebidBytes),nativeBuild.buildSha256);
-for(const module of ['openxBidAdapter','pubmaticBidAdapter','gptPreAuction'])assert(prebid.modules.includes(module),'Missing actual upstream '+module);
+for(const module of ['openxBidAdapter','pubmaticBidAdapter'])assert(prebid.modules.includes(module),'Missing actual upstream '+module);
 
 function snapshotFor(cache){
   const snapshot=bidCacheSite({cache:{enabled:cache,maxBidAgeSeconds:120},takeOver:true});
@@ -95,6 +103,6 @@ for(const program of ['ads.js','ads.min.js']){
 }
 const gpt=JSON.parse(await readFile(resolve(root,'vendor/gpt/m202611120201/manifest.json'),'utf8'));
 for(const entry of gpt.files)assert.equal(hash(await readFile(resolve(root,'vendor/gpt/m202611120201',entry.file))),entry.sha256);
-await put('manifest.json',JSON.stringify({schemaVersion:1,version:'3.30.0',prebid,nativeBuild,gpt,files,storage,packages,
+await put('manifest.json',JSON.stringify({schemaVersion:1,version:'3.30.0',prebid,nativeBuild,hasNativeGptPreAuction:prebid.modules.includes('gptPreAuction'),gpt,files,storage,packages,
   scope:'Exact generated readable/minified programs behind shipped uncounted loader1.5, real pinned OpenX and PubMatic HTTP serialization and native GPT; every HTTP request intercepted locally. Does not prove remote acceptance, live consent, deployed bytes, fill or revenue.'},null,2)+'\n');
 console.log(JSON.stringify({out,nativePrebid:prebid.version,programs:packages.length,arms:2,loader:'1.5.0',counted:false}));

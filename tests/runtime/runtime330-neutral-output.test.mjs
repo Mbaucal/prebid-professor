@@ -20,10 +20,13 @@ for(const cache of [false,true])test(`clean owned publisher program has neutral 
  const startup=nodes(source,'IfStatement').find(node=>source.slice(node.test.start,node.test.end)==='window.__AD_RUNTIME_STARTED || existingAdRuntime(window)');assert(startup);
 });
 
-test('publisher strings and exact old-like JSON keys stay unchanged data',()=>{
+function adversarialSite(){
  const snapshot=bidCacheSite({cache:{enabled:true,maxBidAgeSeconds:60},takeOver:true});snapshot.site.name='Tessera Publisher';snapshot.site.domain='Tessera.example.invalid';snapshot.units[0].code='TESSERA_OVERLAY';
  snapshot.bidders=[{bidder:'tesserabuyer',enabled:1,params_json:JSON.stringify({unit:'TESSERA_OVERLAY',delDomain:'Tessera.example.invalid',cachePolicy:'tessera-3.24.0',__tesseraBidCache:'Tessera partner value'}),account_json:JSON.stringify({baseAdapter:'openx',displayName:'Tessera Buyer',schain:{mode:'inherit'}})}];
- const config=JSON.parse(snapshot.config.config_json);config.runtimeControls.schain={enabled:true,version:'1.0',complete:1,nodes:[{asi:'Tessera.seller.invalid',sid:'tessera:takeover:',name:'Tessera Seller',hp:1}]};config.runtimeControls.placementSignals={schemaVersion:1,units:{TESSERA_OVERLAY:{pos:1,gpid:'/Tessera/tessera-3.24.0'}}};snapshot.config.config_json=JSON.stringify(config);
+ const config=JSON.parse(snapshot.config.config_json);config.runtimeControls.schain={enabled:true,version:'1.0',complete:1,nodes:[{asi:'Tessera.seller.invalid',sid:'tessera:takeover:',name:'Tessera Seller',hp:1}]};config.runtimeControls.placementSignals={schemaVersion:1,units:{TESSERA_OVERLAY:{pos:1,gpid:'/Tessera/tessera-3.24.0'}}};snapshot.config.config_json=JSON.stringify(config);return snapshot;
+}
+test('publisher strings and exact old-like JSON keys stay unchanged data',()=>{
+ const snapshot=adversarialSite();
  const before=structuredClone(snapshot),input=previewInput(snapshot,descriptor,TS),source=compileRuntime330(input).adsJs,literals=nodes(source,'Literal').map(node=>node.value);
  for(const value of ['TESSERA_OVERLAY','Tessera.example.invalid','tesserabuyer','tessera-3.24.0','__tesseraBidCache','Tessera partner value','Tessera.seller.invalid','tessera:takeover:','/Tessera/tessera-3.24.0'])assert(literals.includes(value),value);
  assert.deepEqual(snapshot,before);assert.equal(input.core.bidders[0].bidder,'tesserabuyer');assert.equal(input.bidderAccounts[0].baseAdapter,'openx');assert(source.includes('function createAdReadiness'));assert(!source.includes('function createTesseraReadiness'));
@@ -69,4 +72,15 @@ for(const comments of [false,true])test(`GAM-only neutral artifact requires no a
  const snapshot=bidCacheSite({takeOver:true}),config=JSON.parse(snapshot.config.config_json);config.enablePrebid=false;config.runtimeControls.output={cleanComments:comments};snapshot.config.config_json=JSON.stringify(config);
  const result=await buildArtifactCandidate({snapshot,pin:pinRuntime(pinned,{allowPreview:true}),buildTimestamp:TS,prebid:null});assert.equal(result.files['prebid.js'],undefined);assert.equal(result.manifest.prebidBuild,null);
  for(const [name,bytes]of Object.entries(result.files)){const text=new TextDecoder().decode(bytes);assert(!/tessera/i.test(text),name);if(name.endsWith('.js'))assert.doesNotThrow(()=>parse(text,{ecmaVersion:2015}));}
+});
+
+test('complete public artifact preserves publisher names, aliases, SChain and GPID strings including owned-like tokens',async()=>{
+ const {readFile}=await import('node:fs/promises'),{descriptor:pinned}=await import('../../.generated/runtime-330-manifest.mjs'),{buildArtifactCandidate}=await import('../../worker/runtime-330/artifact-candidate.mjs'),{pinRuntime}=await import('../../worker/runtime/version-pin.mjs'),{prebidRequirements,inspectPrebidArtifact,sha256}=await import('../../worker/runtime/prebid-artifact-check-v2.mjs');
+ const snapshot=adversarialSite(),before=structuredClone(snapshot),config=JSON.parse(snapshot.config.config_json),requirements=prebidRequirements(previewInput(snapshot,pinned,TS),config),native=await readFile(new URL('../../vendor/prebid/tanjug-11.34.0/prebid.js',import.meta.url)),bytes=native.buffer.slice(native.byteOffset,native.byteOffset+native.byteLength),modules=JSON.parse(await readFile(new URL('../../vendor/prebid/tanjug-11.34.0/prebid-config.json',import.meta.url),'utf8')).modules;
+ const build={id:'checked-vendor',publisher_id:snapshot.site.id,status:'current',version:'11.34.0',file_key:`publishers/${snapshot.site.id}/prebid-builds/checked-vendor/prebid.js`,modules_json:JSON.stringify(modules)},object={size:bytes.byteLength,customMetadata:{sha256:await sha256(bytes),version:'11.34.0'},async arrayBuffer(){return bytes;}};
+ const report=await inspectPrebidArtifact({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return object;}});assert.equal(report.status,'checked');
+ const result=await buildArtifactCandidate({snapshot,pin:pinRuntime(pinned,{allowPreview:true}),buildTimestamp:TS,prebid:{bytes,report}}),decode=bytes=>new TextDecoder().decode(bytes),publicConfig=JSON.parse(decode(result.files['config.json']));
+ assert.equal(publicConfig.core.bidders[0].params.__tesseraBidCache,'Tessera partner value');assert.equal(publicConfig.bidderAccounts[0].displayName,'Tessera Buyer');assert.equal(publicConfig.placementSignals.positions[0].gpid,'/Tessera/tessera-3.24.0');
+ for(const name of ['ads.js','ads.min.js']){const literals=nodes(decode(result.files[name]),'Literal').map(node=>node.value);for(const value of ['TESSERA_OVERLAY','tesserabuyer','Tessera.example.invalid','Tessera partner value','Tessera.seller.invalid','tessera:takeover:','/Tessera/tessera-3.24.0'])assert(literals.includes(value),name+':'+value);assert(decode(result.files[name]).includes('__tesseraBidCache'));}
+ assert(decode(result.files['implementation.html']).includes('Tessera Publisher'));assert(decode(result.files['implementation.html']).includes('id="TESSERA_OVERLAY"'));assert(decode(result.files['README.txt']).includes('TESSERA_OVERLAY'));assert.deepEqual(new Uint8Array(result.files['prebid.js']),new Uint8Array(bytes));assert.deepEqual(snapshot,before);
 });
