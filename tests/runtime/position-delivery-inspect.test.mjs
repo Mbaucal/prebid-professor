@@ -744,3 +744,29 @@ test('request retention cannot make a reused bid ID falsely unique when the resp
     adUnit: 'P1'
   }).bids.responses.length, 1);
 });
+
+test('truncated top-level event history cannot prove an identity-less reused bid ID unique', () => {
+  const late = response('latest', 'reused');
+  delete late.args.auctionId;
+  const events = [ request('old', 'P1', 'openx', 'reused'), ...Array.from({
+    length: 600
+  }, () => ({
+    eventType: 'unrelated',
+    args: {
+      adUnitCode: 'P10'
+    }
+  })), request('latest', 'P1', 'openx', 'reused'), late ], f = fixture(events), r = inspectPositionDelivery({
+    root: f.root,
+    adUnit: 'P1'
+  });
+  assert(r.truncated.events > 0);
+  assert.equal(r.truncated.requests, 0);
+  assert.equal(r.auction.id, 'latest');
+  assert.equal(r.bids.responses.length, 0);
+  assert.equal(r.bids.unmatched, 1);
+  late.args.auctionId = 'latest';
+  assert.equal(inspectPositionDelivery({
+    root: f.root,
+    adUnit: 'P1'
+  }).bids.responses.length, 1);
+});
