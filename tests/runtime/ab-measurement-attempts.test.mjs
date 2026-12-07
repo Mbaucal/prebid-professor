@@ -214,7 +214,7 @@ test('1.3.0 actually exports snapshot only; unsupported versions or forged pins 
   sandbox.window=sandbox;vm.createContext(sandbox);vm.runInContext(v130.renderAbLoader(config),sandbox);
   assert.equal(scripts.length,1);assert.equal(sandbox.__tesseraAbLoader.snapshot().loader,'1.3.0');assert.equal(sandbox.__tesseraAbLoader.measurement,undefined);assert.equal(sandbox.AdVariant.measurement,undefined);
   const source=seed.measurement();
-  for(const version of ['1.0.2','1.3.0','1.5.0']){
+  for(const version of ['1.0.2','1.3.0','1.6.0']){
     const value=structuredClone(source);value.loader={version,sha256:registry[version]?.sha256??'e'.repeat(64)};
     assert.throws(()=>validate(plan(value),value),/unsupported/);
   }

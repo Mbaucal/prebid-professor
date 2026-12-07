@@ -48,7 +48,7 @@ export function testPageClient() {
     return {
       testedAt:new Date().toISOString(), siteId:model.siteId, releaseId:model.releaseId, runtimeVersion:model.runtimeVersion,
       prebidVersion:model.prebidVersion, assets:{...assets}, viewport:{width:innerWidth,height:innerHeight}, gptReady:!!window.googletag?.apiReady,
-      consent:readTestPageConsent(window.__tesseraReadiness,{started,ads:assets.ads,prebid:assets.prebid}),
+      consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:assets.prebid}),
       consoleSnapshot, cssPreviews:[...stickyViews].filter(([,view]) => view.preview).map(([id]) => id),
       units:model.units.map(unit => {
         const nodes = dom.get(unit.id) || [], found = slots.get(unit.id) || [], path = found[0]?.getAdUnitPath() || null;

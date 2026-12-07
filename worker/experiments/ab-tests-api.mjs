@@ -121,7 +121,7 @@ export async function abTestsResponse(request,{bucket,site,actor,base,headers,te
       }
       if(missing)return respond({compatible:false,refusal:{code:missing.code,check:missing.check,message:missing.message},checks:[],warnings:[],configDiff:null,arms});
       const counting=await prepareCounting(body,packages.A,packages.B);
-      return respond({...await checkAbCompatibility({site,a:packages.A,b:packages.B,...(counting?{pageCounting:counting}:body.reportingKey==='VersionId'?{loaderVersion:'1.2.0'}:{})}),arms});
+      return respond({...await checkAbCompatibility({site,a:packages.A,b:packages.B,...(counting?{pageCounting:counting}:{}),...(body.reportingKey!==undefined?{reportingKey:body.reportingKey}:{})}),arms});
     }
     if(route.name==='list'){
       const body=await jsonBody(request,CREATE_FIELDS);

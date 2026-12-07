@@ -1,6 +1,6 @@
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 import {deletedPackage,changePackageDeletion} from '../site-runtime/saved-package-trash.mjs';
-import {AB_TEST_SCHEMA,abTestIdentity,composeAbBundle} from './ab-bundle.mjs';
+import {isAbTestSchema,abTestIdentity,composeAbBundle} from './ab-bundle.mjs';
 
 /* Immutable A/B test store in one R2 bucket (MBA-416). Shared by both lines: the bucket, the
  * site and the actor are passed in, and nothing here reads a binding or a line-only module.
@@ -115,7 +115,7 @@ async function readRecord(bucket,site,id){
     const recordSha256=await sha256(bytes);
     if(bytes.length!==object.size||recordSha256!==meta.sha256)unverified();
     const record=JSON.parse(decode.decode(bytes));
-    if(!isRecord(record)||record.schema!==AB_TEST_SCHEMA||record.site!==site||record.id!==id)unverified();
+    if(!isRecord(record)||!isAbTestSchema(record)||record.site!==site||record.id!==id)unverified();
     if('abx-'+await sha256(encode.encode(abTestIdentity(record)))!==id)unverified();
     if(canonical(JSON.parse(meta.summary))!==canonical(abSummary(record)))unverified();
     return {record,bytes,recordSha256};
@@ -161,7 +161,7 @@ export async function createAbTest(bucket,{site,actor,a,b,name,testId,trafficBPe
   if(typeof actor?.email!=='string'||!actor.email)throw new TypeError('An authenticated actor is required.');
   if(reportingKey!==undefined&&reportingKey!=='TestId'&&reportingKey!=='VersionId')throw Object.assign(new Error('Choose TestId or VersionId as the GAM identity key.'),{status:422,code:'invalid-request'});
   if(pageCounting!==undefined&&reportingKey!==undefined&&reportingKey!=='VersionId')throw Object.assign(new Error('Counted packages use the VersionId GAM key.'),{status:422,code:'invalid-request'});
-  const bundle=await composeAbBundle({site,a,b,trafficBPercent,testId,name,...(pageCounting!==undefined?{pageCounting}:reportingKey==='VersionId'?{loaderVersion:'1.2.0'}:{})});
+  const bundle=await composeAbBundle({site,a,b,trafficBPercent,testId,name,...(pageCounting!==undefined?{pageCounting}:{}),...(reportingKey!==undefined?{reportingKey}:{})});
   const id=bundle.id,record={...bundle.record,createdBy:actor.email,createdAt:now.toISOString()};
   const recordBytes=encode.encode(JSON.stringify(record,null,2)+'\n');
   checkSizes(bundle,recordBytes);

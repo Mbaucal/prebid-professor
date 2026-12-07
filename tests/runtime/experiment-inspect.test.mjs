@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { experimentInspectCommand } from '../../src/debug/experiment-inspect.mjs';
+import { historicalExperimentInspectCommand as experimentInspectCommand } from '../../src/debug/experiment-inspect.mjs';
 const run=(window={},scripts=[])=>{
   let copied;
   const sandbox={window,document:{scripts},URL,console:{group(){},groupEnd(){},table(){},log(){}},copy:s=>{copied=s;}};
