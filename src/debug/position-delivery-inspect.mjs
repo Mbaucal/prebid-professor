@@ -331,7 +331,7 @@ export function inspectPositionDelivery(options) {
   function correlate(value) {
     if (own(value, 'adUnitCode') !== selected) return null;
     var key = id(own(value, 'requestId') || own(value, 'bidId')), auction = id(own(value, 'auctionId')), adapter = bidder(own(value, 'adapterCode')), code = adapter || bidder(own(value, 'bidderCode') || own(value, 'bidder'));
-    if (!key || !code) return null;
+    if (!key || !code || !auction && (report.truncated.requests > 0 || report.truncated.events > 0)) return null;
     var found = requests.filter(function(row) {
       return row.bidId === key && row.bidder === code && (!auction || auction === row.auctionId);
     });
