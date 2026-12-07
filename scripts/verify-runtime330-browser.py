@@ -149,7 +149,7 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False, entropy_focus=F
     manifest, read = fixture
     meta = next(row for row in manifest['packages'] if row['program'] == program)
     result = {'program': program, 'arm': arm, 'cache': arm == 'B', 'prebid': manifest['prebid']['version'],
-              'mobileFocus': mobile_focus, 'checks': [], 'wire': [], 'gamWire': [], 'served': [], 'blocked': [], 'errors': [], 'console': []}
+              'mobileFocus': mobile_focus, 'entropyFocus': entropy_focus, 'checks': [], 'wire': [], 'gamWire': [], 'served': [], 'blocked': [], 'errors': [], 'console': []}
     context = browser.new_context(viewport={'width': 390 if mobile_focus else 1440, 'height': 900}, timezone_id='UTC', service_workers='block')
     page = context.new_page()
     page.on('pageerror', lambda error: result['errors'].append(str(error)))
@@ -431,7 +431,7 @@ def main():
     gpt = {entry['url']: (ROOT / 'vendor/gpt/m202611120201' / entry['file']).read_bytes() for entry in manifest['gpt']['files']}
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
-    report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
+    report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'control': args.control or 'full', 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
               'completedRefusalFixture': {'kind': 'synthetic-tcf-v2', 'tcCoreSha256': hashlib.sha256(REFUSAL_TC.encode()).hexdigest(), 'tcCoreLength': len(REFUSAL_TC),
                                           'gdprApplies': True, 'eventStatus': 'useractioncomplete', 'purposeConsentGrants': 0, 'purposeLiGrants': 0,
                                           'vendorConsentGrants': 0, 'vendorLiGrants': 0, 'specialFeatureGrants': 0, 'maxVendorId': 77},
@@ -450,20 +450,20 @@ def main():
                         (failure / f'{program}-{arm}.json').write_text(json.dumps(row, indent=2) + '\n')
             row = run(browser, (manifest, read), gpt, 'ads.min.js', 'B', mobile_focus=args.control != 'entropy', entropy_focus=args.control == 'entropy')
             report['cases'].append(row)
-            print(json.dumps({'program': row['program'], 'arm': row['arm'], 'mobileFocus': True, 'passed': row['passed'], 'failure': row.get('failure')}), flush=True)
+            print(json.dumps({'program': row['program'], 'arm': row['arm'], 'mobileFocus': row['mobileFocus'], 'entropyFocus': row['entropyFocus'], 'passed': row['passed'], 'failure': row.get('failure')}), flush=True)
             if not row['passed']:
                 failure = folder / 'failure-traces'
                 failure.mkdir(exist_ok=True)
-                (failure / 'mobile-specials.json').write_text(json.dumps(row, indent=2) + '\n')
+                (failure / ('entropy-recovery.json' if args.control == 'entropy' else 'mobile-specials.json')).write_text(json.dumps(row, indent=2) + '\n')
         finally:
             browser.close()
-    report['lifecycleExecutions'], report['focusedMobileExecutions'], report['completedRefusalExecutions'] = (0 if args.control else 4), 1, 1
+    report['lifecycleExecutions'], report['focusedMobileExecutions'], report['completedRefusalExecutions'], report['entropyRecoveryExecutions'] = (0 if args.control else 4), (0 if args.control == 'entropy' else 1), (0 if args.control == 'entropy' else 1), (1 if args.control == 'entropy' else 0)
     report['passed'] = len(report['cases']) == (1 if args.control else 5) and all(row['passed'] for row in report['cases'])
     suffix = '-' + args.control if args.control else ''
     output = args.out.resolve() if args.out else folder / f'browser{suffix}-results.json'
     output.write_text(json.dumps(report, indent=2) + '\n')
     (folder / f'wire{suffix}-results.json').write_text(json.dumps({'passed': report['passed'], 'scope': manifest['scope'], 'prebid': manifest['prebid']['version'],
-        'cases': [{key: row[key] for key in ['program', 'arm', 'mobileFocus', 'passed', 'wire', 'gamWire', 'checks']} for row in report['cases']]}, indent=2) + '\n')
+        'cases': [{key: row[key] for key in ['program', 'arm', 'mobileFocus', 'entropyFocus', 'passed', 'wire', 'gamWire', 'checks']} for row in report['cases']]}, indent=2) + '\n')
     print(json.dumps({'passed': report['passed'], 'executions': len(report['cases']), 'output': str(output)}))
     return 0 if report['passed'] else 1
 
