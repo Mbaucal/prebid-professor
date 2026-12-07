@@ -88,6 +88,7 @@ jobs:
       - name: Compare generated reporting runtime against unchanged delivery behavior
         run: |
           node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
+          python scripts/verify-gam-reporting-clock.py --fixtures .generated/reporting-evidence --out .generated/reporting-evidence/clock-regression
           python scripts/verify-gam-reporting.py
       - name: Tanjug pilot preview and exact package download with all external traffic blocked
         run: python scripts/verify-tanjug-pilot.py
@@ -106,5 +107,7 @@ jobs:
             .generated/delivery-evidence/*.json
             .generated/delivery-evidence/*.png
             .generated/reporting-evidence/browser-results.json
+            .generated/reporting-evidence/traces/*.json
+            .generated/reporting-evidence/clock-regression/*.json
           if-no-files-found: ignore
           retention-days: 14
