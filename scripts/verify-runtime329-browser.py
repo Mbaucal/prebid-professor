@@ -179,6 +179,9 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
         initial = page.evaluate('__dispatch')
         require(result, 'initial native demand and native GPT dispatch both occur', bool(result['wire']) and bool(initial))
         if not mobile_focus:
+            page.evaluate('''()=>{const div=document.createElement('div');div.id='ForeignDuplicate';document.body.appendChild(div);
+              const slot=googletag.defineSlot('/999,123/placement/Billboard',[300,250],div.id);slot.addService(googletag.pubads());
+              window.__foreignLatePath=slot.getAdUnitPath();}''')
             page.evaluate("window.__phase='refresh'")
             advance(page, 35000)
             page.evaluate("window.__phase='resize'")
@@ -209,8 +212,18 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
                 timeout:1500,bidsBackHandler:()=>{window.__foreignDone=true;}});
             }''')
             advance(page, 2500)
+            page.evaluate('''()=>{window.__phase='publisher-fpd';
+              pbjs.setConfig({gptPreAuction:{enabled:true,customPreAuction:null,useDefaultPreAuction:true,mcmEnabled:true}});
+              window.__publisherFpdHook=units=>{for(const unit of units){
+                unit.ortb2Imp=unit.ortb2Imp||{};unit.ortb2Imp.ext=unit.ortb2Imp.ext||{};
+                unit.ortb2Imp.ext.gpid='publisher-explicit:'+unit.code;const data=unit.ortb2Imp.ext.data=unit.ortb2Imp.ext.data||{};
+                delete data.adserver;data.publisher='kept';}};
+              pbjs.onEvent('beforeRequestBids',window.__publisherFpdHook);
+            }''')
+            advance(page, 35000)
+            page.evaluate("pbjs.offEvent('beforeRequestBids',window.__publisherFpdHook)")
         result['state'] = page.evaluate('''()=>({native:__native,dispatch:__dispatch,customCalls:__customCalls,
-          foreignDone:window.__foreignDone,
+          foreignDone:window.__foreignDone,foreignLatePath:window.__foreignLatePath,
           assignment:window.AdVariant?.snapshot(),measurement:window.AdVariant?.measurement(),
           cache:window.__tesseraBidCache?.snapshot(),placement:window.__AD_PLACEMENT?.snapshot(),
           config:{enableTIDs:pbjs.getConfig('enableTIDs'),consistentTIDs:pbjs.getConfig('consistentTIDs')},
@@ -272,6 +285,9 @@ def validate(result):
                 require(result, 'native transmitTid denial strips source and impression transaction IDs', not body.get('source', {}).get('tid') and not imp.get('ext', {}).get('tid'))
             elif phase == 'foreign':
                 require(result, 'foreign same-code native request is outside the owned decorator', bid['banner'].get('pos') is None and not bid['ortb2Imp'].get('ext', {}).get('gpid') and not imp.get('ext', {}).get('gpid') and not imp.get('ext', {}).get('data', {}).get('adserver') and imp.get('ext', {}).get('data', {}).get('publisher') == 'untouched')
+            elif phase == 'publisher-fpd':
+                data = imp.get('ext', {}).get('data', {})
+                require(result, 'native explicit publisher GPID and other FPD survive missing-adserver fill', imp.get('ext', {}).get('gpid') == 'publisher-explicit:' + code and data.get('publisher') == 'kept' and data.get('adserver') == {'name': 'gam', 'adslot': '/999/placement/' + code})
     shared = [values for values in grouped.values() if {value[0] for value in values} == {'openx', 'pubmatic'}]
     require(result, 'same natural auction shares source.tid across actual native adapters', bool(shared) and all(len({value[2] for value in values}) == 1 for values in shared))
     require(result, 'same placement shares impression TID across actual adapters', all(len({value[3] for value in values if value[1] == code}) == 1 for values in shared for code in {value[1] for value in values}))
@@ -279,8 +295,9 @@ def validate(result):
     require(result, 'special physical TakeOver and Sticky GPT slots were requested', {'adsx-takeover-slot', 'Sticky'} <= {slot['code'] for dispatch in state['dispatch'] for slot in dispatch['slots']})
     require(result, 'both positions start a fresh auction on refresh and resize', all({native_code(imp) for row in result['wire'] if row['phase'] == phase for imp in row['body']['imp']} >= {'Billboard', 'P1'} for phase in ['refresh', 'resize']))
     require(result, 'custom callback actually runs in native module', state['customCalls'] > 0)
-    require(result, 'every native control was exercised with real HTTP', {'custom', 'disabled', 'no-default', 'tid-denied', 'foreign'} <= {row['phase'] for row in result['wire']})
+    require(result, 'every native control was exercised with real HTTP', {'custom', 'disabled', 'no-default', 'tid-denied', 'foreign', 'publisher-fpd'} <= {row['phase'] for row in result['wire']})
     require(result, 'foreign same-code request completes independently', state['foreignDone'] is True)
+    require(result, 'a late foreign duplicate-path GPT slot was created without changing owned GPID', state['foreignLatePath'] == '/999,123/placement/Billboard' and not any('ForeignDuplicate' in wire['slots'] for wire in result['gamWire']))
     require(result, 'native bidder activity denies OpenX without losing allowed demand', any(row['phase'] == 'bidder-denied' and row['bidder'] == 'pubmatic' for row in result['wire']) and not any(row['phase'] == 'bidder-denied' and row['bidder'] == 'openx' for row in result['wire']))
     require(result, 'real GAM wire includes regular initial, refresh and resize requests', bool(result['gamWire']) and
             all(any(wire['phase'] == phase and {'Billboard', 'P1'} <= set(wire['slots']) for wire in result['gamWire'])
@@ -345,7 +362,7 @@ def main():
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
     report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
-              'limitations': ['Duplicate-path slots and publisher GPID/FPD overrides are not exercised by this native fixture; separate helper/cache controls cover these cases. Remote SSP/GAM acceptance and revenue remain unverified.']}
+              'limitations': ['Two owned duplicate-path placements are not expressible in the current generator; the native fixture covers a late foreign duplicate, while pure helper controls cover compiled duplicate plans. Publisher FPD is introduced through the native beforeRequestBids event; pure helper controls separately verify precedence before owned decoration. Remote SSP/GAM acceptance and revenue remain unverified.']}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox', '--disable-dev-shm-usage'])
         try:
