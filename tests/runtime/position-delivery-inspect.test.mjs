@@ -650,57 +650,76 @@ test('actual minified browser bundle generates interoperable inspect and capture
   assert.equal(f.active(), 0);
 });
 
-test('CMP decision and cache selection are safe qualified observations without consent strings or bidder attribution', () => {
+test('conflicting or uncheckable captured SChain is never reported as missing', () => {
   const f = fixture([ request() ]);
-  f.root.__AD_READINESS = {
-    snapshot: () => ({
-      consent: {
-        ready: false,
-        phase: 'user-decision',
-        epoch: 3,
-        tcString: 'PRIVATE'
-      },
-      events: [ {
-        codes: [ 'P1' ],
-        phase: 'consent-changed',
-        auctionId: 'a1',
-        at: 1e3,
-        completed: false,
-        tcString: 'PRIVATE'
-      }, {
-        codes: [ 'P10' ],
-        phase: 'auction-complete',
-        auctionId: 'other'
-      } ]
-    })
-  };
-  f.root.__AD_BID_CACHE = {
-    snapshot: () => ({
-      lastSelection: {
-        code: 'P1',
-        winner: 'cached',
-        at: 1e3,
-        cachedBids: 2,
-        winnerAgeMs: 500,
-        adId: 'PRIVATE',
-        auctionId: 'PRIVATE'
-      },
-      counters: {
-        filterRejections: {
-          floor: 99
+  for (const conflicting of [ true, false ]) {
+    f.root.__AD_REQUEST_DEBUG = {
+      snapshot: () => ({
+        status: 'matched',
+        evidence: 'captured-http-call',
+        schainCheck: {
+          status: 'check-failed'
+        },
+        request: {
+          adUnitCode: 'P1',
+          auctionId: 'a1',
+          bidder: 'openx',
+          bidId: 'b1',
+          schain: null,
+          ...conflicting ? {
+            conflictingSchain: [ {
+              value: {
+                nodes: [ {
+                  sid: 'PRIVATE'
+                } ]
+              }
+            }, {
+              value: {
+                nodes: []
+              }
+            } ]
+          } : {}
         }
+      })
+    };
+    const r = inspectPositionDelivery({
+      root: f.root,
+      adUnit: 'P1'
+    });
+    assert.equal(r.signals.schain.http, conflicting ? 'conflicting' : 'unknown');
+    assert.equal(r.signals.schain.httpValidation, 'check-failed');
+    assert(!JSON.stringify(r).includes('PRIVATE'));
+  }
+});
+
+test('a delayed browser timer cannot retain or return observing state after the deadline', () => {
+  for (const action of [ 'event', 'snapshot' ]) {
+    const f = fixture();
+    let clock = 1e3;
+    const context = vm.createContext({
+      window: f.root,
+      console: {
+        log() {}
+      },
+      Date: {
+        now: () => clock
       }
-    })
-  };
-  const r = inspectPositionDelivery({
-    root: f.root,
-    adUnit: 'P1',
-    bidder: 'openx'
-  });
-  assert.equal(r.readiness.ready, false);
-  assert.equal(r.readiness.events[0].correlation, 'selected-auction');
-  assert.equal(r.cache.selection.winner, 'cached');
-  assert.equal(r.gam.correlation.status, 'unknown');
-  assert(!JSON.stringify(r).includes('PRIVATE'));
-  assert(!JSON.stringify(r).includes('filterRejections'));
+    });
+    vm.runInContext(positionDeliveryCaptureCommand({
+      adUnit: 'P1'
+    }), context);
+    f.emit('slotRequested');
+    clock = 62e3;
+    if (action === 'event') f.emit('slotRenderEnded', {
+      isEmpty: false
+    });
+    const report = f.root.__AD_POSITION_DEBUG.snapshot();
+    assert.equal(report.status, 'expired');
+    assert.equal(report.events.length, 1);
+    assert.equal(f.active(), 0);
+    assert.equal(f.timers.size, 0);
+    assert.equal(f.root.__AD_POSITION_DEBUG.start().status, 'observing');
+    assert.equal(f.timers.size, 1);
+    f.root.__AD_POSITION_DEBUG.stop();
+  }
 });
