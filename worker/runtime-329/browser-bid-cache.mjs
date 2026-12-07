@@ -150,7 +150,7 @@ export function createTesseraBidCache(win, settings, options) {
     old=old&&old[row.bidder];next=next&&next[row.bidder];
     if(!old||!next||old.ambiguous||next.ambiguous||old.print===null||next.print===null||!old.owned||!next.owned)return 'placement-unavailable';
     if(placementPrint(old.native)!==old.print||placementPrint(next.native)!==next.print||placementPrint(nativeRequest)!==next.print)return 'placement-unavailable';
-    if(old.print!==next.print||!sameOwned(next.owned,ownedPlacement(row.code)))return 'placement-changed';
+    if(old.print!==next.print||!sameOwned(old.owned,next.owned)||!sameOwned(next.owned,ownedPlacement(row.code)))return 'placement-changed';
     return null;
   }
   /** Final native request, after account/rule/responsive-format filtering. */
