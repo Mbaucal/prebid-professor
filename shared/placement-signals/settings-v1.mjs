@@ -8,9 +8,10 @@ function object(value, allowed, label) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || ![Object.prototype, null].includes(Object.getPrototypeOf(value))
       || Object.getOwnPropertySymbols(value).length) throw Error(`${label} must be an object.`);
-  for (const key of Object.keys(value)) {
+  for (const key of Object.getOwnPropertyNames(value)) {
     if (allowed && !allowed.includes(key)) throw Error(`${label} contains an unsupported field: ${key}.`);
-    if (!own(Object.getOwnPropertyDescriptor(value, key), 'value')) throw Error(`${label} fields must be saved values.`);
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor.enumerable || !own(descriptor, 'value')) throw Error(`${label} fields must be saved values.`);
   }
 }
 function position(value, label) {
@@ -41,7 +42,7 @@ export function normalizePlacementSignals(value, units) {
   const result = {schemaVersion: 1, units: Object.create(null)};
   if (value === undefined) return result;
   object(value, ['schemaVersion', 'units'], 'Placement signal settings');
-  if (value.schemaVersion !== 1 || !own(value, 'units')) throw Error('Placement signal settings require schemaVersion 1 and units.');
+  if (!own(value, 'schemaVersion') || value.schemaVersion !== 1 || !own(value, 'units')) throw Error('Placement signal settings require schemaVersion 1 and units.');
   object(value.units, null, 'Placement signal units');
   const codes = Object.keys(value.units);
   if (codes.length > 1000) throw Error('Use at most 1000 placement signal positions.');
