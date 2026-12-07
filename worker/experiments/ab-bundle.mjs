@@ -8,6 +8,8 @@ import * as previousLoader from './ab-loader-1.0.2.mjs';
 import * as memoryLoader from './ab-loader-1.1.0.mjs';
 import * as currentLoader from './ab-loader-1.1.1.mjs';
 import * as versionLoader from './ab-loader-1.2.0.mjs';
+import * as neutralLoader from './ab-loader-1.5.0.mjs';
+import {PUBLIC_STARTUP_FLAG,PUBLIC_AB_TEST_SCHEMA,PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE} from '../../shared/runtime-branding/public-contract-v1.mjs';
 import * as originalLoader from './ab-loader-1.3.0.mjs';
 import * as previousCountingLoader from './ab-loader-1.4.0.mjs';
 import * as countingLoader from './ab-loader-1.4.1.mjs';
@@ -49,6 +51,7 @@ const same=(a,b)=>canonical(a)===canonical(b);
 const sorted=list=>[...new Set(list)].sort();
 const only=(list,other)=>list.filter(x=>!other.includes(x));
 function loaderFor(version=currentLoader.AB_LOADER_VERSION){
+  if(version===neutralLoader.AB_LOADER_VERSION)return neutralLoader;
   if(version===countingLoader.AB_LOADER_VERSION)return countingLoader;
   if(version===previousCountingLoader.AB_LOADER_VERSION)return previousCountingLoader;
   if(version===originalLoader.AB_LOADER_VERSION)return originalLoader;
@@ -59,22 +62,30 @@ function loaderFor(version=currentLoader.AB_LOADER_VERSION){
   if(version===legacyLoader.AB_LOADER_VERSION)return legacyLoader;
   invalid('Choose a registered A/B loader version.');
 }
-/** The timeout gate depends on the unchanged, immediate native runtime startup guard. */
-function startupGuard(files){
+// Formatting-only minification preserves this AST; spelling, descriptors and checks stay pinned.
+const astShape=node=>Array.isArray(node)?node.map(astShape):node&&typeof node==='object'?Object.fromEntries(Object.entries(node).filter(([key])=>!['start','end','raw'].includes(key)).map(([key,value])=>[key,astShape(value)])):node;
+const neutralMarkerShape=canonical(astShape(parse(PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE,{ecmaVersion:2015}).body[0]));
+/** The timeout gate depends on the immediate native runtime startup protocol. */
+function startupGuard(files,neutral=false){
   let program;try{program=parse(decode.decode(files['ads.min.js']),{ecmaVersion:2015});}catch{return false;}
-  const flag=node=>node?.type==='MemberExpression'&&!node.computed&&node.object?.name==='window'&&node.property?.name==='__TESSERA_RUNTIME_STARTED';
-  let guards=0,references=0;
+  const flag=node=>node?.type==='MemberExpression'&&!node.computed&&node.object?.name==='window'&&node.property?.name===(neutral?PUBLIC_STARTUP_FLAG:'__TESSERA_RUNTIME_STARTED');
+  let guards=0,references=0,markerHelpers=0;
+  const marker=node=>node?.type==='CallExpression'&&node.callee?.name==='existingAdRuntime'&&node.arguments.length===1&&node.arguments[0]?.name==='window';
+  const returnOnly=node=>node?.type==='ReturnStatement'&&!node.argument;
   (function walk(node){
     if(!node||typeof node!=='object')return;
     if(flag(node))references++;
+    if(neutral&&node.type==='FunctionDeclaration'&&node.id?.name==='existingAdRuntime'&&canonical(astShape(node))===neutralMarkerShape)markerHelpers++;
     if(node.type==='CallExpression'&&node.callee?.type==='FunctionExpression'){
-      const statements=node.callee.body.body.filter(row=>!row.directive),first=statements[0],second=statements[1];
-      if(first?.type==='IfStatement'&&flag(first.test)&&first.consequent?.type==='ReturnStatement'&&!first.consequent.argument&&!first.alternate&&
+      const statements=node.callee.body.body.filter(row=>!row.directive),first=statements[0],second=statements[1],third=statements[2];
+      const entry=neutral?first?.test?.type==='LogicalExpression'&&first.test.operator==='||'&&flag(first.test.left)&&marker(first.test.right):flag(first?.test);
+      const finalMarker=!neutral||third?.type==='IfStatement'&&marker(third.test)&&returnOnly(third.consequent)&&!third.alternate;
+      if(first?.type==='IfStatement'&&entry&&returnOnly(first.consequent)&&!first.alternate&&finalMarker&&
         second?.type==='ExpressionStatement'&&second.expression?.type==='AssignmentExpression'&&second.expression.operator==='='&&flag(second.expression.left))guards++;
     }
     for(const value of Object.values(node))if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);
   })(program);
-  return guards===1&&references===2;
+  return guards===1&&references===2&&(!neutral||markerHelpers===1);
 }
 async function sri(bytes){
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-384',bytes));
@@ -124,7 +135,8 @@ async function compatibilityChecks(site,A,B,loaderVersion){
     return [...checks,{check:'original-source-hashes',result:'verified'},{check:'original-pair',result:A.original.pair},{check:'startup',result:'single-attempt-no-fallback'}];
   }
   if(loaderVersion==='1.3.0')refuse('original-sources-required','This loader is only for the reviewed original scripts.','sources');
-  if(loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0'||loaderVersion==='1.4.1')for(const v of [A,B])if(!startupGuard(v.files))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION||loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0'||loaderVersion==='1.4.1')for(const v of [A,B])if(!startupGuard(v.files,loaderVersion===neutralLoader.AB_LOADER_VERSION))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)checks.push({check:'public-output',result:'neutral-owned-protocol'});
   const pa=A.files['prebid.js'],pb=B.files['prebid.js'];
   if(!pa!==!pb)refuse('prebid-differs',`Version ${pa?'A':'B'} loads Prebid.js and version ${pa?'B':'A'} is GAM only. Choose two versions with the same Prebid setting.`,'prebid');
   if(pa&&await sha256(pa)!==await sha256(pb))refuse('prebid-differs','Versions A and B use different Prebid.js files. Generate both versions with the same Prebid build, then create the test again.','prebid');
@@ -261,7 +273,24 @@ export function abGamIdentity(record){
   const entry=typeof version==='string'&&Object.hasOwn(registry,version)?registry[version]:null;
   if(!entry||typeof entry.sha256!=='string'||record.loader.sha256!==entry.sha256||typeof record.testId!=='string'||!TEST_ID.test(record.testId))
     invalid('This saved package has no verified GAM identity.');
-  return {key:['1.2.0','1.3.0','1.4.0','1.4.1'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
+  return {key:['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0'].includes(version)?'VersionId':'TestId',value:record.testId,label:'Version ID'};
+}
+/** Accept historical records only under their own immutable loader protocol. */
+export function isAbTestSchema(value){
+  return record(value)&&value.schema===(value.loader?.version===neutralLoader.AB_LOADER_VERSION?PUBLIC_AB_TEST_SCHEMA:AB_TEST_SCHEMA);
+}
+const neutralVersion=v=>v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'&&v.runtime.capabilities?.includes('neutral-publisher-output');
+function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
+  const a=neutralVersion(A),b=neutralVersion(B);
+  if(a!==b)refuse('public-script-formats-differ','Choose two legacy versions, or generate both versions with script 3.30.0 before preparing the A/B package. Existing saved packages are kept.','startup');
+  if(a&&b){
+    if(pageCounting!==undefined)refuse('neutral-counting-unavailable','Script 3.30.0 currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.','pageCounting');
+    if(reportingKey!==undefined&&reportingKey!=='VersionId')refuse('neutral-version-id-required','New neutral packages use the VersionId GAM key. Choose Version ID reporting.','identity');
+    if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required','Generate the A/B package with the matching neutral loader for both script 3.30.0 versions.','startup');
+    return neutralLoader.AB_LOADER_VERSION;
+  }
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two versions generated with script 3.30.0. Choose compatible versions.','startup');
+  return loaderVersion??(pageCounting===undefined&&reportingKey==='VersionId'?versionLoader.AB_LOADER_VERSION:undefined);
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.
 const zip=files=>zipSync(Object.fromEntries(Object.keys(files).sort().map(p=>[p,[files[p],{level:0,mtime:new Date(1980,0,1)}]])),{level:0});
@@ -280,11 +309,12 @@ function validate({site,a,b,trafficBPercent,testId,name}){
 
 /** Compatibility result and summary of differences without building a bundle (for a dry run).
  * {compatible, refusal:{code, check, message}|null, checks, warnings, configDiff|null} */
-export async function checkAbCompatibility({site,a,b,loaderVersion,pageCounting}){
+export async function checkAbCompatibility({site,a,b,loaderVersion,pageCounting,reportingKey}){
   let A,B,diff=null,notes=[];
   try{
     if(typeof site!=='string'||!SITE.test(site))invalid('Choose a site for the test.');
     A=await savedVersion(a,'A');B=await savedVersion(b,'B');diff=sourceDiff(A,B);notes=warnings(A,B);
+    loaderVersion=selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey});
     if(pageCounting!==undefined){
       validatePageCountingConfig(pageCounting);
       if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
@@ -301,9 +331,10 @@ export async function checkAbCompatibility({site,a,b,loaderVersion,pageCounting}
 
 /** Builds the publisher-ab-v1 bundle of one A/B test. Throws Error {status:400, code:'invalid-request'}
  * for invalid fields and {status:422, code, check} when the versions cannot be compared. */
-export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,loaderVersion,pageCounting}){
+export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,loaderVersion,pageCounting,reportingKey}){
   validate({site,a,b,trafficBPercent,testId,name});
   const A=await savedVersion(a,'A'),B=await savedVersion(b,'B');
+  loaderVersion=selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey});
   if(pageCounting!==undefined){
     pageCounting=validatePageCountingConfig(pageCounting);
     if(A.original||B.original)refuse('page-counting-unavailable','Page counting requires two saved built-in versions. Original scripts remain unchanged.','sources');
@@ -322,11 +353,11 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
   const inventory=async()=>Promise.all(Object.keys(files).sort().map(async path=>({path,sha256:await sha256(files[path]),bytes:files[path].length})));
   const loader={version:selectedLoader.AB_LOADER_VERSION,sha256:registry[selectedLoader.AB_LOADER_VERSION].sha256};
   const prebid=files['prebid.js']?{sha256:await sha256(files['prebid.js']),version:A.prebidVersion}:null;
-  const record={schema:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,...(pageCounting?{pageCounting}:{}),
+  const record={schema:selectedLoader.AB_LOADER_VERSION===neutralLoader.AB_LOADER_VERSION?PUBLIC_AB_TEST_SCHEMA:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,...(pageCounting?{pageCounting}:{}),
     compatibility:{checks,warnings:warnings(A,B)},configDiff:sourceDiff(A,B),
     bundle:{layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:null},createdBy:null,createdAt:null};
   record.id='abx-'+await sha256(encode.encode(abTestIdentity(record)));
-  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'||loader.version==='1.4.1'?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
+  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'||loader.version==='1.4.1'||loader.version==='1.5.0'?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
   const ordered=Object.fromEntries(Object.keys(files).sort().map(p=>[p,files[p]]));
   const archive=zip(ordered);
   record.bundle={layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:await sha256(archive)};
