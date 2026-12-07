@@ -103,7 +103,7 @@ async function fetchAdsTxt(initialUrl: string): Promise<{
         signal: controller.signal,
         headers: {
           accept: 'text/plain,text/*;q=0.9,*/*;q=0.5',
-          'user-agent': 'Tessera-Monitoring-Preview/1.0',
+          'user-agent': 'Ad-Operations-Monitoring/1.0',
         },
       });
 
