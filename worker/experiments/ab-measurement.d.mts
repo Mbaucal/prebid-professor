@@ -15,7 +15,7 @@ export type AbMemoryEventV2=EventBase&(SharedMemoryEvent
   |{type:'control-retry';arm:'A';reason:string}
 );
 type MemoryEnvelope={
-  kind:'tessera-ab-memory-measurement';site:string;experimentId:string;testId:string;
+  kind:'tessera-ab-memory-measurement'|'ad-ab-memory-measurement';site:string;experimentId:string;testId:string;
   loader:{version:string;sha256:string};trafficBPercent:number;
   arms:Record<AbVariant,{release:string;scriptSha256:string}>;
   pageId:string|null;createdAt:string;assignment:{variant:AbVariant;at:string}|null;
@@ -23,7 +23,7 @@ type MemoryEnvelope={
 };
 export type AbMemoryMeasurement=MemoryEnvelope&({schemaVersion:1;events:AbMemoryEvent[]}|{schemaVersion:2;events:AbMemoryEventV2[]});
 export type AbMemoryPreview={
-  schemaVersion:1;kind:'tessera-ab-memory-preview';planId:string;experimentId:string;testId:string;
+  schemaVersion:1;kind:'tessera-ab-memory-preview'|'ad-ab-memory-preview';planId:string;experimentId:string;testId:string;
   receivedExports:number;identifiedPages:number;duplicateExports:number;unidentifiedExports:number;
   assignments:Record<AbVariant,number>;execution:Record<AbVariant,Record<AbVariant|'none',number>>;
   fallbacks:Record<AbVariant,number>;exclusions:{beforeAssignment:number;afterAssignment:number};terminalFailures:number;droppedEvents:number;
