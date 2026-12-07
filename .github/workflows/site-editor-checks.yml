@@ -88,7 +88,7 @@ jobs:
       - name: Bounded 3.28 bid-origin evidence, diagnostic deduplication and metadata retirement
         run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime328*.test.mjs tests/runtime/bid-cache328*.test.mjs
       - name: Placement metadata, stable physical identity and cache context in the new 3.29 runtime
-        run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*329*.test.mjs
+        run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*329*.test.mjs tests/runtime/placement-signals-legacy-boundary.test.mjs
       - name: Adaptive timeout policy, native watchdog, MAIN and isolated TEST package boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/adaptive-auction-timeout-qa.test.mjs tests/runtime/adaptive-auction-timeout-readiness-qa.test.mjs tests/runtime/adaptive-timeout-integration.test.mjs
       - name: Verify audited 3.22.x composition, lazy auction ownership and immutable history

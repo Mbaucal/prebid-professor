@@ -8,7 +8,7 @@ partner account IDs, SChain and old runtime source closures remain unchanged.
 
 Use the existing **Display and loading** position editor. Ad position describes
 the physical placement, not measured viewability or eligibility for refresh.
-The default is **Unknown (0)**. Optional desktop, tablet and mobile overrides
+The default is **Unknown (0)**, which omits a generated banner position. Optional desktop, tablet and mobile overrides
 inherit the base value when absent; an explicit Unknown override remains valid.
 Existing ATF/BTF loading labels do not establish physical fold position.
 
@@ -37,9 +37,11 @@ Existing custom `gptPreAuction` behavior and explicit disablement retain their
 authority. Builds without that optional module can use the new runtime's
 automatic metadata. Unknown or unavailable physical identity is not fabricated.
 
+A checked Prebid build at version **10.14.0 or later** is required.
 `enableTIDs: true` already existed. The new setting is `consistentTIDs: true`:
 native Prebid supplies a permitted shared transaction ID within an auction and
-a new one for the next auction. Privacy/activity restrictions remain effective.
+a new one for the next auction, subject to explicit publisher first-party
+overrides. Privacy/activity restrictions remain effective.
 These IDs are not user IDs or the package Version ID.
 
 Placement context is independent of transaction IDs. A cached bid must retain
@@ -54,17 +56,49 @@ infrastructure is required for these SSP request fields.
 
 ## Acceptance evidence
 
-The candidate is under verification. Record exact source and integration
-commits, generated package hashes, native wire results and independent QA before
-promotion. Configuration presence alone is not serialized-request proof.
+Canonical source: `744b2580f9dceecf0010e492247d722af6e4bd61`; 216 recorded
+inputs, SHA-256 `cd628c8afe971dc922e3b4424c5a34975f7c5639769a8953cc3cda57a29e0778`.
+The source commit remains an ancestor of the registration and integration. All
+30 prior release rows and old frozen inputs retain their contents.
 
-The planned native checks use pinned Prebid 11.11.0 and 11.34.0, complete readable
-and minified scripts, cache on/off, initial and refresh auctions, device changes,
-special placements and the existing uncounted A/B flow. OpenX and another real
-adapter serialize requests that are intercepted before external transmission.
-Focused controls cover explicit/custom/disabled GPID behavior, consent and
-`transmitTid` restrictions. UI checks cover desktop/narrow screens and save,
-conflict, uncertain-save and recovery behavior.
+Local checks on this source pass: 67 focused contract/API/compiler/cache/readiness
+tests, strict app/Worker/tooling typechecks, production build, all 31 historical
+provenance records, and 14 compiled TEST settings/persistence checks with zero
+outbound requests. The actual position editor passes 20 desktop/narrow-screen
+checks, including revision conflicts, uncertain saves and site-context recovery.
+
+Ten native executions use pinned Prebid 11.11.0 and 11.34.0: eight full lifecycles
+cover readable/minified scripts, cache on/off, initial and refresh auctions,
+desktop-to-mobile changes and the shipped uncounted A/B loader. Two additional
+mobile-start executions cover physical TakeOver, Sticky and regular slots.
+Independent review rehashed package files and examined 272 actual OpenX/PubMatic
+serialized POSTs and 146 native GPT GAM requests, all intercepted locally. These
+counts describe test observations, not production traffic.
+
+Wire controls verify raw comma-MCM paths and explicit native MCM normalization,
+publisher GPID/FPD, GAM adserver metadata, shared/new TIDs, activity denial, custom
+and disabled/default-disabled GPID behavior, placement-safe cache and A/B GAM
+labels. The new compiler admits well-formed MCM paths through its own narrow
+copy/AST adaptation; the frozen older validator is unchanged.
+
+Two owned slots sharing a path are not expressible in the existing generator.
+Native evidence therefore covers a late foreign duplicate and stable owned GPID;
+pure helper tests cover two compiled duplicate plans. Publisher FPD is introduced
+through a native request event in wire tests; separate helper tests verify
+precedence when it exists before decoration.
+
+Two additional native controls verify a completed GDPR-true refusal with a
+valid synthetic TCF string. A new ready consent epoch clears the prior cache;
+native TCF enforcement blocks both bidders and stale bid targeting. Contextual
+GAM serving follows native policy rather than a blanket no-ad assumption.
+
+A separate initial mobile/minified control uses the actual checked-in 15-module
+Tanjug 11.34.0 build without `gptPreAuction`: eight serialized SSP POSTs and five
+GAM requests prove the fallback placement fields, including physical TakeOver.
+Its vendor byte hash is verified; no upstream git attestation is invented.
+
+Independent QA approved the exact runtime source above. Final integration CI and
+promotion receipts are recorded in the pull request.
 
 An intercepted request does not establish SSP server acceptance or revenue
 improvement. Publisher rollout and a real GAM report remain separate operations.
