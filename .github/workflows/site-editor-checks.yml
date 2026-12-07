@@ -98,7 +98,7 @@ jobs:
       - name: Verify bidder eligibility and generated request isolation
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/bidder-rules-*.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
-        run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs
+        run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
       - name: Verify security boundaries in the compiled production Worker
         run: node scripts/verify-artifact-boundary.mjs && node scripts/verify-auth-boundaries.mjs
@@ -166,6 +166,7 @@ jobs:
           node scripts/prepare-schain-debug-fixture.mjs
           python scripts/verify-schain-debug.py
           python scripts/verify-slot-height-debug.py
+          python scripts/verify-position-delivery-debug.py
       - run: node --experimental-strip-types scripts/prepare-position-browser-fixtures.mjs && python scripts/verify-position-runtime.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -198,6 +199,7 @@ jobs:
             .generated/loading-summary-evidence/
             .generated/schain-debug-evidence/
             .generated/slot-height-debug-evidence/
+            .generated/position-delivery-debug-evidence/
             .generated/login-branding-evidence/
             .generated/login-recovery-evidence/
             .generated/test-login-recovery-evidence/

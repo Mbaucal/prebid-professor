@@ -2,7 +2,8 @@ import {contextualSignalsInspectCommand} from '../debug/contextual-signals-inspe
 import { experimentInspectCommand } from '../debug/experiment-inspect.mjs';
 import { schainInspectCommand, schainPositionCommand } from '../debug/schain-inspect.mjs';
 import { slotHeightInspectCommand } from '../debug/slot-height-inspect.mjs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { positionDeliveryInspectCommand, positionDeliveryCaptureCommand } from '../debug/position-delivery-inspect.mjs';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import type { AdUnit, Bidder } from '../shared/types';
 
@@ -31,6 +32,7 @@ type DebugCommand = {
   code: string;
   scope?: 'page';
   bidderScope?: 'all';
+  requiresPosition?: boolean;
 };
 
 const ALL = '__all__';
@@ -746,6 +748,22 @@ function liveLoggerCommand(scope: DebugScope): string {
 function buildCommands(scope: DebugScope): DebugCommand[] {
   return [
     {
+      id: 'position-delivery',
+      category: 'Runtime',
+      title: 'Position delivery inspect',
+      description: 'Review one position from configuration to observed Prebid bids, HTTP evidence and SSP confirmation. The summary distinguishes each evidence level; local data does not confirm SSP receipt. Reads existing data without starting capture, auctions or requests. Copy and download contain the safe inspection command.',
+      code: positionDeliveryInspectCommand({adUnit: scope.adUnit, bidder: scope.bidder}),
+      requiresPosition: true,
+    },
+    {
+      id: 'position-delivery-observe',
+      category: 'Runtime',
+      title: 'Observe next position delivery',
+      description: 'Run this command to observe the selected position’s next natural GAM request, response, render and viewability events. It does not request or refresh ads. Observation stops after 60 seconds or 100 events; stop earlier with __AD_POSITION_DEBUG.stop(). Captured events do not confirm SSP acceptance or revenue.',
+      code: positionDeliveryCaptureCommand({adUnit: scope.adUnit, bidder: scope.bidder}),
+      requiresPosition: true,
+    },
+    {
       id: 'slot-height',
       category: 'Runtime',
       title: 'Slot height and CSS reservation',
@@ -916,6 +934,7 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyScope = useRef('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -955,6 +974,9 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
     adUnitCodes: adUnits.map((unit) => unit.code),
   }), [adUnits, customAdUnit, customBidder, domain, publisherId, selectedAdUnit, selectedBidder, siteName]);
 
+  copyScope.current = JSON.stringify([publisherId, scope.adUnit, scope.bidder]);
+  useEffect(() => { setCopiedId(null); }, [publisherId, scope.adUnit, scope.bidder]);
+
   const effectiveTarget = positionTarget.trim() || scope.adUnit;
   const commands = useMemo<DebugCommand[]>(() => [{
     id: 'schain-position', category: 'Privacy', title: 'SChain position report',
@@ -973,11 +995,15 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
   })).filter((group) => group.commands.length), [filteredCommands]);
 
   async function copyCommand(command: DebugCommand): Promise<void> {
+    const selectedScope = copyScope.current;
     try {
       await copyText(command.code);
+      if (copyScope.current !== selectedScope) return;
+      setError(null);
       setCopiedId(command.id);
       window.setTimeout(() => setCopiedId((current) => current === command.id ? null : current), 1800);
     } catch {
+      if (copyScope.current !== selectedScope) return;
       setError('Clipboard access was blocked. Open the command preview and copy it manually.');
     }
   }
@@ -1074,11 +1100,15 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
                     <span>{command.category}</span>
                     <h4>{command.title}</h4>
                   </div>
-                  <button disabled={command.id === 'schain-position' && !effectiveTarget} className={copiedId === command.id ? 'button success' : 'button secondary'} onClick={() => void copyCommand(command)} type="button">
+                  <button disabled={(command.id === 'schain-position' && !effectiveTarget) || (command.requiresPosition && !scope.adUnit)} className={copiedId === command.id ? 'button success' : 'button secondary'} onClick={() => void copyCommand(command)} type="button">
                     {copiedId === command.id ? '✓ Copied' : 'Copy command'}
                   </button>
                 </div>
                 <p>{command.description}</p>
+                {command.requiresPosition ? <>
+                  {!scope.adUnit ? <p role="status">Choose one position in Ad unit scope above. For another position, choose Custom ad unit… and enter its exact div ID.</p> : null}
+                  <p>For a full original request, explicitly run SChain position report. Its full payload exports may contain user identifiers and consent strings.</p>
+                </> : null}
                 {command.id === 'schain-position' ? <>
                   <label className="debug-position-target">
                     <span>Ad unit name or GAM path</span>
@@ -1087,14 +1117,14 @@ export default function DebugConsolePanel({ publisherId, siteName, domain }: Pro
                   <p>{effectiveTarget ? `Position: ${effectiveTarget}. Clear this field to use Ad unit scope above.` : 'Select one Ad unit scope above, or enter its exact name or full GAM path here.'} Select a bidder above for its request. The table is a summary. The original selected request remains intact, including other positions if sent as a batch. ads.txt and sellers.json are not checked.</p>
                 </> : null}
                 <div className="debug-command-scope">
-                  <code>{command.id === 'schain-position' ? effectiveTarget || 'Choose one position' : command.scope === 'page' ? 'Entire page' : scopeUnit}</code>
+                  <code>{command.id === 'schain-position' ? effectiveTarget || 'Choose one position' : command.scope === 'page' ? 'Entire page' : command.requiresPosition && !scope.adUnit ? 'Choose one position' : scopeUnit}</code>
                   <code>{command.scope === 'page' || command.bidderScope === 'all' ? 'All bidders' : scopeBidder}</code>
                 </div>
                 <details className="debug-command-preview">
                   <summary>Preview command</summary>
                   <pre>{command.code}</pre>
                 </details>
-                <button disabled={command.id === 'schain-position' && !effectiveTarget} className="debug-download-button" onClick={() => downloadCommand(command, publisherId)} type="button">Download .js</button>
+                <button disabled={(command.id === 'schain-position' && !effectiveTarget) || (command.requiresPosition && !scope.adUnit)} className="debug-download-button" onClick={() => downloadCommand(command, publisherId)} type="button">Download .js</button>
               </article>
             ))}
           </div>
