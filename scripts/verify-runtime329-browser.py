@@ -277,6 +277,10 @@ def validate(result):
     require(result, 'every native control was exercised with real HTTP', {'custom', 'disabled', 'no-default', 'tid-denied', 'foreign'} <= {row['phase'] for row in result['wire']})
     require(result, 'foreign same-code request completes independently', state['foreignDone'] is True)
     require(result, 'native bidder activity denies OpenX without losing allowed demand', any(row['phase'] == 'bidder-denied' and row['bidder'] == 'pubmatic' for row in result['wire']) and not any(row['phase'] == 'bidder-denied' and row['bidder'] == 'openx' for row in result['wire']))
+    require(result, 'real GAM wire includes regular initial, refresh and resize requests', bool(result['gamWire']) and
+            all(any(wire['phase'] == phase and {'Billboard', 'P1'} <= set(wire['slots']) for wire in result['gamWire'])
+                if phase != 'initial' else {'Billboard', 'P1'} <= {code for wire in result['gamWire'] if wire['phase'] == phase for code in wire['slots']}
+                for phase in ['initial', 'refresh', 'resize']))
     for wire in result['gamWire']:
         for fields in wire['slots'].values():
             effective = {**wire['page'], **fields}
@@ -310,7 +314,8 @@ def main():
     gpt = {entry['url']: (ROOT / 'vendor/gpt/m202611120201' / entry['file']).read_bytes() for entry in manifest['gpt']['files']}
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
-    report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0}
+    report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
+              'limitations': ['Full generated comma-MCM, duplicate-path slots and publisher GPID/FPD overrides are not exercised by this native fixture; separate helper/cache controls cover these cases. Remote SSP/GAM acceptance and revenue remain unverified.']}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox', '--disable-dev-shm-usage'])
         try:
