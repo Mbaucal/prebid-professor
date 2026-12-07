@@ -314,7 +314,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
     {noticeAt('list')}
     {!data.tests.length?<p>{workspace?'No A/B packages saved yet. Earlier packages are listed below.':'No A/B tests saved yet.'}</p>:data.tests.map(test=>{
       const detail=details[test.id],loaded=detail&&'record' in detail?detail:null,last=loaded?.events.at(-1);
-      const identityKey=loaded?(['1.2.0','1.3.0','1.4.0','1.4.1'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
+      const identityKey=loaded?(['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
       return <article key={test.id} className="ab-tests-item" aria-label={`A/B test: ${test.name}`}>
         <h4 className="ab-tests-name">{test.name}</h4>
         <p>Version ID <code>{test.testId}</code> · B {test.trafficBPercent}% · saved {when(test.createdAt)} by <span className="ab-tests-name">{test.createdBy}</span>{identityKey?<> · GAM key <code>{identityKey}</code></>:null}</p>

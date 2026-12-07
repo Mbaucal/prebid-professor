@@ -1,11 +1,12 @@
 // Self-contained console command. Reads diagnostics; never starts an auction,
 // sets targeting, refreshes a slot, or exports diagnostics to the network.
-export function inspectExperiments() {
+export function inspectExperiments(names) {
+  names = names || {experiments:'__AD_EXPERIMENTS',runtimeDiagnostics:'__AD_RUNTIME_DIAGNOSTICS',gamMeasurement:'__AD_GAM_MEASUREMENT',bidCache:'__AD_BID_CACHE',started:'__AD_RUNTIME_STARTED',debug:'__AD_AB_DEBUG'};
   const clean = value => typeof value === 'string' ? value.slice(0,180) : null;
   const url = value => { try { const u=new URL(value);return /^https?:$/.test(u.protocol)?u.origin+u.pathname:null; } catch { return null; } };
   const scripts=Array.from(document.scripts||[]).filter(s=>/\/(?:ads(?:\.min)?|prebid)\.js(?:[?#]|$)/.test(s.src)).slice(0,100)
     .map(s=>({url:url(s.src),integrity:clean(s.integrity),evidence:'tag-present; execution unknown'}));
-  const experiments=Object.values(window.__AD_EXPERIMENTS||window.__tesseraExperiments||{}).slice(0,20).map(state=>{
+  const experiments=Object.values(window[names.experiments]||{}).slice(0,20).map(state=>{
     const c=state.context||{}, snapshot=typeof state.snapshot==='function'?state.snapshot():{};
     const identity={};
     for(const key of ['siteId','experimentId','variant','packageSha256','deliverySha256','runtimeVersion','prebidVersion'])identity[key]=clean(c[key]);
@@ -16,13 +17,13 @@ export function inspectExperiments() {
       events:(snapshot.events||[]).slice(0,100).map(e=>({type:clean(e.type),elapsedMs:Number.isFinite(e.elapsedMs)?e.elapsedMs:null})),
       matchingPackageTags:scripts.filter(s=>s.url?.includes('/releases/'+c.packageSha256+'/')).length};
   });
-  const runtimeDiagnostics=Object.values(window.__AD_RUNTIME_DIAGNOSTICS||window.__tesseraRuntimeDiagnostics||{}).slice(0,20).map(d=>{
+  const runtimeDiagnostics=Object.values(window[names.runtimeDiagnostics]||{}).slice(0,20).map(d=>{
     const s=typeof d.snapshot==='function'?d.snapshot():{};
     const safeNumber=v=>Number.isFinite(v)&&v>=0?v:null;
     const totals={};for(const k of ['requests','renders','empty','filled','iframeLoads','viewableEvents','ambiguousRenders'])totals[k]=safeNumber(s.totals?.[k]);
     return {siteId:clean(s.siteId),runtimeVersion:clean(s.runtimeVersion),runtimeEntries:safeNumber(s.initializations),attempts:safeNumber(s.attempts),blockedDuplicates:safeNumber(s.blockedDuplicates),stopped:s.stopped===true,firstFilledRenderMs:safeNumber(s.firstFilledRenderMs),totals,droppedEvents:safeNumber(s.droppedEvents),events:(s.events||[]).slice(0,100).map(e=>({type:clean(e.type),slot:clean(e.slot),elapsedMs:safeNumber(e.elapsedMs),requestToRenderMs:safeNumber(e.requestToRenderMs)}))};
   });
-  const gamMeasurement=Object.entries(window.__AD_GAM_MEASUREMENT||window.__tesseraGamMeasurement||{}).slice(0,20).map(([siteId,d])=>{
+  const gamMeasurement=Object.entries(window[names.gamMeasurement]||{}).slice(0,20).map(([siteId,d])=>{
     const s=typeof d.snapshot==='function'?d.snapshot():{};
     return {siteId:clean(siteId),runtimeVersion:clean(s.runtimeVersion),key:clean(s.key),value:clean(s.value),
       deliverySha256:clean(s.identity?.deliverySha256),variant:clean(s.identity?.variant),
@@ -45,7 +46,7 @@ export function inspectExperiments() {
       lastSelection:last?{code:clean(last.code),origin:['fresh','cache','none','error'].includes(last.origin)?last.origin:null,ageMs:count(last.ageMs),
         reason:['clear-targeting','context-changed','configuration-changed','native-targeting','targeting-status'].includes(last.reason)?last.reason:null}:null};
   }
-  const cacheDiagnostics=Object.values(window.__AD_BID_CACHE||window.__tesseraBidCache||{}).slice(0,20).map(readSnapshot).filter(Boolean).map(cacheSummary);
+  const cacheDiagnostics=Object.values(window[names.bidCache]||{}).slice(0,20).map(readSnapshot).filter(Boolean).map(cacheSummary);
   let staticDelivery=null,staticCache=null,bidReadiness=null,deliverySnapshot=null;
   const number=v=>Number.isFinite(v)&&v>=0?v:null;
   try {
@@ -85,7 +86,7 @@ export function inspectExperiments() {
     }
   }catch{}
   const report={schemaVersion:1,experiments,scripts,runtimeDiagnostics,gamMeasurement,cacheDiagnostics,staticDelivery,staticCache,bidReadiness,observedPrebidVersion:clean(window.pbjs?.version),
-    runtimeMarkerPresent:!!(window.__AD_RUNTIME_STARTED||window.__TESSERA_RUNTIME_STARTED),
+    runtimeMarkerPresent:!!window[names.started],
     confirmedRuntimeExecutions:null,
     notes:['Script tags and load events do not prove runtime initialization or impressions.',
       'Collection acknowledgement confirms receipt of reported events, not complete page coverage.',
@@ -109,8 +110,11 @@ export function inspectExperiments() {
   }
   if(bidReadiness)console.table(bidReadiness.rows);
   console.table(scripts);console.log(report);console.groupEnd();
-  window.__AD_AB_DEBUG=report;
+  window[names.debug]=report;
   try { if(typeof copy==='function')copy(JSON.stringify(report,null,2)); } catch { /* manual copy remains available */ }
   return report;
 }
 export const experimentInspectCommand='('+inspectExperiments.toString()+')();';
+
+// Explicit private historical reader; future copied commands use only the neutral protocol.
+export const historicalExperimentInspectCommand='('+inspectExperiments.toString()+')('+JSON.stringify({experiments:'__tesseraExperiments',runtimeDiagnostics:'__tesseraRuntimeDiagnostics',gamMeasurement:'__tesseraGamMeasurement',bidCache:'__tesseraBidCache',started:'__TESSERA_RUNTIME_STARTED',debug:'__TESSERA_AB_DEBUG'})+');';

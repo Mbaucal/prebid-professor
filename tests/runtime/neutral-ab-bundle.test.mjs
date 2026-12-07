@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {unzipSync} from 'fflate';
+import {neutralDraft} from '../support/neutral-ab-fixtures.mjs';
 import {syntheticDraft,versionReader} from '../support/ab-synthetic-drafts.mjs';
 import {memoryR2} from '../support/memory-r2.mjs';
 import {pageCountingConfig} from '../support/ab-page-count-page.mjs';
-import {describeCandidate} from '../../worker/runtime/draft-release-store.mjs';
-import {finalizeJavaScript} from '../../worker/runtime/artifact-minifier.mjs';
 import {checkAbCompatibility,composeAbBundle,abGamIdentity,isAbTestSchema} from '../../worker/experiments/ab-bundle.mjs';
 import {createAbTest,readAbTest,readAbZip,listAbTests} from '../../worker/experiments/ab-store.mjs';
 import {abTestsResponse} from '../../worker/experiments/ab-tests-api.mjs';
@@ -17,18 +16,7 @@ import {PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE} from '../../shared/runtime-brandin
 
 const encode=new TextEncoder(),decode=new TextDecoder(),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const site='neutral-site',actor={email:'qa@example.invalid'};
-async function neutralDraft({label='A',script='',helper=PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE,third='if(existingAdRuntime(window))return;',publisher={}}={}){
-  const draft=await syntheticDraft({siteId:site,note:label});
-  const js=`(function(){'use strict';if(window.__AD_RUNTIME_STARTED||existingAdRuntime(window))return;window.__AD_RUNTIME_STARTED={siteId:${JSON.stringify(site)},version:'20261207_120000'};${third}${helper}\nwindow.arm=${JSON.stringify(label)};${script}})();`;
-  const finalized=await finalizeJavaScript(js);
-  draft.files['ads.js']=encode.encode(finalized.adsJs);draft.files['ads.min.js']=encode.encode(finalized.adsMinJs);
-  const runtime={schemaVersion:1,configSchemaVersion:1,runtimeId:'ad-runtime-3.30.0',runtimeVersion:'3.30.0',runtimeSha256:hash(draft.files['ads.min.js']),capabilities:['neutral-publisher-output']};
-  const config=JSON.parse(decode.decode(draft.files['config.json']));Object.assign(config,{runtime,publisher});draft.files['config.json']=encode.encode(JSON.stringify(config));
-  const manifest=JSON.parse(decode.decode(draft.files['manifest.json']));manifest.runtime=runtime;manifest.configHash=hash(draft.files['config.json']);
-  manifest.files=Object.fromEntries(Object.entries(draft.files).filter(([p])=>p!=='manifest.json').map(([p,b])=>[p,{byteSize:b.length,sha256:hash(b)}]));
-  draft.files['manifest.json']=encode.encode(JSON.stringify(manifest));
-  const {descriptor}=await describeCandidate(site,{files:draft.files});draft.release={...draft.release,id:descriptor.releaseId,runtime};return draft;
-}
+
 async function input(){return {site,actor,a:await neutralDraft(),b:await neutralDraft({label:'B'}),name:'Cache comparison',testId:'neutral_1',trafficBPercent:50,reportingKey:'VersionId'};}
 const checked=async value=>{const result=await checkAbCompatibility(value);assert.equal(result.compatible,true,JSON.stringify(result));return result;};
 
