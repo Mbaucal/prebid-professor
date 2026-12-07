@@ -63,23 +63,23 @@ are shared objects, so filtering/redaction must never mutate them.
 
 Local final validation on the integrated code passes:
 
-- 21 new engine controls, including actual esbuild-minified copied command
-  interoperability, within 87 existing/new diagnostic checks.
+- 23 new engine controls, including actual esbuild-minified copied command
+  interoperability, within 89 existing/new diagnostic checks.
 - 106 actual minified React/command browser assertions at desktop 1440 and
   narrow 390: loading and read-error recovery, required position, scope
   changes, delayed clipboard success/rejection, copy/preview/download equality,
   privacy canaries, natural GPT event observation, overlap ambiguity, replacement,
   expiry, event limit and manual cleanup. Screenshots were inspected without
   overlap or horizontal overflow.
-- 25 independent adversarial controls on the exact engine source, including
+- 29 independent adversarial controls on the exact engine source, including
   native-event identity shapes, empty/skipped bidder auctions, conflicting
   captured SChains, delayed timer callbacks, proxy lengths and foreign
   namespaces. Event fixtures and GPT are synthetic/local; this is not a live
   SSP/GAM acceptance or revenue test.
 - Strict app/Worker/tooling typechecks and the production dashboard/Worker build.
 
-The engine source is `ff666e2ed5878f6f5a418b5f0827eabe5efca365`, SHA-256
-`5e52a54cddb03adbc76905d9d60fadbce4aaa5afbd902244606c342f4e9f2184`.
+The engine source is `f341c63ecf45aa97d2ea4c54120d7e57c4a37603`, SHA-256
+`3b5f49d7853b75fd428107a207426bddb45faab9ce278e1fc5af6529d9f00c5f`.
 The dashboard preserves the frozen 227 source inputs and 32 release records of
 3.30, older loader pins and saved publisher artifacts. It does not introduce a
 new publisher runtime version. Final exact-head CI, independent integration
