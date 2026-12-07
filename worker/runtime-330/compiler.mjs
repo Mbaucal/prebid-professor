@@ -10,5 +10,5 @@ export function compileRuntime330(input){
  const {source}=neutralizePublisherRuntime(previous.adsJs,factory);
  return {...previous,adsJs:source,adsMinJs:source,patches:[...previous.patches,
   '3.30.0: neutral publisher-owned identifiers, startup protocol, cache ownership and fresh frequency namespace',
-  '3.30.0: one neutral UUID-shaped auction identifier stays exact through native callbacks, cache and permitted shared transaction IDs']};
+  '3.30.0: one fresh neutral UUIDv4 auction identifier stays exact through native callbacks, cache and permitted shared transaction IDs']};
 }
