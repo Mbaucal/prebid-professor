@@ -51,6 +51,9 @@ test('new source closure retains each historical byte and bounds its additional 
  for(const path of previousClosure){const old=execFileSync('git',['show',base+':'+path],{maxBuffer:8*1024*1024});assert.deepEqual(await readFile(path),old,path);}
  const exact=await runtime328Source(process.cwd());assert.equal(exact.codeSha256,descriptor.codeSha256);
  const oldEntries=JSON.parse(execFileSync('git',['show',base+':worker/runtime/runtime-releases.json'],{encoding:'utf8'}));
- const entries=JSON.parse(await readFile('worker/runtime/runtime-releases.json','utf8'));assert.deepEqual(entries.filter(r=>r.version!=='3.28.0'),oldEntries);
+ // This closed baseline remains exact when later releases are registered.
+ // Missing, changed or reordered historical rows still fail the comparison.
+ const historicalIds=new Set(oldEntries.map(r=>r.id));
+ const entries=JSON.parse(await readFile('worker/runtime/runtime-releases.json','utf8'));assert.deepEqual(entries.filter(r=>historicalIds.has(r.id)),oldEntries);
  assert.equal(previous.codeSha256,oldEntries[0].codeSha256);
 });
