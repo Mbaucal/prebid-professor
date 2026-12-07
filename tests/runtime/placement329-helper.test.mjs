@@ -107,3 +107,11 @@ test('owned cache stamp distinguishes MCM and custom-policy changes without rewr
   assert.equal(delegated.mode,'custom');assert.equal(delegated.custom,callback);assert.equal(normalized.custom,null);
   config.enabled=false;assert.equal(h.api.ownedContext('P1').mode,'disabled');
 });
+
+test('native useDefaultPreAuction false omits automatic GPID, preserves metadata and explicit overrides',()=>{
+  const h=harness({config:{enabled:true,useDefaultPreAuction:false}}),before=h.api.ownedContext('P1'),after=h.api.decorate(unit('P1'));
+  assert.equal(after.ortb2Imp.ext.gpid,undefined);assert.deepEqual(after.ortb2Imp.ext.data.adserver,{name:'gam',adslot:'/123/site/P1'});assert.equal(before.mode,'no-default');
+  const publisher=unit('P1');publisher.ortb2Imp={ext:{gpid:'publisher'}};assert.equal(h.api.decorate(publisher).ortb2Imp.ext.gpid,'publisher');
+  const manual=harness({config:{useDefaultPreAuction:false},positions:[{code:'P1',pos:0,devices:{},gpid:'manual'}]});assert.equal(manual.api.decorate(unit('P1')).ortb2Imp.ext.gpid,'manual');
+  h.win.pbjs.getConfig=()=>({enabled:true});assert.equal(h.api.ownedContext('P1').mode,'auto');assert.equal(before.mode,'no-default');
+});

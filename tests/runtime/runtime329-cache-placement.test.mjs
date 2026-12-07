@@ -94,3 +94,9 @@ test('physical slot replacement after fresh request invalidates stale live conte
  const h=make(),old=h.response('old'),other=h.response('other','P2');h.complete('a1',[old,other]);h.complete('a2');
  h.owned.P1.slot={id:'P1'};assert.equal(h.cache.filter(old),false);assert.equal(h.cache.filter(other),true);h.active();return h.cache.snapshot().counters.filterRejections;
 });
+
+test('native default-GPID policy changes invalidate older bids even if a publisher keeps the same scalar FPD',()=>{
+  const h=make(),old=h.response('old'),other=h.response('other','P2');h.complete('a1',[old,other]);
+  h.owned.P1.mode='no-default';h.complete('a2');
+  assert.equal(h.cache.filter(old),false);assert.equal(h.cache.filter(other),true);h.active();
+});

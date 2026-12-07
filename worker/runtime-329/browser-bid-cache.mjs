@@ -129,7 +129,7 @@ export function createTesseraBidCache(win, settings, options) {
       ['pos','slot','path','id','mode','custom','gpid','mcm'].forEach(function(key){copy[key]=placementValue(value,key);});
       if(typeof copy.pos!=='number'||[0,1,3,4,5,6,7].indexOf(copy.pos)<0||!copy.slot||typeof copy.slot!=='object'||
         typeof copy.path!=='string'||!copy.path||copy.path.length>2048||typeof copy.id!=='string'||!copy.id||copy.id.length>512||
-        ['auto','custom','disabled'].indexOf(copy.mode)<0||typeof copy.mcm!=='boolean'||
+        ['auto','custom','disabled','no-default'].indexOf(copy.mode)<0||typeof copy.mcm!=='boolean'||
         !(copy.custom===null||typeof copy.custom==='function')||!(copy.gpid===null||typeof copy.gpid==='string'&&copy.gpid.length<=512))return null;
       return copy;
     }catch(_){return null;}
