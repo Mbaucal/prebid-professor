@@ -108,8 +108,6 @@ export function inspectPositionDelivery(options) {
     },
     frame: 'unknown',
     generatedAt: number(own(options, 'now')),
-    readiness: { ready: null, phase: 'unknown', epoch: null, events: [] },
-    cache: { selection: null, scope: 'position-advisory-without-bidder-or-auction-identity' },
     limits: {
       events: 600,
       requests: 100,
@@ -379,38 +377,6 @@ export function inspectPositionDelivery(options) {
     }
   });
   var rules = helper('__AD_BIDDER_RULES', 'rules'), accounts = helper('__AD_BIDDER_ACCOUNTS', 'accounts'), context = helper('__AD_CONTEXT', 'context'), readiness = helper('__AD_READINESS', 'readiness'), cache = helper('__AD_BID_CACHE', 'cache');
-  report.readiness = {
-    ready: bool(at(readiness, [ 'consent', 'ready' ])),
-    phase: 'unknown',
-    epoch: number(at(readiness, [ 'consent', 'epoch' ])),
-    events: []
-  };
-  var phases = [ 'cmp-missing', 'cmp-loading', 'scope-unknown', 'user-decision', 'decision-ready', 'cmp-error', 'prebid-config-error', 'prebid-unavailable', 'pre-auction', 'auction-start', 'auction-complete', 'auction-deadline', 'pre-auction-deadline', 'consent-changed', 'prebid-error', 'auction-id-unavailable' ];
-  var consentPhase = at(readiness, [ 'consent', 'phase' ]);
-  if (phases.indexOf(consentPhase) >= 0) report.readiness.phase = consentPhase;
-  array(own(readiness, 'events'), 100, true).forEach(function(row) {
-    if (!contains(own(row, 'codes'), selected) || phases.indexOf(own(row, 'phase')) < 0) return;
-    var auction = id(own(row, 'auctionId'));
-    report.readiness.events.push({
-      phase: own(row, 'phase'),
-      at: number(own(row, 'at')),
-      auctionId: auction,
-      completed: bool(own(row, 'completed')),
-      correlation: auction && auction === report.auction.id ? 'selected-auction' : 'uncorrelated'
-    });
-  });
-  report.readiness.events = report.readiness.events.slice(-30);
-  var lastSelection = own(cache, 'lastSelection');
-  report.cache = {
-    selection: null,
-    scope: 'position-advisory-without-bidder-or-auction-identity'
-  };
-  if (own(lastSelection, 'code') === selected && [ 'cached', 'fresh', 'none' ].indexOf(own(lastSelection, 'winner')) >= 0) report.cache.selection = {
-    winner: own(lastSelection, 'winner'),
-    at: number(own(lastSelection, 'at')),
-    winnerAgeMs: number(own(lastSelection, 'winnerAgeMs')),
-    cachedBids: number(own(lastSelection, 'cachedBids'))
-  };
   var allowedReasons = [ 'disabled', 'no-rule', 'allowed', 'layout-unknown', 'layout-excluded', 'country-unknown-allowed', 'country-unknown-skipped', 'country-excluded' ];
   array(own(rules, 'events'), 100, true).forEach(function(row) {
     if (own(row, 'code') !== selected || chosen && own(row, 'bidder') !== chosen) return;
@@ -482,7 +448,9 @@ export function inspectPositionDelivery(options) {
       return row.bidId === own(capturedRequest, 'bidId') && row.bidder === own(capturedRequest, 'bidder');
     });
     if (matched.length === 1) {
-      report.signals.schain.http = presence(own(capturedRequest, 'schain'));
+      var conflicts = own(capturedRequest, 'conflictingSchain'), check = at(captured, [ 'schainCheck', 'status' ]);
+      report.signals.schain.http = Array.isArray(conflicts) && length(conflicts) > 0 ? 'conflicting' : own(capturedRequest, 'schain') == null && check === 'check-failed' ? 'unknown' : presence(own(capturedRequest, 'schain'));
+      report.signals.schain.httpValidation = [ 'basic-fields-pass', 'check-failed', 'not-found-in-selected-evidence' ].indexOf(check) >= 0 ? check : 'unknown';
       report.signals.gpid.http = presence(at(capturedRequest, [ 'impression', 'gpid' ]));
       report.http = {
         evidence: 'captured-page-http-call',
@@ -738,18 +706,28 @@ export function inspectPositionDelivery(options) {
   if (slots.length !== 1) return refusal(slots.length ? 'ambiguous-slot' : 'slot-unavailable');
   if (!method(service, 'addEventListener') || !method(service, 'removeEventListener')) return refusal('gpt-events-unavailable');
   var addListener = method(service, 'addEventListener'), removeListener = method(service, 'removeEventListener');
-  var slot = slots[0], events = [], listeners = [], timer = null, status = 'idle', sequence = 0, pending = [], overlap = false, startedAt = null;
+  var slot = slots[0], events = [], listeners = [], timer = null, status = 'idle', sequence = 0, pending = [], overlap = false, startedAt = null, startedTick = null;
+  var performanceClock = own(root, 'performance');
   function now() {
     try {
-      return Date.now();
+      return number(Date.now());
     } catch (_) {
       return null;
     }
+  }
+  function expired() {
+    if (status !== 'observing') return false;
+    var wall = now(), tick = number(call(performanceClock, 'now'));
+    // Browser timers may be throttled. Check elapsed time before retaining or returning events too.
+        if (wall !== null && startedAt !== null && (wall < startedAt || wall - startedAt >= seconds * 1e3)) return true;
+    if (tick !== null && startedTick !== null && (tick < startedTick || tick - startedTick >= seconds * 1e3)) return true;
+    return wall === null && (tick === null || startedTick === null);
   }
   function matchesSlot(candidate) {
     return candidate === slot;
   }
   function snapshot() {
+    if (expired()) stop('expired');
     return {
       schemaVersion: 1,
       kind: 'position-delivery-observation',
@@ -784,7 +762,12 @@ export function inspectPositionDelivery(options) {
     return snapshot();
   }
   function receive(type, event) {
-    if (status !== 'observing' || own(event, 'slot') !== slot) return;
+    if (status !== 'observing') return;
+    if (expired()) {
+      stop('expired');
+      return;
+    }
+    if (own(event, 'slot') !== slot) return;
     var current = call(service, 'getSlots'), same = false, duplicates = 0;
     if (Array.isArray(current)) {
       var count = number(own(current, 'length'));
@@ -864,6 +847,11 @@ export function inspectPositionDelivery(options) {
     overlap = false;
     status = 'observing';
     startedAt = now();
+    startedTick = number(call(performanceClock, 'now'));
+    if (startedAt === null && startedTick === null) {
+      status = 'clock-unavailable';
+      return snapshot();
+    }
     try {
       [ 'slotRequested', 'slotResponseReceived', 'slotRenderEnded', 'impressionViewable' ].forEach(function(type) {
         var fn = function(event) {
