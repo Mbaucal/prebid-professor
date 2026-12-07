@@ -702,5 +702,5 @@ test('CMP decision and cache selection are safe qualified observations without c
   assert.equal(r.cache.selection.winner, 'cached');
   assert.equal(r.gam.correlation.status, 'unknown');
   assert(!JSON.stringify(r).includes('PRIVATE'));
-  assert(!JSON.stringify(r).includes('99'));
+  assert(!JSON.stringify(r).includes('filterRejections'));
 });

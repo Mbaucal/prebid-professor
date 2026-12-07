@@ -108,6 +108,8 @@ export function inspectPositionDelivery(options) {
     },
     frame: 'unknown',
     generatedAt: number(own(options, 'now')),
+    readiness: { ready: null, phase: 'unknown', epoch: null, events: [] },
+    cache: { selection: null, scope: 'position-advisory-without-bidder-or-auction-identity' },
     limits: {
       events: 600,
       requests: 100,
