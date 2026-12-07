@@ -1,4 +1,4 @@
-"""Deterministic clock-race counterexample and paused-driver control (no ads).
+"""Deterministic clock-race counterexample and paused-driver control (no live ads).
 
 Only the pinned Playwright clock scheduler is interleaved; generated application
 bytes, scrolls, fourteen 10-second advances and the five-request requirement stay
@@ -59,11 +59,13 @@ SCHEDULE = r"""() => {
 }"""
 
 
-def exercise(browser, fixtures, literals, engine, mode):
+def exercise(browser, fixtures, literals, engine, mode, result):
     program = fixtures / f'gam-overlay-{engine}.min.js'
     source = program.read_bytes()
     page = browser.new_page(viewport={'width':1280, 'height':900})
     errors, external, timeline = [], [], []
+    result.update({'generatedSha256':hashlib.sha256(source).hexdigest(),
+                   'timeline':timeline, 'errors':errors, 'external':external})
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.route('**/*', lambda route: (external.append(route.request.url), route.abort()))
     def record(label):
@@ -111,6 +113,8 @@ def exercise(browser, fixtures, literals, engine, mode):
         probe = page.evaluate('({held:__clockProbe.held,heldAt:__clockProbe.heldAt,rewinds:__clockProbe.rewinds})')
         count = len(timeline[-1]['requests'])
         elapsed = timeline[-1]['at'] - timeline[0]['at']
+        result.update({'actualDwellMs':elapsed, 'nominalDwellMs':140000,
+                       'billboardRequests':count, **probe})
         assert not errors and not external, {'errors':errors, 'external':external}
         if mode == 'auto':
             assert probe['held'] and probe['rewinds'], probe
@@ -119,10 +123,16 @@ def exercise(browser, fixtures, literals, engine, mode):
             assert not probe['held'] and not probe['rewinds'], probe
             assert elapsed == 140000 and count >= 5, {'elapsed':elapsed, 'requests':count}
             assert all(right['at'] >= left['at'] for left,right in zip(timeline,timeline[1:]))
-        return {'engine':engine, 'clock':mode, 'passed':True,
-                'generatedSha256':hashlib.sha256(source).hexdigest(),
-                'actualDwellMs':elapsed, 'nominalDwellMs':140000,
-                'billboardRequests':count, **probe, 'timeline':timeline}
+        result['passed'] = True
+        return result
+    except Exception as error:
+        result['error'] = str(error)
+        try:
+            record('failure')
+            result['probeAtFailure'] = page.evaluate('window.__clockProbe ? ({held:__clockProbe.held,heldAt:__clockProbe.heldAt,rewinds:__clockProbe.rewinds}) : null')
+        except Exception as trace_error:
+            result['traceError'] = str(trace_error)
+        raise
     finally:
         page.close()
 
@@ -145,8 +155,9 @@ def main():
                 literals = fixture_literals()
                 for engine in ['base', 'reporting']:
                     for mode in ['auto', 'paused']:
-                        result = exercise(browser,args.fixtures,literals,engine,mode)
+                        result = {'engine':engine, 'clock':mode, 'passed':False}
                         results.append(result)
+                        exercise(browser,args.fixtures,literals,engine,mode,result)
                         print(f"PASS clock control {engine}/{mode}: {result['billboardRequests']} requests, {result['actualDwellMs']} ms", flush=True)
             finally:
                 browser.close()
