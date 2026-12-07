@@ -214,14 +214,14 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
             advance(page, 2500)
             page.evaluate('''()=>{window.__phase='publisher-fpd';
               pbjs.setConfig({gptPreAuction:{enabled:true,customPreAuction:null,useDefaultPreAuction:true,mcmEnabled:true}});
-              window.__publisherFpdHook=units=>{for(const unit of units){
+              window.__publisherFpdHook=request=>{for(const unit of request.adUnits){
                 unit.ortb2Imp=unit.ortb2Imp||{};unit.ortb2Imp.ext=unit.ortb2Imp.ext||{};
                 unit.ortb2Imp.ext.gpid='publisher-explicit:'+unit.code;const data=unit.ortb2Imp.ext.data=unit.ortb2Imp.ext.data||{};
                 delete data.adserver;data.publisher='kept';}};
-              pbjs.onEvent('beforeRequestBids',window.__publisherFpdHook);
+              pbjs.onEvent('requestBids',window.__publisherFpdHook);
             }''')
             advance(page, 35000)
-            page.evaluate("pbjs.offEvent('beforeRequestBids',window.__publisherFpdHook)")
+            page.evaluate("pbjs.offEvent('requestBids',window.__publisherFpdHook)")
         result['state'] = page.evaluate('''()=>({native:__native,dispatch:__dispatch,customCalls:__customCalls,
           foreignDone:window.__foreignDone,foreignLatePath:window.__foreignLatePath,
           assignment:window.AdVariant?.snapshot(),measurement:window.AdVariant?.measurement(),
@@ -362,7 +362,7 @@ def main():
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
     report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
-              'limitations': ['Two owned duplicate-path placements are not expressible in the current generator; the native fixture covers a late foreign duplicate, while pure helper controls cover compiled duplicate plans. Publisher FPD is introduced through the native beforeRequestBids event; pure helper controls separately verify precedence before owned decoration. Remote SSP/GAM acceptance and revenue remain unverified.']}
+              'limitations': ['Two owned duplicate-path placements are not expressible in the current generator; the native fixture covers a late foreign duplicate, while pure helper controls cover compiled duplicate plans. Publisher FPD is introduced through the native requestBids event; pure helper controls separately verify precedence before owned decoration. Remote SSP/GAM acceptance and revenue remain unverified.']}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox', '--disable-dev-shm-usage'])
         try:
