@@ -2,7 +2,7 @@
   {
     "id": "tessera-3.29.0",
     "version": "3.29.0",
-    "codeSha256": "853f69cba95344096bf5e7f0caa5e078dec5e6ce4e97673380b5623a9768bf0a",
+    "codeSha256": "cd628c8afe971dc922e3b4424c5a34975f7c5639769a8953cc3cda57a29e0778",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -41,7 +41,7 @@
     "date": "2026-12-07",
     "title": "Tessera 3.29.0 — OpenX placement identity and consistent auction IDs",
     "sourceManifest": "scripts/prepare-runtime329.mjs",
-    "sourceCommit": "b344a1cde44f7301cc0dc4ab012d31722986e5ef",
+    "sourceCommit": "fdec9505321ad4e47682bddaab1a0c188d16f330",
     "changes": [
       "Adds optional per-position banner position and placement identity signals for Prebid. Explicit publisher GPIDs and custom hooks retain their authority; older versions and saved packages remain unchanged.",
       "Adds consistent native auction and impression transaction IDs for compatible Prebid builds, with placement-compatible cached bids and a fresh auction on each existing refresh.",
