@@ -1,3 +1,4 @@
+import {prepareRuntime329} from './prepare-runtime329.mjs';
 import {prepareRuntime328} from './prepare-runtime328.mjs';
 import {prepareRuntime327} from './prepare-runtime327.mjs';
 import {prepareRuntime326} from './prepare-runtime326.mjs';
@@ -121,6 +122,7 @@ export async function prepareBuiltinRuntime(root = ROOT) {
   await prepareRuntime326(root);
   await prepareRuntime327(root);
   await prepareRuntime328(root);
+  await prepareRuntime329(root);
   await prepareTestPageClient(root);
   // Source text the Worker entries install; see worker/runtime-canonical/functions.mjs.
   await prepareBrowserCanonical(root);
