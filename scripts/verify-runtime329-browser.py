@@ -20,10 +20,15 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 ORIGIN = 'https://placement.example.invalid'
 NOW = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+# Synthetic TCFv2 core, independently bitfield-roundtripped: policy4/GVL1,
+# purpose consent+LI zero, special-feature optins zero, vendor max77 with zero
+# consent+LI bits (covers OpenX69/PubMatic76), no publisher restrictions.
+# This encodes a completed refusal, rather than a pending/unknown decision.
+REFUSAL_TC = 'CQu4j2AQu4j2AABABAENABEgAAAAAAAAACKQAmgAAAAAAAAAAAAACaAAAAAAAAAAAAAAA'
 SETUP = r'''
 (()=>{
  const options=%OPTIONS%;window.__qaOptions=options;
- window.__inflight=0;window.__native=[];window.__dispatch=[];window.__observers=[];window.__phase='pending';window.__customCalls=0;
+ window.__inflight=0;window.__native=[];window.__dispatch=[];window.__observers=[];window.__enforcement=[];window.__phase='pending';window.__customCalls=0;
  const fetch=window.fetch.bind(window);window.fetch=(...args)=>{__inflight++;return fetch(...args).finally(()=>__inflight--);};
  const send=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.send=function(...args){__inflight++;this.addEventListener('loadend',()=>__inflight--,{once:true});return send.apply(this,args);};
  const random=crypto.getRandomValues.bind(crypto);crypto.getRandomValues=function(values){
@@ -32,16 +37,22 @@ SETUP = r'''
  };
  window.adsKeywords={publisher_key:'preserved'};
  window.__AD_GEO={version:1,getSnapshot:()=>({version:1,status:'known',country:'RS',source:'cloudflare'}),ready:()=>Promise.resolve(__AD_GEO.getSnapshot())};
- let ready=false;const listeners=[];
- const consent=()=>ready?{gdprApplies:false,listenerId:1,eventStatus:'tcloaded',cmpStatus:'loaded'}:
+ let ready=false,refused=false;const listeners=[];
+ const zero=n=>Object.fromEntries(Array.from({length:n},(_,i)=>[i+1,false]));
+ const refusal={gdprApplies:true,listenerId:1,eventStatus:'useractioncomplete',cmpStatus:'loaded',tcString:%REFUSAL%,
+  tcfPolicyVersion:4,cmpId:1,cmpVersion:1,isServiceSpecific:true,purposeOneTreatment:false,publisherCC:'RS',
+  purpose:{consents:zero(24),legitimateInterests:zero(24)},vendor:{consents:zero(77),legitimateInterests:zero(77)},
+  specialFeatureOptins:zero(12),publisher:{consents:zero(24),legitimateInterests:zero(24),restrictions:{}}};
+ const consent=()=>refused?refusal:ready?{gdprApplies:false,listenerId:1,eventStatus:'tcloaded',cmpStatus:'loaded'}:
   {gdprApplies:true,listenerId:1,eventStatus:'cmpuishown',cmpStatus:'loaded'};
  window.__tcfapi=(command,version,callback)=>{
   if(command==='addEventListener'){listeners.push(callback);callback(consent(),true);}
   else if(command==='getTCData')callback(consent(),true);
-  else if(command==='ping')callback({cmpLoaded:true,gdprApplies:!ready,cmpStatus:'loaded'},true);
+  else if(command==='ping')callback({cmpLoaded:true,gdprApplies:refused||!ready,cmpStatus:'loaded'},true);
   else callback(true);
  };
- window.__setConsent=value=>{ready=value;for(const callback of listeners)callback({...consent(),eventStatus:ready?'useractioncomplete':'cmpuishown'},true);};
+ window.__setConsent=value=>{ready=value;refused=false;for(const callback of listeners)callback({...consent(),eventStatus:ready?'useractioncomplete':'cmpuishown'},true);};
+ window.__setRefusal=()=>{ready=true;refused=true;for(const callback of listeners)callback({...refusal},true);};
  window.IntersectionObserver=class{constructor(callback,config){this.callback=callback;this.options=config||{};this.targets=[];__observers.push(this);}
   observe(target){this.targets.push(target);}unobserve(){}disconnect(){}
   fire(){for(const target of this.targets)this.callback([{target,isIntersecting:true,intersectionRatio:1}],this);}};
@@ -60,6 +71,7 @@ SETUP = r'''
  window.pbjs={que:[()=>{
   // This is a supported native bidder option, not adapter replacement.
   pbjs.setBidderConfig({bidders:['pubmatic'],config:{pubmatic:{gzipEnabled:false}}});
+  pbjs.onEvent('tcf2Enforcement',event=>__enforcement.push({phase:__phase,...JSON.parse(JSON.stringify(event))}));
   pbjs.onEvent('bidRequested',request=>{for(const bid of request.bids||[])__native.push({phase:__phase,bidder:request.bidderCode,
    code:bid.adUnitCode,bidId:bid.bidId,auction:request.auctionId,transaction:bid.transactionId,params:JSON.parse(JSON.stringify(bid.params)),
    banner:JSON.parse(JSON.stringify(bid.mediaTypes?.banner||{})),ortb2Imp:JSON.parse(JSON.stringify(bid.ortb2Imp||{})),ortb2:JSON.parse(JSON.stringify(bid.ortb2||request.ortb2||{}))});});
@@ -166,7 +178,7 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
         context.route('**/*', route)
         page.clock.install(time=NOW)
         page.clock.pause_at(NOW + timedelta(seconds=1))
-        page.add_init_script(SETUP.replace('%OPTIONS%', json.dumps({'arm': arm})))
+        page.add_init_script(SETUP.replace('%OPTIONS%', json.dumps({'arm': arm})).replace('%REFUSAL%', json.dumps(REFUSAL_TC)))
         page.goto(ORIGIN + '/fixture')
         page.wait_for_function('window.__TESSERA_RUNTIME_STARTED')
         advance(page, 500)
@@ -178,6 +190,10 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
         advance(page, 2500)
         initial = page.evaluate('__dispatch')
         require(result, 'initial native demand and native GPT dispatch both occur', bool(result['wire']) and bool(initial))
+        if mobile_focus:
+            page.evaluate('''()=>{window.__refusalBefore={cache:window.__tesseraBidCache.snapshot(),readiness:window.__tesseraReadiness.snapshot(),dispatches:__dispatch.length};
+              window.__phase='refusal';__setRefusal();}''')
+            advance(page, 35000)
         if not mobile_focus:
             page.evaluate('''()=>{const div=document.createElement('div');div.id='ForeignDuplicate';document.body.appendChild(div);
               const slot=googletag.defineSlot('/999,123/placement/Billboard',[300,250],div.id);slot.addService(googletag.pubads());
@@ -226,6 +242,7 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False):
           foreignDone:window.__foreignDone,foreignLatePath:window.__foreignLatePath,
           assignment:window.AdVariant?.snapshot(),measurement:window.AdVariant?.measurement(),
           cache:window.__tesseraBidCache?.snapshot(),placement:window.__AD_PLACEMENT?.snapshot(),
+          refusalBefore:window.__refusalBefore,readiness:window.__tesseraReadiness?.snapshot(),enforcement:__enforcement,
           config:{enableTIDs:pbjs.getConfig('enableTIDs'),consistentTIDs:pbjs.getConfig('consistentTIDs')},
           events:pbjs.getEvents().filter(e=>['auctionInit','bidRejected','bidResponse'].includes(e.eventType)).map(e=>({type:e.eventType,auction:e.args.auctionId,code:e.args.adUnitCode,reason:e.args.reason}))})''')
         validate_mobile(result) if mobile_focus else validate(result)
@@ -341,12 +358,27 @@ def validate_mobile(result):
         for fields in wire['slots'].values():
             effective = {**wire['page'], **fields}
             require(result, 'mobile GAM wire retains A/B reporting labels', effective.get('VersionId') == ['placement_329'] and effective.get('Variant') == ['B'])
+    before = state['refusalBefore']
+    require(result, 'refusal control begins with genuine unused native cache candidates', before['cache']['trackedBids'] > 0 and before['cache']['consentReady'] is True)
+    require(result, 'completed GDPR refusal stays decision-ready with a new consent epoch', state['readiness']['consent']['ready'] is True and state['readiness']['consent']['phase'] == 'decision-ready' and state['readiness']['consent']['epoch'] > before['readiness']['consent']['epoch'])
+    require(result, 'new completed refusal discards every earlier cached bid', state['cache']['consentReady'] is True and state['cache']['trackedBids'] == 0)
+    blocked = {bidder for row in state['enforcement'] if row['phase'] == 'refusal' for bidder in row.get('biddersBlocked', [])}
+    require(result, 'actual native TCF control denies both bidders without manual activity overrides', {'openx', 'pubmatic'} <= blocked)
+    require(result, 'completed refusal transmits no bidder HTTP or native bidder transaction IDs', not any(row['phase'] == 'refusal' for row in result['wire']) and not any(row['phase'] == 'refusal' for row in state['native']))
+    dispatch = [slot for row in state['dispatch'] if row['phase'] == 'refusal' for slot in row['slots']]
+    def bid_target(key, value):
+        # Existing version labels describe library bytes, not a bid or user.
+        return key.startswith('hb_') and key not in ['hb_ver', 'hb_version'] and bool(value)
+    require(result, 'completed refusal permits the native contextual GAM path with clean bid targeting', bool(dispatch) and all(slot['bid'] is None and not any(bid_target(key, value) for key, value in slot['keys'].items()) for slot in dispatch))
+    wire = [fields for row in result['gamWire'] if row['phase'] == 'refusal' for fields in row['slots'].values()]
+    require(result, 'contextual GAM wire contains no stale cached bid targeting after refusal', bool(wire) and all(not any(bid_target(key, value) for key, value in fields.items()) for fields in wire))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('fixtures', type=Path)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--control', choices=['refusal'], help='Run only the bounded mobile/completed-refusal native control.')
     args = parser.parse_args()
     folder = args.fixtures.resolve()
     manifest = json.loads((folder / 'manifest.json').read_text())
@@ -362,11 +394,14 @@ def main():
     for entry in manifest['gpt']['files']:
         assert hashlib.sha256(gpt[entry['url']]).hexdigest() == entry['sha256']
     report = {'scope': manifest['scope'], 'prebid': manifest['prebid']['version'], 'cases': [], 'productionReady': False, 'networkPassThrough': 0,
+              'completedRefusalFixture': {'kind': 'synthetic-tcf-v2', 'tcCoreSha256': hashlib.sha256(REFUSAL_TC.encode()).hexdigest(), 'tcCoreLength': len(REFUSAL_TC),
+                                          'gdprApplies': True, 'eventStatus': 'useractioncomplete', 'purposeConsentGrants': 0, 'purposeLiGrants': 0,
+                                          'vendorConsentGrants': 0, 'vendorLiGrants': 0, 'specialFeatureGrants': 0, 'maxVendorId': 77},
               'limitations': ['Two owned duplicate-path placements are not expressible in the current generator; the native fixture covers a late foreign duplicate, while pure helper controls cover compiled duplicate plans. Publisher FPD is introduced through the native requestBids event; pure helper controls separately verify precedence before owned decoration. Remote SSP/GAM acceptance and revenue remain unverified.']}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox', '--disable-dev-shm-usage'])
         try:
-            for program in ['ads.js', 'ads.min.js']:
+            for program in ([] if args.control else ['ads.js', 'ads.min.js']):
                 for arm in ['A', 'B']:
                     row = run(browser, (manifest, read), gpt, program, arm)
                     report['cases'].append(row)
@@ -384,11 +419,12 @@ def main():
                 (failure / 'mobile-specials.json').write_text(json.dumps(row, indent=2) + '\n')
         finally:
             browser.close()
-    report['lifecycleExecutions'], report['focusedMobileExecutions'] = 4, 1
-    report['passed'] = len(report['cases']) == 5 and all(row['passed'] for row in report['cases'])
-    output = args.out.resolve() if args.out else folder / 'browser-results.json'
+    report['lifecycleExecutions'], report['focusedMobileExecutions'], report['completedRefusalExecutions'] = (0 if args.control else 4), 1, 1
+    report['passed'] = len(report['cases']) == (1 if args.control else 5) and all(row['passed'] for row in report['cases'])
+    suffix = '-refusal' if args.control else ''
+    output = args.out.resolve() if args.out else folder / f'browser{suffix}-results.json'
     output.write_text(json.dumps(report, indent=2) + '\n')
-    (folder / 'wire-results.json').write_text(json.dumps({'passed': report['passed'], 'scope': manifest['scope'], 'prebid': manifest['prebid']['version'],
+    (folder / f'wire{suffix}-results.json').write_text(json.dumps({'passed': report['passed'], 'scope': manifest['scope'], 'prebid': manifest['prebid']['version'],
         'cases': [{key: row[key] for key in ['program', 'arm', 'mobileFocus', 'passed', 'wire', 'gamWire', 'checks']} for row in report['cases']]}, indent=2) + '\n')
     print(json.dumps({'passed': report['passed'], 'executions': len(report['cases']), 'output': str(output)}))
     return 0 if report['passed'] else 1
