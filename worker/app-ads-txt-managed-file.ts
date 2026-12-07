@@ -24,7 +24,7 @@ const downstream = baseApp as {
 
 function withBuildHeader(response: Response): Response {
   const headers = new Headers(response.headers);
-  headers.set('x-tessera-ads-txt-managed-file-build', MANAGED_FILE_BUILD);
+  headers.set('x-adops-ads-txt-managed-file-build', MANAGED_FILE_BUILD);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
