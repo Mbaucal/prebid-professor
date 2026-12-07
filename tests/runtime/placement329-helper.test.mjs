@@ -98,3 +98,12 @@ test('owned context and diagnostic snapshots are detached and carry no request/u
   const snapshot=h.api.snapshot();snapshot.positions[0].gpid='changed';assert.equal(h.api.snapshot().positions[0].gpid,'/123/site/P1');
   assert(!JSON.stringify(snapshot).includes('auctionId'));assert(!JSON.stringify(snapshot).includes('source.tid'));
 });
+test('owned cache stamp distinguishes MCM and custom-policy changes without rewriting its earlier value',()=>{
+  const config={},h=harness({config,placements:[{code:'P1',physicalId:'P1',path:'/123,456/site/P1'}]});
+  const original=h.api.ownedContext('P1');assert.equal(original.mode,'auto');assert.equal(original.mcm,false);
+  config.mcmEnabled=true;const normalized=h.api.ownedContext('P1');
+  assert.equal(normalized.path,original.path);assert.equal(normalized.gpid,null);assert.equal(normalized.mcm,true);assert.equal(original.mcm,false);
+  const callback=()=> 'publisher';config.customPreAuction=callback;const delegated=h.api.ownedContext('P1');
+  assert.equal(delegated.mode,'custom');assert.equal(delegated.custom,callback);assert.equal(normalized.custom,null);
+  config.enabled=false;assert.equal(h.api.ownedContext('P1').mode,'disabled');
+});
