@@ -248,10 +248,13 @@ test('pagehide stops work and rejects late model completion without new timers o
   assert.equal(h.controller.snapshot().modelVersion, null); assert.equal(h.timers.size, 0); assert.equal(h.listeners.size, 0);
 });
 
-test('foreign native config appearing during fetch aborts contribution without overwriting it', async () => {
+test('late foreign native mutation discards remote model and keeps manual per-unit fallback without global writes', async () => {
   const h = harness(); h.prepare(); const foreign = {enabled: true, floorMin: 9}; h.floors(foreign);
   h.requests[0].resolve(response(envelope())); await drain();
-  const input = [unit()]; assert.equal(h.prepare(input), input); assert.equal(h.pb.getConfig('floors'), foreign);
+  const input = [unit()], prepared = h.prepare(input);
+  assert.equal(prepared[0].floors.values['banner|300x250'], 0.8);
+  assert.equal(prepared[0].floors.modelVersion, 'manual'); assert.equal(h.pb.getConfig('floors'), foreign);
+  assert.equal(input[0].floors, undefined);
   assert.equal(h.controller.snapshot().phase, 'conflict'); assert.equal(h.controller.snapshot().modelVersion, null);
 });
 
