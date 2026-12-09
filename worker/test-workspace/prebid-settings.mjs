@@ -1,9 +1,8 @@
 import {normalizeBidderAccount} from '../../shared/bidder-accounts/settings.mjs';
-import { runtimeCatalog, descriptorForPin, previewInput, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
+import { runtimeCatalog, descriptorForPin, previewInput, prebidRequirementsForRuntime, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
 /** Authenticated TEST configuration service. No live endpoints or ad execution. */
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { RuntimeSelectionError } from '../runtime/site-runtime-selection.mjs';
-import { prebidRequirements } from '../runtime/prebid-artifact-check-v2.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
 import { WorkspaceError, TEST_SITE } from './boundary.mjs';
 import { assertWorkspaceSiteScope } from './site-draft.mjs';
@@ -33,7 +32,7 @@ export async function getPrebidSettings(env) {
   // Keep the editor readable when its exact engine pin needs repair. A failed
   // lookup is not permission to select a different engine or reset any fields.
   let requiredModules=[];
-  try{requiredModules=prebidRequirements(previewInput(snapshot,descriptorForPin(config.builtinRuntimeSelection.runtime),'20000101_000000'),config).modules;}
+  try{requiredModules=prebidRequirementsForRuntime(previewInput(snapshot,descriptorForPin(config.builtinRuntimeSelection.runtime),'20000101_000000'),config,snapshot.prebidBuilds[0]?.version).modules;}
   catch(error){validationIssue??=error.message;}
   return {site:{id:TEST_SITE,name:snapshot.site.name},revision:await digest(snapshot),draft:editorDraft(snapshot,config),
     files:await listPrebidFiles(prebidStore(env)),supportedBaseAdapters:[...new Set([...SUPPORTED_BIDDERS,...editorDraft(snapshot,config).bidders.map(row=>row.baseAdapter||row.bidder),...(config.testPrebidPlan?.draft?.bidders??[]).map(row=>row.baseAdapter||row.bidder)])],supportedBidders:[...new Set([...SUPPORTED_BIDDERS,...snapshot.bidders.map(row=>row.bidder),...(config.testPrebidPlan?.draft?.bidders??[]).map(row=>row.bidder)])],
