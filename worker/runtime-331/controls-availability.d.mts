@@ -4,4 +4,5 @@ export function bidViewabilityAvailability(
   env: DatabaseEnv,
   siteId: string,
   config: Record<string, unknown>,
+  options?: {savedConfig?: Record<string, unknown>},
 ): Promise<BidViewabilityAvailability>;

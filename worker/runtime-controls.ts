@@ -297,7 +297,7 @@ export async function updateRuntimeControls(
   // stays visible for explicit recovery; every new activation needs byte proof.
   const nextRuntimeControls = {...savedRuntimeControls, ...(requestedViewability ? controls : legacyControls)};
   if (activatesFeedback) {
-    const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls});
+    const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
     if (!available.eligible) return apiError(available.reason || 'Bid viewability feedback is unavailable for this script and build.', 422);
   }
   // Preserve versioned position/TakeOver options owned by the ad-unit editor.

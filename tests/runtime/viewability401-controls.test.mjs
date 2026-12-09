@@ -10,10 +10,10 @@ const payload = async f => {
   const response = await f.read(); assert.equal(response.status, 200); return response.json();
 };
 async function refused(f, body, message) {
-  const before = JSON.stringify(f.readConfig()), batches = f.log.batches;
+  const before = JSON.stringify(f.readConfig()), changes = f.sqlite.prepare('SELECT total_changes() n').get().n;
   const response = await f.save(body); assert.equal(response.status, 422, await response.clone().text());
   assert.match((await response.json()).error, message);
-  assert.equal(JSON.stringify(f.readConfig()), before); assert.equal(f.log.batches, batches);
+  assert.equal(JSON.stringify(f.readConfig()), before); assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n, changes);
 }
 
 test('GET is read-only and returns separate default-OFF choices and verified availability', async () => {
@@ -21,7 +21,7 @@ test('GET is read-only and returns separate default-OFF choices and verified ava
   assert.deepEqual(value.controls.bidViewability, {enabled: false, firePixels: false});
   assert.deepEqual(value.bidViewabilityAvailability, {eligible: true, reason: null});
   assert.equal(f.hook.calls.length, 1); assert.equal(f.reads(), 1);
-  assert.equal(JSON.stringify(f.readConfig()), before); assert.equal(f.log.batches, 0); assert.equal(f.log.puts.length, 0);
+  assert.equal(JSON.stringify(f.readConfig()), before); assert.equal(f.log.puts.length, 0);
 });
 
 test('feedback then tracker opt-in persists independently with exact unrelated settings and actor', async () => {
@@ -56,7 +56,7 @@ test('old, missing, forged and wrong-hash runtime selections cannot newly enable
 
 test('Prebid disabled, missing selection and missing build file reject new activation', async () => {
   for (const change of [c => { c.enablePrebid = false; }, c => { c.builtinRuntimeSelection.prebid = null; },
-    (_c, f) => { f.objects.delete('audit/prebid.js'); }]) {
+    (_c, f) => { f.objects.delete('publishers/audit-site/prebid-builds/audit-prebid/prebid.js'); }]) {
     const f = store(), config = f.readConfig(); change(config, f); f.writeConfig(config);
     const value = await payload(f); assert.equal(value.bidViewabilityAvailability.eligible, false);
     value.controls.bidViewability.enabled = true;
@@ -128,9 +128,48 @@ test('storage/proof failure is unavailable and a later successful read recovers'
 test('a concurrent config change after byte proof returns409 and records no audit/write', async () => {
   const f = store(), body = (await payload(f)).controls; body.bidViewability.enabled = true;
   const batch = f.env.DB.batch.bind(f.env.DB);
-  f.env.DB.batch = async items => { const config = f.readConfig(); config.concurrentOwner = 'another-tab'; f.writeConfig(config); return batch(items); };
+  f.env.DB.batch = async items => { if(items[0].sql.startsWith('UPDATE')) { const config = f.readConfig(); config.concurrentOwner = 'another-tab'; f.writeConfig(config); } return batch(items); };
   const response = await f.save(body); assert.equal(response.status, 409);
   assert.deepEqual(f.readConfig().runtimeControls.bidViewability, {enabled: false, firePixels: false});
   assert.equal(f.readConfig().concurrentOwner, 'another-tab');
   assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM audit_log').get().n, 0);
+});
+
+
+test('a valid approved artifact cannot bypass missing full site requirements', async () => {
+  const f=store();
+  f.sqlite.prepare("INSERT INTO bidders(id,publisher_id,bidder,params_json,enabled) VALUES('custom','audit-site','fixturecustom','{}',1)").run();
+  const body=(await payload(f)).controls; body.bidViewability.enabled=true;
+  await refused(f,body,/requires fixturecustomBidAdapter/);
+});
+
+test('stale selected current build and ambiguous current rows cannot enable feedback', async () => {
+  for (const stale of [false,true]) {
+    const f=store();
+    if(stale)f.sqlite.prepare("UPDATE prebid_builds SET status='archived' WHERE id='audit-prebid'").run();
+    f.sqlite.prepare("INSERT INTO prebid_builds(id,publisher_id,version,file_key,modules_json,status) SELECT 'replacement',publisher_id,version,file_key,modules_json,'current' FROM prebid_builds WHERE id='audit-prebid'").run();
+    const body=(await payload(f)).controls;body.bidViewability.enabled=true;
+    await refused(f,body,/current build/);assert.equal(f.reads(),0);
+  }
+});
+
+test('config and current build changes between pin read and snapshot fail closed', async () => {
+  for(const change of [f=>{const c=f.readConfig();c.changedDuringProof=true;f.writeConfig(c);},
+    f=>{f.sqlite.prepare("UPDATE prebid_builds SET file_key='changed.js'").run();}]) {
+    const f=store(),get=f.env.BUILDS.get.bind(f.env.BUILDS);
+    f.env.BUILDS.get=async key=>{const object=await get(key);change(f);return object;};
+    const value=await payload(f);assert.equal(value.bidViewabilityAvailability.eligible,false);
+    assert.match(value.bidViewabilityAvailability.reason,/changed/);
+    assert.equal(f.hook.calls.length,0);
+  }
+});
+
+
+test('unrelated R2 file paths are rejected before any build read', async () => {
+  for(const key of ['audit/prebid.js','publishers/other/prebid-builds/audit-prebid/prebid.js',
+    'publishers/audit-site/prebid-builds/audit-prebid/nested/prebid.js']) {
+    const f=store(); f.sqlite.prepare('UPDATE prebid_builds SET file_key=?').run(key);
+    const body=(await payload(f)).controls;body.bidViewability.enabled=true;
+    await refused(f,body,/file path needs verification/);assert.equal(f.reads(),0);
+  }
 });
