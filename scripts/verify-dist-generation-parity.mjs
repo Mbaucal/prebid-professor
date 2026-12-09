@@ -65,6 +65,7 @@ const MODULES = ['adpod', 'adfBidAdapter', 'appnexusBidAdapter', 'consentManagem
   'gppControl_usnat', 'gppControl_usstates', 'gptPreAuction', 'id5IdSystem', 'criteoIdSystem', 'pubProvidedIdSystem', 'priceFloors', 'pubmaticBidAdapter',
   'rtdModule', 'schain', 'sharedIdSystem', 'tcfControl', 'userId', 'videoModule'].sort();
 const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${MODULES.join(', ')} */\nwindow.fixtureOnly=true;`);
+const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
@@ -217,6 +218,16 @@ try {
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
+      if (entry.dynamicFloorsCase) {
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
+        assert.equal(response.status, 200, 'Dynamic floor saved config download');
+        const publicConfig = await response.json();
+        assert.deepEqual(publicConfig.dynamicFloors, {enabled: true, endpoint: DYNAMIC_MODEL_ENDPOINT},
+          'The saved package must report its actual enabled model configuration');
+        assert.equal(publicConfig.bidCache.defaultEnabled, true, 'The dynamic scenario must compile the guarded cache path');
+        for (const name of ['ads.js', 'ads.min.js']) assert(new TextDecoder().decode(bundled[name]).includes('__AD_FLOORS'),
+          `${name}: the ON controller was silently omitted`);
+      }
       await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp), REWRITTEN);
     } catch (error) { failed(entry, error); }
   }
@@ -330,6 +341,31 @@ try {
     const calls=await guardCalls(mf,origin);
     guard['prebid-accounts-'+version]=describeCalls(calls);
     if(calls.length)failures.push('prebid-accounts: non-canonical function serialization: '+guard['prebid-accounts-'+version].join('; '));
+  }
+  // The ordinary catalog matrix leaves optional dynamic floors OFF. Exercise
+  // its controller and currency-safe cache through authenticated selection,
+  // Generate and saved downloads as well. The header-only Prebid artifact is
+  // verified configuration input, never an executed native library or network
+  // acceptance claim. Neither compilation path may fetch the model endpoint.
+  {
+    const site = 'parity-native-dynamic-floors', configName = 'native-dynamic-floors';
+    await createSite(site, 'prebid', null);
+    const config = await readConfig(site);
+    config.runtimeControls.floors = {enabled: true, currency: 'EUR', hardFloor: 0.04,
+      bidderFloors: {pubmatic: 0.05}, rules: {'banner|300x250|desktop|*|*': 0.06}};
+    config.runtimeControls.dynamicFloors = {enabled: true, endpoint: DYNAMIC_MODEL_ENDPOINT};
+    config.prebidBidCache = {enabled: true, maxBidAgeSeconds: 45};
+    await writeConfig(site, config);
+    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === '3.32.0');
+    assert(runtime?.pin?.capabilities.includes('dynamic-price-floors'), 'The explicit dynamic runtime must be offered');
+    await select(site, runtime, true);
+    const state = await json(settingsPath(site));
+    assert.deepEqual(state.selected, runtime.pin, 'Dynamic generation must keep its explicitly selected runtime');
+    await savedPackage(site, {config: configName, demand: 'prebid', takeover: 'none', path: 'saved-package',
+      version: '3.32.0', dynamicFloorsCase: true});
+    const calls = await guardCalls(mf, origin);
+    guard[configName] = describeCalls(calls);
+    if (calls.length) failures.push(`${configName}: non-canonical function serialization: ${guard[configName].join('; ')}`);
   }
 } finally {
   await mf.dispose();
