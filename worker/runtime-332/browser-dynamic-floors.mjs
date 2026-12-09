@@ -3,7 +3,7 @@ export function createDynamicFloorsController(win, options, readConsent) {
   var enabled = !!(options && options.enabled === true), stopped = false, configured = false;
   var pb = null, saved = null, expected = null, model = null, pending = null;
   var epoch = null, serial = 0, lastAttempt = null, phase = enabled ? 'waiting' : 'disabled';
-  var events = [], own = Object.prototype.hasOwnProperty, deadlineMs = 1000, maxBytes = 131072;
+  var events = [], guarded = [], own = Object.prototype.hasOwnProperty, deadlineMs = 1000, maxBytes = 131072;
   var countries = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
   function value(object, key) {
     try { var p = object && Object.getOwnPropertyDescriptor(object, key); return p && own.call(p, 'value') ? p.value : undefined; }
@@ -242,27 +242,29 @@ export function createDynamicFloorsController(win, options, readConsent) {
       dayType: day === 0 || day === 6 ? 'weekend' : 'weekday', timeOfDay: hour >= 6 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : hour >= 18 && hour < 22 ? 'evening' : 'night'};
   }
   function collapse(data, state, code) {
-    var media = ['*'], sizes = ['*'], choices = {}, matches = {};
+    var media = ['*'], sizes = ['*'], choices = {}, matches = {}, patterns = Object.create(null);
     var candidates = data.rules.filter(function(rule) {
       return rule.parts.every(function(part, i) {
         var field = data.fields[i];
         return field === 'mediaType' || field === 'size' || part === '*' || part === (field === 'adUnitCode' ? code.toLowerCase() : state[field]);
       });
     });
-    candidates.forEach(function(rule) {
+    candidates.forEach(function(rule, rank) {
+      var mediaPart = '*', sizePart = '*';
       data.fields.forEach(function(field, i) {
-        if (field === 'mediaType' && media.indexOf(rule.parts[i]) === -1) media.push(rule.parts[i]);
-        if (field === 'size' && sizes.indexOf(rule.parts[i]) === -1) sizes.push(rule.parts[i]);
+        if (field === 'mediaType') { mediaPart = rule.parts[i]; if (media.indexOf(mediaPart) === -1) media.push(mediaPart); }
+        if (field === 'size') { sizePart = rule.parts[i]; if (sizes.indexOf(sizePart) === -1) sizes.push(sizePart); }
       });
+      var key = mediaPart + '|' + sizePart;
+      if (!own.call(patterns, key)) patterns[key] = {rank: rank, floor: rule.floor, rule: rule.rule};
     });
     if (media.length * sizes.length > 4096) throw Error('expanded-model-too-large');
     media.forEach(function(type) {
       sizes.forEach(function(size) {
-        var found = candidates.find(function(rule) {
-          return rule.parts.every(function(part, i) {
-            var field = data.fields[i];
-            return part === '*' || part === (field === 'mediaType' ? type : field === 'size' ? size : field === 'adUnitCode' ? code.toLowerCase() : state[field]);
-          });
+        var found = null;
+        [type + '|' + size, type + '|*', '*|' + size, '*|*'].forEach(function(key) {
+          var candidate = patterns[key];
+          if (candidate && (!found || candidate.rank < found.rank)) found = candidate;
         });
         if (!found) throw Error('floor-default-unavailable');
         choices[type + '|' + size] = found.floor; matches[type + '|' + size] = found.rule;
@@ -271,7 +273,7 @@ export function createDynamicFloorsController(win, options, readConsent) {
     return {values: choices, matches: matches};
   }
   function prepare(units, auctionId) {
-    if (!enabled || stopped || !configured || !Array.isArray(units) || !units.length) return units;
+    if (!enabled || !configured || !Array.isArray(units) || !units.length) return units;
     // This hook owns only newly compiled requests. Mixing an external ad-unit
     // floor schema would let native Prebid silently discard other unit rules.
     // The existing readiness boundary catches this and uses its clean GAM path.
@@ -280,7 +282,7 @@ export function createDynamicFloorsController(win, options, readConsent) {
       throw Error('An external ad-unit floor configuration conflicts with this owned request.');
     }
     if (!ownership()) { cancel(); model = null; phase = 'conflict'; note('foreign-floor-configuration', 'conflict'); return units; }
-    var permitted = synchronize(), selected = permitted && model && model.expires > now() ? model : null;
+    var permitted = !stopped && synchronize(), selected = permitted && model && model.expires > now() ? model : null;
     var state = context(), codes = Object.create(null), collision = false;
     if (units.length > 128) { selected = null; note('unit-limit', 'manual'); }
     units.forEach(function(unit) {
@@ -306,13 +308,13 @@ export function createDynamicFloorsController(win, options, readConsent) {
         return copy;
       });
       if (permitted) begin();
-      if (!pending) phase = selected ? 'ready' : 'manual';
+      if (!pending && !stopped) phase = selected ? 'ready' : 'manual';
       return result;
     } catch (_) {
       // A model expansion failure must not remove the saved contextual floor.
       // Its generated fallback has a valid catchall and no ad-unit dimension.
       var fallback = collapse(saved.rules, state, '');
-      phase = 'manual'; note('floor-context-unavailable', 'manual');
+      if (!stopped) phase = 'manual'; note('floor-context-unavailable', 'manual');
       return units.map(function(unit) {
         if (!unit || typeof unit !== 'object' || typeof unit.code !== 'string') return unit;
         var copy = Object.assign({}, unit, {floors: {floorsSchemaVersion: 1, currency: saved.currency,
@@ -321,6 +323,45 @@ export function createDynamicFloorsController(win, options, readConsent) {
         return copy;
       });
     }
+  }
+  function guardAdjustments(next, keys) {
+    if (!enabled || !configured || next !== pb || !Array.isArray(keys) || keys.length > 512) return;
+    keys.forEach(function(key) {
+      if (typeof key !== 'string' || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+      var account = value(pb.bidderSettings, key), original = value(account, 'bidCpmAdjustment');
+      if (!account || typeof original !== 'function') return;
+      var previous = guarded.find(function(row) { return row.key === key; });
+      if (previous) {
+        if (previous.account !== account || previous.wrapper !== original) note('adjustment-owner-changed', 'conflict');
+        return;
+      }
+      // Native inverse-floor quoting supplies only {cpm}; do not treat that
+      // placeholder as a bid response, or apply a second currency conversion.
+      var wrapper = function(cpm, bid) {
+        var currency = value(bid, 'currency');
+        var actual = currency !== undefined || value(bid, 'adId') !== undefined || value(bid, 'auctionId') !== undefined || value(bid, 'requestId') !== undefined;
+        var valid = true;
+        if (actual) {
+          valid = typeof currency === 'string' && /^[A-Z]{3}$/.test(currency);
+          if (valid && currency !== saved.currency) {
+            try {
+              var converted = typeof pb.convertCurrency === 'function' ? pb.convertCurrency(cpm, currency, saved.currency) : null;
+              valid = finite(converted) && converted > 0;
+            } catch (_) { valid = false; }
+          }
+        }
+        if (!valid) {
+          note('currency-unavailable', model && model.expires > now() ? 'model' : 'manual', {currency: saved.currency});
+          return 0;
+        }
+        return original.apply(this, arguments);
+      };
+      try {
+        account.bidCpmAdjustment = wrapper;
+        if (value(account, 'bidCpmAdjustment') === wrapper) guarded.push({key: key, account: account, wrapper: wrapper});
+        else note('adjustment-guard-unavailable', 'conflict');
+      } catch (_) { note('adjustment-guard-unavailable', 'conflict'); }
+    });
   }
   function consentChanged() {
     if (!enabled || stopped) return;
@@ -339,5 +380,5 @@ export function createDynamicFloorsController(win, options, readConsent) {
       events: events.map(function(row) { return Object.assign({}, row); })};
   }
   if (enabled) try { if (typeof win.addEventListener === 'function') win.addEventListener('pagehide', stop); } catch (_) {}
-  return Object.freeze({configure: configure, configuration: configuration, prepare: prepare, consentChanged: consentChanged, stop: stop, snapshot: snapshot});
+  return Object.freeze({configure: configure, configuration: configuration, prepare: prepare, guardAdjustments: guardAdjustments, consentChanged: consentChanged, stop: stop, snapshot: snapshot});
 }

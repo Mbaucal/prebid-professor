@@ -124,7 +124,7 @@ test('missing AbortController or streaming APIs never starts unbounded transport
  for(const key of ['AbortController','TextDecoder']){const h=harness();h.install();h.win[key]=undefined;assert.equal(h.controller.prepare(units(),'a')[0].floors.modelVersion,'manual');assert.equal(h.calls.length,0);assert.equal(h.timers.size,0);}
 });
 test('stopped/pagehide state cancels pending work and never resumes on same document',async()=>{
- let resolve;const h=harness({fetcher:()=>new Promise(done=>{resolve=done;})});h.install();h.controller.prepare(units(),'a');h.pagehide();resolve(response(model()));await settled();const original=units();assert.equal(h.controller.prepare(original,'b'),original);assert.equal(h.calls.length,1);assert.equal(h.listeners.size,0);assert.equal(h.controller.snapshot().stopped,true);assert.equal(h.controller.snapshot().modelVersion,null);
+ let resolve;const h=harness({fetcher:()=>new Promise(done=>{resolve=done;})});h.install();h.controller.prepare(units(),'a');h.pagehide();resolve(response(model()));await settled();const next=h.controller.prepare(units(),'b');assert.equal(next[0].floors.modelVersion,'manual');assert.equal(next[0].floors.values['banner|300x250'],1.2);assert.equal(h.calls.length,1);assert.equal(h.listeners.size,0);assert.equal(h.controller.snapshot().stopped,true);assert.equal(h.controller.snapshot().phase,'stopped');assert.equal(h.controller.snapshot().modelVersion,null);
 });
 test('valid oversized unit collections retain contextual saved fallback rather than dropping floors',async()=>{
  const h=harness();h.install();await load(h);const request=Array.from({length:129},(_,i)=>({...units()[0],code:'P'+(i+1)})),next=h.controller.prepare(request,'b');assert.equal(next.length,129);assert(next.every(unit=>unit.floors?.values['banner|300x250']===1.2));assert(next.every(unit=>unit.floors.modelVersion==='manual'));
@@ -143,4 +143,20 @@ test('foreign per-unit floor schemas refuse only the current owned opportunity w
  const h=harness();h.install();await load(h);const request=units(),foreign={schema:{fields:['country'],delimiter:'|'},values:{'*':4}};request[0].floors=foreign;
  assert.throws(()=>h.controller.prepare(request,'b'),/external ad-unit floor/);assert.equal(request[0].floors,foreign);assert(!Object.hasOwn(request[0].bids[0],'getFloor'));assert(h.controller.snapshot().events.some(row=>row.reason==='unit-floor-conflict'));
  const next=h.controller.prepare(units(),'c');assert.equal(next[0].floors.values['banner|300x250'],2.3);
+});
+test('owned currency guards reject missing conversions while preserving quote placeholders and original calling convention',()=>{
+ const h=harness();h.install();let calls=0,receiver,received;
+ h.pb.bidderSettings={standard:{bidCpmAdjustment:function(){calls++;receiver=this;received=[...arguments];return arguments[0]*0.9;}},openx:{bidCpmAdjustment(cpm){return cpm;}}};
+ const original=h.pb.bidderSettings.standard.bidCpmAdjustment;h.controller.guardAdjustments(h.pb,['standard','openx']);const guarded=h.pb.bidderSettings.standard.bidCpmAdjustment;assert.notEqual(guarded,original);
+ const context={owned:true},placeholder={cpm:2},extra={same:true};assert.equal(guarded.call(context,2,placeholder,extra),1.8);assert.equal(calls,1);assert.equal(receiver,context);assert.equal(received[1],placeholder);assert.equal(received[2],extra);
+ assert.equal(guarded(2,{currency:'EUR',adId:'response'}),0);assert.equal(calls,1);assert.equal(guarded(2,{adId:'missing-currency'}),0);assert.equal(guarded(2,{currency:'usd',requestId:'bad-currency'}),0);
+ let converted=0;h.pb.convertCurrency=(amount,from,to)=>{converted++;assert.equal(amount,2);assert.equal(from,'EUR');assert.equal(to,'USD');return 2.2;};
+ assert.equal(guarded(2,{currency:'EUR',adId:'response'}),1.8);assert.equal(converted,1);assert.equal(received[0],2);assert.equal(calls,2);
+ assert.equal(guarded(2,{currency:'USD',adId:'response'}),1.8);assert.equal(converted,1);h.controller.guardAdjustments(h.pb,['standard','openx']);assert.equal(h.pb.bidderSettings.standard.bidCpmAdjustment,guarded);
+ for(const result of [0,-1,Infinity,NaN,undefined]){h.pb.convertCurrency=()=>result;assert.equal(guarded(2,{currency:'EUR',auctionId:'response'}),0);}h.pb.convertCurrency=()=>{throw Error('rates unavailable');};assert.equal(guarded(2,{currency:'EUR',adId:'response'}),0);
+ assert(h.controller.snapshot().events.some(row=>row.reason==='currency-unavailable'));assert(!JSON.stringify(h.controller.snapshot()).includes('missing-currency'));
+});
+test('currency guard never wraps an unlisted or subsequently foreign adjustment',()=>{
+ const h=harness();h.install();const foreign=cpm=>cpm;h.pb.bidderSettings={standard:{bidCpmAdjustment:foreign},unlisted:{bidCpmAdjustment:foreign}};h.controller.guardAdjustments(h.pb,['standard']);assert.equal(h.pb.bidderSettings.unlisted.bidCpmAdjustment,foreign);
+ const replacement=cpm=>cpm*2;h.pb.bidderSettings.standard.bidCpmAdjustment=replacement;h.controller.guardAdjustments(h.pb,['standard']);assert.equal(h.pb.bidderSettings.standard.bidCpmAdjustment,replacement);assert(h.controller.snapshot().events.some(row=>row.reason==='adjustment-owner-changed'));
 });
