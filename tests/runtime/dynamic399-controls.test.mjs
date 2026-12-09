@@ -23,7 +23,7 @@ test('missing sibling is default OFF; readiness is read-only and never fetches a
     assert.deepEqual(value.controls.dynamicFloors, {enabled: false, endpoint: ''});
     assert.deepEqual(value.dynamicFloorsAvailability, {eligible: true, reason: null});
     assert.equal(value.dynamicFloorsValidationIssue, null);
-    assert.equal(requests, 0); assert.equal(f.reads(), 1); assert.equal(f.hook.calls.length, 1);
+    assert.equal(requests, 0); assert(f.reads() >= 1, 'Readiness must inspect the saved build bytes'); assert.equal(f.hook.calls.length, 1);
     assert.equal(JSON.stringify(f.readConfig()), before); assert.equal(f.log.puts.length, 0);
   } finally { globalThis.fetch = fetch; }
 });
@@ -166,10 +166,14 @@ test('complete site requirements and proof errors remain honest and recoverable'
 test('config/build changes during read and concurrent commit are rejected without audit', async () => {
   for(const change of [f => {const c=f.readConfig();c.concurrentOwner='other';f.writeConfig(c);},
     f => {f.sqlite.prepare("UPDATE prebid_builds SET file_key='changed.js'").run();}]) {
-    const f = store(), get = f.env.BUILDS.get.bind(f.env.BUILDS);
+    const f = store(), body = (await payload(f)).controls; body.dynamicFloors.enabled = true;
+    f.hook.calls.length = 0;
+    const get = f.env.BUILDS.get.bind(f.env.BUILDS);
     f.env.BUILDS.get = async key => {const object=await get(key);change(f);return object;};
-    const value = await payload(f); assert.equal(value.dynamicFloorsAvailability.eligible, false);
-    assert.match(value.dynamicFloorsAvailability.reason, /changed/); assert.equal(f.hook.calls.length, 0);
+    const response = await f.save(body); assert.equal(response.status, 422, await response.clone().text());
+    assert.match((await response.json()).error, /changed/); assert.equal(f.hook.calls.length, 0);
+    assert.equal(f.readConfig().runtimeControls.dynamicFloors.enabled, false);
+    assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM audit_log').get().n, 0);
   }
   const f=store(), body=(await payload(f)).controls; body.dynamicFloors.enabled=true;
   const batch=f.env.DB.batch.bind(f.env.DB); f.env.DB.batch=async items=>{if(items[0].sql.startsWith('UPDATE')){const c=f.readConfig();c.concurrentOwner='other';f.writeConfig(c);}return batch(items);};

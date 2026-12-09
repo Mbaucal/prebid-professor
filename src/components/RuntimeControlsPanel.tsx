@@ -520,7 +520,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
               />
             </label>
             <small id="dynamic-floor-endpoint-help">Use a public endpoint with CORS access. Its URL is included in the generated script: do not include passwords, private tokens or other secrets, including in query parameters. Saving does not fetch or validate the remote model.</small>
-            <small>The first auction uses manual floors without waiting. A model is fetched once per page with a 1 second timeout and a 128 KiB limit. Failed or rejected models keep manual floors.</small>
+            <small>Fetching never delays an auction. Requests have a 1 second full-response timeout and a 128 KiB limit; later auctions may retry a failed or expired model. Manual floors remain the fallback.</small>
           </div>
         </div>
 
