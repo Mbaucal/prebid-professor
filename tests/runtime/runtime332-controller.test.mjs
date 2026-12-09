@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
+import {parse} from 'acorn';
 import {createDynamicFloorsController} from '../../worker/runtime-332/browser-dynamic-floors.mjs';
 
 const time=Date.UTC(2026,11,9,10,0,0);
@@ -39,7 +40,8 @@ test('OFF is inert and preserves configuration/request identities',()=>{
 });
 test('canonical source remains self-contained ES2015 and serializable',async()=>{
  const source=await readFile(new URL('../../worker/runtime-332/browser-dynamic-floors.mjs',import.meta.url),'utf8');
- const factory=vm.runInNewContext('('+createDynamicFloorsController.toString()+')');assert.equal(typeof factory,'function');assert(!/\b(?:let|const|async|await)\b|\?\.|=>/.test(source));
+ parse(source,{ecmaVersion:2015,sourceType:'module'});
+ const factory=vm.runInNewContext('('+createDynamicFloorsController.toString()+')');assert.equal(typeof factory,'function');
  const off=factory({}, {enabled:false},()=>({ready:false,epoch:0}));assert.equal(off.snapshot().enabled,false);
 });
 test('initial native configuration omits global data/endpoint work and retains saved enforcement',()=>{
