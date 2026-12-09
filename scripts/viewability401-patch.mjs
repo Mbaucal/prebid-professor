@@ -10,6 +10,7 @@ export const VIEWABILITY401_UPSTREAM = Object.freeze({version:'11.34.0',commit:'
 export const VIEWABILITY401_BEFORE = Object.freeze({
   'src/adRendering.ts':'e066ac83443da4196aff9427b1eb4ea4a91d3e3f8ae70368c287785964181be5',
   'creative/renderers/display/renderer.js':'c1cba10b9a44edef8a8e82ddd0df362dc18d8421d7af8f920d1678829fb4a8bc',
+  'modules/tcfControl.ts':'350f6c5957799e33934f5c6099aec82db8b164bc4ee8f13aa8ec64a8dd2f799a',
 });
 export const viewability401Sha = value => createHash('sha256').update(value).digest('hex');
 
@@ -34,6 +35,10 @@ export function viewability401PatchedSource(name,source) {
     source=once(source,'{ mkFrame, sendMessage }, win)', '{ mkFrame, sendMessage, adViewabilityFrame }, win)',name);
     return once(source,'    doc.body.appendChild(mkFrame(doc, attrs));',
       "    const adViewabilityCreativeFrame = mkFrame(doc, attrs);\n    doc.body.appendChild(adViewabilityCreativeFrame);\n    if (typeof adViewabilityFrame === 'function') adViewabilityFrame(adViewabilityCreativeFrame);",name);
+  }
+  if(name === 'modules/tcfControl.ts') {
+    return once(source,'export function uninstall() {\n',
+      "// Read-only optional feedback guard; never changes native enforcement.\nexport function adViewabilityTcfInstalled() {\n  return hooksAdded && RULE_HANDLES.length > 0 && ACTIVE_RULES.purpose[7] != null;\n}\n\nexport function uninstall() {\n",name);
   }
   throw new Error('Unsupported native source patch.');
 }

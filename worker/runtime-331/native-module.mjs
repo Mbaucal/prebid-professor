@@ -30,7 +30,7 @@ import {ACTIVITY_REPORT_ANALYTICS} from '../src/activities/activities.js';
 import {MODULE_TYPE_BIDDER} from '../src/activities/modules.js';
 import {activityParams} from '../src/activities/activityParams.js';
 import {isActivityAllowed} from '../src/activities/rules.js';
-import {ACTIVE_RULES, reportAnalyticsRule} from './tcfControl.js';
+import {ACTIVE_RULES, reportAnalyticsRule, adViewabilityTcfInstalled} from './tcfControl.js';
 import {fireViewabilityPixels} from '../libraries/bidViewabilityPixels/index.js';
 import {installAdViewabilityEngine} from '../libraries/adViewability401/lifecycle.js';
 
@@ -39,7 +39,7 @@ ${createAdViewabilityEngine.toString()}
 function currentNativeConsent() {
   try {
     const value = gdprDataHandler.getConsentData();
-    if (!gdprDataHandler.enabled || !gdprDataHandler.ready || !ACTIVE_RULES.purpose[7] ||
+    if (!gdprDataHandler.enabled || !gdprDataHandler.ready || !adViewabilityTcfInstalled() || !ACTIVE_RULES.purpose[7] ||
         !value || typeof value.gdprApplies !== 'boolean') return {known:false,key:null,data:null};
     if (value.gdprApplies && (typeof value.consentString !== 'string' || !value.consentString || value.consentString.length > 65536)) return {known:false,key:null,data:null};
     // Private ephemeral equality key only; never projected to diagnostics or storage.
