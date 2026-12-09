@@ -118,7 +118,7 @@ ${htmlUnits}
   files['README.txt'] = text.encode(new TextDecoder().decode(files['README.txt']) + bidCacheReadme(input));
   files['README.txt']=text.encode(new TextDecoder().decode(files['README.txt'])+bidViewabilityReadme(input));
   files['README.txt']=text.encode(new TextDecoder().decode(files['README.txt'])+dynamicFloorsReadme(input));
-  if(input.dynamicFloors.enabled)files['floor-model-example.json']=text.encode(JSON.stringify(dynamicFloorExample(input.core.siteId,input.options.floors.currency),null,2)+'\n');
+  if(input.dynamicFloors.enabled)files['README.txt']=text.encode(new TextDecoder().decode(files['README.txt'])+'\nExpired model format example (replace all site-specific values and UTC dates):\n'+JSON.stringify(dynamicFloorExample(input.core.siteId,input.options.floors.currency),null,2)+'\n');
   const manifest = {
     schemaVersion: 1, kind: 'builtin-runtime-candidate', completeRelease: false,
     siteId: snapshot.site.id, buildTimestamp, configHash: await digest(snapshot),
