@@ -276,11 +276,12 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False, entropy_focus=F
         result['state'] = page.evaluate('''()=>({native:__native,dispatch:__dispatch,customCalls:__customCalls,
           foreignDone:window.__foreignDone,foreignLatePath:window.__foreignLatePath,
           assignment:window.AdVariant?.snapshot(),measurement:window.AdVariant?.measurement(),
-          cache:window.__AD_BID_CACHE?.snapshot(),placement:window.__AD_PLACEMENT?.snapshot(),
+          viewability:window.__AD_VIEWABILITY?.snapshot(),cache:window.__AD_BID_CACHE?.snapshot(),placement:window.__AD_PLACEMENT?.snapshot(),
           refusalBefore:window.__refusalBefore,readiness:window.__AD_READINESS?.snapshot(),enforcement:__enforcement,
           config:{enableTIDs:pbjs.getConfig('enableTIDs'),consistentTIDs:pbjs.getConfig('consistentTIDs')},
           events:pbjs.getEvents().filter(e=>['auctionInit','bidRejected','bidResponse'].includes(e.eventType)).map(e=>({type:e.eventType,auction:e.args.auctionId,code:e.args.adUnitCode,reason:e.args.reason}))})''')
         validate_mobile(result) if mobile_focus else validate(result)
+        validate_feedback_boundary(result, manifest['feedback'])
         result['passed'] = True
     except Exception as error:
         result['passed'], result['failure'] = False, repr(error)
@@ -291,6 +292,18 @@ def run(browser, fixture, gpt, program, arm, mobile_focus=False, entropy_focus=F
     finally:
         context.close()
     return result
+
+
+def validate_feedback_boundary(result, enabled):
+    snapshot = result['state'].get('viewability')
+    if not enabled:
+        require(result, 'OFF generated program exposes no feedback owner', snapshot is None)
+        return
+    require(result, 'ON generated program connects the exact native feedback module', bool(snapshot) and snapshot['enabled'] is True and snapshot['available'] is True and snapshot['phase'] == 'observing')
+    native = snapshot.get('native', {})
+    require(result, 'owned natural dispatches reach native admission', native.get('protocol') == 'ad-viewability-1' and native.get('supported') is True and native.get('counts', {}).get('requests', 0) > 0)
+    require(result, 'local empty GAM responses fabricate no native feedback or billing', all(native.get('counts', {}).get(key) == 0 for key in ['localEvents', 'callbackDelegations', 'trackerDelegations', 'deferredBillingDelegations']))
+    require(result, 'module diagnostics retain bounded private evidence', native.get('retainedBids', 99999) <= 8192 and native.get('retainedSlots', 99999) <= 64)
 
 
 def validate(result):
