@@ -108,6 +108,8 @@ jobs:
         run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*329*.test.mjs tests/runtime/placement-signals-legacy-boundary.test.mjs
       - name: Neutral public runtime UUIDs, loader contracts and external identifiers
         run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*330*.test.mjs tests/runtime/neutral*.test.mjs
+      - name: Opt-in viewability controls, dispatch, exact artifact and immutable A/B boundaries
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/viewability401*.test.mjs tests/runtime/runtime331*.test.mjs
       - name: Adaptive timeout policy, native watchdog, MAIN and isolated TEST package boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/adaptive-auction-timeout-qa.test.mjs tests/runtime/adaptive-auction-timeout-readiness-qa.test.mjs tests/runtime/adaptive-timeout-integration.test.mjs
       - name: Verify audited 3.22.x composition, lazy auction ownership and immutable history
@@ -142,6 +144,8 @@ jobs:
         run: python scripts/verify-adaptive-timeout-ui.py
       - name: Neutral A/B version identity, loading, refusal and retry on desktop and mobile
         run: python scripts/verify-neutral-ab-ui.py
+      - name: Optional viewability controls and passive Debug recovery on desktop and narrow screens
+        run: python scripts/verify-viewability401-controls.py && python scripts/verify-viewability401-debug.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
@@ -190,6 +194,8 @@ jobs:
         with:
           name: site-editor-evidence
           path: |
+            .generated/viewability401-controls-evidence/**
+            .generated/viewability401-debug-evidence/**
             .generated/neutral-ab-ui/**
             .generated/adaptive-timeout-ui/**
             .generated/release-deletion-ui/
@@ -294,6 +300,27 @@ jobs:
             node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime330-browser-fixtures.mjs --prebid vendor/prebid/tanjug-11.34.0 --out .generated/runtime330-browser-vendor-no-gpt
             python scripts/verify-runtime330-browser.py .generated/runtime330-browser-vendor-no-gpt --control no-gpt
           fi
+      - name: Reproduce the reviewed native display feedback build and separate audit profile
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node scripts/build-prebid-viewability401.mjs --modules shared/bid-viewability/display-profile.json --out .generated/viewability401-native-build --build-date 2026-12-09 --audit-module tests/runtime/viewability401Qa.js
+          cmp vendor/prebid/ad-viewability-11.34.0-1/prebid.js .generated/viewability401-native-build/production/prebid.js
+      - name: Independent native viewability, policy, DOM and natural empty-GPT acceptance
+        if: matrix.prebid == '11.34.0'
+        run: |
+          python tests/runtime/viewability401-native-off-browser.py --prebid vendor/prebid/ad-viewability-11.34.0-1/prebid.js --manifest vendor/prebid/ad-viewability-11.34.0-1/manifest.json --out .generated/viewability401-qa/off
+          python tests/runtime/viewability401-policy-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/policy
+          python tests/runtime/viewability401-native-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/native
+          python tests/runtime/viewability401-real-gpt-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/real-gpt
+          python tests/runtime/viewability401-dom-browser.py --out .generated/viewability401-qa/dom
+      - name: Exact generated readable and minified 3.31 programs with shipped uncounted loader
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-on --feedback on
+          python scripts/verify-runtime331-browser.py .generated/runtime331-browser-on
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-off --feedback off
+          python scripts/verify-runtime331-browser.py .generated/runtime331-browser-off
+          python tests/runtime/viewability401-generated-browser.py --on .generated/runtime331-browser-on --off .generated/runtime331-browser-off --out .generated/viewability401-qa/generated
       - name: Local adaptive timeout, actual native timeout and matching watchdog with synthetic demand
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-adaptive-timeout-qa.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
@@ -303,6 +330,14 @@ jobs:
         with:
           name: bid-cache-prebid-${{ matrix.prebid }}
           path: |
+            .generated/viewability401-native-build/production/manifest.json
+            .generated/viewability401-native-build/audit/manifest.json
+            .generated/viewability401-qa/**
+            .generated/runtime331-browser-on/manifest.json
+            .generated/runtime331-browser-on/*results.json
+            .generated/runtime331-browser-on/failure-traces/*.json
+            .generated/runtime331-browser-off/manifest.json
+            .generated/runtime331-browser-off/*results.json
             .generated/bidcache-prebid/${{ matrix.prebid }}/manifest.json
             .generated/bidcache323-browser-${{ matrix.prebid }}/manifest.json
             .generated/bidcache323-browser-${{ matrix.prebid }}/browser-report.json

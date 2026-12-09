@@ -51,7 +51,12 @@ test('dry check is explicit about unknown settings and forbids mixing generated/
   const check=await h.json(base+'/check',{method:'POST',body});assert.equal(check.compatible,true);
   assert(check.warnings.some(w=>/full Config snapshots are unavailable/.test(w.message)));assert(!check.checks.some(c=>c.check==='consent'));
   assert.equal(check.arms.A.runtimeVersion,'build 20260813_125447');assert.equal(h.r2.log.puts.length,before);
-  const mixed=await h.json(base+'/check',{method:'POST',body:{...body,b:h.versions.politika[0]}});assert.equal(mixed.compatible,false);assert.equal(mixed.refusal.code,'source-types-differ');
+  for(const arms of [{a:A,b:h.versions.politika[0]},{a:h.versions.politika[0],b:B}]){
+    const mixed=await h.json(base+'/check',{method:'POST',body:{...body,...arms}});
+    assert.equal(mixed.compatible,false);assert.equal(mixed.refusal.code,'source-types-differ');assert.equal(mixed.refusal.check,'sources');
+    const save=await h.json(base,{method:'POST',body:{...body,...arms}},422);assert.equal(save.code,'source-types-differ');
+    assert.equal(h.r2.log.puts.length,before,'mixed source checks and rejected saves must not write');
+  }
   assert.equal((await h.request('/api/publishers/other-site/ab-tests',{method:'POST',body})).status,422);
   assert.equal((await checkAbCompatibility({site:'other-site',a:await readOriginalSource(h.r2.bucket,'politika',A),b:await readOriginalSource(h.r2.bucket,'politika',B)})).compatible,false);
 });

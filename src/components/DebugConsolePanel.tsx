@@ -1,4 +1,5 @@
 import {contextualSignalsInspectCommand} from '../debug/contextual-signals-inspect.mjs';
+import { bidViewabilityInspectCommand } from '../debug/bid-viewability-inspect.mjs';
 import { experimentInspectCommand } from '../debug/experiment-inspect.mjs';
 import { schainInspectCommand, schainPositionCommand } from '../debug/schain-inspect.mjs';
 import { slotHeightInspectCommand } from '../debug/slot-height-inspect.mjs';
@@ -770,6 +771,14 @@ function buildCommands(scope: DebugScope): DebugCommand[] {
       description: 'Inspect computed and inline CSS min-height, actual slot and iframe dimensions, parent spacing, hidden elements and duplicate IDs. A reserved height is not a creative size limit. Reads the selected ad unit or all positions, independently of bidder.',
       code: slotHeightInspectCommand(scope),
       bidderScope: 'all',
+    },
+    {
+      id: 'bid-viewability',
+      category: 'Runtime',
+      title: 'Bid viewability inspect',
+      description: 'Read the entire page’s opt-in feedback status, safe event reasons and native counters. Does not start feedback or requests. Local events do not confirm SSP receipt or revenue. Tracking pixels OFF does not guarantee zero bidder callback or deferred-billing requests.',
+      code: bidViewabilityInspectCommand,
+      scope: 'page',
     },
     {
       id: 'ab-inspect',

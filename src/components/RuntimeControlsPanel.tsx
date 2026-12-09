@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 type Props = {
   publisherId: string;
@@ -9,7 +9,9 @@ type RuntimeControlsPayload = {
   ok: true;
   bottomManagedByPositions?: boolean;
   unsupportedStickyControls?: boolean;
+  bidViewabilityAvailability?: { eligible: boolean; reason: string | null };
   controls: {
+    bidViewability?: { enabled: boolean; firePixels: boolean };
     sticky: {
       bottomAdUnitId: string | null;
       topAdUnitId: string | null;
@@ -43,6 +45,8 @@ type FloorRuleRow = {
 };
 
 type FormState = {
+  bidViewabilityEnabled: boolean;
+  bidViewabilityFirePixels: boolean;
   bottomAdUnitId: string;
   topAdUnitId: string;
   allowClosePortal: boolean;
@@ -79,6 +83,8 @@ async function requestJson<T>(input: RequestInfo | URL, init?: RequestInit): Pro
 
 function formFromPayload(payload: RuntimeControlsPayload): FormState {
   return {
+    bidViewabilityEnabled: payload.controls.bidViewability?.enabled === true,
+    bidViewabilityFirePixels: payload.controls.bidViewability?.firePixels === true,
     bottomAdUnitId: payload.controls.sticky.bottomAdUnitId ?? '',
     topAdUnitId: payload.controls.sticky.topAdUnitId ?? '',
     allowClosePortal: payload.controls.sticky.allowClosePortal,
@@ -115,7 +121,11 @@ function numberMap(input: Record<string, string>): Record<string, number> {
   return output;
 }
 
-export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) {
+export default function RuntimeControlsPanel(props: Props) {
+  return <RuntimeControlsScope key={props.publisherId} {...props} />;
+}
+
+function RuntimeControlsScope({ publisherId, onChanged }: Props) {
   const [payload, setPayload] = useState<RuntimeControlsPayload | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,6 +133,14 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const errorNotice = useRef<HTMLDivElement>(null);
+  const alive = useRef(true);
+  const requestGeneration = useRef(0);
+  const isCurrent = useCallback((generation: number) => alive.current && requestGeneration.current === generation, []);
+
+  useLayoutEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; requestGeneration.current += 1; };
+  }, []);
 
   useEffect(() => {
     if (error) {
@@ -132,22 +150,26 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
   }, [error]);
 
   const load = useCallback(async () => {
+    if (!alive.current) return;
+    const generation = ++requestGeneration.current;
     setLoading(true);
+    setSaving(false);
     setError(null);
+    setMessage(null);
     try {
       const next = await requestJson<RuntimeControlsPayload>(
         `/api/publishers/${encodeURIComponent(publisherId)}/runtime-controls`,
       );
+      if (!isCurrent(generation)) return;
       setPayload(next);
       setForm(formFromPayload(next));
     } catch (requestError) {
-      setPayload(null);
-      setForm(null);
+      if (!isCurrent(generation)) return;
       setError(requestError instanceof Error ? requestError.message : 'Runtime controls could not be loaded.');
     } finally {
-      setLoading(false);
+      if (isCurrent(generation)) setLoading(false);
     }
-  }, [publisherId]);
+  }, [publisherId, isCurrent]);
 
   useEffect(() => {
     void load();
@@ -159,7 +181,8 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
   );
 
   async function save(): Promise<void> {
-    if (!form) return;
+    if (!form || !alive.current) return;
+    const generation = ++requestGeneration.current;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -181,6 +204,10 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
+            bidViewability: {
+              enabled: form.bidViewabilityEnabled,
+              firePixels: form.bidViewabilityFirePixels,
+            },
             sticky: {
               bottomAdUnitId: form.bottomAdUnitId || null,
               topAdUnitId: form.topAdUnitId || null,
@@ -199,16 +226,19 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
           }),
         },
       );
+      if (!isCurrent(generation)) return;
       setPayload(next);
       setForm(formFromPayload(next));
-      setMessage(next.unsupportedStickyControls && (next.controls.sticky.topAdUnitId || next.controls.sticky.allowClosePortal)
-        ? 'Runtime controls saved. Disable the unsupported Sticky settings before generating.'
+      setMessage((next.unsupportedStickyControls && (next.controls.sticky.topAdUnitId || next.controls.sticky.allowClosePortal))
+        || (!next.bidViewabilityAvailability?.eligible && (next.controls.bidViewability?.enabled || next.controls.bidViewability?.firePixels))
+        ? 'Runtime controls saved. Review the marked settings before generating.'
         : 'Runtime controls saved. The next generated release will use these values.');
       await onChanged?.();
     } catch (requestError) {
+      if (!isCurrent(generation)) return;
       setError(requestError instanceof Error ? requestError.message : 'Runtime controls could not be saved.');
     } finally {
-      setSaving(false);
+      if (isCurrent(generation)) setSaving(false);
     }
   }
 
@@ -235,9 +265,9 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
         <div>
           <span className="panel-kicker">Reusable runtime behavior</span>
           <h2>Runtime controls</h2>
-          <p>Choose sticky ad units, control Prebid floors and keep generated artifacts free of legacy publisher comments.</p>
+          <p>Choose sticky ad units, control Prebid floors and viewability feedback, and keep generated artifacts free of legacy publisher comments.</p>
         </div>
-        <button className="button secondary" onClick={() => void load()} type="button">Refresh</button>
+        <button className="button secondary" disabled={saving} onClick={() => void load()} type="button">Refresh</button>
       </div>
 
       {error ? <div ref={errorNotice} tabIndex={-1} role="alert" className="form-error config-error">{error}</div> : null}
@@ -248,6 +278,7 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
         </div>
       ) : null}
 
+      <fieldset aria-label="Runtime control settings" disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="runtime-controls-grid">
         <article className="runtime-controls-card">
           <div className="runtime-controls-card-heading">
@@ -328,6 +359,51 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
           </div>
         </article>
       </div>
+
+      <article className="runtime-controls-card runtime-controls-floors">
+        <div className="runtime-controls-card-heading">
+          <div>
+            <span className="panel-kicker">Prebid viewability</span>
+            <h3>Bid viewability feedback</h3>
+            <p>Notify supported demand partners when a verified Prebid ad becomes viewable. Unproven renders are skipped.</p>
+          </div>
+        </div>
+        {!payload.bidViewabilityAvailability?.eligible ? <p
+          className={`runtime-controls-compatibility${form.bidViewabilityEnabled || form.bidViewabilityFirePixels ? ' needs-review' : ''}`}
+          role="status"
+        >
+          {payload.bidViewabilityAvailability?.reason || 'Choose a compatible script and checked Prebid build before enabling feedback.'}
+          {form.bidViewabilityEnabled || form.bidViewabilityFirePixels ? ' Saved feedback needs review before you generate; turn it off or choose a compatible script and build.' : ''}
+        </p> : null}
+        <label className="runtime-controls-check">
+          <input
+            checked={form.bidViewabilityEnabled}
+            disabled={saving || (!payload.bidViewabilityAvailability?.eligible && !form.bidViewabilityEnabled)}
+            onChange={(event) => setForm((current) => current ? { ...current,
+              bidViewabilityEnabled: event.target.checked,
+              bidViewabilityFirePixels: event.target.checked && current.bidViewabilityFirePixels,
+            } : current)}
+            type="checkbox"
+          />
+          <span>
+            <strong>Report Prebid bid viewability</strong>
+            <small>Only supported partners can use this feedback. Direct and AdX ads are excluded.</small>
+          </span>
+        </label>
+        <label className="runtime-controls-check">
+          <input
+            checked={form.bidViewabilityFirePixels}
+            disabled={saving || (!form.bidViewabilityEnabled && !form.bidViewabilityFirePixels)
+              || (!payload.bidViewabilityAvailability?.eligible && !form.bidViewabilityFirePixels)}
+            onChange={(event) => setForm((current) => current ? { ...current, bidViewabilityFirePixels: event.target.checked } : current)}
+            type="checkbox"
+          />
+          <span>
+            <strong>Allow viewability tracking pixels</strong>
+            <small>Allow partner-provided image and script viewability trackers. Feedback and billing callbacks may still send requests when this option is off.</small>
+          </span>
+        </label>
+      </article>
 
       <article className="runtime-controls-card runtime-controls-floors">
         <div className="runtime-controls-card-heading">
@@ -461,6 +537,7 @@ export default function RuntimeControlsPanel({ publisherId, onChanged }: Props) 
           </div>
         </div>
       </article>
+      </fieldset>
 
       <div className="runtime-controls-actions">
         <button className="button secondary" disabled={saving} onClick={() => void load()} type="button">Reset</button>
