@@ -12,6 +12,8 @@ export const fixtureModules = ['adViewability', 'pubmaticBidAdapter', 'consentMa
 export const fixtureMarker = '// verified-viewability-controls-fixture';
 const stubCatalog = `export const runtimeCatalog=${JSON.stringify([fixtureRuntime])};`;
 const stubSite = `import {createHash} from 'node:crypto';
+// This historical fixture proves no dynamic-floor support.
+export async function inspectDynamicFloorsSite() { return {compatible:false,reason:'Dynamic floors are outside the 331 contract fixture.'}; }
 export async function inspectViewabilitySite(snapshot, bytes, {runtime,prebidPin:options}) {
   const hook = globalThis.__VIEWABILITY_CONTROLS_TEST_PROOF;
   if (hook) { hook.calls.push({byteLength:bytes.byteLength,...options}); if (hook.throw) throw Error('Synthetic storage/proof failure'); }

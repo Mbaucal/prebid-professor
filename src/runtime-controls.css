@@ -289,3 +289,12 @@
   background: #fff7ed;
 }
 
+.runtime-dynamic-floors .runtime-controls-compatibility {
+  overflow-wrap: anywhere;
+}
+
+.runtime-dynamic-floors .runtime-controls-compatibility p {
+  margin-top: 0;
+  color: inherit;
+}
+

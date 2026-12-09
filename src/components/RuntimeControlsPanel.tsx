@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { normalizeDynamicFloors } from '../../shared/dynamic-floors/settings.mjs';
 
 type Props = {
   publisherId: string;
@@ -10,8 +11,11 @@ type RuntimeControlsPayload = {
   bottomManagedByPositions?: boolean;
   unsupportedStickyControls?: boolean;
   bidViewabilityAvailability?: { eligible: boolean; reason: string | null };
+  dynamicFloorsAvailability?: { eligible: boolean; reason: string | null };
+  dynamicFloorsValidationIssue?: string | null;
   controls: {
     bidViewability?: { enabled: boolean; firePixels: boolean };
+    dynamicFloors?: { enabled: boolean; endpoint: string };
     sticky: {
       bottomAdUnitId: string | null;
       topAdUnitId: string | null;
@@ -47,6 +51,9 @@ type FloorRuleRow = {
 type FormState = {
   bidViewabilityEnabled: boolean;
   bidViewabilityFirePixels: boolean;
+  dynamicFloorsEnabled: boolean;
+  dynamicFloorsEndpoint: string;
+  dynamicFloorsTouched: boolean;
   bottomAdUnitId: string;
   topAdUnitId: string;
   allowClosePortal: boolean;
@@ -85,6 +92,9 @@ function formFromPayload(payload: RuntimeControlsPayload): FormState {
   return {
     bidViewabilityEnabled: payload.controls.bidViewability?.enabled === true,
     bidViewabilityFirePixels: payload.controls.bidViewability?.firePixels === true,
+    dynamicFloorsEnabled: payload.controls.dynamicFloors?.enabled === true,
+    dynamicFloorsEndpoint: payload.controls.dynamicFloors?.endpoint ?? '',
+    dynamicFloorsTouched: false,
     bottomAdUnitId: payload.controls.sticky.bottomAdUnitId ?? '',
     topAdUnitId: payload.controls.sticky.topAdUnitId ?? '',
     allowClosePortal: payload.controls.sticky.allowClosePortal,
@@ -188,6 +198,15 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
     setMessage(null);
 
     try {
+      const editedFloorPrerequisites = form.floorsEnabled !== payload?.controls.floors.enabled
+        || form.currency.trim().toUpperCase() !== payload?.controls.floors.currency;
+      if (form.dynamicFloorsEnabled && (form.dynamicFloorsTouched || editedFloorPrerequisites)
+        && (!form.floorsEnabled || !['EUR', 'USD'].includes(form.currency.trim().toUpperCase()))) {
+        throw new Error('Keep manual floors enabled in EUR or USD, or turn the dynamic floor model off.');
+      }
+      const dynamicFloors = form.dynamicFloorsTouched ? normalizeDynamicFloors({
+        enabled: form.dynamicFloorsEnabled, endpoint: form.dynamicFloorsEndpoint,
+      }) : undefined;
       const hardFloor = floorValue(form.hardFloor, 'Global hard floor');
       const bidderFloors = numberMap(form.bidderFloors);
       const rules: Record<string, number> = {};
@@ -204,6 +223,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
+            ...(dynamicFloors ? {dynamicFloors} : {}),
             bidViewability: {
               enabled: form.bidViewabilityEnabled,
               firePixels: form.bidViewabilityFirePixels,
@@ -231,9 +251,14 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
       setForm(formFromPayload(next));
       setMessage((next.unsupportedStickyControls && (next.controls.sticky.topAdUnitId || next.controls.sticky.allowClosePortal))
         || (!next.bidViewabilityAvailability?.eligible && (next.controls.bidViewability?.enabled || next.controls.bidViewability?.firePixels))
+        || (!next.dynamicFloorsAvailability?.eligible && next.controls.dynamicFloors?.enabled)
+        || Boolean(next.dynamicFloorsValidationIssue)
         ? 'Runtime controls saved. Review the marked settings before generating.'
         : 'Runtime controls saved. The next generated release will use these values.');
-      await onChanged?.();
+      try { await onChanged?.(); }
+      catch {
+        if (isCurrent(generation)) setMessage('Runtime controls saved. The site summary could not refresh; reopen this page to review it.');
+      }
     } catch (requestError) {
       if (!isCurrent(generation)) return;
       setError(requestError instanceof Error ? requestError.message : 'Runtime controls could not be saved.');
@@ -445,6 +470,57 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           <div className="runtime-controls-floor-note">
             <strong>{form.floorsEnabled ? `${form.hardFloor || '0'} ${form.currency || 'EUR'}` : 'No floor enforcement'}</strong>
             <span>The Prebid build must include <code>priceFloors</code> while saved floor controls are enabled.</span>
+          </div>
+        </div>
+
+        <div className="runtime-controls-subsection runtime-dynamic-floors">
+          <div className="runtime-controls-subheading">
+            <div><h4>Dynamic floor model</h4><p>Optionally load a public floor model while keeping manual floors as the fallback.</p></div>
+          </div>
+          <label className="runtime-controls-check">
+            <input
+              checked={form.dynamicFloorsEnabled}
+              disabled={!payload.dynamicFloorsAvailability?.eligible && !form.dynamicFloorsEnabled}
+              onChange={(event) => setForm((current) => current ? {
+                ...current, dynamicFloorsEnabled: event.target.checked, dynamicFloorsTouched: true,
+              } : current)}
+              type="checkbox"
+            />
+            <span>
+              <strong>Use dynamic floor model</strong>
+              <small>Off by default. A valid model replaces contextual rule prices; the global hard floor and per-bidder minimums still apply.</small>
+            </span>
+          </label>
+          {!payload.dynamicFloorsAvailability?.eligible && !payload.dynamicFloorsValidationIssue ? (
+            <p className={`runtime-controls-compatibility${form.dynamicFloorsEnabled ? ' needs-review' : ''}`}>
+              {payload.dynamicFloorsAvailability?.reason || 'Dynamic floor model support could not be verified. Refresh to retry.'}
+            </p>
+          ) : null}
+          {payload.dynamicFloorsValidationIssue ? (
+            <div className="runtime-controls-compatibility needs-review">
+              <p>Saved dynamic floor settings need review. {payload.dynamicFloorsValidationIssue} Unedited settings are kept when you save other controls.</p>
+              <button className="button secondary" onClick={() => setForm((current) => current ? {
+                ...current, dynamicFloorsEnabled: false, dynamicFloorsEndpoint: '', dynamicFloorsTouched: true,
+              } : current)} type="button">Reset dynamic floor settings to off</button>
+            </div>
+          ) : null}
+          <div className="runtime-controls-fields">
+            <label>
+              <span>HTTPS model endpoint</span>
+              <input
+                aria-describedby="dynamic-floor-endpoint-help"
+                autoComplete="off"
+                maxLength={2048}
+                onChange={(event) => setForm((current) => current ? {
+                  ...current, dynamicFloorsEndpoint: event.target.value, dynamicFloorsTouched: true,
+                } : current)}
+                placeholder="https://example.com/floors.json"
+                type="url"
+                value={form.dynamicFloorsEndpoint}
+              />
+            </label>
+            <small id="dynamic-floor-endpoint-help">Use a public endpoint with CORS access. Its URL is included in the generated script: do not include passwords, private tokens or other secrets, including in query parameters. Saving does not fetch or validate the remote model.</small>
+            <small>The first auction uses manual floors without waiting. A model is fetched once per page with a 1 second timeout and a 128 KiB limit. Failed or rejected models keep manual floors.</small>
           </div>
         </div>
 
