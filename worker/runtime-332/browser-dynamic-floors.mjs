@@ -102,6 +102,16 @@ export function createDynamicFloorsController(win, options, readConsent) {
     if (!floors || floors.enabled !== true || !floors.data || floors.data.currency !== floors.currency || ['EUR', 'USD'].indexOf(floors.currency) === -1) return null;
     var rules = parseRules(floors.data, ['mediaType', 'size', 'deviceType', 'dayType', 'timeOfDay']);
     if (!rules) return null;
+    var media = ['*'], sizes = ['*'];
+    rules.rules.forEach(function(rule) {
+      rules.fields.forEach(function(field, i) {
+        if (field === 'mediaType' && media.indexOf(rule.parts[i]) === -1) media.push(rule.parts[i]);
+        if (field === 'size' && sizes.indexOf(rule.parts[i]) === -1) sizes.push(rule.parts[i]);
+      });
+    });
+    // Older manual rule maps may use arbitrary tokens. Keep their original
+    // global native data when it cannot be safely collapsed within this cap.
+    if (media.length * sizes.length > 4096) return null;
     return {currency: floors.currency, floorMin: finite(floors.floorMin) ? floors.floorMin : 0, rules: rules};
   }
   function configure(next, floors) {
@@ -281,8 +291,11 @@ export function createDynamicFloorsController(win, options, readConsent) {
       phase = 'conflict'; note('unit-floor-conflict', 'conflict');
       throw Error('An external ad-unit floor configuration conflicts with this owned request.');
     }
-    if (!ownership()) { cancel(); model = null; phase = 'conflict'; note('foreign-floor-configuration', 'conflict'); return units; }
-    var permitted = !stopped && synchronize(), selected = permitted && model && model.expires > now() ? model : null;
+    var conflict = !ownership();
+    if (conflict) { cancel(); model = null; phase = 'conflict'; note('foreign-floor-configuration', 'conflict'); }
+    // A foreign global model remains native-authoritative. These fallback
+    // values are used only when that owner's native global data is absent.
+    var permitted = !stopped && !conflict && synchronize(), selected = permitted && model && model.expires > now() ? model : null;
     var state = context(), codes = Object.create(null), collision = false;
     if (units.length > 128) { selected = null; note('unit-limit', 'manual'); }
     units.forEach(function(unit) {
@@ -302,19 +315,19 @@ export function createDynamicFloorsController(win, options, readConsent) {
         if (issued !== undefined) floors.modelTimestamp = issued;
         var copy = Object.assign({}, unit, {floors: floors});
         if (Array.isArray(unit.bids)) copy.bids = unit.bids.map(function(bid) { return Object.assign({}, bid); });
-        note(remote ? 'model-selected' : collision ? 'ambiguous-ad-unit-code' : !permitted ? 'consent-not-ready' : model && model.expires <= now() ? 'model-expired' : selected ? 'position-excluded' : 'model-unavailable', remote ? 'model' : 'manual',
+        note(remote ? 'model-selected' : conflict ? 'foreign-floor-configuration' : collision ? 'ambiguous-ad-unit-code' : !permitted ? 'consent-not-ready' : model && model.expires <= now() ? 'model-expired' : selected ? 'position-excluded' : 'model-unavailable', remote ? 'model' : 'manual',
           {code: typeof code === 'string' ? code.slice(0, 256) : null, modelVersion: metadata, currency: saved.currency,
             rule: data.matches['*|*'], floor: Math.max(saved.floorMin, data.values['*|*']), ruleCount: Object.keys(data.values).length});
         return copy;
       });
       if (permitted) begin();
-      if (!pending && !stopped) phase = selected ? 'ready' : 'manual';
+      if (!pending && !stopped && !conflict) phase = selected ? 'ready' : 'manual';
       return result;
     } catch (_) {
       // A model expansion failure must not remove the saved contextual floor.
       // Its generated fallback has a valid catchall and no ad-unit dimension.
       var fallback = collapse(saved.rules, state, '');
-      if (!stopped) phase = 'manual'; note('floor-context-unavailable', 'manual');
+      if (!stopped && !conflict) phase = 'manual'; note('floor-context-unavailable', 'manual');
       return units.map(function(unit) {
         if (!unit || typeof unit !== 'object' || typeof unit.code !== 'string') return unit;
         var copy = Object.assign({}, unit, {floors: {floorsSchemaVersion: 1, currency: saved.currency,
@@ -380,5 +393,5 @@ export function createDynamicFloorsController(win, options, readConsent) {
       events: events.map(function(row) { return Object.assign({}, row); })};
   }
   if (enabled) try { if (typeof win.addEventListener === 'function') win.addEventListener('pagehide', stop); } catch (_) {}
-  return Object.freeze({configure: configure, configuration: configuration, prepare: prepare, guardAdjustments: guardAdjustments, consentChanged: consentChanged, stop: stop, snapshot: snapshot});
+  return Object.freeze({configure: configure, configuration: configuration, prepare: prepare, owned: ownership, guardAdjustments: guardAdjustments, consentChanged: consentChanged, stop: stop, snapshot: snapshot});
 }

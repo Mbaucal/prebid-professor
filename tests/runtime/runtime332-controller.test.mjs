@@ -84,7 +84,7 @@ test('foreign initial global floor configuration is omitted rather than reapplie
 });
 test('later foreign floor configuration is preserved and cancels an owned fetch',async()=>{
  let resolve;const h=harness({fetcher:()=>new Promise(done=>{resolve=done;})});h.install();h.controller.prepare(units(),'a');const foreign={...h.current,data:{values:{'*':5}}};h.current=foreign;
- const request=units();assert.equal(h.controller.prepare(request,'b'),request);assert.equal(h.current,foreign);assert.equal(h.calls[0].init.signal.aborted,true);resolve(response(model()));await settled();assert.equal(h.controller.snapshot().source,'conflict');assert.equal(h.controller.snapshot().modelVersion,null);
+ const request=units(),next=h.controller.prepare(request,'b');assert.equal(next[0].floors.values['banner|300x250'],1.2);assert.equal(next[0].floors.modelVersion,'manual');assert.equal(h.current,foreign);assert.equal(h.calls[0].init.signal.aborted,true);resolve(response(model()));await settled();assert.equal(h.controller.snapshot().source,'conflict');assert.equal(h.controller.snapshot().modelVersion,null);assert.equal(h.controller.owned(),false);
 });
 test('pending/unknown consent sends no model request and keeps manual fallback',()=>{
  const h=harness({ready:false});h.install();assert.equal(h.controller.prepare(units(),'a')[0].floors.modelVersion,'manual');assert.equal(h.calls.length,0);h.permission({ready:true});h.controller.prepare(units(),'b');assert.equal(h.calls.length,0);
@@ -159,4 +159,12 @@ test('owned currency guards reject missing conversions while preserving quote pl
 test('currency guard never wraps an unlisted or subsequently foreign adjustment',()=>{
  const h=harness();h.install();const foreign=cpm=>cpm;h.pb.bidderSettings={standard:{bidCpmAdjustment:foreign},unlisted:{bidCpmAdjustment:foreign}};h.controller.guardAdjustments(h.pb,['standard']);assert.equal(h.pb.bidderSettings.unlisted.bidCpmAdjustment,foreign);
  const replacement=cpm=>cpm*2;h.pb.bidderSettings.standard.bidCpmAdjustment=replacement;h.controller.guardAdjustments(h.pb,['standard']);assert.equal(h.pb.bidderSettings.standard.bidCpmAdjustment,replacement);assert(h.controller.snapshot().events.some(row=>row.reason==='adjustment-owner-changed'));
+});
+test('late enforcement-only changes keep manual per-unit fallback without overwriting the foreign setting',async()=>{
+ const h=harness();h.install();await load(h);assert.equal(h.controller.owned(),true);const foreign={...h.current,enforcement:{...h.current.enforcement,floorDeals:true}};h.current=foreign;
+ const next=h.controller.prepare(units(),'b');assert.equal(next[0].floors.values['banner|300x250'],1.2);assert.equal(next[0].floors.modelVersion,'manual');assert.equal(h.current,foreign);assert.equal(h.current.enforcement.floorDeals,true);assert.equal(h.calls.length,1);assert.equal(h.controller.snapshot().phase,'conflict');assert.equal(h.controller.owned(),false);
+});
+test('an unbounded saved manual expansion keeps its original global native model and skips dynamic admission',()=>{
+ const h=harness(),floors=manual();for(let i=0;i<65;i++)floors.data.values['custom'+i+'|'+(i+1)+'x250|*|*|*']=1;
+ const next=h.install(floors);assert.equal(next.floors,floors);assert.equal(h.controller.snapshot().configured,false);assert.equal(h.controller.snapshot().phase,'unavailable');const request=units();assert.equal(h.controller.prepare(request,'a'),request);assert.equal(h.calls.length,0);
 });
