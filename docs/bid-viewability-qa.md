@@ -70,3 +70,32 @@ The generated 3.31 wrapper/loader package checks are a separate integration
 layer. Approval requires those checks and the production artifact's exact-byte
 profile/provenance checks as well as this audit matrix. None of these receipts
 activate the feature on an existing publisher or measure revenue impact.
+
+For the generated wrapper boundary, prepare two explicit synthetic packages with
+the checked production build, then run the independent package verifier:
+
+```sh
+node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs \
+  scripts/prepare-runtime331-browser-fixtures.mjs \
+  --prebid vendor/prebid/ad-viewability-11.34.0-1 \
+  --out .generated/runtime331-browser-on --feedback on
+node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs \
+  scripts/prepare-runtime331-browser-fixtures.mjs \
+  --prebid vendor/prebid/ad-viewability-11.34.0-1 \
+  --out .generated/runtime331-browser-off --feedback off
+python3 tests/runtime/viewability401-generated-browser.py \
+  --on .generated/runtime331-browser-on \
+  --off .generated/runtime331-browser-off \
+  --out .generated/viewability401-qa/generated
+```
+
+This verifier loads exact gzip/hash-verified readable and minified A/B arms
+through frozen loader 1.5.0, with the approved production SDK and actual upstream
+OpenX/PubMatic adapters. It installs no audit module and never calls private
+consent or owner admission helpers. A controlled GPT dispatcher represents the
+selected creative; actual native response/render/event object identity proves
+fresh and unused retained cached bids. Refusal, activity denial, unrelated/old
+renders and feedback OFF omit feedback, and repeated viewability events add no
+auction or GAM dispatch. These checks establish local `BID_VIEWABLE` behavior.
+The stock fixture bids expose no viewability trackers or adapter callbacks, so
+the verifier makes no partner transport or acceptance claim.
