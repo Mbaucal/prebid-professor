@@ -129,8 +129,17 @@ test('stopped/pagehide state cancels pending work and never resumes on same docu
 test('valid oversized unit collections retain contextual saved fallback rather than dropping floors',async()=>{
  const h=harness();h.install();await load(h);const request=Array.from({length:129},(_,i)=>({...units()[0],code:'P'+(i+1)})),next=h.controller.prepare(request,'b');assert.equal(next.length,129);assert(next.every(unit=>unit.floors?.values['banner|300x250']===1.2));assert(next.every(unit=>unit.floors.modelVersion==='manual'));
 });
-test('case-folded duplicate ad unit codes keep common manual values instead of cross-model prices',async()=>{
- const h=harness({allowedCodes:['P1','p1']});h.install();await load(h);const next=h.controller.prepare([...units(),{...units()[0],code:'p1'}],'b');assert(next.every(unit=>unit.floors.values['banner|300x250']===1.2));assert(next.every(unit=>unit.floors.modelVersion==='manual'));
+test('case-colliding compiled codes keep the global manual model even when requested separately',async()=>{
+ for(const order of [['P1','p1'],['p1','P1']]){
+  const h=harness({allowedCodes:['P1','p1']}),floors=manual(),next=h.install(floors);
+  assert.equal(next.floors,floors);assert.equal(h.current,floors);assert.equal(h.current.data.values['banner|300x250|desktop|*|*'],1.2);
+  await load(h,model({schema:{fields:['adUnitCode'],delimiter:'|'},values:{'*':0.9,P1:5}}));
+  for(const code of order){const request=[{...units()[0],code}];assert.equal(h.controller.prepare(request,'separate_'+code),request);assert(!Object.hasOwn(request[0],'floors'));}
+  assert.equal(h.calls.length,0);assert.equal(h.controller.owned(),false);assert.equal(h.controller.snapshot().configured,false);assert.equal(h.controller.snapshot().phase,'unavailable');assert.equal(h.controller.snapshot().modelVersion,null);
+  assert(h.controller.snapshot().events.some(row=>row.reason==='case-colliding-ad-unit-codes'));
+ }
+ const unaffected=harness({allowedCodes:['P1','P2']});unaffected.install();await load(unaffected,model({schema:{fields:['adUnitCode'],delimiter:'|'},values:{'*':0.9,P1:5}}));
+ assert.equal(unaffected.controller.prepare(units(),'normal')[0].floors.values['*|*'],5);assert.equal(unaffected.calls.length,1);
 });
 test('transport request is credential-free, nonredirecting and carries no automatic page/user query',async()=>{
  const h=harness();h.install();await load(h);assert.equal(h.calls[0].url,'https://models.example.invalid/floors.json');const init=h.calls[0].init;assert.equal(init.credentials,'omit');assert.equal(init.referrerPolicy,'no-referrer');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');assert.equal(init.method,'GET');assert(!Object.hasOwn(init,'body'));assert(!Object.hasOwn(init,'headers'));

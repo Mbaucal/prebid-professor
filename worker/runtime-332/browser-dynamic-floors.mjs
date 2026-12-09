@@ -4,6 +4,14 @@ export function createDynamicFloorsController(win, options, readConsent) {
   var pb = null, saved = null, expected = null, model = null, pending = null;
   var epoch = null, serial = 0, lastAttempt = null, phase = enabled ? 'waiting' : 'disabled';
   var events = [], guarded = [], own = Object.prototype.hasOwnProperty, deadlineMs = 1000, maxBytes = 131072;
+  var allowedCodes = enabled && Array.isArray(options.allowedCodes) ? options.allowedCodes.slice() : [];
+  var codeIdentities = Object.create(null), caseCollision = false;
+  allowedCodes.forEach(function(code) {
+    if (typeof code !== 'string') return;
+    var key = code.toLowerCase();
+    if (own.call(codeIdentities, key)) caseCollision = true;
+    codeIdentities[key] = true;
+  });
   var countries = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
   function value(object, key) {
     try { var p = object && Object.getOwnPropertyDescriptor(object, key); return p && own.call(p, 'value') ? p.value : undefined; }
@@ -117,6 +125,11 @@ export function createDynamicFloorsController(win, options, readConsent) {
   function configure(next, floors) {
     if (!enabled || stopped) return floors;
     if (configured) return undefined;
+    // Native floor rules match ad-unit codes case-insensitively. Check the
+    // complete compiled inventory, not only positions sharing one auction.
+    if (caseCollision) {
+      phase = 'unavailable'; note('case-colliding-ad-unit-codes', 'manual'); return floors;
+    }
     var manual = capture(floors), foreign;
     if (!manual || !next || typeof next.version !== 'string' || !/^v?11\.(?:11|34)\.0$/.test(next.version) || typeof next.getConfig !== 'function') {
       phase = 'unavailable'; note('native-or-manual-configuration-unavailable', 'manual'); return floors;
@@ -308,7 +321,7 @@ export function createDynamicFloorsController(win, options, readConsent) {
     try {
       var result = units.map(function(unit) {
         if (!unit || typeof unit !== 'object' || typeof unit.code !== 'string') return unit;
-        var code = unit.code, remote = selected && Array.isArray(options.allowedCodes) && options.allowedCodes.indexOf(code) !== -1;
+        var code = unit.code, remote = selected && allowedCodes.indexOf(code) !== -1;
         var data = collapse(remote ? selected.rules : saved.rules, state, code);
         var floors = {floorsSchemaVersion: 1, currency: saved.currency, schema: {fields: ['mediaType', 'size'], delimiter: '|'},
           values: data.values, modelVersion: metadata};
