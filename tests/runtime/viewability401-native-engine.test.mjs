@@ -276,3 +276,42 @@ test('null documents, duplicate slot IDs, replaced Slot objects and malformed ad
   h.render(position); h.view(position); assert.equal(h.sends.length, 0);
   h.slots.splice(0, 1); assert.equal(h.native(position, value).token, null); assert.equal(h.sends.length, 0);
 });
+
+test('a connected frame navigation before its private receipt is caught by the begin observer', () => {
+  const h = harness(), api = h.owner(), position = h.createSlot(), value = h.bid(); h.response(value); h.request(position, [value], api, true);
+  const f = h.frameFor(position), token = h.engine.beginRender(f.doc, value, value.adId), observer = h.observerFor(f.doc, 'document');
+  assert.deepEqual(observer.options.attributeFilter, ['src', 'srcdoc']);
+  observer.records.push(h.appendRecord(f.doc.body, [f.frame]), {type: 'attributes', target: f.frame, attributeName: 'srcdoc'});
+  assert.equal(h.engine.frameCreated(token, f.frame), false);
+  h.nativeEmit('adRenderSucceeded', {doc: f.doc, bid: value, adId: value.adId}); h.render(position); h.view(position);
+  assert.equal(h.sends.length, 0);
+});
+
+test('warm native success before the decorative comment still preserves the exact owned append', () => {
+  const h = harness(), api = h.owner(), position = h.createSlot(), value = h.bid('warm', 'P1', {deferBilling: true});
+  h.response(value); h.request(position, [value], api, true);
+  const f = h.frameFor(position), token = h.engine.beginRender(f.doc, value, value.adId), observer = h.observerFor(f.doc, 'document');
+  observer.records.push(h.appendRecord(f.doc.body, [f.frame])); assert.equal(h.engine.frameCreated(token, f.frame), true);
+  h.nativeEmit('adRenderSucceeded', {doc: f.doc, bid: value, adId: value.adId});
+  observer.records.push(h.appendRecord(f.doc.documentElement, [f.comment])); assert.equal(h.engine.commentCreated(token, f.comment), true);
+  h.render(position); h.view(position); h.view(position);
+  assert.equal(h.sends.length, 1); assert.equal(api.snapshot().counts.deferredBillingDelegations, 1);
+});
+
+test('an already consumed old event object cannot view a later native request', () => {
+  const h = harness(), api = h.owner(), position = h.createSlot(), a = h.bid('A'), b = h.bid('B'); h.response(a); h.response(b);
+  h.request(position, [a], api, true); h.native(position, a); h.render(position); const old = h.view(position);
+  h.request(position, [b], api); h.native(position, b); h.render(position); h.view(position, old);
+  assert.deepEqual(h.sends.map(value => value.adId), ['A']);
+  h.view(position); assert.deepEqual(h.sends.map(value => value.adId), ['A', 'B']);
+});
+
+test('consent invalidation clears old private admission evidence while allowing new epoch bids', () => {
+  const h = harness(), api = h.owner(), position = h.createSlot(), a = h.bid('A'); h.response(a); h.request(position, [a], api, true); h.native(position, a);
+  h.state.epoch++; h.state.nativeKey = 'new-private-native-key'; api.consentChanged();
+  assert.equal(api.snapshot().retainedBids, 0); h.render(position); h.view(position);
+  h.request(position, [a], api); assert.equal(h.native(position, a).token, null); h.render(position); h.view(position);
+  const b = h.bid('B'); h.response(b); h.request(position, [b], api); h.native(position, b); h.render(position); h.view(position);
+  assert.deepEqual(h.sends.map(value => value.adId), ['B']);
+  assert(!JSON.stringify(api.snapshot()).includes('new-private-native-key'));
+});

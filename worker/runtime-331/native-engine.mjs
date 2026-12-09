@@ -275,7 +275,7 @@ export function createAdViewabilityEngine(deps) {
         for (const kind of ['document', 'owner']) {
           const observer = new Observer(mutationCallback(row, proof, kind));
           proof.observers.push({observer, kind});
-          if (kind === 'document') observer.observe(doc, {childList: true, subtree: true, characterData: true});
+          if (kind === 'document') observer.observe(doc, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['src', 'srcdoc']});
           else observer.observe(win.document, {childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'srcdoc']});
         }
       } catch (_) { disconnectProof(proof); return null; }
@@ -395,7 +395,11 @@ export function createAdViewabilityEngine(deps) {
   }
   function consentChanged() {
     if (!owner || stopped) return;
-    for (const row of rows) invalidate(row, 'consent-changed', false);
+    for (const row of rows) {
+      invalidate(row, 'consent-changed', false);
+      if (row.cycle) { row.cycle.consent = null; row.cycle.admissions.clear(); }
+    }
+    index.clear();
   }
   function stop() {
     if (stopped) return;
