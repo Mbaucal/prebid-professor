@@ -11,6 +11,7 @@ After the pinned project installation and committed native implementation:
 node scripts/build-prebid-viewability401.mjs \
   --modules shared/bid-viewability/display-profile.json \
   --out .generated/viewability401-native-build \
+  --build-date 2026-12-09 \
   --audit-module tests/runtime/viewability401Qa.js
 
 python3 tests/runtime/viewability401-policy-browser.py \

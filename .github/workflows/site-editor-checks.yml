@@ -303,7 +303,7 @@ jobs:
       - name: Reproduce the reviewed native display feedback build and separate audit profile
         if: matrix.prebid == '11.34.0'
         run: |
-          node scripts/build-prebid-viewability401.mjs --modules shared/bid-viewability/display-profile.json --out .generated/viewability401-native-build --audit-module tests/runtime/viewability401Qa.js
+          node scripts/build-prebid-viewability401.mjs --modules shared/bid-viewability/display-profile.json --out .generated/viewability401-native-build --build-date 2026-12-09 --audit-module tests/runtime/viewability401Qa.js
           cmp vendor/prebid/ad-viewability-11.34.0-1/prebid.js .generated/viewability401-native-build/production/prebid.js
       - name: Independent native viewability, policy, DOM and natural empty-GPT acceptance
         if: matrix.prebid == '11.34.0'
@@ -320,6 +320,7 @@ jobs:
           python scripts/verify-runtime331-browser.py .generated/runtime331-browser-on
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-off --feedback off
           python scripts/verify-runtime331-browser.py .generated/runtime331-browser-off
+          python tests/runtime/viewability401-generated-browser.py --on .generated/runtime331-browser-on --off .generated/runtime331-browser-off --out .generated/viewability401-qa/generated
       - name: Local adaptive timeout, actual native timeout and matching watchdog with synthetic demand
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-adaptive-timeout-qa.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
