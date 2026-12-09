@@ -172,6 +172,10 @@ function adaptivePolicyCheck(A,B){
   const a=adaptivePolicy(A),b=adaptivePolicy(B);
   return {check:'adaptiveAuctionTimeout',result:same(a,b)?'same':'differs',a,b};
 }
+// Only the new runtime capability can enable feedback; a dormant pixel choice
+// cannot send anything while feedback is off.
+const bidViewabilityPolicy=v=>v.runtime.capabilities?.includes('bid-viewability')&&v.config?.bidViewability?.enabled===true
+  ?{enabled:true,firePixels:v.config.bidViewability.firePixels===true}:{enabled:false,firePixels:false};
 
 // Storage the arm may touch: storage APIs its code names, and the TakeOver interval cap,
 // which is kept in sessionStorage. A difference is reported, never refused.
@@ -214,10 +218,12 @@ const DIFF=[
   {field:'timeouts',read:v=>({default:v.config.core?.defaultTimeout??null,atf:v.config.core?.atfTimeout??null,btf:v.config.core?.btfTimeout??null,sticky:v.config.core?.stickyTimeout??null})},
   {field:'timeouts.rules',read:v=>ruleField(v.config,'timeout')},
   {field:'adaptiveAuctionTimeout',read:adaptivePolicy},
+  {field:'bidViewability.enabled',read:v=>bidViewabilityPolicy(v).enabled},
+  {field:'bidViewability.firePixels',read:v=>bidViewabilityPolicy(v).firePixels},
 ];
 // config.json paths left out of otherSettings: build stamps and the script pin differ on every
 // build, the prebid check compares the Prebid.js file itself, and DIFF above reports the rest.
-const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','adaptiveAuctionTimeout','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
+const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','adaptiveAuctionTimeout','bidViewability','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
   'core.globalRefresh','options.floors','core.bidders','core.bidderSlotParams','core.bidderDeviceParams','core.bidderAdUnitParams',
   'core.defaultTimeout','core.atfTimeout','core.btfTimeout','core.stickyTimeout']);
 // Values DIFF reports only in part: compare what is left.
@@ -279,14 +285,17 @@ export function abGamIdentity(record){
 export function isAbTestSchema(value){
   return record(value)&&value.schema===(value.loader?.version===neutralLoader.AB_LOADER_VERSION?PUBLIC_AB_TEST_SCHEMA:AB_TEST_SCHEMA);
 }
-const neutralVersion=v=>v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'&&v.runtime.capabilities?.includes('neutral-publisher-output');
+const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-output')&&(
+  v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'||
+  v.runtime.runtimeId==='ad-runtime-3.31.0'&&v.runtime.runtimeVersion==='3.31.0'&&v.runtime.capabilities?.includes('bid-viewability'));
 function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   const a=neutralVersion(A),b=neutralVersion(B);
-  if(a!==b)refuse('public-script-formats-differ','Choose two legacy versions, or generate both versions with script 3.30.0 before preparing the A/B package. Existing saved packages are kept.','startup');
+  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
+  if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){
-    if(pageCounting!==undefined)refuse('neutral-counting-unavailable','Script 3.30.0 currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.','pageCounting');
+    if(pageCounting!==undefined)refuse('neutral-counting-unavailable',`Script ${versionLabel} currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.`,'pageCounting');
     if(reportingKey!==undefined&&reportingKey!=='VersionId')refuse('neutral-version-id-required','New neutral packages use the VersionId GAM key. Choose Version ID reporting.','identity');
-    if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required','Generate the A/B package with the matching neutral loader for both script 3.30.0 versions.','startup');
+    if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required',`Generate the A/B package with the matching neutral loader for both script ${versionLabel} versions.`,'startup');
     return neutralLoader.AB_LOADER_VERSION;
   }
   if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two versions generated with script 3.30.0. Choose compatible versions.','startup');

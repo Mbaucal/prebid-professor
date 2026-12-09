@@ -36,6 +36,7 @@ const FIELD_LABELS: Record<string,string> = {
   'bidCache.positions':'Bid cache positions','refresh.default':'Refresh','refresh.rules':'Refresh by position','refresh.stickySeconds':'Sticky refresh (seconds)',
   floors:'Floors',bidders:'Bidders',bidderParams:'Bidder settings',timeouts:'Timeouts','timeouts.rules':'Timeouts by position',otherSettings:'Other settings',
   sourceBuild:'Original build',sourceUrl:'Original source',adaptiveAuctionTimeout:'Adaptive auction timeout policy',
+  'bidViewability.enabled':'Bidder viewability feedback','bidViewability.firePixels':'Bidder viewability pixels',
 };
 // List fields hold only what one side has and the other lacks (ab-bundle.mjs configDiff), so an empty side is not "None".
 const LIST_FIELDS = new Set(['capabilities','bidCache.positions','bidders']);
