@@ -3,6 +3,12 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
  * database and storage failures retain the generic public message. Historical
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
+const DYNAMIC_FLOOR_DIAGNOSTICS = new Set([
+  'Dynamic floors require the explicitly selected 3.32.0 runtime.',
+  'Dynamic floors require Prebid to be enabled.',
+  'Enable and save manual floors before enabling the dynamic model. They provide its fallback.',
+  'Dynamic floors require manual floor currency EUR or USD.',
+]);
 // Script version guidance for bidder accounts, bidder rules and bid caching (site-runtime/script-version-guidance.mjs).
 // It names one or two versions (the smallest step and the newest), never more.
 const RELEASE = String.raw`\d{1,3}\.\d{1,3}\.\d{1,3}`, CHOICE = String.raw`${RELEASE}(?: \(Preview\))?`;
@@ -41,7 +47,7 @@ export function configurationErrorMessage(error) {
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
-  return diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  return DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

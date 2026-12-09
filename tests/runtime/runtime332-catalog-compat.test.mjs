@@ -60,7 +60,7 @@ test('dormant or absent dynamic choices leave the old compiler input unchanged a
 
 test('legacy pin-conflict priority stays ahead of feature validation and filtering cannot hide unrelated catalog errors',async()=>{
   const runtime=runtimeCatalog.find(row=>row.version==='3.30.0'),snapshot=saved({dynamic:{enabled:true,endpoint:model}}),input=await request(snapshot,runtime);
-  input.selection.runtime.runtimeSha256='0'.repeat(64);
+  input.selection.runtime={...input.selection.runtime,runtimeSha256:'0'.repeat(64)};
   await assert.rejects(prepareSiteRuntimeSelection(input),error=>error.code==='runtime_changed');
   const malformed=await request(saved(),runtime);
   malformed.catalog=[...runtimeCatalog,{...current,id:'unrelated-profile',version:'1.0.0'}];
