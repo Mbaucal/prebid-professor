@@ -31,6 +31,7 @@ def run(browser, source, mode):
           await new Promise(resolve=>setTimeout(resolve,25));
           const api=window.pbjs.adViewability, descriptor=Object.getOwnPropertyDescriptor(window.pbjs,'adViewability');
           const emitted=[];window.pbjs.onEvent('bidViewable',value=>emitted.push(value));
+          if(window.pbjs.viewability401Qa!==undefined) throw Error('Synthetic audit API leaked into production');
           if(!api || api.protocol!=='ad-viewability-1' || api.prebidVersion!=='11.34.0') throw Error('Missing native protocol');
           if(!Object.isFrozen(api) || descriptor.writable || descriptor.configurable || descriptor.enumerable) throw Error('Mutable public protocol');
           if(mode!=='off' && api.createOwner({siteId:'synthetic-site',firePixels:false,getConsent:()=>({ready:true,epoch:1})})!==null) throw Error('Unsupported browser created an owner');
