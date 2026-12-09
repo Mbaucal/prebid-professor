@@ -315,3 +315,18 @@ test('consent invalidation clears old private admission evidence while allowing 
   assert.deepEqual(h.sends.map(value => value.adId), ['B']);
   assert(!JSON.stringify(api.snapshot()).includes('new-private-native-key'));
 });
+
+test('a bid admitted to an earlier request cannot adopt a newer cycle after native deferred rendering', () => {
+  for (const prior of ['empty', 'viewed']) {
+    const h = harness(), api = h.owner(), position = h.createSlot(), value = h.bid('deferred'); h.response(value);
+    h.request(position, [value], api, true);
+    if (prior === 'empty') h.render(position, {isEmpty: true});
+    else { h.render(position); h.view(position); }
+    h.request(position, [value], api);
+    const f = h.frameFor(position);
+    assert.equal(h.engine.beginRender(f.doc, value, value.adId), null);
+    h.render(position); h.view(position);
+    assert.equal(h.sends.length, 0);
+    assert(api.snapshot().events.some(event => event.reason === 'bid-previously-admitted'));
+  }
+});

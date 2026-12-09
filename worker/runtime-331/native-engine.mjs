@@ -10,7 +10,7 @@ export function createAdViewabilityEngine(deps) {
   const MAX_BIDS = 8192, MAX_SLOTS = 64, MAX_IDS = 128, MAX_EVENTS = 50;
   const index = new Map(), rows = new Set(), bySlot = new WeakMap();
   const tokens = new WeakMap(), requestedEvents = new WeakSet(), renderedEvents = new WeakSet(), viewedEvents = new WeakSet();
-  const seenRequests = new WeakSet(), attemptedBids = new WeakSet();
+  const seenRequests = new WeakSet(), attemptedBids = new WeakSet(), everAdmittedBids = new WeakSet();
   const diagnostics = [], counters = {bidResponses: 0, requests: 0, nativeFrames: 0, notifyAttempts: 0, localEvents: 0, callbackDelegations: 0, availableCallbackDelegations: 0, trackerDelegations: 0, deferredBillingDelegations: 0, interrupted: 0};
   let owner = null, options = null, stopped = false, pubads = null, gptInstalled = false;
   const listeners = [];
@@ -159,7 +159,10 @@ export function createAdViewabilityEngine(deps) {
       for (const id of adIds) {
         if (!text(id)) { valid = false; break; }
         const record = index.get(id), bid = record && weakValue(record.bid);
-        if (record && !record.poisoned && bid && record.identity.adUnitCode === code && equalTuple(bid, record.identity)) admissions.set(id, record);
+        if (record && !record.poisoned && bid && record.identity.adUnitCode === code && equalTuple(bid, record.identity) && !admissions.has(id)) {
+          if (everAdmittedBids.has(bid)) log('bid-previously-admitted', row, record.identity);
+          else { admissions.set(id, record); everAdmittedBids.add(bid); }
+        }
       }
     }
     if (!valid) admissions.clear();
