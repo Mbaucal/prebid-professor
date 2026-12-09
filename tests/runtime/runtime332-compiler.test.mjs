@@ -67,3 +67,11 @@ test('unsupported modes are refused and pinned native module requirements are ex
   }
   assert(prebidRequirements(input,{},'11.33.0').issues.some(issue=>issue.code==='dynamic_floors_native_version'));
 });
+test('case-colliding positions cannot activate a model that would cross-apply across separate refreshes',()=>{
+  const snapshot=site(true);snapshot.units.push({...snapshot.units[1],code:'p1',sort_order:5});
+  const before=structuredClone(snapshot);
+  assert.throws(()=>previewInput(snapshot,descriptor,stamp),/case-insensitive unique ad unit codes/);
+  assert.deepEqual(snapshot,before);
+  const config=JSON.parse(snapshot.config.config_json);config.runtimeControls.dynamicFloors.enabled=false;snapshot.config.config_json=JSON.stringify(config);
+  assert.doesNotThrow(()=>previewInput(snapshot,descriptor,stamp));
+});

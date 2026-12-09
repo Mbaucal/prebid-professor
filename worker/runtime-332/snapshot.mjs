@@ -12,6 +12,14 @@ export function previewInput(snapshot, descriptor, timestamp, takeOver = {enable
   if (clean.runtimeControls) delete clean.runtimeControls.dynamicFloors;
   inherited.config.config_json = JSON.stringify(clean);
   const input = parentInput(inherited, parentDescriptor, timestamp, takeOver, countryTarget);
+  if(dynamicFloors.enabled){
+    const names=new Set();
+    for(const unit of input.core.explicitUnits){
+      const name=unit.id.toLowerCase();
+      if(names.has(name))throw Error('Dynamic floor models require case-insensitive unique ad unit codes.');
+      names.add(name);
+    }
+  }
   input.core.generatorProfileId = descriptor.id;
   input.dynamicFloors = dynamicFloors;
   return input;
