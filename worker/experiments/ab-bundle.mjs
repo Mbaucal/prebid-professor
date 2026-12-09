@@ -289,6 +289,9 @@ const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-outp
   v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'||
   v.runtime.runtimeId==='ad-runtime-3.31.0'&&v.runtime.runtimeVersion==='3.31.0'&&v.runtime.capabilities?.includes('bid-viewability'));
 function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
+  // Mixed original/generated sources belong to the source compatibility gate,
+  // before comparing the generated arm's public runtime format.
+  if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   const a=neutralVersion(A),b=neutralVersion(B);
   const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
