@@ -1,0 +1,70 @@
+// Actual minified React + real local controls handlers. Catalog/native proof are
+// explicit contract fixtures; no hosted authentication or native build claim.
+import assert from 'node:assert/strict';
+import {createInterface} from 'node:readline';
+import {build} from 'esbuild';
+import {createViewabilityControlsStore, controlsApi, fixtureRuntime} from '../tests/support/viewability401-controls-store.mjs';
+import {pinRuntime} from '../worker/runtime/version-pin.mjs';
+
+const origin = 'https://viewability-controls.fixture.invalid';
+let stores;
+function reset() {
+  if (stores) for (const f of Object.values(stores)) f.close();
+  stores = {a: createViewabilityControlsStore(), b: createViewabilityControlsStore({enabled: true})};
+}
+reset();
+const bundle = await build({stdin: {contents: `import {createRoot} from 'react-dom/client';
+import {useState} from 'react';
+import RuntimeControlsPanel from './src/components/RuntimeControlsPanel';
+import './src/dashboard-styles';
+function Fixture(){
+  const[site,setSite]=useState('a');
+  return <main style={{maxWidth:1200,margin:'24px auto'}}>
+    <nav aria-label="Fixture sites"><button onClick={()=>setSite('a')}>Site A</button><button onClick={()=>setSite('b')}>Site B</button></nav>
+    <h1>Fixture Site {site.toUpperCase()}</h1>
+    <RuntimeControlsPanel publisherId={site} onChanged={()=>{(window.__VIEWABILITY_CONTROLS_CHANGED??=[]).push(site);}}/>
+  </main>;
+}
+createRoot(document.getElementById('root')).render(<Fixture/>);`, loader: 'tsx', resolveDir: process.cwd()},
+  bundle: true, write: false, outdir: '.generated/viewability401-controls-fixture', jsx: 'automatic',
+  minify: true, format: 'iife', define: {'process.env.NODE_ENV': '"production"'}});
+globalThis.fetch = () => { throw new Error('Outbound network forbidden in controls fixture.'); };
+console.log(JSON.stringify({ready: true, scope: 'Minified React and actual local controls API with explicit catalog/native proof fixtures'}));
+for await (const line of createInterface({input: process.stdin})) {
+  try {
+    const input = JSON.parse(line), url = new URL(input.path, origin);
+    assert.equal(url.origin, origin);
+    let response;
+    if (url.pathname === '/') {
+      response = new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>', {headers: {'content-type': 'text/html'}});
+    } else if (['/fixture.js', '/fixture.css'].includes(url.pathname)) {
+      const suffix = url.pathname.endsWith('.js') ? '.js' : '.css';
+      response = new Response(bundle.outputFiles.find(file => file.path.endsWith(suffix)).text, {headers: {'content-type': suffix === '.js' ? 'application/javascript' : 'text/css'}});
+    } else if (url.pathname === '/__fixture/reset') {
+      reset(); response = Response.json({ok: true});
+    } else if (url.pathname === '/__fixture/settings') {
+      const body = JSON.parse(input.body), f = stores[body.site]; assert(f, 'Unknown fixture site');
+      const config = f.readConfig();
+      if (body.flags) config.runtimeControls.bidViewability = body.flags;
+      if (body.runtimeSupported !== undefined) config.builtinRuntimeSelection.runtime = body.runtimeSupported
+        ? pinRuntime(fixtureRuntime, {allowPreview: true}) : {...pinRuntime(fixtureRuntime, {allowPreview: true}), runtimeVersion: '3.30.0'};
+      f.writeConfig(config); response = Response.json({ok: true});
+    } else if (url.pathname === '/__fixture/snapshot') {
+      response = Response.json(Object.fromEntries(Object.entries(stores).map(([key, f]) => [key, {
+        flags: f.readConfig().runtimeControls.bidViewability,
+        hardFloor: f.readConfig().runtimeControls.floors.hardFloor,
+        auditCount: f.sqlite.prepare('SELECT COUNT(*) n FROM audit_log').get().n,
+      }])));
+    } else {
+      const match = url.pathname.match(/^\/api\/publishers\/([ab])\/runtime-controls$/);
+      assert(match, 'Unexpected fixture endpoint');
+      const f = stores[match[1]];
+      if (input.method === 'PUT') {
+        const request = controlsApi.withAuthenticatedActor(new Request(url, {method: 'PUT', headers: {'content-type': 'application/json'}, body: input.body}), 'operator@fixture.invalid');
+        response = await controlsApi.updateRuntimeControls(request, f.env, 'audit-site');
+      } else response = await controlsApi.getRuntimeControls(f.env, 'audit-site');
+    }
+    console.log(JSON.stringify({status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()).toString('base64')}));
+  } catch (error) { console.log(JSON.stringify({error: error.message})); }
+}
+for (const f of Object.values(stores)) f.close();

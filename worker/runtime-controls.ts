@@ -1,9 +1,12 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
+import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
+import { bidViewabilityAvailability } from './runtime-331/controls-availability.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
 type RuntimeControls = {
+  bidViewability: { enabled: boolean; firePixels: boolean };
   sticky: {
     bottomAdUnitId: string | null;
     topAdUnitId: string | null;
@@ -92,6 +95,7 @@ function controlsFromConfig(config: JsonRecord, adUnitCodes: string[]): RuntimeC
   const defaultBottom = adUnitCodes.includes('Sticky') ? 'Sticky' : null;
 
   return {
+    bidViewability: readSavedBidViewability(runtime.bidViewability).settings,
     sticky: {
       bottomAdUnitId: Object.hasOwn(sticky,'bottomAdUnitId') ? nullableString(sticky.bottomAdUnitId) : defaultBottom,
       topAdUnitId: nullableString(sticky.topAdUnitId),
@@ -162,6 +166,11 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   const stickyInput = isRecord(body.sticky) ? body.sticky : {};
   const floorsInput = isRecord(body.floors) ? body.floors : {};
   const outputInput = isRecord(body.output) ? body.output : {};
+  let bidViewability: RuntimeControls['bidViewability'];
+  try { bidViewability = normalizeBidViewability(body.bidViewability); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Bid viewability settings are invalid.', 422);
+  }
 
   const bottomAdUnitId = nullableString(stickyInput.bottomAdUnitId);
   const topAdUnitId = nullableString(stickyInput.topAdUnitId);
@@ -191,6 +200,7 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   if (rules instanceof Response) return rules;
 
   return {
+    bidViewability,
     sticky: {
       bottomAdUnitId,
       topAdUnitId,
@@ -210,13 +220,14 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   };
 }
 
-async function buildPayload(db: D1Database, siteId: string, config: JsonRecord) {
+async function buildPayload(db: D1Database, siteId: string, config: JsonRecord, builds?: R2Bucket) {
   const references = await loadReferenceData(db, siteId);
   return {
     ok: true,
     bottomManagedByPositions: Boolean(config.builtinRuntimeSelection),
     unsupportedStickyControls: Boolean(config.builtinRuntimeSelection),
     controls: controlsFromConfig(config, references.adUnits.map((unit) => unit.code)),
+    bidViewabilityAvailability: await bidViewabilityAvailability({DB: db, BUILDS: builds}, siteId, config),
     ...references,
     floorRuleSchema: {
       delimiter: '|',
@@ -235,7 +246,7 @@ export async function getRuntimeControls(env: DatabaseEnv, siteId: string): Prom
   if (!(await siteExists(env.DB, siteId))) return apiError('Site not found.', 404);
   const row = await readConfig(env.DB, siteId);
   if (!row) return apiError('Publisher config was not found.', 404);
-  return json(await buildPayload(env.DB, siteId, parseConfig(row.config_json)));
+  return json(await buildPayload(env.DB, siteId, parseConfig(row.config_json), env.BUILDS));
 }
 
 export async function updateRuntimeControls(
@@ -259,10 +270,13 @@ export async function updateRuntimeControls(
   const config = parseConfig(row.config_json);
   const references = await loadReferenceData(env.DB, siteId);
   const previous = controlsFromConfig(config, references.adUnits.map((unit) => unit.code));
+  const requestedViewability = Object.hasOwn(body, 'bidViewability');
   // Versioned sites use the ad-unit editor as the sole owner of bottom Sticky.
-  const input = config.builtinRuntimeSelection ? { ...body, sticky: {
-    ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
-  } } : body;
+  const input = { ...body, bidViewability: requestedViewability ? body.bidViewability : undefined,
+    ...(config.builtinRuntimeSelection ? {sticky: {
+      ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
+    }} : {}),
+  };
   const controls = validateControls(input, new Set(references.adUnits.map((unit) => unit.code)));
   if (controls instanceof Response) return controls;
   if (config.builtinRuntimeSelection && (
@@ -272,8 +286,23 @@ export async function updateRuntimeControls(
     return apiError('The selected built-in script does not support Top sticky or close-button portal. Use Bottom Sticky under Ad units → Display & loading. Existing saved values are kept; remove an unsupported setting explicitly before Generate.', 422);
   }
 
+  const savedRuntimeControls = isRecord(config.runtimeControls) ? config.runtimeControls : {};
+  const savedViewability = readSavedBidViewability(savedRuntimeControls.bidViewability);
+  const activatesFeedback = requestedViewability && controls.bidViewability.enabled && (
+    !previous.bidViewability.enabled || (controls.bidViewability.firePixels && !previous.bidViewability.firePixels)
+    || savedViewability.validationIssue !== null
+  );
+  const legacyControls = {sticky: controls.sticky, floors: controls.floors, output: controls.output};
+  // Older callers cannot erase flags they did not read. A saved incompatible ON
+  // stays visible for explicit recovery; every new activation needs byte proof.
+  const nextRuntimeControls = {...savedRuntimeControls, ...(requestedViewability ? controls : legacyControls)};
+  if (activatesFeedback) {
+    const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls});
+    if (!available.eligible) return apiError(available.reason || 'Bid viewability feedback is unavailable for this script and build.', 422);
+  }
   // Preserve versioned position/TakeOver options owned by the ad-unit editor.
-  config.runtimeControls = { ...(isRecord(config.runtimeControls)?config.runtimeControls:{}), ...controls };
+  config.runtimeControls = nextRuntimeControls;
+  const auditControls = requestedViewability ? controls : {...controls, bidViewability: previous.bidViewability};
   const actor = getActor(request);
   const now = new Date().toISOString();
 
@@ -291,7 +320,7 @@ export async function updateRuntimeControls(
           actor,
           siteId,
           siteId,
-          JSON.stringify({ previous, next: controls }),
+          JSON.stringify({ previous, next: auditControls }),
           now,
         ),
     ]);
@@ -304,5 +333,5 @@ export async function updateRuntimeControls(
     );
   }
 
-  return json(await buildPayload(env.DB, siteId, config));
+  return json(await buildPayload(env.DB, siteId, config, env.BUILDS));
 }
