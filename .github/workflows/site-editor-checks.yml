@@ -110,6 +110,8 @@ jobs:
         run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*330*.test.mjs tests/runtime/neutral*.test.mjs
       - name: Opt-in viewability controls, dispatch, exact artifact and immutable A/B boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/viewability401*.test.mjs tests/runtime/runtime331*.test.mjs
+      - name: Dynamic floor model controls, immutable snapshots, currency-safe cache and saved A/B provenance
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime332*.test.mjs tests/runtime/dynamic399*.test.mjs tests/runtime/configuration-error-dynamic-floors.test.mjs
       - name: Adaptive timeout policy, native watchdog, MAIN and isolated TEST package boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/adaptive-auction-timeout-qa.test.mjs tests/runtime/adaptive-auction-timeout-readiness-qa.test.mjs tests/runtime/adaptive-timeout-integration.test.mjs
       - name: Verify audited 3.22.x composition, lazy auction ownership and immutable history
@@ -144,6 +146,8 @@ jobs:
         run: python scripts/verify-adaptive-timeout-ui.py
       - name: Neutral A/B version identity, loading, refusal and retry on desktop and mobile
         run: python scripts/verify-neutral-ab-ui.py
+      - name: Dynamic floor controls, passive diagnostics and A/B save/download recovery
+        run: python scripts/verify-dynamic399-controls.py && python scripts/verify-dynamic399-debug.py && python scripts/verify-dynamic-floors-ab-ui.py
       - name: Optional viewability controls and passive Debug recovery on desktop and narrow screens
         run: python scripts/verify-viewability401-controls.py && python scripts/verify-viewability401-debug.py
       - name: Size-map and runtime-control editing, errors and recovery
@@ -194,6 +198,9 @@ jobs:
         with:
           name: site-editor-evidence
           path: |
+            .generated/dynamic399-controls-evidence/**
+            .generated/dynamic399-debug-evidence/**
+            .generated/dynamic-floors-ab-ui/**
             .generated/viewability401-controls-evidence/**
             .generated/viewability401-debug-evidence/**
             .generated/neutral-ab-ui/**
@@ -321,6 +328,21 @@ jobs:
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-off --feedback off
           python scripts/verify-runtime331-browser.py .generated/runtime331-browser-off
           python tests/runtime/viewability401-generated-browser.py --on .generated/runtime331-browser-on --off .generated/runtime331-browser-off --out .generated/viewability401-qa/generated
+      - name: Dynamic floors on both exact native pins with original adapter wire and isolated auctions
+        run: |
+          python scripts/verify-runtime332-native.py --stock-matrix --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --controller worker/runtime-332/browser-dynamic-floors.mjs --out ".generated/runtime332-native-${{ matrix.prebid }}.json"
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime332-browser-${{ matrix.prebid }}" --dynamic on --feedback off
+          python scripts/verify-runtime332-native.py --stock-matrix --fixtures ".generated/runtime332-browser-${{ matrix.prebid }}" --out ".generated/runtime332-browser-${{ matrix.prebid }}/native-results.json"
+      - name: Dynamic floors with approved feedback SDK, cached FX boundary and OFF parity
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime332-browser-on --dynamic on --feedback on
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime332-browser-off --dynamic off --feedback on
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --out .generated/runtime332-browser-on/native-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-off --out .generated/runtime332-browser-off/native-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --control missing-conversion --out .generated/runtime332-browser-on/missing-conversion-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --control valid-conversion --out .generated/runtime332-browser-on/valid-conversion-results.json
+          python tests/runtime/runtime332-native-cache.py --out .generated/runtime332-native-cache.json
       - name: Local adaptive timeout, actual native timeout and matching watchdog with synthetic demand
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-adaptive-timeout-qa.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
@@ -330,6 +352,9 @@ jobs:
         with:
           name: bid-cache-prebid-${{ matrix.prebid }}
           path: |
+            .generated/runtime332-native-*.json
+            .generated/runtime332-browser-*/manifest.json
+            .generated/runtime332-browser-*/*results.json
             .generated/viewability401-native-build/production/manifest.json
             .generated/viewability401-native-build/audit/manifest.json
             .generated/viewability401-qa/**

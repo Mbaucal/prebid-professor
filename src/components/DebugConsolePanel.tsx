@@ -1,3 +1,4 @@
+import {dynamicFloorsInspectCommand} from '../debug/dynamic-floors-inspect.mjs';
 import {contextualSignalsInspectCommand} from '../debug/contextual-signals-inspect.mjs';
 import { bidViewabilityInspectCommand } from '../debug/bid-viewability-inspect.mjs';
 import { experimentInspectCommand } from '../debug/experiment-inspect.mjs';
@@ -771,6 +772,14 @@ function buildCommands(scope: DebugScope): DebugCommand[] {
       description: 'Inspect computed and inline CSS min-height, actual slot and iframe dimensions, parent spacing, hidden elements and duplicate IDs. A reserved height is not a creative size limit. Reads the selected ad unit or all positions, independently of bidder.',
       code: slotHeightInspectCommand(scope),
       bidderScope: 'all',
+    },
+    {
+      id: 'dynamic-floors',
+      category: 'Runtime',
+      title: 'Dynamic floor model inspect',
+      description: 'Read the accepted model version, manual fallback and bounded per-auction floor sources. Does not fetch a model, change prices or start requests. Local evidence does not prove SSP acceptance or revenue.',
+      code: dynamicFloorsInspectCommand,
+      scope: 'page',
     },
     {
       id: 'bid-viewability',

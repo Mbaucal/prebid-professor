@@ -15,6 +15,19 @@ function execute(owner, extra = {}) {
 }
 const owner = snapshot => ({value: Object.freeze({protocol: 'ad-viewability-runtime-1', runtimeVersion: '3.31.0', snapshot})});
 
+test('the inherited protocol accepts exact 3.31 and 3.32 diagnostics without trusting future versions', () => {
+  let calls = 0;
+  const snapshot = () => { calls++; return {schemaVersion: 1, enabled: true, phase: 'observing'}; };
+  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.32.1', '3.32.0-preview']) {
+    const output = execute({value: {protocol: 'ad-viewability-runtime-1', runtimeVersion, snapshot}});
+    const supported = runtimeVersion === '3.31.0' || runtimeVersion === '3.32.0';
+    assert.equal(output.report.status, supported ? 'available' : 'unavailable');
+    assert.equal(output.report.runtimeVersion, supported ? runtimeVersion : null);
+    assert.deepEqual(output.effects, []);
+  }
+  assert.equal(calls, 2);
+});
+
 test('inspect requires the exact owned protocol and never invokes global/protocol/snapshot getters', () => {
   let calls = 0;
   const getter = () => { calls++; throw Error(secret); };

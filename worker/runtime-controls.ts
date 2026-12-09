@@ -1,12 +1,15 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
 import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
-import { bidViewabilityAvailability } from './runtime-331/controls-availability.mjs';
+import { bidViewabilityAvailability } from './runtime-332/controls-availability.mjs';
+import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
+import { dynamicFloorsAvailability } from './runtime-332/dynamic-availability.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
 type RuntimeControls = {
   bidViewability: { enabled: boolean; firePixels: boolean };
+  dynamicFloors: { enabled: boolean; endpoint: string };
   sticky: {
     bottomAdUnitId: string | null;
     topAdUnitId: string | null;
@@ -96,6 +99,7 @@ function controlsFromConfig(config: JsonRecord, adUnitCodes: string[]): RuntimeC
 
   return {
     bidViewability: readSavedBidViewability(runtime.bidViewability).settings,
+    dynamicFloors: readSavedDynamicFloors(runtime.dynamicFloors).settings,
     sticky: {
       bottomAdUnitId: Object.hasOwn(sticky,'bottomAdUnitId') ? nullableString(sticky.bottomAdUnitId) : defaultBottom,
       topAdUnitId: nullableString(sticky.topAdUnitId),
@@ -167,9 +171,14 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   const floorsInput = isRecord(body.floors) ? body.floors : {};
   const outputInput = isRecord(body.output) ? body.output : {};
   let bidViewability: RuntimeControls['bidViewability'];
+  let dynamicFloors: RuntimeControls['dynamicFloors'];
   try { bidViewability = normalizeBidViewability(body.bidViewability); }
   catch (error) {
     return apiError(error instanceof Error ? error.message : 'Bid viewability settings are invalid.', 422);
+  }
+  try { dynamicFloors = normalizeDynamicFloors(body.dynamicFloors); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Dynamic floor settings are invalid.', 422);
   }
 
   const bottomAdUnitId = nullableString(stickyInput.bottomAdUnitId);
@@ -188,6 +197,12 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   if (!/^[A-Z]{3}$/.test(currency)) {
     return apiError('Floor currency must be a three-letter ISO currency code.', 422);
   }
+  if (dynamicFloors.enabled && floorsInput.enabled !== true) {
+    return apiError('Enable manual floors before enabling a dynamic floor model.', 422);
+  }
+  if (dynamicFloors.enabled && !['EUR', 'USD'].includes(currency)) {
+    return apiError('Dynamic floor models require manual floors in EUR or USD.', 422);
+  }
 
   const hardFloor = Number(floorsInput.hardFloor ?? 0);
   if (!Number.isFinite(hardFloor) || hardFloor < 0 || hardFloor > 1000) {
@@ -201,6 +216,7 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
 
   return {
     bidViewability,
+    dynamicFloors,
     sticky: {
       bottomAdUnitId,
       topAdUnitId,
@@ -228,6 +244,8 @@ async function buildPayload(db: D1Database, siteId: string, config: JsonRecord, 
     unsupportedStickyControls: Boolean(config.builtinRuntimeSelection),
     controls: controlsFromConfig(config, references.adUnits.map((unit) => unit.code)),
     bidViewabilityAvailability: await bidViewabilityAvailability({DB: db, BUILDS: builds}, siteId, config),
+    dynamicFloorsAvailability: await dynamicFloorsAvailability({DB: db, BUILDS: builds}, siteId, config),
+    dynamicFloorsValidationIssue: readSavedDynamicFloors(isRecord(config.runtimeControls) ? config.runtimeControls.dynamicFloors : undefined).validationIssue,
     ...references,
     floorRuleSchema: {
       delimiter: '|',
@@ -271,8 +289,10 @@ export async function updateRuntimeControls(
   const references = await loadReferenceData(env.DB, siteId);
   const previous = controlsFromConfig(config, references.adUnits.map((unit) => unit.code));
   const requestedViewability = Object.hasOwn(body, 'bidViewability');
+  const requestedDynamicFloors = Object.hasOwn(body, 'dynamicFloors');
   // Versioned sites use the ad-unit editor as the sole owner of bottom Sticky.
   const input = { ...body, bidViewability: requestedViewability ? body.bidViewability : undefined,
+    dynamicFloors: requestedDynamicFloors ? body.dynamicFloors : undefined,
     ...(config.builtinRuntimeSelection ? {sticky: {
       ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
     }} : {}),
@@ -295,14 +315,29 @@ export async function updateRuntimeControls(
   const legacyControls = {sticky: controls.sticky, floors: controls.floors, output: controls.output};
   // Older callers cannot erase flags they did not read. A saved incompatible ON
   // stays visible for explicit recovery; every new activation needs byte proof.
-  const nextRuntimeControls = {...savedRuntimeControls, ...(requestedViewability ? controls : legacyControls)};
+  const nextRuntimeControls = {...savedRuntimeControls, ...legacyControls,
+    ...(requestedViewability ? {bidViewability: controls.bidViewability} : {}),
+    ...(requestedDynamicFloors ? {dynamicFloors: controls.dynamicFloors} : {}),
+  };
   if (activatesFeedback) {
     const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
     if (!available.eligible) return apiError(available.reason || 'Bid viewability feedback is unavailable for this script and build.', 422);
   }
+  const savedDynamicFloors = readSavedDynamicFloors(savedRuntimeControls.dynamicFloors);
+  const activatesDynamicFloors = requestedDynamicFloors && controls.dynamicFloors.enabled && (
+    !previous.dynamicFloors.enabled || controls.dynamicFloors.endpoint !== previous.dynamicFloors.endpoint
+    || savedDynamicFloors.validationIssue !== null
+  );
+  if (activatesDynamicFloors) {
+    const available = await dynamicFloorsAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
+    if (!available.eligible) return apiError(available.reason || 'Dynamic floor models are unavailable for this script and build.', 422);
+  }
   // Preserve versioned position/TakeOver options owned by the ad-unit editor.
   config.runtimeControls = nextRuntimeControls;
-  const auditControls = requestedViewability ? controls : {...controls, bidViewability: previous.bidViewability};
+  const auditControls = {...controls,
+    bidViewability: requestedViewability ? controls.bidViewability : previous.bidViewability,
+    dynamicFloors: requestedDynamicFloors ? controls.dynamicFloors : previous.dynamicFloors,
+  };
   const actor = getActor(request);
   const now = new Date().toISOString();
 
