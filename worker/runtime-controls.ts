@@ -1,7 +1,7 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
 import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
-import { bidViewabilityAvailability } from './runtime-331/controls-availability.mjs';
+import { bidViewabilityAvailability } from './runtime-332/controls-availability.mjs';
 import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
 import { dynamicFloorsAvailability } from './runtime-332/dynamic-availability.mjs';
 
