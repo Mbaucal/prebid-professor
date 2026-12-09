@@ -1,5 +1,6 @@
 import { requireBidderAccounts } from './site-runtime/bidder-account-settings.mjs';
 import {requireAdaptiveTimeoutRuntime} from '../shared/auction-timeout/settings.mjs';
+import {requireDynamicFloorsRuntime} from './runtime-332/settings-guard.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -34,6 +35,7 @@ export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   requireBidderAccounts(snapshot, runtime);
   const config = JSON.parse(snapshot.config.config_json);
   requireAdaptiveTimeoutRuntime(config,runtime);
+  requireDynamicFloorsRuntime(config,runtime);
   for (const row of snapshot.bidders ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder ${row.bidder}.params`);
   for (const row of snapshot.overrides ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder override ${row.bidder}/${row.scope_key}.params`);
   assertCompilerStrings(config.userSync, 'User IDs');

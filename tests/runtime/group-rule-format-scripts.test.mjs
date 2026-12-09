@@ -67,7 +67,7 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
 
 test('the help text names every listed script and 3.22.0 explicitly, never "and later"', () => {
   const text = groupRuleFormatText();
-  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0 and 3.31.0, Default, ATF and BTF conditions apply only to those formats; '
+  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.31.0 and 3.32.0, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
 });

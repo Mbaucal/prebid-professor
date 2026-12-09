@@ -45,11 +45,12 @@ export function inspectBidViewability() {
       'The page protocol is a collision contract, not an authentication boundary.']};
   const owner = own(window, '__AD_VIEWABILITY');
   const read = own(owner, 'snapshot');
-  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && own(owner, 'runtimeVersion') === '3.31.0' && typeof read === 'function') {
+  const runtimeVersion = own(owner, 'runtimeVersion');
+  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && ['3.31.0', '3.32.0'].includes(runtimeVersion) && typeof read === 'function') {
     try {
       const snapshot = Reflect.apply(read, owner, []);
       if (own(snapshot, 'schemaVersion') === 1) {
-        report.status = 'available'; report.runtimeVersion = '3.31.0';
+        report.status = 'available'; report.runtimeVersion = runtimeVersion;
         for (const key of ['enabled', 'available', 'firePixels']) report[key] = bool(own(snapshot, key));
         report.phase = choice(own(snapshot, 'phase'), ['waiting', 'disabled', 'module-unavailable', 'observing', 'stopped']);
         report.events = list(own(snapshot, 'events'), value => event(value, false));
