@@ -25,7 +25,7 @@ CACHE_SETUP = r'''() => {
  const f=fixture,pb=pbjs,slot={},owned={pos:0,slot,path:'/123/site/P1',id:'P1',mode:'auto',custom:null,gpid:'publisher:P1',mcm:false};
  f.raw={};f.rawRejected=[];pb.onEvent('bidRejected',bid=>f.rawRejected.push(bid));
  f.cache=createNativeFloorCache(window,{version:'3.32.0',defaultEnabled:true,maxAgeSeconds:120,positions:[['P1',true]]},
-  {sizes:()=>[[300,250]],currentAllows:()=>true,floorsRequired:true,floorOwnedBidders:[],placementContext:()=>owned});
+  {sizes:()=>[[300,250]],currentAllows:()=>true,floorsRequired:true,floorCurrency:'EUR',floorOwnedBidders:[],placementContext:()=>owned});
  f.cache.install(pb);f.cache.consent(true,1);
  f.startCache=(id,floor,prices,currency='EUR')=>{
   const units=[f.unit('P1',floor,id)];f.offers[id]={prices,currency};
@@ -136,7 +136,7 @@ def run(browser, sdk, cache, name):
                   old['auctionId'] == a and old['originalCurrency'] == currency and old['originalCpm'] == first_bid)
             if name == 'lowers-current-floor':
                 check(row, 'unused valid native bid can compete under lower current floor',
-                      state['accepted'] and state['quote']['floor'] == 1 and old['adId'] in state['targeting'].get('hb_adid', ''))
+                      state['accepted'] and state['quote']['floor'] == 1 and old['adId'] in state['targeting'].get('hb_adid_openx', ''))
             elif name == 'converted-boundary':
                 # Price Floors enforcement compares native converted/rounded
                 # CPM. A cached quote must not bypass that same effective floor.
