@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +21,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
+      - name: Verify revision rejection and recovery guards
+        run: node --test tests/runtime/ci-revision.test.mjs
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
