@@ -46,7 +46,8 @@ export function compileRuntime333(input){
     const setup=factory+'\n  var _adKeywordGate=createKeywordPrebidGate(window,'+literal(settings)+`,{
     restrict:function(){if(_adReady&&typeof _adReady.keywordDiscard==='function')_adReady.keywordDiscard();},
     automatic:function(slot){var id=slot&&slot.getSlotElementId&&slot.getSlotElementId();return !!(id&&_adRefreshPending[id]===slot);},
-    cancelAutomatic:function(slot){var id=slot&&slot.getSlotElementId&&slot.getSlotElementId();if(id&&_adRefreshPending[id]===slot)delete _adRefreshPending[id];if(_gamReporting)_gamReporting.discard([slot]);}
+    cancelAutomatic:function(slot){var id=slot&&slot.getSlotElementId&&slot.getSlotElementId();if(id&&_adRefreshPending[id]===slot)delete _adRefreshPending[id];if(_gamReporting)_gamReporting.discard([slot]);if(id===STICKY_TARGET_ID)adKeywordRestoreStickyRetry();},
+    sent:function(slot){if(slot&&slot.getSlotElementId&&slot.getSlotElementId()===STICKY_TARGET_ID)_sticky.keywordRetryDelayMs=null;}
   });
   try{if(!Object.prototype.hasOwnProperty.call(window,'__AD_KEYWORD_GATE'))Object.defineProperty(window,'__AD_KEYWORD_GATE',{value:Object.freeze({snapshot:_adKeywordGate.snapshot}),writable:false,configurable:false});}catch(_){}
 `;
@@ -83,6 +84,30 @@ export function compileRuntime333(input){
     // Do not schedule an expired-cache replacement auction for the promo path.
     source=once(source,'      if (!retried && expired.length && options.unit) {','      if (!keywordBypass && !retried && expired.length && options.unit) {');
     source=once(source,'  function tryRefresh(id, slot, minGapSec){\n','  function tryRefresh(id, slot, minGapSec){\n  if(_adKeywordGate.pauseRefresh())return;\n');
+    // Empty Sticky has a one-shot retry rather than the filled recurring timer.
+    // Park that SAME step while paused; never consume retryIdx/gap deferrals.
+    // A hidden-page resume can carry d=1ms, so park at the original step delay.
+    source=once(source,'function scheduleStickyEmptyRetryDelay(delayMs){',`function adKeywordStickyRetryDelay(fallback){
+  var index=Math.max(0,Number(_sticky.retryIdx||1)-1),saved=Number(STICKY_EMPTY_RETRY_DELAYS[index]);
+  var rule=getAdUnitRefreshRule(STICKY_TARGET_ID),cadence=Math.max(Number(rule&&rule.minSeconds||30),Number(rule&&rule.minGapSeconds||0))*1000;
+  return Math.max(1000,Number.isFinite(cadence)&&cadence>0?cadence:30000,Number.isFinite(saved)&&saved>0?saved:Number(fallback)||30000);
+}
+function adKeywordRestoreStickyRetry(){
+  if(_sticky.closed||!(_sticky.keywordRetryDelayMs>0)||_sticky.emptyTimer||_sticky.emptyRemainingMs!=null)return;
+  var delay=adKeywordStickyRetryDelay(_sticky.keywordRetryDelayMs);
+  if(pageActive())scheduleStickyEmptyRetryDelay(delay);else _sticky.emptyRemainingMs=delay;
+}
+function scheduleStickyEmptyRetryDelay(delayMs){`);
+    source=once(source,"    log('[STICKY] empty-retry after', d,'ms');\n    tryRefresh(STICKY_TARGET_ID, slot, 0);\n    adDeferStickyEmptyRetry();",`    if(_adKeywordGate.pauseRefresh()){
+      scheduleStickyEmptyRetryDelay(adKeywordStickyRetryDelay(d));return;
+    }
+    _sticky.keywordRetryDelayMs=adKeywordStickyRetryDelay(d);
+    log('[STICKY] empty-retry after', d,'ms');
+    var keywordRetryQueued=tryRefresh(STICKY_TARGET_ID, slot, 0)===true;
+    if(!keywordRetryQueued&&_adKeywordGate.pauseRefresh()){
+      scheduleStickyEmptyRetryDelay(adKeywordStickyRetryDelay(d));return;
+    }
+    adDeferStickyEmptyRetry();`);
     // A queued automatic opportunity is checked before cap/schedule counters.
     source=once(source,'          var countedRefreshes=[],previousSendTimes=[];',
       '          allow=_adKeywordGate.filterAutomatic(allow);\n          if(!allow.length)return;\n          if(!_adKeywordGate.prepare(pa,allow,false))return;\n          var countedRefreshes=[],previousSendTimes=[];');
@@ -112,7 +137,9 @@ export function compileRuntime333(input){
           keywordOwned.forEach(function(slot){var values=clearValues();var s=state(slot);if(s.sent>1)values.refresh_policy='gam_only';set(slot,values);});
         }
         if(!config.keywordGate.prepare(service,keywordOwned,true))return config.keywordGate.blocked;
-        return original.call(service,finalList,finalOptions);
+        var keywordNativeResult=original.call(service,finalList,finalOptions);
+        config.keywordGate.sent(keywordOwned);
+        return keywordNativeResult;
       };
       var result = pageRequestMarker ? pageRequestMarker.dispatch(keywordNative,service,list,options) : keywordNative.call(service, list, options);
       if(config.keywordGate&&result===config.keywordGate.blocked){

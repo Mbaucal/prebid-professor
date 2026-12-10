@@ -72,7 +72,7 @@ export function createKeywordPrebidGate(win, settings, options) {
     var state = current(), ok = state.valid;
     try {
       if (state.matched && settings.pauseRefresh !== false && (list || []).some(function(slot){return activeAutomatic.has(slot);})) {
-        count('pausedRefreshes'); (list || []).forEach(cancel); ok = false;
+        count('pausedRefreshes'); ok = false;
       }
       if (ok) {
         if (state.matched && options.restrict) options.restrict();
@@ -86,13 +86,17 @@ export function createKeywordPrebidGate(win, settings, options) {
         if (!latest.valid || latest.matched !== state.matched || JSON.stringify(latest.values) !== JSON.stringify(state.values)) ok = false;
       }
     } catch (_) { ok = false; }
-    if (final || !ok) (list || []).forEach(function(slot){activeAutomatic.delete(slot);});
+    if (final || !ok) (list || []).forEach(function(slot){
+      if(!ok && activeAutomatic.has(slot))cancel(slot);
+      activeAutomatic.delete(slot);
+    });
     if (!ok) { count('blockedDispatches'); last = 'dispatch-blocked'; }
     return ok;
   }
   return {
     blocked:blocked, matches:matches, pauseRefresh:pauseRefresh, filterAutomatic:filterAutomatic, prepare:prepare,
     revision:function(){current();return revision;},
+    sent:function(list){(list||[]).forEach(function(slot){try{if(options.sent)options.sent(slot);}catch(_){}});},
     bypass:function(){count('bypasses');}, discard:function(){count('discarded');},
     snapshot:function(){
       var state = current();
