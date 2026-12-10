@@ -8,7 +8,7 @@ import test from 'node:test';
 
 const root=resolve(import.meta.dirname,'../..');
 const vendor=resolve(root,'vendor/prebid/ad-viewability-11.34.0-1');
-const nativeCases=['off','normal','missing','matched','matched-array','matched-refresh','warm-cache','late-match','late-refresh','late-reporting','resume-normal','pending-cmp','takeover','uncached'];
+const nativeCases=['off','normal','missing','matched','matched-array','matched-refresh','warm-cache','late-match','late-refresh','late-reporting','resume-normal','pending-cmp','takeover','uncached','sticky-empty-resume'];
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 test('keyword gate native fixture retains the checked upstream SDK and real adapters',async()=>{

@@ -63,6 +63,35 @@ def no_bid_targeting(row):
     return all(not any(key.startswith('hb_') and value for key, value in fields.items()) for fields in slot_fields(row))
 
 
+def sticky_empty_resume(page, result):
+    """An empty Sticky's one-shot retry must survive a paused opportunity."""
+    def sticky_requests():
+        return [row for row in result['gamWire'] if 'Sticky' in row['slots']]
+    initial = sticky_requests()
+    require(result, 'empty Sticky made exactly one initial real GAM request', len(initial) == 1)
+    require(result, 'empty Sticky initial request starts at refresh count zero', initial[0]['slots']['Sticky'].get('refresh_count') == ['0'])
+    before_native = page.evaluate('__native.filter(row=>row.code==="Sticky").length')
+    require(result, 'empty Sticky initial request used actual native adapters', before_native == 2)
+    before_wire = len(result['wire'])
+    page.evaluate("window.__phase='sticky-paused';window.adsKeywords.control_mode='promo'")
+    # Cross two stock30s empty-retry deadlines. A refused opportunity must not
+    # spend the sole configured retry step or convert it to a forced request.
+    advance(page, 65000)
+    require(result, 'matching pause issues no additional empty Sticky GAM request', len(sticky_requests()) == 1)
+    require(result, 'matching pause starts no new bidder demand', len(result['wire']) == before_wire
+            and page.evaluate('__native.filter(row=>row.code==="Sticky").length') == before_native)
+    page.evaluate("window.__phase='sticky-resumed';window.adsKeywords.control_mode='regular'")
+    advance(page, 35000)
+    resumed = [row for row in sticky_requests() if row['phase'] == 'sticky-resumed']
+    require(result, 'empty Sticky resumes at its next existing natural retry', len(resumed) == 1)
+    require(result, 'paused empty retry did not consume a reporting refresh count', resumed[0]['slots']['Sticky'].get('refresh_count') == ['1'])
+    native = page.evaluate('__native.filter(row=>row.code==="Sticky"&&row.phase==="sticky-resumed")')
+    require(result, 'resumed empty Sticky makes fresh native demand through both adapters',
+            len(native) == 2 and {row['bidder'] for row in native} == {'openx', 'pubmatic'})
+    require(result, 'empty Sticky resumes without stale promo targeting', all(fields.get('control_mode') == ['regular']
+            for row in resumed for fields in slot_fields(row)))
+
+
 def run(browser, fixture, gpt, program, case):
     manifest, read = fixture
     variant = {'off': 'off', 'matched-refresh': 'refresh', 'takeover': 'takeover', 'uncached': 'uncached'}.get(case, 'pause')
@@ -166,6 +195,13 @@ def run(browser, fixture, gpt, program, case):
             page.evaluate("window.__phase='initial';__setConsent(true)")
             advance(page, 2500)
             require(result, 'initial owned GPT request executes with real pinned GPT', bool(result['gamWire']))
+            if case == 'sticky-empty-resume':
+                sticky_empty_resume(page, result)
+                result['state'] = page.evaluate('''()=>({native:__native,dispatch:__dispatch,gate:window.__AD_KEYWORD_GATE?.snapshot(),
+                    cache:window.__AD_BID_CACHE?.snapshot(),readiness:window.__AD_READINESS?.snapshot()})''')
+                require(result, 'empty Sticky recovery has no browser execution error', not result['errors'])
+                result['passed'] = True
+                return result
             if case == 'warm-cache':
                 require(result, 'warm control has native unused bids available', page.evaluate('window.__AD_BID_CACHE?.snapshot().trackedBids||0') > 0)
                 page.evaluate("""()=>{window.__phase='warm-promo';window.adsKeywords.control_mode='promo';
@@ -272,7 +308,7 @@ def main():
     parser.add_argument('--fixtures', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--case', action='append', choices=['off', 'normal', 'missing', 'matched', 'matched-array', 'matched-refresh',
-        'warm-cache', 'late-match', 'late-refresh', 'late-reporting', 'resume-normal', 'pending-cmp', 'takeover', 'uncached'])
+        'warm-cache', 'late-match', 'late-refresh', 'late-reporting', 'resume-normal', 'pending-cmp', 'takeover', 'uncached', 'sticky-empty-resume'])
     parser.add_argument('--program', choices=['ads.js', 'ads.min.js'])
     args = parser.parse_args()
     manifest = json.loads((args.fixtures / 'manifest.json').read_text())
@@ -298,7 +334,7 @@ def main():
         try:
             for program in ([args.program] if args.program else ['ads.js', 'ads.min.js']):
                 for case in (args.case or ['off', 'normal', 'missing', 'matched', 'matched-array', 'matched-refresh', 'warm-cache',
-                    'late-match', 'late-refresh', 'late-reporting', 'resume-normal', 'pending-cmp', 'takeover', 'uncached']):
+                    'late-match', 'late-refresh', 'late-reporting', 'resume-normal', 'pending-cmp', 'takeover', 'uncached', 'sticky-empty-resume']):
                     row = run(browser, (manifest, read), gpt, program, case)
                     report['cases'].append(row)
                     print(json.dumps({'program': program, 'case': case, 'passed': row['passed'], 'failure': row.get('failure')}), flush=True)

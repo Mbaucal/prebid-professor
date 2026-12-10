@@ -36,7 +36,7 @@ function targeting() {
   return {setTargeting(key, value) {data.set(key, [].concat(value));}, clearTargeting(key) {data.delete(key);},
     getTargeting(key) {return (data.get(key) || []).slice();}, getTargetingKeys() {return [...data.keys()];}};
 }
-function page({mode = 'promo', retryDelay = 5000} = {}) {
+function page({mode = 'promo', retryDelay = 5000, refreshEnabled = true} = {}) {
   let time = 1_000_000, id = 0, active = true, callbacks = 0;
   const timers = new Map(), opportunities = [], slot = {...targeting(), getSlotElementId: () => 'Sticky', setConfig() {}}, service = targeting();
   const sticky = {closed: false, everFilled: false, retryIdx: 0}, pending = {}, counts = {},
@@ -50,8 +50,8 @@ function page({mode = 'promo', retryDelay = 5000} = {}) {
     now: () => time, pageActive: () => active, log() {},
     setTimeout(fn, delay) {timers.set(++id, {at: time + Number(delay), fn}); return id;},
     clearTimeout(token) {timers.delete(token);},
-    getAdUnitRefreshRule: () => ({enabled: true, minSeconds: 30, minGapSeconds: 0, maxRefreshes: 20}),
-    canRefreshSlotNow: () => ({ok: true}), scheduleRefreshGuardRetry() {}, slotHasCurrentViewportSizes: () => true,
+    getAdUnitRefreshRule: () => ({enabled: refreshEnabled, minSeconds: 30, minGapSeconds: 0, maxRefreshes: 20}),
+    canRefreshSlotNow: () => ({ok: refreshEnabled, reason: 'refresh disabled'}), scheduleRefreshGuardRetry() {}, slotHasCurrentViewportSizes: () => true,
     _gamReporting: {discard() {diagnostics.discarded++;}, plan() {diagnostics.planned++;}},
     _adReady: {keywordDiscard() {}},
     fetchBidsAndRefresh(slots) {opportunities.push({at: time, slots: slots.map(item => item.getSlotElementId())});},
@@ -180,4 +180,17 @@ test('closing the Sticky while its retry is paused leaves no replacement work', 
   p.win.adsKeywords.ad_mode = 'regular'; p.context.resumeStickyEmptyRetryTimer(); p.context.adKeywordRestoreStickyRetry();
   assert.equal(p.timers.size, 0);
   assert.equal(p.opportunities.length, 0);
+});
+
+test('returning to normal does not enable a Sticky whose existing refresh rule is disabled', () => {
+  const p = page({refreshEnabled: false});
+  p.context.scheduleStickyEmptyRetry(); p.advance(65000);
+  assert.equal(p.sticky.retryIdx, 1);
+  assert.equal(p.opportunities.length, 0);
+  p.win.adsKeywords.ad_mode = 'regular';
+  assert.equal(p.opportunities.length, 0);
+  p.advance(30000);
+  assert.equal(p.opportunities.length, 0);
+  assert.equal(p.counts.Sticky || 0, 0);
+  assert.equal(p.timers.size, 0);
 });

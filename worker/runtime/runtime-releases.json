@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.33.0",
     "version": "3.33.0",
-    "codeSha256": "2afb3abeb9186c8d69652f9e2c7ac6e243852374cd1559d315b6e8efb3d205a8",
+    "codeSha256": "129043ab756e1167216a285f2c3ef54e38213719898c0f634f527f2d597f3400",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -45,10 +45,10 @@
     "date": "2026-12-10",
     "title": "Ad runtime 3.33.0 — optional Prebid and refresh control by publisher key-value",
     "sourceManifest": "scripts/prepare-runtime333.mjs",
-    "sourceCommit": "632665bf49c137489a40902d340364973a208ca7",
+    "sourceCommit": "11dcee04d5c04b5bd7ddbf75afcc388b66fe9043",
     "changes": [
       "Adds an optional exact-match publisher key/value rule, off by default. Matching requests skip owned Prebid auctions and cached bid targeting, while retaining the existing consent-gated GAM path and synchronizing the current publisher value immediately before native dispatch.",
-      "Can pause automatic content and Sticky refresh while the rule matches, enabled by default. Initial and lazy requests remain eligible; late callbacks recheck the signal and cannot restore stale targeting or consume an unsent automatic-refresh count. The CMS owns when a visitor enters or leaves the segment; no visitor tracking, timer or paid collector is added.",
+      "Can pause automatic content and Sticky refresh while the rule matches, enabled by default. Initial and lazy requests remain eligible; late callbacks recheck the signal and cannot restore stale targeting or consume an unsent automatic-refresh count. The CMS owns when a visitor enters or leaves the segment; no visitor tracking, timer or paid collector is added. Paused empty Sticky retries retain their step and budget, including late cancellations.",
       "Preserves bidder accounts, SChain, existing floor/viewability/cache policies and neutral publisher output. Supports the unchanged uncounted A/B loader 1.5.0. Existing site selections, frozen sources and saved packages stay unchanged. This additional wrapper control requires the corresponding GAM exclusions and promo targeting; independently loaded identity/sync traffic is outside its scope."
     ]
   },
