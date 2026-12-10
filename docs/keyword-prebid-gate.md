@@ -50,6 +50,9 @@ and Sticky refresh are paused while the rule matches. Turning that option off
 allows GAM-only automatic refresh under the existing schedule. A change of
 signal alone does not create an auction, force refresh or replace an ad that is
 already visible. The next natural eligible request uses the current signal.
+An empty Sticky retains its remaining retry opportunity and budget while
+paused, using the existing retry schedule. It can resume on that schedule when
+the CMS supplies a nonmatching value; it does not need a forced refresh.
 
 This is additional wrapper control. The publisher must retain the tested GAM
 inventory exclusions and promo campaign targeting for the same key/value and
