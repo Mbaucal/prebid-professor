@@ -8,7 +8,10 @@ selecting script 3.33.0. Existing saved versions and packages remain unchanged.
 The operator enters a key and one or more matching values. Matching is exact
 and case-sensitive. A string matches its exact value; an array matches if one
 of its string entries matches. Missing or nonmatching values use normal
-delivery. The default is OFF. Wrapper-owned targeting keys cannot be used.
+delivery. The default is OFF. Wrapper-owned targeting keys cannot be used,
+including `refresh_count`, `refresh_bucket`, `refresh_interval`, `refresh_policy`,
+`geo_country`, `Variant`, `VersionId`, and the `hb_` and `aq_` prefixes. Rejection
+happens when saving and compiling the rule, before it can overwrite reporting.
 
 For example, the publisher may supply:
 
