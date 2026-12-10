@@ -298,3 +298,29 @@
   color: inherit;
 }
 
+.runtime-keyword-gate textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  padding: 9px 11px;
+  border: 1px solid #cfd7e3;
+  border-radius: 9px;
+  color: #1f2937;
+  background: #fff;
+  resize: vertical;
+  font: inherit;
+}
+
+.runtime-keyword-gate textarea:focus {
+  border-color: #ef7a36;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(239 122 54 / 12%);
+}
+
+.runtime-keyword-gate .runtime-controls-fields {
+  align-items: start;
+}
+
+.runtime-keyword-gate-help {
+  overflow-wrap: anywhere;
+}

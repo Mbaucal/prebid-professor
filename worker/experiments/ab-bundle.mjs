@@ -179,6 +179,9 @@ const bidViewabilityPolicy=v=>v.runtime.capabilities?.includes('bid-viewability'
 // A saved URL does not fetch a model while the feature is OFF or unsupported.
 const dynamicFloorsPolicy=v=>v.runtime.capabilities?.includes('dynamic-price-floors')&&v.config?.dynamicFloors?.enabled===true
   ?{enabled:true,endpoint:v.config.dynamicFloors.endpoint??null}:{enabled:false,endpoint:null};
+const keywordGatePolicy=v=>v.runtime.capabilities?.includes('keyword-prebid-gate')&&v.config?.keywordGate?.enabled===true
+  ?{enabled:true,key:v.config.keywordGate.key??null,values:sorted(Array.isArray(v.config.keywordGate.values)?v.config.keywordGate.values:[]),pauseRefresh:v.config.keywordGate.pauseRefresh!==false}
+  :{enabled:false,key:null,values:[],pauseRefresh:false};
 
 // Storage the arm may touch: storage APIs its code names, and the TakeOver interval cap,
 // which is kept in sessionStorage. A difference is reported, never refused.
@@ -225,10 +228,14 @@ const DIFF=[
   {field:'bidViewability.firePixels',read:v=>bidViewabilityPolicy(v).firePixels},
   {field:'dynamicFloors.enabled',read:v=>dynamicFloorsPolicy(v).enabled},
   {field:'dynamicFloors.endpoint',read:v=>dynamicFloorsPolicy(v).endpoint},
+  {field:'keywordGate.enabled',read:v=>keywordGatePolicy(v).enabled},
+  {field:'keywordGate.key',read:v=>keywordGatePolicy(v).key},
+  {field:'keywordGate.values',read:v=>keywordGatePolicy(v).values},
+  {field:'keywordGate.pauseRefresh',read:v=>keywordGatePolicy(v).pauseRefresh},
 ];
 // config.json paths left out of otherSettings: build stamps and the script pin differ on every
 // build, the prebid check compares the Prebid.js file itself, and DIFF above reports the rest.
-const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','adaptiveAuctionTimeout','bidViewability','dynamicFloors','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
+const NOT_OTHER=new Set(['runtime','prebidBuild','bidCache','version','adaptiveAuctionTimeout','bidViewability','dynamicFloors','keywordGate','core.buildVersion','core.generatorProfileId','options.buildTimestamp',
   'core.globalRefresh','options.floors','core.bidders','core.bidderSlotParams','core.bidderDeviceParams','core.bidderAdUnitParams',
   'core.defaultTimeout','core.atfTimeout','core.btfTimeout','core.stickyTimeout']);
 // Values DIFF reports only in part: compare what is left.
@@ -293,13 +300,14 @@ export function isAbTestSchema(value){
 const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-output')&&(
   v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'||
   v.runtime.runtimeId==='ad-runtime-3.31.0'&&v.runtime.runtimeVersion==='3.31.0'&&v.runtime.capabilities?.includes('bid-viewability')||
-  v.runtime.runtimeId==='ad-runtime-3.32.0'&&v.runtime.runtimeVersion==='3.32.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors'));
+  v.runtime.runtimeId==='ad-runtime-3.32.0'&&v.runtime.runtimeVersion==='3.32.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')||
+  v.runtime.runtimeId==='ad-runtime-3.33.0'&&v.runtime.runtimeVersion==='3.33.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')&&v.runtime.capabilities?.includes('keyword-prebid-gate'));
 function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   // Mixed original/generated sources belong to the source compatibility gate,
   // before comparing the generated arm's public runtime format.
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   const a=neutralVersion(A),b=neutralVersion(B);
-  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
+  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.33.0')?'3.33.0':neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){
     if(pageCounting!==undefined)refuse('neutral-counting-unavailable',`Script ${versionLabel} currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.`,'pageCounting');
@@ -307,7 +315,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
     if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required',`Generate the A/B package with the matching neutral loader for both script ${versionLabel} versions.`,'startup');
     return neutralLoader.AB_LOADER_VERSION;
   }
-  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0 or 3.32.0.','startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0, 3.32.0 or 3.33.0.','startup');
   return loaderVersion??(pageCounting===undefined&&reportingKey==='VersionId'?versionLoader.AB_LOADER_VERSION:undefined);
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.
