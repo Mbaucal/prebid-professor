@@ -64,7 +64,7 @@ ACCOUNT_MOCK = '''() => {
 # Only the new explicit scenarios need a stateful page-targeting mock. Earlier
 # scenarios retain the exact historical mock; native GPT is checked separately.
 KEYWORD_MOCK = '''() => {
- const service=googletag.pubads(),values=Object.create(null);
+ const service=googletag.pubads(),values=Object.create(null),nativeRequests=[];
  service.getTargeting=key=>(values[key]||[]).slice();
  service.getTargetingKeys=()=>Object.keys(values);
  service.setTargeting=(key,value)=>{values[key]=Array.isArray(value)?value.slice():[String(value)];return service;};
@@ -73,8 +73,14 @@ KEYWORD_MOCK = '''() => {
  service.setTargeting('hb_stale_page','must-clear');
  const define=googletag.defineSlot;
  googletag.defineSlot=function(){const slot=define.apply(this,arguments);slot.setTargeting('hb_stale_slot',['must-clear']);return slot;};
- window.__keywordParity=()=>({page:Object.fromEntries(service.getTargetingKeys().map(key=>[key,service.getTargeting(key)])),
-  slots:service.getSlots().map(slot=>({id:slot.getSlotElementId(),values:Object.fromEntries(slot.getTargetingKeys().map(key=>[key,slot.getTargeting(key)]))}))});
+ const snapshot=list=>({page:Object.fromEntries(service.getTargetingKeys().map(key=>[key,service.getTargeting(key).slice()])),
+  slots:list.map(slot=>({id:slot.getSlotElementId(),values:Object.fromEntries(slot.getTargetingKeys().map(key=>[key,slot.getTargeting(key).slice()]))}))});
+ const nativeRefresh=service.refresh;
+ service.refresh=function(list){
+  nativeRequests.push(snapshot(list||service.getSlots()));
+  return nativeRefresh.apply(this,arguments);
+ };
+ window.__keywordParity=()=>({...snapshot(service.getSlots()),nativeRequests});
 }'''
 EMPTY = {'defined': [], 'enableServices': 0, 'requests': [], 'bids': 0}
 COUNTRY = json.dumps({'version': 1, 'status': 'known', 'country': 'RS', 'source': 'cloudflare'})
@@ -105,9 +111,16 @@ def check(entry, errors, initial, final, slots):
         if final['bids']:
             problems.append('matched rule started Prebid demand')
         targeting=final.get('keywordTargeting') or {}
-        targets=[targeting.get('page', {})]+[slot['values'] for slot in targeting.get('slots', [])]
-        if not targeting.get('slots') or any(values.get('ad_mode')!=['promo'] for values in targets):
-            problems.append('managed keyword missing from current page/slot targeting')
+        native_requests=targeting.get('nativeRequests', [])
+        native_ids=[slot['id'] for request in native_requests for slot in request['slots']]
+        # Lazy containers can remain defined but unrequested when native IO has
+        # not delivered its rendering callback. Validate the actual final-call
+        # snapshots, with exact ordered coverage of the mock's native requests.
+        if not native_requests or not native_ids or native_ids!=final['requests']:
+            problems.append('keyword targeting capture does not cover every native request in order')
+        targets=[values for request in native_requests for values in [request['page']]+[slot['values'] for slot in request['slots']]]
+        if not targets or any(values.get('ad_mode')!=['promo'] for values in targets):
+            problems.append('managed keyword missing from native page/slot targeting')
         if any(any(key.startswith('hb_') for key in values) for values in targets):
             problems.append('matched rule retained stale Prebid targeting')
     if entry.get('accountCase'):
@@ -184,6 +197,8 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
+            if entry.get('keywordGateCase'):
+                row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
         results.append(row)
