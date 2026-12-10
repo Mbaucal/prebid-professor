@@ -9,6 +9,21 @@ const DYNAMIC_FLOOR_DIAGNOSTICS = new Set([
   'Enable and save manual floors before enabling the dynamic model. They provide its fallback.',
   'Dynamic floors require manual floor currency EUR or USD.',
 ]);
+const KEYWORD_GATE_DIAGNOSTICS = new Set([
+  'Key-value Prebid control requires the explicitly selected 3.33.0 runtime.',
+  'Enable Prebid before enabling key-value Prebid control.',
+  'Key-value Prebid settings must contain plain JSON data.',
+  'Key-value Prebid settings contain an unsupported field.',
+  'Key-value Prebid enabled must be true or false.',
+  'Key-value Prebid pauseRefresh must be true or false.',
+  'Key-value name must be a string.',
+  'Use a publisher key of 1–20 letters, digits, underscores or hyphens. Wrapper-owned keys cannot be used.',
+  'Matching values must be a plain array of at most 32 strings.',
+  'Matching values must contain strings only.',
+  'Each matching value must contain 1–40 characters without control characters.',
+  'Matching values must be unique. Values are case-sensitive.',
+  'Enter a key-value name and at least one matching value before enabling the rule.',
+]);
 // Script version guidance for bidder accounts, bidder rules and bid caching (site-runtime/script-version-guidance.mjs).
 // It names one or two versions (the smallest step and the newest), never more.
 const RELEASE = String.raw`\d{1,3}\.\d{1,3}\.\d{1,3}`, CHOICE = String.raw`${RELEASE}(?: \(Preview\))?`;
@@ -47,7 +62,7 @@ export function configurationErrorMessage(error) {
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
-  return DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  return DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

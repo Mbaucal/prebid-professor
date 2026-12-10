@@ -54,8 +54,9 @@ test('3.31 refresh descriptions retain inherited visibility and Sticky threshold
   assert.deepEqual(input, before);
 });
 
-test('group-rule help explicitly names 3.31 without implying unreviewed later releases', () => {
+test('group-rule help explicitly names supported versions through 3.33 without implying unreviewed later releases', () => {
   const text = groupRuleFormatText();
-  assert.match(text, /3\.30\.0, 3\.31\.0 and 3\.32\.0, Default/);
+  assert.match(text, /3\.30\.0, 3\.31\.0, 3\.32\.0 and 3\.33\.0, Default/);
   assert.doesNotMatch(text, /and later|or later/);
+  assert.doesNotMatch(text, /3\.34\.0|3\.33\.1/);
 });

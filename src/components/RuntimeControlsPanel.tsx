@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeDynamicFloors } from '../../shared/dynamic-floors/settings.mjs';
+import { normalizeKeywordGate } from '../../shared/keyword-gate/settings.mjs';
 
 type Props = {
   publisherId: string;
@@ -13,9 +14,12 @@ type RuntimeControlsPayload = {
   bidViewabilityAvailability?: { eligible: boolean; reason: string | null };
   dynamicFloorsAvailability?: { eligible: boolean; reason: string | null };
   dynamicFloorsValidationIssue?: string | null;
+  keywordGateAvailability?: { eligible: boolean; reason: string | null };
+  keywordGateValidationIssue?: string | null;
   controls: {
     bidViewability?: { enabled: boolean; firePixels: boolean };
     dynamicFloors?: { enabled: boolean; endpoint: string };
+    keywordGate?: { enabled: boolean; key: string; values: string[]; pauseRefresh: boolean };
     sticky: {
       bottomAdUnitId: string | null;
       topAdUnitId: string | null;
@@ -54,6 +58,11 @@ type FormState = {
   dynamicFloorsEnabled: boolean;
   dynamicFloorsEndpoint: string;
   dynamicFloorsTouched: boolean;
+  keywordGateEnabled: boolean;
+  keywordGateKey: string;
+  keywordGateValues: string;
+  keywordGateTouched: boolean;
+  keywordGatePauseRefresh: boolean;
   bottomAdUnitId: string;
   topAdUnitId: string;
   allowClosePortal: boolean;
@@ -95,6 +104,11 @@ function formFromPayload(payload: RuntimeControlsPayload): FormState {
     dynamicFloorsEnabled: payload.controls.dynamicFloors?.enabled === true,
     dynamicFloorsEndpoint: payload.controls.dynamicFloors?.endpoint ?? '',
     dynamicFloorsTouched: false,
+    keywordGateEnabled: payload.controls.keywordGate?.enabled === true,
+    keywordGateKey: payload.controls.keywordGate?.key ?? '',
+    keywordGateValues: payload.controls.keywordGate?.values.join('\n') ?? '',
+    keywordGateTouched: false,
+    keywordGatePauseRefresh: payload.controls.keywordGate?.pauseRefresh !== false,
     bottomAdUnitId: payload.controls.sticky.bottomAdUnitId ?? '',
     topAdUnitId: payload.controls.sticky.topAdUnitId ?? '',
     allowClosePortal: payload.controls.sticky.allowClosePortal,
@@ -207,6 +221,12 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
       const dynamicFloors = form.dynamicFloorsTouched ? normalizeDynamicFloors({
         enabled: form.dynamicFloorsEnabled, endpoint: form.dynamicFloorsEndpoint,
       }) : undefined;
+      const keywordGate = form.keywordGateTouched ? normalizeKeywordGate({
+        enabled: form.keywordGateEnabled,
+        key: form.keywordGateKey,
+        values: form.keywordGateValues.split(/\r?\n/).map(value => value.trim()).filter(Boolean),
+        pauseRefresh: form.keywordGatePauseRefresh,
+      }) : undefined;
       const hardFloor = floorValue(form.hardFloor, 'Global hard floor');
       const bidderFloors = numberMap(form.bidderFloors);
       const rules: Record<string, number> = {};
@@ -224,6 +244,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             ...(dynamicFloors ? {dynamicFloors} : {}),
+            ...(keywordGate ? {keywordGate} : {}),
             bidViewability: {
               enabled: form.bidViewabilityEnabled,
               firePixels: form.bidViewabilityFirePixels,
@@ -253,6 +274,8 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
         || (!next.bidViewabilityAvailability?.eligible && (next.controls.bidViewability?.enabled || next.controls.bidViewability?.firePixels))
         || (!next.dynamicFloorsAvailability?.eligible && next.controls.dynamicFloors?.enabled)
         || Boolean(next.dynamicFloorsValidationIssue)
+        || (!next.keywordGateAvailability?.eligible && next.controls.keywordGate?.enabled)
+        || Boolean(next.keywordGateValidationIssue)
         ? 'Runtime controls saved. Review the marked settings before generating.'
         : 'Runtime controls saved. The next generated release will use these values.');
       try { await onChanged?.(); }
@@ -384,6 +407,92 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           </div>
         </article>
       </div>
+
+      <article className="runtime-controls-card runtime-controls-floors runtime-keyword-gate">
+        <div className="runtime-controls-card-heading">
+          <div>
+            <span className="panel-kicker">Publisher signals</span>
+            <h3>Skip Prebid by key-value</h3>
+            <p>For matching requests, skip Prebid auctions and cached bids while keeping the GAM request. Configure GAM to serve only the intended self-promo campaigns.</p>
+          </div>
+        </div>
+        <label className="runtime-controls-check">
+          <input
+            checked={form.keywordGateEnabled}
+            disabled={!payload.keywordGateAvailability?.eligible && !form.keywordGateEnabled}
+            onChange={(event) => setForm((current) => current ? {
+              ...current, keywordGateEnabled: event.target.checked, keywordGateTouched: true,
+            } : current)}
+            type="checkbox"
+          />
+          <span>
+            <strong>Enable key-value Prebid rule</strong>
+            <small>Off by default. Key names and matching values are case-sensitive.</small>
+          </span>
+        </label>
+        {!payload.keywordGateAvailability?.eligible && !payload.keywordGateValidationIssue ? (
+          <p className={`runtime-controls-compatibility${form.keywordGateEnabled ? ' needs-review' : ''}`} role="status">
+            {payload.keywordGateAvailability?.reason || 'Key-value Prebid support could not be verified. Refresh to retry.'}
+            {form.keywordGateEnabled ? ' Turn the rule off or choose a compatible script before generating.' : ''}
+          </p>
+        ) : null}
+        {payload.keywordGateValidationIssue ? (
+          <div className="runtime-controls-compatibility needs-review" role="status">
+            <p>Saved key-value Prebid settings need review. {payload.keywordGateValidationIssue} Unedited settings are kept when you save other controls.</p>
+            <button className="button secondary" onClick={() => setForm((current) => current ? {
+              ...current, keywordGateEnabled: false, keywordGateKey: '', keywordGateValues: '', keywordGatePauseRefresh: true, keywordGateTouched: true,
+            } : current)} type="button">Reset key-value Prebid rule to off</button>
+          </div>
+        ) : null}
+        <div className="runtime-controls-fields two-columns">
+          <label>
+            <span>Publisher key</span>
+            <input
+              aria-label="Publisher key"
+              aria-describedby="keyword-gate-source-help"
+              autoComplete="off"
+              maxLength={20}
+              onChange={(event) => setForm((current) => current ? {
+                ...current, keywordGateKey: event.target.value, keywordGateTouched: true,
+              } : current)}
+              placeholder="Enter the CMS key"
+              value={form.keywordGateKey}
+            />
+            <small>Use the exact key from the publisher page, up to 20 letters, digits, underscores or hyphens.</small>
+          </label>
+          <label>
+            <span>Matching values</span>
+            <textarea
+              aria-label="Matching values"
+              aria-describedby="keyword-gate-values-help"
+              autoComplete="off"
+              maxLength={3000}
+              onChange={(event) => setForm((current) => current ? {
+                ...current, keywordGateValues: event.target.value, keywordGateTouched: true,
+              } : current)}
+              placeholder="One exact value per line"
+              rows={3}
+              value={form.keywordGateValues}
+            />
+            <small id="keyword-gate-values-help">One value per line, up to 32 values and 40 characters each. A match to any listed value skips Prebid.</small>
+          </label>
+        </div>
+        <label className="runtime-controls-check">
+          <input
+            checked={form.keywordGatePauseRefresh}
+            onChange={(event) => setForm((current) => current ? {
+              ...current, keywordGatePauseRefresh: event.target.checked, keywordGateTouched: true,
+            } : current)}
+            type="checkbox"
+          />
+          <span>
+            <strong>Pause automatic refresh while matched</strong>
+            <small>The first and lazy-loaded positions can still request GAM. Automatic refresh resumes when the signal no longer matches and the normal refresh rules allow it.</small>
+          </span>
+        </label>
+        <p id="keyword-gate-source-help" className="runtime-keyword-gate-help">The CMS must set this key in <code>window.adsKeywords</code> before <code>ads.js</code> starts. A missing or nonmatching key keeps normal auctions. Later changes apply to subsequent requests; already sent requests cannot be recalled.</p>
+        <p className="runtime-keyword-gate-help">Consent rules stay in force. This rule does not disable independently loaded partner scripts or user-sync.</p>
+      </article>
 
       <article className="runtime-controls-card runtime-controls-floors">
         <div className="runtime-controls-card-heading">

@@ -54,11 +54,33 @@ GRANT = r'''
 '''
 STATE = '''() => ({defined: window.__defined, enableServices: window.__enable,
  requests: __testAds.observations.requests.map(request => request.id), bids: __testAds.observations.bids.length,
- accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? []})'''
+ accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? [],
+ keywordTargeting: window.__keywordParity?.() ?? null})'''
 ACCOUNT_MOCK = '''() => {
  pbjs.version='11.34.0'; pbjs.aliasRegistry={};
  pbjs.aliasBidder=(base,alias)=>{pbjs.aliasRegistry[alias]=base;};
  pbjs.setBidderConfig=config=>{__testAds.observations.configs.push(config);};
+}'''
+# Only the new explicit scenarios need a stateful page-targeting mock. Earlier
+# scenarios retain the exact historical mock; native GPT is checked separately.
+KEYWORD_MOCK = '''() => {
+ const service=googletag.pubads(),values=Object.create(null),nativeRequests=[];
+ service.getTargeting=key=>(values[key]||[]).slice();
+ service.getTargetingKeys=()=>Object.keys(values);
+ service.setTargeting=(key,value)=>{values[key]=Array.isArray(value)?value.slice():[String(value)];return service;};
+ service.clearTargeting=key=>{delete values[key];return service;};
+ window.adsKeywords={ad_mode:'promo'};
+ service.setTargeting('hb_stale_page','must-clear');
+ const define=googletag.defineSlot;
+ googletag.defineSlot=function(){const slot=define.apply(this,arguments);slot.setTargeting('hb_stale_slot',['must-clear']);return slot;};
+ const snapshot=list=>({page:Object.fromEntries(service.getTargetingKeys().map(key=>[key,service.getTargeting(key).slice()])),
+  slots:list.map(slot=>({id:slot.getSlotElementId(),values:Object.fromEntries(slot.getTargetingKeys().map(key=>[key,slot.getTargeting(key).slice()]))}))});
+ const nativeRefresh=service.refresh;
+ service.refresh=function(list){
+  nativeRequests.push(snapshot(list||service.getSlots()));
+  return nativeRefresh.apply(this,arguments);
+ };
+ window.__keywordParity=()=>({...snapshot(service.getSlots()),nativeRequests});
 }'''
 EMPTY = {'defined': [], 'enableServices': 0, 'requests': [], 'bids': 0}
 COUNTRY = json.dumps({'version': 1, 'status': 'known', 'country': 'RS', 'source': 'cloudflare'})
@@ -82,8 +104,25 @@ def check(entry, errors, initial, final, slots):
     eager = [slot for slot, lazy in slots if not lazy and slot not in initial['requests']]
     if eager or not initial['requests']:
         problems.append('no initial ad request for ' + (','.join(eager) or 'any slot'))
-    if entry['demand'] == 'prebid' and not final['bids']:
+    matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
+    if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
+    if matched_keyword:
+        if final['bids']:
+            problems.append('matched rule started Prebid demand')
+        targeting=final.get('keywordTargeting') or {}
+        native_requests=targeting.get('nativeRequests', [])
+        native_ids=[slot['id'] for request in native_requests for slot in request['slots']]
+        # Lazy containers can remain defined but unrequested when native IO has
+        # not delivered its rendering callback. Validate the actual final-call
+        # snapshots, with exact ordered coverage of the mock's native requests.
+        if not native_requests or not native_ids or native_ids!=final['requests']:
+            problems.append('keyword targeting capture does not cover every native request in order')
+        targets=[values for request in native_requests for values in [request['page']]+[slot['values'] for slot in request['slots']]]
+        if not targets or any(values.get('ad_mode')!=['promo'] for values in targets):
+            problems.append('managed keyword missing from native page/slot targeting')
+        if any(any(key.startswith('hb_') for key in values) for values in targets):
+            problems.append('matched rule retained stale Prebid targeting')
     if entry.get('accountCase'):
         accounts={row['bidder']:row for row in final.get('accounts',[])}
         for code,mode in [('adf_smn','inherit'),('adf_ag','none'),('adf_other','custom'),('pubmatic','inherit')]:
@@ -146,6 +185,7 @@ with sync_playwright() as pw:
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
+                if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
                 attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
                 advance(6)
                 initial = attempt('state', lambda: page.evaluate(STATE), EMPTY)
@@ -157,6 +197,8 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
+            if entry.get('keywordGateCase'):
+                row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
         results.append(row)

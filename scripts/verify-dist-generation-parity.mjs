@@ -228,6 +228,13 @@ try {
         for (const name of ['ads.js', 'ads.min.js']) assert(new TextDecoder().decode(bundled[name]).includes('__AD_FLOORS'),
           `${name}: the ON controller was silently omitted`);
       }
+      if (entry.keywordGateCase) {
+        const response=await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
+        assert.equal(response.status,200,'Key-value rule saved config download');
+        assert.deepEqual((await response.json()).keywordGate,entry.keywordGate,'Saved configuration must retain the exact operator rule');
+        for(const name of ['ads.js','ads.min.js'])assert.equal(new TextDecoder().decode(bundled[name]).includes('__AD_KEYWORD_GATE'),entry.keywordGate.enabled,
+          `${name}: optional key-value controller differs from the saved choice`);
+      }
       await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp), REWRITTEN);
     } catch (error) { failed(entry, error); }
   }
@@ -366,6 +373,23 @@ try {
     const calls = await guardCalls(mf, origin);
     guard[configName] = describeCalls(calls);
     if (calls.length) failures.push(`${configName}: non-canonical function serialization: ${guard[configName].join('; ')}`);
+  }
+  // Exercise the new optional program through real compiled Worker selection,
+  // authenticated Generate and saved-file downloads, not just a direct compile.
+  for(const [label,enabled,pauseRefresh]of[['off',false,true],['pause',true,true],['refresh',true,false]]){
+    const site='parity-keyword-'+label,configName='keyword-'+label;
+    await createSite(site,'prebid',null);
+    const config=await readConfig(site);
+    config.runtimeControls.keywordGate={enabled,key:'ad_mode',values:['promo'],pauseRefresh};
+    config.prebidBidCache={enabled:true,maxBidAgeSeconds:45};
+    await writeConfig(site,config);
+    const runtime=(await json(settingsPath(site))).runtimes.find(row=>row.version==='3.33.0');
+    assert(runtime?.pin?.capabilities.includes('keyword-prebid-gate'),'Explicit keyword runtime must be selectable');
+    await select(site,runtime,true);
+    await savedPackage(site,{config:configName,demand:'prebid',takeover:'none',path:'saved-package',version:'3.33.0',
+      keywordGateCase:true,keywordGate:config.runtimeControls.keywordGate});
+    const calls=await guardCalls(mf,origin);guard[configName]=describeCalls(calls);
+    if(calls.length)failures.push(`${configName}: non-canonical serialization: ${guard[configName].join('; ')}`);
   }
 } finally {
   await mf.dispose();

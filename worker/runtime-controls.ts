@@ -1,15 +1,18 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
 import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
-import { bidViewabilityAvailability } from './runtime-332/controls-availability.mjs';
+import { bidViewabilityAvailability } from './runtime-333/controls-availability.mjs';
 import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
-import { dynamicFloorsAvailability } from './runtime-332/dynamic-availability.mjs';
+import { dynamicFloorsAvailability } from './runtime-333/dynamic-availability.mjs';
+import { normalizeKeywordGate, readSavedKeywordGate } from '../shared/keyword-gate/settings.mjs';
+import { keywordGateAvailability } from '../shared/keyword-gate/availability.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
 type RuntimeControls = {
   bidViewability: { enabled: boolean; firePixels: boolean };
   dynamicFloors: { enabled: boolean; endpoint: string };
+  keywordGate: { enabled: boolean; key: string; values: string[]; pauseRefresh: boolean };
   sticky: {
     bottomAdUnitId: string | null;
     topAdUnitId: string | null;
@@ -100,6 +103,7 @@ function controlsFromConfig(config: JsonRecord, adUnitCodes: string[]): RuntimeC
   return {
     bidViewability: readSavedBidViewability(runtime.bidViewability).settings,
     dynamicFloors: readSavedDynamicFloors(runtime.dynamicFloors).settings,
+    keywordGate: readSavedKeywordGate(runtime.keywordGate).settings,
     sticky: {
       bottomAdUnitId: Object.hasOwn(sticky,'bottomAdUnitId') ? nullableString(sticky.bottomAdUnitId) : defaultBottom,
       topAdUnitId: nullableString(sticky.topAdUnitId),
@@ -172,6 +176,7 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   const outputInput = isRecord(body.output) ? body.output : {};
   let bidViewability: RuntimeControls['bidViewability'];
   let dynamicFloors: RuntimeControls['dynamicFloors'];
+  let keywordGate: RuntimeControls['keywordGate'];
   try { bidViewability = normalizeBidViewability(body.bidViewability); }
   catch (error) {
     return apiError(error instanceof Error ? error.message : 'Bid viewability settings are invalid.', 422);
@@ -179,6 +184,10 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   try { dynamicFloors = normalizeDynamicFloors(body.dynamicFloors); }
   catch (error) {
     return apiError(error instanceof Error ? error.message : 'Dynamic floor settings are invalid.', 422);
+  }
+  try { keywordGate = normalizeKeywordGate(body.keywordGate); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Key-value Prebid settings are invalid.', 422);
   }
 
   const bottomAdUnitId = nullableString(stickyInput.bottomAdUnitId);
@@ -217,6 +226,7 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   return {
     bidViewability,
     dynamicFloors,
+    keywordGate,
     sticky: {
       bottomAdUnitId,
       topAdUnitId,
@@ -246,6 +256,8 @@ async function buildPayload(db: D1Database, siteId: string, config: JsonRecord, 
     bidViewabilityAvailability: await bidViewabilityAvailability({DB: db, BUILDS: builds}, siteId, config),
     dynamicFloorsAvailability: await dynamicFloorsAvailability({DB: db, BUILDS: builds}, siteId, config),
     dynamicFloorsValidationIssue: readSavedDynamicFloors(isRecord(config.runtimeControls) ? config.runtimeControls.dynamicFloors : undefined).validationIssue,
+    keywordGateAvailability: await keywordGateAvailability({DB: db, BUILDS: builds}, siteId, config),
+    keywordGateValidationIssue: readSavedKeywordGate(isRecord(config.runtimeControls) ? config.runtimeControls.keywordGate : undefined).validationIssue,
     ...references,
     floorRuleSchema: {
       delimiter: '|',
@@ -290,9 +302,11 @@ export async function updateRuntimeControls(
   const previous = controlsFromConfig(config, references.adUnits.map((unit) => unit.code));
   const requestedViewability = Object.hasOwn(body, 'bidViewability');
   const requestedDynamicFloors = Object.hasOwn(body, 'dynamicFloors');
+  const requestedKeywordGate = Object.hasOwn(body, 'keywordGate');
   // Versioned sites use the ad-unit editor as the sole owner of bottom Sticky.
   const input = { ...body, bidViewability: requestedViewability ? body.bidViewability : undefined,
     dynamicFloors: requestedDynamicFloors ? body.dynamicFloors : undefined,
+    keywordGate: requestedKeywordGate ? body.keywordGate : undefined,
     ...(config.builtinRuntimeSelection ? {sticky: {
       ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
     }} : {}),
@@ -318,6 +332,7 @@ export async function updateRuntimeControls(
   const nextRuntimeControls = {...savedRuntimeControls, ...legacyControls,
     ...(requestedViewability ? {bidViewability: controls.bidViewability} : {}),
     ...(requestedDynamicFloors ? {dynamicFloors: controls.dynamicFloors} : {}),
+    ...(requestedKeywordGate ? {keywordGate: controls.keywordGate} : {}),
   };
   if (activatesFeedback) {
     const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
@@ -332,11 +347,23 @@ export async function updateRuntimeControls(
     const available = await dynamicFloorsAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
     if (!available.eligible) return apiError(available.reason || 'Dynamic floor models are unavailable for this script and build.', 422);
   }
+  const savedKeywordGate = readSavedKeywordGate(savedRuntimeControls.keywordGate);
+  const activatesKeywordGate = requestedKeywordGate && controls.keywordGate.enabled && (
+    !previous.keywordGate.enabled || controls.keywordGate.key !== previous.keywordGate.key
+    || JSON.stringify(controls.keywordGate.values) !== JSON.stringify(previous.keywordGate.values)
+    || controls.keywordGate.pauseRefresh !== previous.keywordGate.pauseRefresh
+    || savedKeywordGate.validationIssue !== null
+  );
+  if (activatesKeywordGate) {
+    const available = await keywordGateAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls});
+    if (!available.eligible) return apiError(available.reason || 'The key-value Prebid rule is unavailable for this script.', 422);
+  }
   // Preserve versioned position/TakeOver options owned by the ad-unit editor.
   config.runtimeControls = nextRuntimeControls;
   const auditControls = {...controls,
     bidViewability: requestedViewability ? controls.bidViewability : previous.bidViewability,
     dynamicFloors: requestedDynamicFloors ? controls.dynamicFloors : previous.dynamicFloors,
+    keywordGate: requestedKeywordGate ? controls.keywordGate : previous.keywordGate,
   };
   const actor = getActor(request);
   const now = new Date().toISOString();
