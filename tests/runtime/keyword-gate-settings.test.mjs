@@ -21,7 +21,9 @@ test('publisher key and exact values are manual, case-sensitive and bounded', ()
 });
 
 test('empty enabled rule, reserved keys and invalid GAM-safe names are rejected', () => {
-  for (const key of ['', 'x'.repeat(21), 'has space', 'a.b', 'geo_country', 'hb_bidder', 'HB_pb', 'aq_page_request', 'Variant', 'VersionId', '__proto__', 'constructor', 'prototype']) {
+  for (const key of ['', 'x'.repeat(21), 'has space', 'a.b', 'geo_country', 'hb_bidder', 'HB_pb', 'aq_page_request', 'Variant', 'VersionId',
+    'refresh_count', 'refresh_bucket', 'refresh_interval', 'refresh_policy', 'REFRESH_COUNT', 'Refresh_Bucket', 'REFRESH_INTERVAL', 'Refresh_Policy',
+    '__proto__', 'constructor', 'prototype']) {
     assert.throws(() => normalizeKeywordGate(rule({key})), /key|Key|publisher/);
   }
   assert.throws(() => normalizeKeywordGate(rule({values: []})), /at least one/);

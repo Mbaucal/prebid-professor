@@ -51,6 +51,16 @@ test('GAM-only config and malformed incoming rule refuse activation without writ
   }
 });
 
+test('wrapper-owned refresh reporting keys refuse activation without configuration or audit writes', async () => {
+  for (const key of ['refresh_count', 'refresh_bucket', 'refresh_interval', 'refresh_policy']) {
+    for (const savedKey of [key, key.toUpperCase()]) {
+      const f = store(), body = (await payload(f)).controls;
+      body.keywordGate = rule({key: savedKey});
+      await refused(f, body, /Wrapper-owned keys cannot be used/);
+    }
+  }
+});
+
 test('legacy callers preserve absent or malformed raw rule independently of unrelated saves', async () => {
   for (const raw of [undefined, rule(), {...rule(), unknown: 'keep'}, 'malformed']) {
     const f = store({keywordGate: raw}), body = (await payload(f)).controls; delete body.keywordGate;

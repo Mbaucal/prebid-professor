@@ -1,6 +1,6 @@
 export const DEFAULT_KEYWORD_GATE = Object.freeze({enabled: false, key: '', values: Object.freeze([]), pauseRefresh: true});
 
-const RESERVED = /^(?:geo_country|variant|versionid|__proto__|constructor|prototype)$/i;
+const RESERVED = /^(?:geo_country|variant|versionid|refresh_count|refresh_bucket|refresh_interval|refresh_policy|__proto__|constructor|prototype)$/i;
 const KEY = /^[A-Za-z0-9_-]{1,20}$/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
