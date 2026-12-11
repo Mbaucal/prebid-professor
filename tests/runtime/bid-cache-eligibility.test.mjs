@@ -33,8 +33,8 @@ test('runtimeSupportsBidCache is true only when the capabilities list bid-cache'
   assert.equal(runtimeSupportsBidCache({capabilities: ['bid-cache']}), true);
   assert.ok(runtime3212, '3.21.2 is in the catalog');
   assert.equal(runtimeSupportsBidCache(runtime3212), false);
-  for (const descriptor of runtimeCatalog) assert.equal(runtimeSupportsBidCache(descriptor), ['tessera-3.23.0','tessera-3.24.0','tessera-3.25.0','tessera-3.25.1','tessera-3.26.0','tessera-3.27.0','tessera-3.28.0','tessera-3.29.0','ad-runtime-3.30.0','ad-runtime-3.31.0','ad-runtime-3.32.0','ad-runtime-3.33.0','ad-runtime-3.35.0','ad-runtime-3.35.1','ad-runtime-3.35.2'].includes(descriptor.id), `${descriptor.id}: only registered cache-capable runtimes may reuse bids`);
-  assert.equal(runtimeCatalog.filter(runtimeSupportsBidCache).map(descriptor => descriptor.version).join(), '3.23.0,3.24.0,3.25.0,3.25.1,3.26.0,3.27.0,3.28.0,3.29.0,3.30.0,3.31.0,3.32.0,3.33.0,3.35.0,3.35.1,3.35.2', 'all cache-capable runtimes are selectable');
+  for (const descriptor of runtimeCatalog) assert.equal(runtimeSupportsBidCache(descriptor), ['tessera-3.23.0','tessera-3.24.0','tessera-3.25.0','tessera-3.25.1','tessera-3.26.0','tessera-3.27.0','tessera-3.28.0','tessera-3.29.0','ad-runtime-3.30.0','ad-runtime-3.31.0','ad-runtime-3.32.0','ad-runtime-3.33.0','ad-runtime-3.35.0','ad-runtime-3.35.1','ad-runtime-3.35.2','ad-runtime-3.35.3'].includes(descriptor.id), `${descriptor.id}: only registered cache-capable runtimes may reuse bids`);
+  assert.equal(runtimeCatalog.filter(runtimeSupportsBidCache).map(descriptor => descriptor.version).join(), '3.23.0,3.24.0,3.25.0,3.25.1,3.26.0,3.27.0,3.28.0,3.29.0,3.30.0,3.31.0,3.32.0,3.33.0,3.35.0,3.35.1,3.35.2,3.35.3', 'all cache-capable runtimes are selectable');
   for (const value of [undefined, null, {}, [], 'bid-cache', ['bid-cache'], {capabilities: 'bid-cache'}, {capabilities: ['bid-cache-v2']},
     {capabilities: [['bid-cache']]}, {capabilities: null}, {version: '3.23.0'}, {id: 'tessera-3.23.0', version: '3.23.0', capabilities: []}]) {
     assert.equal(runtimeSupportsBidCache(value), false, JSON.stringify(value));

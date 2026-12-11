@@ -7,6 +7,8 @@ import {previewInput as input3351} from '../runtime-3351/snapshot.mjs';
 import {prebidRequirements as requirements3351} from '../runtime-3351/prebid-requirements.mjs';
 import {previewInput as input3352} from '../runtime-3352/snapshot.mjs';
 import {prebidRequirements as requirements3352} from '../runtime-3352/prebid-requirements.mjs';
+import {previewInput as input3353} from '../runtime-3353/snapshot.mjs';
+import {prebidRequirements as requirements3353} from '../runtime-3353/prebid-requirements.mjs';
 import {normalizeBidViewability} from '../../shared/bid-viewability/settings.mjs';
 import {inspectManagedViewabilityBuild as inspectViewabilityBuild} from '../../shared/bid-viewability/managed-build-proof.mjs';
 
@@ -14,6 +16,7 @@ function profile(runtime){
   if(runtime?.id==='ad-runtime-3.35.0'&&runtime.version==='3.35.0')return{previewInput:input335,prebidRequirements:requirements335};
   if(runtime?.id==='ad-runtime-3.35.1'&&runtime.version==='3.35.1')return{previewInput:input3351,prebidRequirements:requirements3351};
   if(runtime?.id==='ad-runtime-3.35.2'&&runtime.version==='3.35.2')return{previewInput:input3352,prebidRequirements:requirements3352};
+  if(runtime?.id==='ad-runtime-3.35.3'&&runtime.version==='3.35.3')return{previewInput:input3353,prebidRequirements:requirements3353};
   return null;
 }
 
@@ -21,7 +24,7 @@ function profile(runtime){
 export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPin}) {
   const selected=profile(runtime);
   if (!selected || !runtime.capabilities?.includes('bid-viewability')) {
-    return {compatible: false, reason: 'Choose and save script 3.35.0, 3.35.1 or 3.35.2 before enabling feedback.'};
+    return {compatible: false, reason: 'Choose and save script 3.35.0, 3.35.1, 3.35.2 or 3.35.3 before enabling feedback.'};
   }
   const proof = await inspectViewabilityBuild(bytes, prebidPin);
   if (!proof.supported) return {compatible: false, reason: proof.reason};
@@ -46,7 +49,7 @@ export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPi
 /** Checked artifact and fresh saved requirements; never fetches a model or writes a site. */
 export async function inspectDynamicFloorsSite(snapshot, bytes, {runtime, prebidPin}) {
   const selected=profile(runtime);
-  if(!selected||!runtime.capabilities?.includes('dynamic-price-floors'))return {compatible:false,reason:'Choose and save script 3.35.0, 3.35.1 or 3.35.2 before enabling a dynamic floor model.'};
+  if(!selected||!runtime.capabilities?.includes('dynamic-price-floors'))return {compatible:false,reason:'Choose and save script 3.35.0, 3.35.1, 3.35.2 or 3.35.3 before enabling a dynamic floor model.'};
   if(!['11.11.0','11.34.0'].includes(prebidPin?.version))return {compatible:false,reason:'Select a checked Prebid 11.11.0 or 11.34.0 build.'};
   try {
     const content=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);

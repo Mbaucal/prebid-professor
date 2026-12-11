@@ -46,7 +46,7 @@ export function inspectBidViewability() {
   const owner = own(window, '__AD_VIEWABILITY');
   const read = own(owner, 'snapshot');
   const runtimeVersion = own(owner, 'runtimeVersion');
-  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2'].includes(runtimeVersion) && typeof read === 'function') {
+  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3'].includes(runtimeVersion) && typeof read === 'function') {
     try {
       const snapshot = Reflect.apply(read, owner, []);
       if (own(snapshot, 'schemaVersion') === 1) {
@@ -56,7 +56,7 @@ export function inspectBidViewability() {
         report.events = list(own(snapshot, 'events'), value => event(value, false));
         const native = own(snapshot, 'native');
         const nativeProtocol=own(native, 'protocol');
-        if ((nativeProtocol === 'ad-viewability-1' || ['3.35.0','3.35.1','3.35.2'].includes(runtimeVersion) && nativeProtocol === 'ad-viewability-2') && own(native, 'prebidVersion') === '11.34.0') {
+        if ((nativeProtocol === 'ad-viewability-1' || ['3.35.0','3.35.1','3.35.2','3.35.3'].includes(runtimeVersion) && nativeProtocol === 'ad-viewability-2') && own(native, 'prebidVersion') === '11.34.0') {
           const projected = {protocol: nativeProtocol, prebidVersion: '11.34.0', counts: {}, events: []};
           for (const key of ['active', 'stopped', 'gptReady', 'supported', 'firePixels', ...(nativeProtocol==='ad-viewability-2'?['suspended']:[])]) projected[key] = bool(own(native, key));
           for (const key of ['retainedBids', 'retainedSlots']) projected[key] = count(own(native, key));
