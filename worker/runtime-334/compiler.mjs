@@ -8,7 +8,8 @@ export function compileRuntime334(input){
   const config=validateManagedDisplayInput(input);
   const code=`/* Managed display pilot 3.34.0: GAM/AdX, explicit lifecycle ownership. */\n(function(window){'use strict';\n${PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE}\n${Object.values(browserSources).join('\n')}\ncreateManagedDisplayRuntime(window,${literal(config)},{createConsent:createManagedConsentAuthority,createMetrics:createManagedRequestMetrics,createPageMarker:createGamPageRequestMarker,existingRuntime:existingAdRuntime});\n})(window);\n`;
   parse(code,{ecmaVersion:2015});
-  if(/tessera/i.test(code))throw Error('Managed publisher output must use neutral names.');
+  // Canonical preparation verifies owned browser code. Publisher IDs and other
+  // configured literal data must never be renamed or rejected as branding.
   return {adsJs:code,adsMinJs:code,warnings:['Managed GAM-only display pilot: connect the explicit lifecycle and business-signal API before publisher activation.'],patches:[
     '3.34.0 managed GAM-only ordinary-display pilot; explicit page and element handles replace automatic scanning',
     'CMP and explicit signal readiness guard every native request; document marker is not reset by a route',
