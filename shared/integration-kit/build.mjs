@@ -124,7 +124,7 @@ import type {CSSProperties, ReactNode} from 'react';
 import {loadAdRuntime} from '../shared/ad-runtime-loader.js';
 import type {Keywords, ManagedDisplayRuntime, PageHandle, SlotHandle} from '../shared/ad-runtime-loader.js';
 
-type Lease = {api: ManagedDisplayRuntime; page: PageHandle; pageKey: string; runtimeUrl: string};
+type Lease = {api: ManagedDisplayRuntime; page: PageHandle; pageKey: string; runtimeUrl: string; isActive: () => boolean};
 type RuntimeContext = {lease: Lease | null; reportError: (error: unknown) => void};
 const Context = createContext<RuntimeContext | null>(null);
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
@@ -157,7 +157,8 @@ export function AdRuntimeProvider({runtimeUrl, pageKey, keywords, signalsReady, 
     loadAdRuntime({runtimeUrl, nonce: current.current.nonce}).then(api => {
       if (cancelled) return;
       const page = api.beginPage({key: pageKey, keywords: current.current.keywords, signalsReady: current.current.signalsReady});
-      owned = {api, page, pageKey, runtimeUrl};
+      if (cancelled) { api.disposePage(page); return; }
+      owned = {api, page, pageKey, runtimeUrl, isActive: () => !cancelled};
       setLease(owned);
     }).catch(error => { if (!cancelled) reportError(error); });
     return () => {
@@ -167,9 +168,9 @@ export function AdRuntimeProvider({runtimeUrl, pageKey, keywords, signalsReady, 
   }, [runtimeUrl, pageKey, retryKey, reportError]);
 
   // Never expose the previous route's lease during a new route render.
-  const active = lease?.pageKey === pageKey && lease.runtimeUrl === runtimeUrl ? lease : null;
+  const active = lease?.pageKey === pageKey && lease.runtimeUrl === runtimeUrl && lease.isActive() ? lease : null;
   useBrowserLayoutEffect(() => {
-    if (!active) return;
+    if (!active || !active.isActive()) return;
     try { active.api.setSignals(active.page, {keywords, signalsReady}); } catch (error) { reportError(error); }
   }, [active, keywords, signalsReady, reportError]);
   const context = useMemo(() => ({lease: active, reportError}), [active, reportError]);
@@ -182,7 +183,7 @@ export function AdSlot({id, className, style}: {id: string; className?: string; 
   const lease = context?.lease;
   const reportError = context?.reportError;
   useBrowserLayoutEffect(() => {
-    if (!lease || !element.current) return;
+    if (!lease || !lease.isActive() || !element.current) return;
     let slot: SlotHandle;
     try { slot = lease.api.registerSlot(lease.page, {id, element: element.current}); }
     catch (error) { reportError?.(error); return; }
@@ -238,10 +239,12 @@ const page = api.beginPage({key: 'initial', keywords: {}, signalsReady: false});
 const slots = ${literal(ids)}.map(id => api.registerSlot(page, {id, element: document.getElementById(id)}));
 // Call this only when the publisher's business status is known. It is not CMP consent.
 window.updatePublisherAdSignals = ({keywords, signalsReady}) => api.setSignals(page, {keywords, signalsReady});
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', event => {
+  // Back/forward cache restores this same document. The runtime parks and resumes it.
+  if (event.persisted) return;
   slots.forEach(slot => api.disposeSlot(slot));
   api.disposePage(page);
-}, {once: true});
+});
 </script>
 </body></html>
 `;
@@ -286,7 +289,7 @@ export function buildIntegrationKit({format, units, siteName}) {
     add('integration/react/Example.tsx', reactExample(ids));
     add('integration/react/README.txt', reactReadme);
   }
-  add('integration/README.txt', `Managed display integration kit — ${String(siteName)}\n\nFormat: ${format}\nConfigured positions: ${ids.join(', ')}\n\nChoose ONE installation method per document. HTML and React use the same managed display runtime; do not load both examples together. The library helper does not create or change consent. Upload the approved compact script under your existing public ads.js URL. Static hosting and subsequent script management keep the existing workflow.\n\nThe HTML example starts with signalsReady=false and exposes updatePublisherAdSignals({keywords,signalsReady}). Connect this to the actual CMS decision, for example {keywords:{category:'Naslovna',pageType:'home',ad_mode:'promo'},signalsReady:true} AFTER the publisher knows its policy. These key names/values are examples, not fixed Member fields. Never mark readiness merely because a timer elapsed. In React, connect the same decision through Example.tsx's policy props.\n\nThe root implementation.html is the saved package preview/setup page. Use the selected integration files for production application wiring; do not combine its script tags with the React provider. No publisher code, live GAM inventory or saved configuration is changed by generating this kit.\n`);
+  add('integration/README.txt', `Managed display integration kit — ${String(siteName)}\n\nFormat: ${format}\nConfigured positions: ${ids.join(', ')}\n\nChoose ONE installation method per document. HTML and React use the same managed display runtime; do not load both examples together. The library helper does not create or change consent. Upload the approved compact script under your existing public ads.js URL. Static hosting and subsequent script management keep the existing workflow.\n\nThe HTML example starts with signalsReady=false and exposes updatePublisherAdSignals({keywords,signalsReady}). Connect this to the actual CMS decision, for example {keywords:{category:'Naslovna',pageType:'home',ad_mode:'promo'},signalsReady:true} AFTER the publisher knows its policy. These key names/values are examples, not fixed Member fields. Never mark readiness merely because a timer elapsed. In React, connect the same decision through Example.tsx's policy props.\n\nOn browser back/forward-cache restore, the same document and handles are retained. The runtime parks during pagehide and checks consent again when it resumes; the HTML driver does not destroy a persisted page. An ordinary page exit disposes the owned handles. Restore does not reset aq_page_request or reselect an A/B variant. The host must still provide any changed business signals.\n\nThe root implementation.html is the saved package preview/setup page. Use the selected integration files for production application wiring; do not combine its script tags with the React provider. No publisher code, live GAM inventory or saved configuration is changed by generating this kit.\n`);
   add('integration/manifest.json', JSON.stringify({schemaVersion: 1, protocol: 'managed-display-v1', format, positions: ids, files: Object.keys(files).sort()}, null, 2) + '\n');
   return files;
 }
