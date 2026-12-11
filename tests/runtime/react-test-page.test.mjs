@@ -38,4 +38,5 @@ test('new managed and full-capability versions use their archived v2 source prof
   const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'New saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime={runtimeId:'ad-runtime-'+version,runtimeVersion:version};files['config.json']=encode.encode(JSON.stringify(config));
   assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
  }
+ const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
 });

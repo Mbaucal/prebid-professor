@@ -9,20 +9,26 @@ import {AdRuntimeProvider,AdSlot} from '@saved-react-adapter';
 
 type Keywords=Record<string,string|readonly string[]>;
 type Unit={id:string;type:string;sizes:unknown[];sizeMapName:string;sticky?:boolean};
-type PreviewModel={siteId:string;releaseId:string;runtimeVersion:string;deliveryMode:'simulation'|'gam';units:Unit[];maps:Record<string,{viewport:number[];sizes:unknown[]}[]>;assets:{ads:string;css:string;prebid:string|null};reactPreview:{profile:string;reactVersion:string;sourceSetSha256:string;sources:Record<string,{name:string;sha256:string}>}};
+type PreviewModel={siteId:string;releaseId:string;runtimeVersion:string;deliveryMode:'simulation'|'gam';prebidVersion:string|null;prebidAsset?:{version:string;sha256:string|null;byteSize:number};previewPolicy?:{keywordGate:{enabled:boolean;key:string;values:string[];pauseRefresh:boolean}};units:Unit[];maps:Record<string,{viewport:number[];sizes:unknown[]}[]>;assets:{ads:string;css:string;prebid:string|null};reactPreview:{profile:string;reactVersion:string;sourceSetSha256:string;sources:Record<string,{name:string;sha256:string}>}};
 type RuntimeState={phase?:string;resources?:Record<string,number>;totals?:Record<string,number>;pageEpoch?:number;events?:unknown[];[key:string]:unknown};
 type Runtime={protocol:string;inspect():RuntimeState};
 type Targets=Record<string,string[]>;
 type SimSlot={id:string;instance:number;path:string;dead:boolean;element:HTMLElement|null;sizes:unknown[];mapping:{viewport:number[];sizes:unknown[]}[];targeting:Targets;response:Record<string,number>|null;getSlotElementId():string;getAdUnitPath():string;getSizes():unknown[];getTargeting(key:string):string[];getTargetingKeys():string[];setTargeting(key:string,value:unknown):SimSlot;clearTargeting(key?:string):SimSlot;setConfig(value:Record<string,unknown>):SimSlot;getConfig(...keys:string[]):Record<string,unknown>;addService():SimSlot;defineSizeMapping(value:SimSlot['mapping']):SimSlot;getResponseInformation():Record<string,number>|null};
 type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string};
-type PreviewWindow=Window&typeof globalThis&{adRuntime?:Runtime;googletag?:Record<string,unknown>;__tcfapi?:unknown;__REACT_PACKAGE_PREVIEW_REPORT?:()=>unknown};
+type PreviewWindow=Window&typeof globalThis&{adRuntime?:Runtime;googletag?:Record<string,unknown>;pbjs?:Record<string,unknown>;__tcfapi?:unknown;__REACT_PACKAGE_PREVIEW_REPORT?:()=>unknown};
 const win=window as PreviewWindow;
 const model=JSON.parse(document.querySelector('[data-react-test-model]')!.textContent!) as PreviewModel;
 const simulation=model.deliveryMode==='simulation';
 const hydrationPath=new URL(location.href).searchParams.get('hydrate')==='1';
 const cap=<T,>(values:T[],item:T,max=100)=>{values.push(item);if(values.length>max)values.splice(0,values.length-max);};
 const requests:RequestRow[]=[],events:{atMs:number;type:string;detail:string}[]=[],integrationErrors:string[]=[];
+const requestStats={calls:0,slots:0,firstMarkers:0};
 let responseMode:'filled'|'empty'='filled',responseDelay=80;
+type SimBid=Record<string,unknown>&{adUnitCode:string;auctionId:string;adId:string;cpm:number;bidderCode:string;responseTimestamp:number;width:number;height:number};
+type AuctionRow={auctionId:string;codes:string[];startedAtMs:number;delayMs:number;mode:string;completed:boolean};
+const auctions:AuctionRow[]=[];
+let auctionDelay=80,auctionMode:'no-bid'|'fresh-bid'|'timeout'='fresh-bid';
+const archivedPrebidUrl='https://saved-package.invalid/prebid.js';
 const now=()=>Math.round(performance.now());
 function event(type:string,detail:string){cap(events,{atMs:now(),type,detail:detail.slice(0,300)});}
 function error(value:unknown){const message=(value instanceof Error?value.message:String(value)).slice(0,600);if(!integrationErrors.includes(message))cap(integrationErrors,message,30);event('error',message);}
@@ -47,9 +53,11 @@ function installSyntheticGpt(){
   setTargeting(key:string,value:unknown){changeTarget(pageTargets,key,value);return service;},clearTargeting(key?:string){if(key)delete pageTargets[key];else Object.keys(pageTargets).forEach(name=>delete pageTargets[name]);return service;},
   getTargeting:(key:string)=>(pageTargets[key]||[]).slice(),getTargetingKeys:()=>Object.keys(pageTargets),
   enableSingleRequest(){config.singleRequest=true;return true;},disableInitialLoad(){config.disableInitialLoad=true;},
+  collapseEmptyDivs(value:boolean){config.collapseEmptyDivs=value;return service;},setCentering(value:boolean){config.centering=value;return service;},setPrivacySettings(value:Record<string,unknown>){config.privacySettings=value;return service;},setPublisherProvidedId(){event('synthetic-ppid','Publisher ID method was called; its value is not recorded.');return service;},
   refresh(selected:SimSlot[]=slots.slice(),options:{changeCorrelator?:boolean}={}){
    if(options.changeCorrelator!==false)correlator++;
    const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting'};
+   requestStats.calls++;requestStats.slots+=active.length;requestStats.firstMarkers+=row.slots.filter(slot=>slot.targeting.aq_page_request?.includes('first')).length;
    cap(requests,row);event('simulated-request',active.map(slot=>slot.id+'#'+slot.instance).join(', '));
    for(const slot of active){
     setTimeout(()=>emit('slotRequested',{slot}),0);
@@ -96,6 +104,36 @@ function installSyntheticGpt(){
  win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
 }
 
+/** Synthetic SDK surface exercises saved wrapper lifecycle only. It is not a
+ * bidder adapter, native Prebid/cache implementation or demand-quality proof. */
+function installSyntheticPrebid(version:string){
+ const listeners=new Map<string,Set<(data:unknown)=>void>>(),configuration:Record<string,unknown>={},responses:Record<string,{bids:SimBid[]}>=Object.create(null),targeting:Record<string,Record<string,string>>=Object.create(null),units=new Map<string,Record<string,unknown>>(),history:{eventType:string;args:unknown}[]=[];
+ let serial=0;
+ function emit(type:string,value:unknown){cap(history,{eventType:type,args:value});for(const callback of listeners.get(type)||[])callback(value);}
+ function merge(target:Record<string,unknown>,source:Record<string,unknown>){for(const[key,value]of Object.entries(source)){if(value&&typeof value==='object'&&!Array.isArray(value)&&typeof target[key]==='object'&&target[key]!==null&&!Array.isArray(target[key]))merge(target[key] as Record<string,unknown>,value as Record<string,unknown>);else target[key]=value;}}
+ const sdk={version,installedModules:['synthetic-sdk-no-network'],que:{push:(callback:()=>void)=>callback()},bidderSettings:{},aliasRegistry:{},
+  onEvent(type:string,callback:(data:unknown)=>void){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type)!.add(callback);},offEvent(type:string,callback:(data:unknown)=>void){listeners.get(type)?.delete(callback);},
+  setConfig(value:Record<string,unknown>){merge(configuration,value);},getConfig(key?:string){return key?key.split('.').reduce<unknown>((value,part)=>value&&typeof value==='object'?(value as Record<string,unknown>)[part]:undefined,configuration):configuration;},
+  setBidderConfig(){},aliasBidder(){},addAdUnits(values:Record<string,unknown>|Record<string,unknown>[]){for(const unit of Array.isArray(values)?values:[values])units.set(String(unit.code),unit);},removeAdUnit(code:string){units.delete(code);delete responses[code];delete targeting[code];},
+  getBidResponses:()=>responses,getNoBids:()=>[],getEvents:()=>history.slice(),getHighestCpmBids:(code?:string)=>Object.entries(responses).filter(([key])=>!code||key===code).flatMap(([,row])=>row.bids).sort((a,b)=>b.cpm-a.cpm),getAdserverTargetingForAdUnitCode:(code:string)=>({...targeting[code]}),getAdserverTargeting:()=>structuredClone(targeting),getAllWinningBids:()=>[],getUserIdsAsEids:()=>[],getUserIdsAsync:()=>Promise.resolve({}),convertCurrency:(cpm:number)=>cpm,
+  requestBids(options:{auctionId?:string;timeout?:number;adUnits?:Record<string,unknown>[];adUnitCodes?:string[];bidsBackHandler?:(bids:Record<string,{bids:SimBid[]}>,timedOut:boolean,id:string)=>void}){
+   const selected=options.adUnits||options.adUnitCodes?.map(code=>units.get(code)||{code})||Array.from(units.values()),id=options.auctionId||'sim-auction-'+(++serial),mode=auctionMode,delay=mode==='timeout'?Math.max(20,Number(options.timeout)||1000):auctionDelay;
+   const row:AuctionRow={auctionId:id,codes:selected.map(unit=>String(unit.code)),startedAtMs:now(),delayMs:delay,mode,completed:false};cap(auctions,row);event('simulated-auction-start',id);emit('auctionInit',{auctionId:id,timestamp:Date.now(),timeout:options.timeout||1000,adUnits:selected});
+   for(const unit of selected){const bids=Array.isArray(unit.bids)?unit.bids as Record<string,unknown>[]:[];emit('bidRequested',{auctionId:id,bidderCode:String(bids[0]?.bidder||'preview'),bids:[{...unit,auctionId:id,adUnitCode:unit.code,bidder:String(bids[0]?.bidder||'preview')}],gdprConsent:{gdprApplies:false}});}
+   return new Promise<void>(resolve=>setTimeout(()=>{
+    const bidsBack:Record<string,{bids:SimBid[]}>=Object.create(null);
+    for(const unit of selected){const code=String(unit.code),media=unit.mediaTypes as {banner?:{sizes?:unknown[]}}|undefined,size=(media?.banner?.sizes||unit.sizes as unknown[]||[[300,250]]).find(value=>Array.isArray(value)&&value.length===2) as number[]|undefined,bidders=Array.isArray(unit.bids)?unit.bids as Record<string,unknown>[]:[],bidder=String(bidders[0]?.bidder||'preview');
+     const bid:SimBid={adUnitCode:code,auctionId:id,adId:'sim-bid-'+(++serial),requestId:'sim-request-'+serial,bidderCode:bidder,bidder,cpm:1.23,originalCpm:1.23,currency:'EUR',originalCurrency:'EUR',ttl:60,responseTimestamp:Date.now(),requestTimestamp:Date.now()-delay,mediaType:'banner',width:size?.[0]||300,height:size?.[1]||250,status:'good',source:'client',ad:'<div>SIMULATED PREBID CREATIVE</div>'};
+     bidsBack[code]={bids:mode==='fresh-bid'?[bid]:[]};responses[code]=bidsBack[code];targeting[code]=mode==='fresh-bid'?{hb_bidder:bidder,hb_pb:'1.23',hb_adid:bid.adId,hb_size:bid.width+'x'+bid.height,hb_format:'banner',hb_source:'client'}:{};if(mode==='fresh-bid')emit('bidResponse',bid);
+    }
+    row.completed=true;if(mode==='timeout')emit('bidTimeout',[]);emit('auctionEnd',{auctionId:id,timestamp:Date.now(),bidsReceived:Object.values(bidsBack).flatMap(row=>row.bids)});event('simulated-auction-end',id+' · '+mode);options.bidsBackHandler?.(bidsBack,mode==='timeout',id);resolve();
+   },delay));
+  },
+ };
+ win.pbjs=sdk;event('synthetic-prebid','Synthetic API reports saved version '+version+'; native SDK and adapter transport are not executing.');
+}
+function markArchivedPrebidMapping(){const marker=document.createElement('script');marker.type='application/x-ad-preview-archive';marker.src=archivedPrebidUrl;marker.dataset.archivedSdkMapping=simulation?'synthetic-sdk':'saved-byte-execution';if(model.prebidAsset?.sha256)marker.dataset.sha256=model.prebidAsset.sha256;document.head.appendChild(marker);}
+
 type CmpMode='pending'|'not-applicable'|'eu-allow'|'eu-reject'|'missing'|'error';
 function syntheticConsent(initial:CmpMode){
  let mode=initial,serial=0;const listeners=new Map<number,(value:unknown,success:boolean)=>void>();
@@ -111,15 +149,15 @@ function syntheticConsent(initial:CmpMode){
 }
 
 function loadScript(source:string,label:string){return new Promise<void>((resolve,reject)=>{const tag=document.createElement('script');tag.src=source;tag.onload=()=>resolve();tag.onerror=()=>reject(Error(label+' could not load.'));document.head.appendChild(tag);});}
-function readRuntime(){try{const value=win.adRuntime?.inspect();if(!value||typeof value!=='object')return null;return{phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals};}catch{return null;}}
-function report(){return{schemaVersion:1,scope:simulation?'SIMULATION: synthetic GPT/TCF and creatives; no native GAM wire or publisher consent proof':'Manual saved GAM preview; publisher CMP and real campaign delivery require staging acceptance',siteId:model.siteId,releaseId:model.releaseId,runtimeVersion:model.runtimeVersion,
- provenance:model.reactPreview,documentVisibility:document.visibilityState,runtime:readRuntime(),requests:requests.slice(),events:events.slice(),errors:integrationErrors.slice(),physicalBfCacheQualified:false,nativeDemandQualified:false};}
+function readRuntime(){try{const value=win.adRuntime?.inspect();if(!value||typeof value!=='object')return null;return{phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals,waitingMs:value.waitingMs,stalled:value.stalled};}catch{return null;}}
+function report(){return{schemaVersion:1,scope:simulation?'SIMULATION: synthetic GPT/TCF/Prebid APIs and creatives; no native GAM/Prebid wire or publisher consent proof':'Manual saved GAM preview; publisher CMP and real campaign delivery require staging acceptance',siteId:model.siteId,releaseId:model.releaseId,runtimeVersion:model.runtimeVersion,
+ provenance:model.reactPreview,prebidAsset:model.prebidAsset||null,syntheticSDK:simulation&&!!model.assets.prebid,nativeTransportVerified:false,archivedSdkMapping:model.assets.prebid?'Inert HTTPS source marker maps this isolated adapter check to '+(simulation?'synthetic SDK API. The archived Prebid bytes are not executed.':'original saved bytes executed from an embedded data URL. Native helper transport must be tested separately.'):null,documentVisibility:document.visibilityState,runtime:readRuntime(),requestStats:{...requestStats},requests:requests.slice(),auctions:auctions.slice(),events:events.slice(),errors:integrationErrors.slice(),physicalBfCacheQualified:false,nativeDemandQualified:false};}
 win.__REACT_PACKAGE_PREVIEW_REPORT=report;
 
 type RouteProps={name:'A'|'B';epoch:number;keywords:Keywords;ready:boolean;positions:Unit[];onError:(value:unknown)=>void;onStatus:(value:{phase?:string})=>void};
 function PreviewRoute({name,epoch,keywords,ready,positions,onError,onStatus}:RouteProps){
  const values=useMemo(()=>({...keywords,route_name:name}),[keywords,name]);
- return <AdRuntimeProvider runtimeUrl="https://saved-package.invalid/ads.js"pageKey={name+':'+epoch}keywords={values}signalsReady={ready}onError={onError}onStatus={onStatus}>
+ return <AdRuntimeProvider runtimeUrl="https://saved-package.invalid/ads.js"{...(model.assets.prebid&&model.prebidVersion?{prebidUrl:archivedPrebidUrl,prebidVersion:model.prebidVersion}:{})}pageKey={name+':'+epoch}keywords={values}signalsReady={ready}onError={onError}onStatus={onStatus}>
   <section data-react-route={name}><h2>Route {name}</h2>{positions.map(unit=><article className="slot-card"key={unit.id}><div className="slot-title"><strong>{unit.id}</strong><small>{unit.type}</small></div><AdSlot id={unit.id}/></article>)}</section>
  </AdRuntimeProvider>;
 }
@@ -141,7 +179,7 @@ function PrerenderedAdTree({children}:{children:ReactNode}){
 
 function App(){
  const[started,setStarted]=useState(false),[loading,setLoading]=useState(false),[mounted,setMounted]=useState(false),[route,setRoute]=useState<'A'|'B'>('A'),[epoch,setEpoch]=useState(0),[retained,setRetained]=useState(false),[transition,setTransition]=useState(true),[subset,setSubset]=useState(false);
- const[source,setSource]=useState('{"category":"home","ad_mode":"normal"}'),[keywords,setKeywords]=useState<Keywords>({category:'home',ad_mode:'normal'}),[ready,setReady]=useState(false),[appliedReady,setAppliedReady]=useState(false),[cmp,setCmp]=useState<CmpMode>('pending'),[response,setResponse]=useState<'filled'|'empty'>('filled'),[delay,setDelay]=useState(80),[status,setStatus]=useState('Not started'),[snapshot,setSnapshot]=useState(report()),[hydration,setHydration]=useState(hydrationPath),[stress,setStress]=useState('');
+ const[source,setSource]=useState('{"category":"home","ad_mode":"normal"}'),[keywords,setKeywords]=useState<Keywords>({category:'home',ad_mode:'normal'}),[ready,setReady]=useState(false),[appliedReady,setAppliedReady]=useState(false),[cmp,setCmp]=useState<CmpMode>('pending'),[response,setResponse]=useState<'filled'|'empty'>('filled'),[delay,setDelay]=useState(80),[status,setStatus]=useState('Not started'),[snapshot,setSnapshot]=useState(report()),[hydration,setHydration]=useState(hydrationPath),[stress,setStress]=useState(''),[bidMode,setBidMode]=useState(auctionMode),[bidDelay,setBidDelay]=useState(auctionDelay);
  const changeCmp=useRef<((mode:CmpMode)=>void)|null>(null),sim=useRef<ReturnType<typeof installSyntheticGpt>|null>(null),stressToken=useRef(0);
  const showError=useCallback((value:unknown)=>{error(value);setStatus('Integration error. See the report below.');setSnapshot(report());},[]);
  const onStatus=useCallback((value:{phase?:string})=>{if(value?.phase)setStatus(value.phase);},[]);
@@ -152,8 +190,9 @@ function App(){
    if(simulation){sim.current=installSyntheticGpt();changeCmp.current=syntheticConsent(cmp);}
    else await loadScript('https://securepubads.g.doubleclick.net/tag/js/gpt.js','Google GPT');
    if(model.assets.prebid){
-    if(simulation)throw Error('This saved Prebid package needs the native demand test harness. No external SDK or bidder request was started.');
-    await loadScript('data:application/javascript;base64,'+model.assets.prebid,'Saved Prebid');
+    if(simulation)installSyntheticPrebid(model.prebidVersion!);
+    else await loadScript('data:application/javascript;base64,'+model.assets.prebid,'Saved Prebid');
+    markArchivedPrebidMapping();
    }
    await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
    if(win.adRuntime?.protocol!=='managed-display-v1')throw Error('The saved runtime does not expose the supported managed integration protocol.');
@@ -161,6 +200,7 @@ function App(){
   }catch(e){showError(e);}finally{setLoading(false);}
  }
  function apply(){try{if(source.length>16000)throw Error('Use at most 16,000 characters of test JSON.');const value=JSON.parse(source);if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Keywords must be a JSON object.');setKeywords(value);setAppliedReady(ready);setStatus('Test signals applied. This does not grant CMP consent.');}catch(e){showError(e);}}
+ function prepareGate(match:boolean){try{const value=JSON.parse(source),gate=model.previewPolicy?.keywordGate;if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Keywords must be a JSON object.');if(!gate?.enabled||!gate.key||!gate.values.length)throw Error('This saved package has no keyword gate.');if(match)value[gate.key]=gate.values[0];else delete value[gate.key];setSource(JSON.stringify(value,null,2));setStatus('Signals prepared from the saved gate. Review and apply them explicitly.');}catch(e){showError(e);}}
  function navigate(next:'A'|'B'){if(transition)startTransition(()=>setRoute(next));else flushSync(()=>setRoute(next));event('react-route',next);}
  async function cycles(){const token=++stressToken.current;for(let index=0;index<100&&token===stressToken.current;index++){navigate(index%2?'A':'B');setStress((index+1)+' / 100');await new Promise(resolve=>setTimeout(resolve,70));}if(token===stressToken.current)setStress('100 transitions completed; compare live resources below.');}
  const positions=subset?model.units.filter(unit=>!unit.sticky).slice(0,1):model.units.filter(unit=>!unit.sticky);
@@ -173,20 +213,23 @@ function App(){
    <div className="actions"><label><input type="checkbox"checked={retained}onChange={e=>setRetained(e.target.checked)}/>Keep hidden routes with React Activity</label><label><input type="checkbox"checked={transition}onChange={e=>setTransition(e.target.checked)}/>Use startTransition</label><label><input type="checkbox"checked={subset}onChange={e=>setSubset(e.target.checked)}/>Render only the first configured position</label></div>
    <div className="actions"><button disabled={!started||!mounted}onClick={()=>navigate('A')}>Route A</button><button disabled={!started||!mounted}onClick={()=>navigate('B')}>Route B</button><button disabled={!started||!mounted}onClick={cycles}>Exercise 100 transitions</button><button onClick={()=>{stressToken.current++;setStress('Stopped');}}>Stop transitions</button></div><p data-react-stress>{stress}</p>
    <p className="muted">Route controls exercise the saved provider and components, including retained DOM in Activity. They are not a complete Next.js or React Router application. Switch to another browser tab and return to test real document visibility.</p>
-   <button onClick={()=>window.open('about:blank','_blank','noopener')}>Open helper tab</button>
+   <div className="actions"><button disabled={!mounted}onClick={()=>document.querySelector('[data-react-preview-containers]')?.scrollIntoView({behavior:'smooth',block:'start'})}>Show ad containers</button><button onClick={()=>window.open('about:blank','_blank','noopener')}>Open helper tab</button></div>
   </section>
   <section className="panel"><h2>Business signals and consent</h2><label htmlFor="react-keywords">Test keywords (JSON)</label><textarea id="react-keywords"value={source}onChange={e=>setSource(e.target.value)}spellCheck={false}/><div className="actions"><label><input type="checkbox"checked={ready}onChange={e=>setReady(e.target.checked)}/>Business signals are ready</label><button onClick={apply}>Apply signals</button></div>
+   {model.previewPolicy?.keywordGate.enabled?<><p>The saved keyword rule matches <code>{model.previewPolicy.keywordGate.key}</code> with {model.previewPolicy.keywordGate.values.join(', ')}. Preparing values does not apply them or grant consent.</p><div className="actions"><button onClick={()=>prepareGate(true)}>Prepare matching promo signals</button><button onClick={()=>prepareGate(false)}>Prepare normal signals</button></div></>:<p className="muted">No keyword gate is enabled in this saved package. Editing an example value does not add a gate to the archived runtime.</p>}
    <label className="field">{simulation?'Synthetic CMP state':'Publisher CMP state'}<select aria-label="Synthetic CMP state"value={cmp}disabled={!simulation}onChange={e=>{const value=e.target.value as CmpMode;setCmp(value);changeCmp.current?.(value);}}><option value="pending">Waiting for a decision</option><option value="not-applicable">Synthetic non-EEA decision</option><option value="eu-allow">Synthetic EEA decision: allowed</option><option value="eu-reject">Synthetic EEA decision: rejected</option><option value="missing">CMP missing</option><option value="error">CMP error</option></select></label><p className="muted">A timeout never grants permission. Synthetic CMP values exist only in network-blocked simulation. An application status that never arrives remains blocked and appears in diagnostics.</p>
    {simulation?<div className="actions"><label>Next simulated response<select aria-label="Simulated response"value={response}onChange={e=>{const value=e.target.value as 'filled'|'empty';setResponse(value);responseMode=value;}}><option value="filled">Rendered creative</option><option value="empty">Empty response</option></select></label><label>Response delay (ms)<input type="number"min="20"max="10000"value={delay}onChange={e=>{const value=Math.max(20,Math.min(10000,Number(e.target.value)||20));setDelay(value);responseDelay=value;}}/></label></div>:null}
+   {simulation&&model.assets.prebid?<><h3>Synthetic Prebid lifecycle</h3><p>Original saved Prebid {model.prebidVersion} · {model.prebidAsset?.sha256||'saved hash unavailable'}. This simulation uses a synthetic API instead of executing the SDK. Partner adapters, bidder network calls, price-floor decisions and native cache selection need the separate native SDK check.</p><div className="actions"><label>Simulated auction result<select aria-label="Simulated auction result"value={bidMode}onChange={e=>{const value=e.target.value as typeof auctionMode;setBidMode(value);auctionMode=value;}}><option value="fresh-bid">Fresh synthetic bid</option><option value="no-bid">No bids</option><option value="timeout">Auction timeout</option></select></label><label>Auction response delay (ms)<input aria-label="Auction response delay (ms)"type="number"min="20"max="30000"value={bidDelay}onChange={e=>{const value=Math.max(20,Math.min(30000,Number(e.target.value)||20));setBidDelay(value);auctionDelay=value;}}/></label></div><p className="muted">Set a long auction delay, navigate or unmount while it runs, then inspect whether the retired response causes a request. Native transport verification is false in this page.</p><pre data-react-auctions>{JSON.stringify(snapshot.auctions,null,2)}</pre></>:null}
   </section>
-  <section className="panel"><h2>Runtime and request observations</h2><div className="metrics"><div><span>Runtime phase</span><strong data-react-phase>{String(snapshot.runtime?.phase||'Not started')}</strong></div><div><span>Live managed positions</span><strong data-react-slots>{snapshot.runtime?.resources?.activeSlots??0}</strong></div><div><span>Requests observed</span><strong data-react-requests>{requests.length}</strong></div></div><pre data-react-resources>{JSON.stringify({runtime:snapshot.runtime,syntheticGpt:sim.current?.snapshot()},null,2)}</pre>
+  <section data-react-preview-containers><h2>React-owned ad containers</h2>{mounted?(hydrationPath?<PrerenderedAdTree>{adTree}</PrerenderedAdTree>:adTree):<p className="panel">The ad subtree is unmounted. Start or mount it to register positions.</p>}</section>
+  <section className="panel"><h2>Runtime and request observations</h2><div className="metrics"><div><span>Runtime phase</span><strong data-react-phase>{String(snapshot.runtime?.phase||'Not started')}</strong></div><div><span>Live managed positions</span><strong data-react-slots>{snapshot.runtime?.resources?.activeSlots??0}</strong></div><div><span>{simulation?'Synthetic request calls':'Native managed position requests'}</span><strong data-react-requests>{simulation?requestStats.calls:snapshot.runtime?.totals?.requests??0}</strong></div></div>{snapshot.runtime?.stalled===true?<p role="status">A required signal is still missing. Waiting does not grant permission or start ads.</p>:null}<pre data-react-resources>{JSON.stringify({runtime:snapshot.runtime,requestStats:simulation?snapshot.requestStats:undefined,syntheticGpt:sim.current?.snapshot()},null,2)}</pre>
    <div className="table-scroll"><table><thead><tr><th>Request</th><th>Time</th><th>Correlator</th><th>Positions and targeting at request</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
    <p className="muted">{simulation?'Request rows are synthetic refresh-call snapshots, not decoded GAM HTTP requests.':'Real GAM traffic can be inspected in browser Network tools. This page does not claim synthetic records are native wire evidence.'} Reports retain at most 100 rows/events and 30 errors.</p>
    <button onClick={async()=>{const value=JSON.stringify(report(),null,2);try{await navigator.clipboard.writeText(value);setStatus('Report copied');}catch{const field=document.querySelector<HTMLTextAreaElement>('[data-react-copy]')!;field.hidden=false;field.value=value;field.focus();field.select();setStatus('Copy the selected report');}}}>Copy React report</button><textarea hidden readOnly data-react-copy aria-label="Report to copy"/>
   </section>
   <details className="panel"open={integrationErrors.length>0}><summary>Errors and lifecycle events</summary><pre data-react-errors>{integrationErrors.join('\n')||'No errors recorded.'}</pre><pre data-react-events>{JSON.stringify(snapshot.events,null,2)}</pre></details>
   <section className="panel"><h2>Prerender / hydration simulation</h2><p>Use this link to start a fresh document with browser-generated server-format markup and hydrateRoot. It checks the archived component hydration path; a real server/framework integration still needs its own staging test.</p><label><input type="checkbox"checked={hydration}onChange={e=>setHydration(e.target.checked)}/>Prerender markup before hydration on next restart</label><button onClick={()=>{const url=new URL(location.href);url.searchParams.set('hydrate',hydration?'1':'0');location.href=url.href;}}>Restart with selected hydration path</button></section>
-  <h2>React-owned ad containers</h2>{mounted?(hydrationPath?<PrerenderedAdTree>{adTree}</PrerenderedAdTree>:adTree):<p className="panel">The ad subtree is unmounted. Start or mount it to register positions.</p>}
+
  </>;
 }
 const root=document.getElementById('react-test-root')!;
