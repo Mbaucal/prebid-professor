@@ -1,0 +1,215 @@
+"""Independent full managed monetization QA: native Prebid/GPT, intercepted HTTP.
+
+Observational call-through wrappers record native calls. No consent, demand,
+render or auction callback is replaced, and no HTTP request passes through.
+This is an unregistered candidate qualification, never a revenue claim.
+"""
+import argparse,gzip,hashlib,json,traceback
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+from urllib.parse import urlsplit,parse_qs
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parent.parent
+ORIGIN='https://managed-monetization.example.invalid'
+NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
+CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','refresh-schedule','react-ab-readiness','native-retention']
+SETUP=r'''(()=>{
+ const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
+ window.adsKeywords={control_mode:'regular',route_name:'A'};
+ window.__AD_GEO={version:1,getSnapshot:()=>({version:1,status:'known',country:'RS',source:'cloudflare'}),ready:()=>Promise.resolve(__AD_GEO.getSnapshot())};
+ const listeners=[];let cmpReady=true;
+ const tc=()=>cmpReady?{gdprApplies:false,eventStatus:'tcloaded',cmpStatus:'loaded',listenerId:1}:{gdprApplies:true,eventStatus:'cmpuishown',cmpStatus:'loaded',listenerId:1};
+ window.__tcfapi=(cmd,ver,cb)=>{if(cmd==='addEventListener'){listeners.push(cb);cb(tc(),true);}else if(cmd==='getTCData')cb(tc(),true);else if(cmd==='ping')cb({cmpLoaded:true,gdprApplies:!cmpReady,cmpStatus:'loaded'},true);else cb(true);};
+ f.consent=ready=>{cmpReady=ready;for(const cb of listeners)cb(tc(),true);};
+ window.pbjs={que:[()=>{
+  const pb=pbjs,request=pb.requestBids;
+  pb.requestBids=function(input){f.calls.push({phase:f.phase,auctionId:input.auctionId,adUnits:JSON.parse(JSON.stringify(input.adUnits||[]))});return request.apply(this,arguments);};
+  pb.setBidderConfig({bidders:['pubmatic','pm_secondary'],config:{pubmatic:{gzipEnabled:false}}});
+  pb.onEvent('bidRequested',row=>{for(const bid of row.bids||[])f.native.push({phase:f.phase,auctionId:row.auctionId,bidder:row.bidderCode,id:bid.bidId,code:bid.adUnitCode,params:JSON.parse(JSON.stringify(bid.params)),quote:bid.getFloor?.({currency:'EUR',mediaType:'banner',size:[300,250]}),ortb2:JSON.parse(JSON.stringify(row.ortb2||{}))});});
+  pb.onEvent('bidResponse',bid=>f.responses.push({phase:f.phase,adId:bid.adId,auctionId:bid.auctionId,bidder:bid.bidderCode,code:bid.adUnitCode,cpm:bid.cpm,originalCpm:bid.originalCpm,currency:bid.currency,status:bid.status}));
+  pb.onEvent('adRenderSucceeded',event=>f.rendered.push({phase:f.phase,adId:event.adId,code:event.bid?.adUnitCode,hasDocument:!!event.doc}));
+  pb.onEvent('bidViewable',bid=>f.viewable.push({phase:f.phase,adId:bid.adId,code:bid.adUnitCode}));
+ }]};
+ const refs=new WeakMap();window.googletag={cmd:[()=>{
+  const p=googletag.pubads(),refresh=p.refresh,define=googletag.defineSlot;
+  googletag.defineSlot=function(){const slot=define.apply(this,arguments);if(slot)refs.set(slot,++f.serial);return slot;};
+  p.refresh=function(list,options){f.requests.push({phase:f.phase,options:JSON.parse(JSON.stringify(options||{})),slots:(list||p.getSlots()).map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});return refresh.apply(this,arguments);};
+  for(const type of ['slotRequested','slotRenderEnded','impressionViewable'])p.addEventListener(type,event=>f.events.push({type,phase:f.phase,id:event.slot.getSlotElementId(),serial:refs.get(event.slot),empty:event.isEmpty??null}));
+ }]};
+ f.begin=(name='A',ready=true)=>adRuntime.beginPage({key:name,keywords:{route_name:name,control_mode:'regular'},signalsReady:ready});
+ f.register=page=>{const element=document.createElement('div');element.id='P1';element.className='wrapperAd';element.style.cssText='width:300px;height:250px';document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id:'P1',element})};};
+ f.snapshot=()=>({phase:f.phase,inspect:window.adRuntime?.inspect(),calls:f.calls,native:f.native,responses:f.responses,rendered:f.rendered,viewable:f.viewable,requests:f.requests,events:f.events,
+  readiness:window.__AD_READINESS?.snapshot?.(),cache:window.__AD_BID_CACHE?.snapshot?.(),floors:window.__AD_FLOORS?.snapshot?.(),feedback:window.__AD_VIEWABILITY?.snapshot?.(),
+  nativeEvents:pbjs.getEvents?.().length,nativeSettings:Object.fromEntries(['eventHistoryTTL','minBidCacheTTL','minTargetedBidCacheTTL'].map(key=>[key,pbjs.getConfig(key)??null])),nativePool:pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids?.length,adUnits:pbjs.adUnits?.map(unit=>unit.code),targeting:pbjs.getAdserverTargeting?.(),nativeSlots:googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});
+})();'''
+
+def advance(page,ms):
+ for _ in range((ms+99)//100):page.clock.run_for(min(ms,100));ms-=min(ms,100);page.wait_for_timeout(3)
+def until(page,predicate,limit=12000):
+ for _ in range(limit//100):
+  if page.evaluate(predicate):return
+  advance(page,100)
+ raise AssertionError('Milestone missing: '+predicate)
+def check(row,label,condition):
+ row['checks'].append({'label':label,'passed':bool(condition)})
+ assert condition,label
+def decode(request):
+ query=parse_qs(urlsplit(request.url).query)
+ if request.method=='POST'and request.post_data:query.update(parse_qs(request.post_data))
+ ids=query.get('dids',[''])[0].split('~');target=query.get('prev_scp',[''])[0].split('|')
+ if not ids[0]:
+  ids=['P1'];target=query.get('scp',[''])
+ return {'correlator':query.get('correlator'),'page':parse_qs(query.get('cust_params',[''])[0]),'slots':{ids[i]:parse_qs(value)for i,value in enumerate(target)if i<len(ids)},'query':query}
+def filled_response(ids,ad_id=None):
+ lines=[]
+ for code in ids:
+  meta=[None]*34;meta[5]=250;meta[6]=300;meta[7]=False;meta[33]='synthetic-'+code
+  creative='<html><body style="margin:0;width:300px;height:250px;background:#afa">Synthetic local creative</body></html>'
+  if ad_id:creative='<html><body style="margin:0"><script>parent.pbjs.renderAd(document,'+json.dumps(ad_id)+');</script></body></html>'
+  lines += [json.dumps({'/12345/managed-monetization/'+code:meta},separators=(',',':')),creative.replace('\\','\\\\').replace('\n','\\n')]
+ return '\n'.join(lines)+'\n'
+
+def run(browser,folder,manifest,case,program):
+ variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback'if case.startswith('feedback-')else'schedule'if case=='refresh-schedule'else'cache-on'
+ meta=next(row for row in manifest['packages']if row['variant']==variant and row['program']==program)
+ row={'case':case,'program':program,'variant':variant,'checks':[],'wire':[],'gam':[],'model':[],'trackers':[],'blocked':[],'errors':[],'passed':False,'productionReady':False}
+ context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block',timezone_id='UTC');page=context.new_page();page.on('pageerror',lambda error:row['errors'].append(str(error)))
+ held=[];held_variant=[];ab_prefix='readable'if program=='ads.js'else'minified';hold=case in ['stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction']
+ gpt={entry['url']:(ROOT/'vendor/gpt/m202611120201'/entry['file']).read_bytes()for entry in manifest['gpt']['files']}
+ for entry in manifest['gpt']['files']:assert hashlib.sha256(gpt[entry['url']]).hexdigest()==entry['sha256']
+ def response(r,body,bidder,prices):
+  bids=[{'id':bidder+'-'+imp['id']+'-'+str(i),'impid':imp['id'],'price':price,'w':300,'h':250,'mtype':1,'adm':'<div style="width:300px;height:250px">Synthetic Prebid creative</div>','crid':'local-'+bidder,'adomain':['example.invalid'],'ext':{'prebid':{'type':'banner'},**({'eventtrackers':[{'event':2,'method':1,'url':ORIGIN+'/track/view.png'},{'event':2,'method':2,'url':ORIGIN+'/track/view.js'}]}if case.startswith('feedback-')else{})}}for imp in body['imp']for i,price in enumerate(prices)]
+  r.fulfill(content_type='application/json',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=json.dumps({'id':body.get('id','local'),'cur':'EUR','seatbid':[{'seat':bidder,'bid':bids}]}))
+ def route(r):
+  request=r.request;url=request.url
+  if url==ORIGIN+'/'and case=='react-ab-readiness':r.fulfill(content_type='text/html',body='<!doctype html><html><head><link rel="icon"href="data:,"></head><body style="margin:0"><div id="app"></div><script defer src="/react-client.js"></script></body></html>')
+  elif url==ORIGIN+'/':r.fulfill(content_type='text/html',body='<!doctype html><html><head><link rel="icon" href="data:,"><script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script><script src="/prebid.js"></script><script defer src="/ads.js"></script></head><body style="margin:0"></body></html>')
+  elif url==ORIGIN+'/prebid.js':r.fulfill(content_type='application/javascript',body=(folder/'prebid.js').read_bytes())
+  elif url==ORIGIN+'/react-client.js'and case=='react-ab-readiness':r.fulfill(content_type='application/javascript',body=(folder/'react-ab/react-client.js').read_bytes())
+  elif url==ORIGIN+'/ads.js'and case=='react-ab-readiness':r.fulfill(content_type='application/javascript',body=(folder/'react-ab'/ab_prefix/'ads.js').read_bytes())
+  elif url.startswith(ORIGIN+'/r/')and case=='react-ab-readiness':held_variant.append((r,(folder/'react-ab'/ab_prefix/urlsplit(url).path.lstrip('/')).read_bytes()))
+  elif url==ORIGIN+'/ads.js':r.fulfill(content_type='application/javascript',body=(folder/meta['path']).read_bytes())
+  elif url in gpt:r.fulfill(content_type='application/javascript',body=gpt[url])
+  elif url.startswith('https://rtb.openx.net/openrtbb/prebidjs')or url.startswith('https://hbopenbid.pubmatic.com/translator'):
+   if request.method=='OPTIONS':r.fulfill(status=204,headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true','access-control-allow-headers':'*','access-control-allow-methods':'POST'});return
+   raw=request.post_data_buffer or b'';body=json.loads(gzip.decompress(raw)if raw[:2]==b'\x1f\x8b'else raw);bidder='openx'if'openx.net'in url else'pubmatic';phase=page.evaluate('fixture.phase');prices=page.evaluate('fixture.offers')
+   row['wire'].append({'phase':phase,'bidder':bidder,'body':body,'prices':prices})
+   if hold and phase=='initial':held.append((r,body,bidder,prices))
+   else:response(r,body,bidder,prices)
+  elif '/gampad/ads?'in url:
+   gam=decode(request);gam['phase']=page.evaluate('fixture.phase');row['gam'].append(gam)
+   ids=list(gam['slots']);ad_id=next((values.get('hb_adid',[None])[0]for values in gam['slots'].values()if values.get('hb_adid')),None)
+   r.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=filled_response(ids,ad_id if case.startswith('feedback-')else None))
+  elif url.startswith(ORIGIN+'/track/'):
+   row['trackers'].append({'url':url,'phase':page.evaluate('fixture.phase')});r.fulfill(content_type='application/javascript'if url.endswith('.js')else'image/gif',body=''if url.endswith('.js')else b'GIF89a\x01\x00\x01\x00\x00\x00\x00\x3b')
+  elif url==ORIGIN+'/model.json':
+   row['model'].append({'method':request.method,'headers':request.all_headers()});model={'schemaVersion':1,'siteId':'managed-monetization-qa','modelVersion':'qa-dynamic-3','issuedAt':(NOW-timedelta(minutes=1)).isoformat().replace('+00:00','Z'),'expiresAt':(NOW+timedelta(hours=1)).isoformat().replace('+00:00','Z'),'currency':'EUR','schema':{'delimiter':'|','fields':['adUnitCode','mediaType','size','country']},'values':{'p1|banner|300x250|RS':3,'*|*|*|*':3}}
+   r.fulfill(content_type='application/json',headers={'access-control-allow-origin':ORIGIN},body=json.dumps(model))
+  elif url.startswith('https://cdn.jsdelivr.net/gh/prebid/currency-file@1/latest.json'):r.fulfill(content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps({'conversions':{'EUR':{'EUR':1,'USD':1.2},'USD':{'USD':1,'EUR':1/1.2}}}))
+  else:row['blocked'].append(url);r.abort()
+ context.route('**/*',route);page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
+ try:
+  page.goto(ORIGIN+'/',wait_until='domcontentloaded')
+  if case=='react-ab-readiness':
+   until(page,'window.__reactApi!==undefined');page.evaluate('__reactApi.ready(true);__reactApi.navigate("B")');until(page,'__reactApi.getState().route==="B"')
+   for _ in range(30):
+    if held_variant:break
+    advance(page,100)
+   check(row,'selected native A/B script is asynchronous and no stale React page monetizes before it',len(held_variant)==1 and not row['gam'])
+   for pending,source in held_variant:pending.fulfill(content_type='application/javascript',body=source)
+   held_variant.clear()
+  until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
+  if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case=='feedback-late-view')
+  if case=='react-ab-readiness':
+   until(page,'fixture.requests.length===1');advance(page,1500);check(row,'latest committed React route owns the first native ad request',row['gam'][0]['page'].get('route_name')==['B']);check(row,'A/B assignment survives managed publisher context',row['gam'][0]['page'].get('Variant')==['B']and row['gam'][0]['page'].get('VersionId')==['managed_native_335'])
+   page.evaluate('__reactApi.promo(true)');advance(page,32000);check(row,'a React promo update pauses auctions and GAM refresh',len(row['gam'])==1 and len(page.evaluate('fixture.calls'))==1)
+   page.evaluate('__reactApi.promo(false);__reactApi.navigate("A")');until(page,'__reactApi.getState().route==="A"');until(page,'fixture.requests.length===2');advance(page,1500);check(row,'React Activity remount retains one exact ID and one active native GPT slot',page.evaluate('document.querySelectorAll("[id=P1]").length')==1 and len(page.evaluate('fixture.snapshot().nativeSlots'))==1)
+   check(row,'new React page retains the same A/B reporting labels',len(row['gam'])==2 and all(gam['page'].get('Variant')==['B']and gam['page'].get('VersionId')==['managed_native_335']for gam in row['gam']));check(row,'generated React adapter reports no errors',not page.evaluate('__reactState.errors'))
+   row['react']=page.evaluate('({state:__reactApi.getState(),diagnostics:__reactState,assignment:window.AdVariant?.snapshot?.(),scripts:[...document.scripts].map(script=>script.src)})');page.evaluate('__reactApi.unmount()');advance(page,1000);check(row,'actual React unmount retires all owned slots and pages',page.evaluate('adRuntime.inspect().resources.activePages===0&&adRuntime.inspect().resources.activeSlots===0&&googletag.pubads().getSlots().length===0'))
+  elif hold:
+   until(page,'fixture.native.length>=2')
+   for _ in range(10):
+    if len(held)>=2:break
+    advance(page,100)
+   check(row,'old auction reached real adapters and HTTP before invalidation',len(held)>=2)
+   if case=='stale-page-response':page.evaluate('adRuntime.disposePage(__page);__slot.element.remove();fixture.phase="replacement";fixture.offers=[1];window.__page=fixture.begin("B");window.__slot=fixture.register(__page)')
+   elif case=='stale-slot-response':page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="replacement";fixture.offers=[1];window.__slot=fixture.register(__page)')
+   elif case=='stale-signals-response':page.evaluate('fixture.phase="replacement";fixture.offers=[1];adRuntime.setSignals(__page,{keywords:{route_name:"B",control_mode:"regular"},signalsReady:true})')
+   elif case=='promo-during-auction':page.evaluate('fixture.phase="promo";adRuntime.setSignals(__page,{keywords:{route_name:"B",control_mode:"promo"},signalsReady:true})')
+   else:page.evaluate('fixture.phase="consent-pending";fixture.consent(false)')
+   for r,body,bidder,prices in held:response(r,body,bidder,prices)
+   held.clear()
+   advance(page,5000)
+   old_ids=page.evaluate('fixture.responses.filter(row=>row.cpm===5||row.cpm===4).map(row=>row.adId)');current=page.evaluate('fixture.snapshot()');row['afterInvalidation']=current
+   targeting=json.dumps(current['nativeSlots']);check(row,'retired response IDs never enter the current GPT slot targeting',not any(ad_id in targeting for ad_id in old_ids))
+   fresh_responses=sum(bid['cpm']not in [4,5]for bid in current['responses']);check(row,'retired response IDs never enter the owned cache admission pool',current['cache']['trackedBids']<=fresh_responses)
+   check(row,'retired response IDs never appear on the GAM wire',not any(ad_id in json.dumps(row['gam'])for ad_id in old_ids))
+   if case=='consent-during-auction':check(row,'pending consent blocks every GAM request after the in-flight response',not row['gam'])
+   elif case=='promo-during-auction':check(row,'promo GAM dispatch has exact signal and no Prebid targeting',bool(row['gam'])and all(gam['page'].get('control_mode')==['promo']and not any(key.startswith('hb_')for values in gam['slots'].values()for key in values)for gam in row['gam']))
+   else:check(row,'replacement sends exactly once with its own fresh bid',len(row['gam'])==1 and row['gam'][0]['phase']=='replacement'and any(values.get('hb_pb')==['1.00']for values in row['gam'][0]['slots'].values()))
+  else:
+   until(page,'fixture.requests.length>=1');advance(page,1500)
+   if case=='saved-accounts':
+    state=page.evaluate('fixture.snapshot()');check(row,'saved base and alias bidder codes survive the actual native auction',{bid['bidder']for bid in state['native']}=={'openx','pubmatic','pm_secondary'})
+    check(row,'saved OpenX account ID survives the native request',any(wire['bidder']=='openx'and any(str(imp.get('tagid'))=='10001'for imp in wire['body']['imp'])for wire in row['wire']))
+    chains=[wire['body'].get('source',{}).get('ext',{}).get('schain')for wire in row['wire']];check(row,'native request preserves distinct inherited/custom supply chains',{chain['nodes'][0]['sid']for chain in chains if chain}=={'site-primary','account-secondary'})
+   elif case in ['cache-on-competition','cache-off-fresh']:
+    page.evaluate('fixture.phase="lower-fresh";fixture.offers=[2]');advance(page,32000);until(page,'fixture.requests.length>=2');page.evaluate('fixture.phase="higher-fresh";fixture.offers=[6]');advance(page,32000);until(page,'fixture.requests.length>=3')
+    targets=[next(iter(gam['slots'].values()))for gam in row['gam']];row['primaryTargets']=targets
+    check(row,'every refresh creates a distinct real Prebid auction',len({bid['auctionId']for bid in page.evaluate('fixture.native')})>=3)
+    expected=['5.00','4.00','6.00']if case=='cache-on-competition'else['5.00','2.00','6.00'];check(row,'cached and fresh bids compete at expected CPMs',[values.get('hb_pb',[None])[0]for values in targets[:3]]==expected)
+    if case=='cache-on-competition':check(row,'GAM receives actual primary bid provenance',[values.get('aq_bid_origin',[None])[0]for values in targets[:3]]==['fresh','cached','fresh'])
+   elif case in ['manual-floors','dynamic-floors']:
+    if case=='dynamic-floors':page.evaluate('fixture.phase="remote-active";fixture.offers=[4]');advance(page,32000);until(page,'fixture.requests.length>=2')
+    state=page.evaluate('fixture.snapshot()');quotes=[bid.get('quote',{})for bid in state['native']if case=='manual-floors'or bid['phase']=='remote-active'];minimum=.5 if case=='manual-floors'else 3
+    check(row,'actual native floor quote applies saved manual or validated remote model',bool(quotes)and all(quote.get('currency')=='EUR'and quote.get('floor',0)>=minimum for quote in quotes))
+    if case=='dynamic-floors':check(row,'remote model uses credential-free local GET',len(row['model'])==1 and row['model'][0]['method']=='GET'and not any(key in row['model'][0]['headers']for key in ['cookie','authorization','referer']))
+   elif case in ['feedback-retirement','feedback-pixels-on']:
+    advance(page,2000);row['beforeRetirement']=page.evaluate('fixture.snapshot()');page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove()');advance(page,2000);after=page.evaluate('fixture.snapshot()')
+    check(row,'real native Prebid renderer is reached by local GAM creative',bool(row['beforeRetirement']['rendered']))
+    check(row,'natural GPT viewability reaches the exact native Prebid bid',len(row['beforeRetirement']['viewable'])==1)
+    check(row,'viewability tracker transport exactly honors the saved pixel switch',len(row['trackers'])==(2 if case=='feedback-pixels-on'else 0))
+    check(row,'retiring the slot clears every live GPT position',not after['nativeSlots']);check(row,'retiring cannot emit a later viewability notification',len(after['viewable'])==len(row['beforeRetirement']['viewable']))
+   elif case=='feedback-late-view':
+    advance(page,1500);before=page.evaluate('fixture.snapshot()');old_id=before['rendered'][0]['adId'];check(row,'offscreen native creative has not yet been declared viewable',not before['viewable']);row['beforeRetirement']=before
+    page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="replacement";fixture.offers=[1];__slot=fixture.register(__page)');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['afterRetirement']=after
+    check(row,'old unviewed bid cannot emit feedback after same-ID replacement',len(after['viewable'])==1 and after['viewable'][0]['adId']!=old_id);check(row,'old unviewed slot cannot emit late pixels',not row['trackers'])
+   elif case=='refresh-schedule':
+    advance(page,32000);until(page,'fixture.requests.length>=2');check(row,'first scheduled refresh occurs after thirty seconds',len(row['gam'])==2)
+    advance(page,35000);check(row,'next scheduled interval remains sixty seconds rather than resetting to first',len(row['gam'])==2)
+    advance(page,27000);check(row,'second scheduled refresh is served after the longer interval',len(row['gam'])==3)
+   elif case=='native-retention':
+    for index in range(60):page.evaluate('(i)=>{adRuntime.disposePage(__page);__slot.element.remove();fixture.phase="page-"+i;fixture.offers=[1];__page=fixture.begin("page-"+i);__slot=fixture.register(__page);}',index);advance(page,300)
+    page.evaluate('adRuntime.disposePage(__page);__slot.element.remove()');advance(page,310000);row['nativeRetentionPolicy']='unchanged native page-lifetime history; this check only qualifies wrapper resource retirement';after=page.evaluate('fixture.snapshot()');row['retention']=after
+    check(row,'page churn ends without a live lease, unit or GPT slot',after['inspect']['resources']['activePages']==0 and after['inspect']['resources']['activeSlots']==0 and not after['nativeSlots']and not after['adUnits'])
+  row['snapshot']=page.evaluate('fixture.snapshot()');check(row,'no browser execution errors',not row['errors']);row['passed']=True
+ except Exception as error:
+  row['failure']=str(error);row['traceback']=traceback.format_exc()
+  try:row['failureState']=page.evaluate('fixture.snapshot()')
+  except Exception:pass
+ finally:
+  for pending,*_ in held+held_variant:
+   try:pending.abort()
+   except Exception:pass
+  context.close()
+ return row
+
+def main():
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
+ assert manifest['kind']=='independent-unregistered-managed-monetization-qa'and not manifest['productionReady']and not manifest['registered']
+ for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
+ ab=None
+ if 'react-ab-readiness'in args.cases.split(','):
+  ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
+  for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
+ report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':False,'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[]}
+ with sync_playwright()as p:
+  browser=p.chromium.launch(headless=True)
+  for case in args.cases.split(','):
+   assert case in CASES
+   for program in args.programs.split(','):
+    result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
+  browser.close()
+ report['passed']=all(row['passed']for row in report['cases']);args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
+if __name__=='__main__':main()
