@@ -213,20 +213,22 @@ export function createAdViewabilityEngine(deps) {
     const slot = own(event, 'slot'); return isObject(slot) ? slot : null;
   }
   function requested(event) {
-    if (!owner || stopped || suspended) return;
+    if (!owner || stopped) return;
     const slot = eventSlot(event, requestedEvents); if (!slot) return;
     seenRequests.add(slot);
     const row = bySlot.get(slot); if (!row) return;
     counters.requests++;
     if (!currentSlot(slot) || row.blocked) return;
+    if (suspended) { invalidate(row, 'request-while-suspended', true); return; }
     if (!row.pending) { invalidate(row, 'unprepared-request', true); return; }
     row.cycle = row.pending; row.pending = null;
     log('requested', row);
   }
   function rendered(event) {
-    if (!owner || stopped || suspended) return;
+    if (!owner || stopped) return;
     const slot = eventSlot(event, renderedEvents), row = slot && bySlot.get(slot), cycle = row && row.cycle;
     if (!row || !cycle || row.blocked || !currentSlot(slot)) return;
+    if (suspended) { invalidate(row, 'render-while-suspended', true); return; }
     const empty = own(event, 'isEmpty'), backfill = own(event, 'isBackfill');
     cycle.rendered = typeof empty === 'boolean'; cycle.empty = empty === true; cycle.backfill = typeof backfill === 'boolean' ? backfill : null;
     if (cycle.empty || cycle.backfill !== false) clearCandidate(cycle);
@@ -388,7 +390,7 @@ export function createAdViewabilityEngine(deps) {
     }
   }
   function nativeFailed(event) {
-    if (!owner || stopped || suspended || !isObject(event)) return;
+    if (!owner || stopped || !isObject(event)) return;
     const bid = own(event, 'bid'), adId = own(event, 'adId');
     for (const row of rows) {
       const candidate = row.cycle && row.cycle.candidate;
@@ -405,10 +407,11 @@ export function createAdViewabilityEngine(deps) {
     return sameConsent(cycle.consent) && equalTuple(bid, candidate.record.identity) && drainProof(row, candidate.proof) && liveProof(row, candidate.proof);
   }
   function viewed(event) {
-    if (!owner || stopped || suspended) return;
+    if (!owner || stopped) return;
     const slot = eventSlot(event, viewedEvents), row = slot && bySlot.get(slot), cycle = row && row.cycle;
     if (!row || !cycle || row.blocked || cycle.viewed || !currentSlot(slot)) return;
     cycle.viewed = true; // Natural GPT viewability is consumed even for direct/AdX/denied demand.
+    if (suspended) { clearCandidate(cycle); log('viewed-while-suspended', row); return; }
     const candidate = cycle.candidate;
     if (!cycle.rendered || cycle.empty || cycle.backfill !== false || !candidate) { clearCandidate(cycle); return; }
     const bid = weakValue(candidate.record.bid);

@@ -40,3 +40,8 @@ test('new managed and full-capability versions use their archived v2 source prof
  }
  const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
 });
+test('full preview records the archived SDK version, byte size and manifest-bound hash',()=>{
+ const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Full saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json'])),sdk=encode.encode('/* real bytes supplied by the archive reader, never rewritten */');
+ config.runtime={runtimeId:'ad-runtime-3.35.0',runtimeVersion:'3.35.0'};config.prebidBuild={version:'11.34.0',sha256:sha(sdk)};files['config.json']=encode.encode(JSON.stringify(config));files['prebid.js']=sdk;files['manifest.json']=encode.encode(JSON.stringify({files:{'prebid.js':{sha256:sha(sdk),byteSize:sdk.byteLength}}}));
+ const model=packageTestModel(files,'site-a','full-saved');assert.deepEqual(model.prebidAsset,{version:'11.34.0',sha256:sha(sdk),byteSize:sdk.byteLength});assert.equal(model.assets.prebid,Buffer.from(sdk).toString('base64'));assert.match(renderReactPackageTestPage(model),/data-react-test-model/);
+});

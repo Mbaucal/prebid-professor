@@ -18,7 +18,7 @@ jobs:
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify exact event and MAIN revision
         env:
           CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
@@ -62,6 +63,13 @@ jobs:
           python scripts/verify-managed-adversarial.py --fixtures .generated/managed-adversarial --mode fixed --out .generated/managed-adversarial/report.json
           node scripts/prepare-integration-kit-v2-browser.mjs
           python scripts/verify-integration-kit-v2-browser.py
+      - name: Full React native monetization, A/B and retained special formats
+        run: |
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa --out .generated/managed-monetization-qa/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --out .generated/managed-special-formats
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats --out .generated/managed-special-formats/report.json
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -75,6 +83,10 @@ jobs:
             .generated/managed-adversarial/manifest.json
             .generated/managed-adversarial/report.json
             .generated/integration-kit-v2-browser/browser-results.json
+            .generated/managed-monetization-qa/manifest.json
+            .generated/managed-monetization-qa/report.json
+            .generated/managed-special-formats/manifest.json
+            .generated/managed-special-formats/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -137,7 +149,7 @@ jobs:
       - name: Verify opt-in key-value demand and refresh controls with immutable package routing
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
       - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
         run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
@@ -179,6 +191,8 @@ jobs:
           python scripts/verify-managed-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs
           python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
@@ -230,7 +244,7 @@ jobs:
             .generated/dynamic399-controls-evidence/**
             .generated/integration-kit-generator-ui/**
             .generated/managed-test-page-evidence/**
-            .generated/react-test-page-evidence/**
+            .generated/react-test-page-evidence*/**
             .generated/dynamic399-debug-evidence/**
             .generated/dynamic-floors-ab-ui/**
             .generated/viewability401-controls-evidence/**

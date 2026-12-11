@@ -120,6 +120,13 @@ test('authenticated TEST page reads exact archived bytes without modifying setti
   assert.equal((await worker.fetch(req(path),f.env)).status,401);
   assert.equal((await worker.fetch(req(path+'?source=https://example.invalid',cookie),f.env)).status,400);
   assert.equal((await worker.fetch(req(path+'?googfc=1&googfc=1',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=unknown',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=react&view=react',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?delivery=gam',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=react&delivery=external',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?constructor=1',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=html',cookie),f.env)).status,200);
+  assert.equal((await worker.fetch(req(path+'?view=react',cookie),f.env)).status,409,'Historical packages keep HTML; no current React adapter is substituted');
   assert.equal((await worker.fetch(req(path,cookie,{action:'run'}),f.env)).status,405);
   const foreign=new Request(ORIGIN+path,{method:'POST',headers:{cookie,origin:'null','content-type':'application/json'},body:'{}'});
   assert.equal((await worker.fetch(foreign,f.env)).status,403);

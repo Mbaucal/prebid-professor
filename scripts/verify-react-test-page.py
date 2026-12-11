@@ -7,6 +7,9 @@ ROOT=Path(__file__).resolve().parent.parent
 OUT=ROOT/os.environ.get('REACT_PREVIEW_EVIDENCE','.generated/react-test-page-evidence')
 HEADERS=json.loads((OUT/'headers.json').read_text())
 HTML=(OUT/'page.html').read_text()
+FIXTURE=json.loads((OUT/'fixture.json').read_text())
+MODEL=json.loads((OUT/'model.json').read_text())
+POSITIONS=len(MODEL['units'])
 URL='https://saved-preview.example.invalid/test'
 results=[]
 
@@ -22,7 +25,7 @@ def signals(page,text='{"category":"home","ad_mode":"normal"}',ready=True):
 
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['MANAGED_PREVIEW_CHROMIUM']} if os.environ.get('MANAGED_PREVIEW_CHROMIUM') else {}))
- for width,hydrate in [(1440,False),(390,False),(1440,True),(390,True)]:
+ for width,hydrate in json.loads(os.environ.get('REACT_PREVIEW_CASES','[[1440,false],[390,false],[1440,true],[390,true]]')):
   context=browser.new_context(viewport={'width':width,'height':900})
   page=context.new_page();errors=[];network=[]
   page.on('pageerror',lambda error:errors.append(str(error)))
@@ -51,7 +54,57 @@ with sync_playwright() as p:
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
   page.locator('[data-react-route="A"] [data-simulated-creative]').first.wait_for()
+  if any(unit.get('sticky') for unit in MODEL['units']):
+   for unit in MODEL['units']:
+    if unit.get('sticky'):
+     page.wait_for_function('id=>document.getElementById(id)?.querySelector("[data-simulated-creative]")!==null',arg=unit['id'])
+     assert page.evaluate('id=>getComputedStyle(document.getElementById(id)).position',unit['id'])=='fixed'
+   page.screenshot(path=str(OUT/f'sticky-filled-{width}-{hydrate}.png'),full_page=False)
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
+  assert report(page)['requestStats']['firstMarkers']==1
+  if report(page)['prebidAsset']:
+   assert report(page)['syntheticSDK'] is True
+   assert report(page)['nativeTransportVerified'] is False
+   assert len(report(page)['prebidAsset']['sha256'])==64
+   assert report(page)['requests'][0]['slots'][0]['targeting']['aq_bid_origin']==['fresh']
+   assert page.locator('script[type="application/x-ad-preview-archive"][data-archived-sdk-mapping="synthetic-sdk"]').count()==1
+   page.get_by_label('Auction response delay (ms)',exact=True).fill('1500')
+   before=len(report(page)['auctions'])
+   page.get_by_role('button',name='Remount current route',exact=True).click()
+   page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().auctions.length>count',arg=before)
+   retired=report(page)['auctions'][-1]['auctionId']
+   page.get_by_label('Auction response delay (ms)',exact=True).fill('80')
+   page.get_by_role('button',name='Route B',exact=True).click()
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.slots.some(s=>s.targeting.route_name?.[0]==='B'))")
+   page.wait_for_function('id=>window.__REACT_PACKAGE_PREVIEW_REPORT().auctions.some(a=>a.auctionId===id&&a.completed)',arg=retired)
+   old=next(row for row in report(page)['auctions'] if row['auctionId']==retired)
+   assert old['bidAdIds']
+   assert not any(ad in old['bidAdIds'] for row in report(page)['requests'] for slot in row['slots'] for ad in slot['targeting'].get('hb_adid',[]))
+   before=len(report(page)['auctions'])
+   page.get_by_role('button',name='Prepare matching promo signals',exact=True).click()
+   page.get_by_role('button',name='Apply signals',exact=True).click()
+   page.get_by_role('button',name='Remount current route',exact=True).click()
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.slots.some(s=>s.targeting.ad_mode?.[0]==='promo'))")
+   assert len(report(page)['auctions'])==before,'Saved promo gate must bypass Prebid'
+   promo=next(row for row in reversed(report(page)['requests']) if any(slot['targeting'].get('ad_mode')==['promo'] for slot in row['slots']))
+   assert all('hb_adid' not in slot['targeting'] for slot in promo['slots'])
+   page.get_by_role('button',name='Prepare normal signals',exact=True).click()
+   page.get_by_role('button',name='Apply signals',exact=True).click()
+   page.get_by_role('button',name='Remount current route',exact=True).click()
+   page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().auctions.length>count',arg=before)
+   if width==1440 and not hydrate:
+    for mode,timed_out in [('no-bid','no'),('timeout','yes')]:
+     page.get_by_label('Simulated auction result',exact=True).select_option(mode)
+     before_auctions=len(report(page)['auctions'])
+     page.get_by_role('button',name='Remount current route',exact=True).click()
+     page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().auctions.length>count',arg=before_auctions)
+     tested=report(page)['auctions'][-1]['auctionId']
+     page.wait_for_function('id=>{const p=window.__REACT_PACKAGE_PREVIEW_REPORT(),a=p.auctions.find(a=>a.auctionId===id);return a?.completed&&p.requests.some(r=>r.atMs>=a.completedAtMs)}',arg=tested)
+     ended=next(row['completedAtMs'] for row in report(page)['auctions'] if row['auctionId']==tested)
+     latest=next(row for row in report(page)['requests'] if row['atMs']>=ended)['slots'][0]['targeting']
+     assert latest['aq_timed_out']==[timed_out]
+     assert 'hb_adid' not in latest,json.dumps({'mode':mode,'latest':latest,'requests':report(page)['requests'][-4:],'auctions':report(page)['auctions'][-4:]})
+    page.get_by_label('Simulated auction result',exact=True).select_option('fresh-bid')
   page.get_by_role('button',name='Route B',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.slots.some(s=>s.targeting.route_name?.[0]==='B'))")
   page.get_by_role('button',name='Route A',exact=True).click()
@@ -60,7 +113,7 @@ with sync_playwright() as p:
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===0")
   assert page.locator('[data-react-route]').count()==0
   page.get_by_role('button',name='Mount ads',exact=True).click()
-  page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===2")
+  page.wait_for_function("count=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===count",arg=POSITIONS)
   page.get_by_label('Simulated response',exact=True).select_option('empty')
   page.get_by_role('button',name='Remount current route',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.response==='Synthetic empty response')")
@@ -75,20 +128,23 @@ with sync_playwright() as p:
    expect(page.locator('[data-react-stress]')).to_contain_text('100 transitions completed',timeout=20000)
    assert page.locator('[id=Billboard]').count()==1
    current=report(page)['runtime']
-   assert current['resources']['activeSlots']==2
-   assert current['totals']['registered']-current['totals']['disposed']==2
+   assert current['resources']['activeSlots']==POSITIONS
+   assert current['totals']['registered']-current['totals']['disposed']==POSITIONS
+   for unit in MODEL['units']:
+    assert page.evaluate('id=>Array.from(document.querySelectorAll("[id]")).filter(node=>node.id===id).length',unit['id'])==1
    page.get_by_label('Keep hidden routes with React Activity',exact=True).uncheck()
   expect(page.locator('[data-react-phase]')).to_have_text('ready')
   page.locator('[data-react-preview-containers]').screenshot(path=str(OUT/f'containers-{width}-{hydrate}.png'))
   page.screenshot(path=str(OUT/f'ready-{width}-{hydrate}.png'),full_page=False)
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+  assert report(page)['requestStats']['firstMarkers']==1,'React route changes never reset the document marker'
   runtime=report(page)['runtime']
   # Deliberately invalid JSON is the only expected recoverable operator error.
   unexpected=[error for error in report(page)['errors'] if 'JSON' not in error]
   assert not unexpected,unexpected
   assert not errors,errors
   assert len(network)==1,network
-  results.append({'width':width,'hydrationSimulation':hydrate,'passed':True,'browserVersion':browser.version,'requests':len(report(page)['requests']),'runtime':runtime,'httpRequests':network,'externalAdRequests':0,'limits':'Real saved adapter + managed ads.js, synthetic GPT/TCF and creative callbacks, browser prerender/hydration simulation. No native GPT, server/framework SSR, physical BFCache or client staging claim.'})
+  results.append({'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'passed':True,'browserVersion':browser.version,'requests':len(report(page)['requests']),'runtime':runtime,'httpRequests':network,'externalAdRequests':0,'limits':'Real saved adapter + managed ads.js, synthetic GPT/TCF/Prebid APIs and creative callbacks, browser prerender/hydration simulation. No native GPT, server/framework SSR, physical BFCache or client staging claim.'})
   context.close()
  browser.close()
 (OUT/'report.json').write_text(json.dumps(results,indent=2))

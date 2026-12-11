@@ -11,11 +11,11 @@
   "sourceRepository": "https://github.com/prebid/Prebid.js",
   "sourceCommit": "195e0c6069928ed906bde550cb4e4183d1dc8474",
   "upstreamLockSha256": "077338389169c8834d5bd1dedacd92094fb3b0e05a1c54fb4de7ffaa4b7d02d9",
-  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "integrationSourceCommit": "636825f5b57c31df8e796ca049995ad062a40d69",
   "canonicalSources": [
     {
       "path": "worker/native-viewability-managed/native-engine.mjs",
-      "sha256": "538c778ee96c43a93c727fb58fe60cec9477ceb9a0f9c349e73454073edee3ec"
+      "sha256": "62619eb1e833b1fbc97db0b013ccc1207362bed6b31d3f318d5931c62c9d5055"
     },
     {
       "path": "worker/native-viewability-managed/native-module.mjs",
@@ -74,7 +74,7 @@
     "kind": "explicit-complete-profile",
     "inputSha256": "12d7d547a72e47a2760a350149f59cd54bf18894aa95d54aae77ff76d85ee274"
   },
-  "moduleContentSha256": "609dad786e84fc932148ed99583429825ab758438d3ea90d68edc98061cdc51a",
+  "moduleContentSha256": "7a5a054cbba96e01afdc4e1c223390de00a8b9411c15bb70809a8ffbc5191ecb",
   "lifecycleSourceSha256": "e039e5364fa9a82ff784beffd9c818af4f0e696b6e5c487010f14ffecc90a468",
   "contextualModuleSha256": "2a7fe84e261c9c3d626551044c948e34ed1aab965334ecd1604875c986e0ad1e",
   "observerPatches": [
@@ -115,11 +115,11 @@
     "display": "4c6b4c24d10ec218581378ea9bb32ca2debdd185ccd061e8e50e9bb1bd894079",
     "native": "9ad1299b95092c2d6fa24b531fc234bc32c8e30c8fd894f3a29fb7a65d781d1b"
   },
-  "byteSize": 396266,
-  "buildSha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
+  "byteSize": 396392,
+  "buildSha256": "46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88",
   "buildDate": "2026-12-11",
   "upstreamBannerDate": "2026-12-11",
-  "executableBodySha256": "b80890d97676d6b773739be97030f8482ab49576c06582fb31c79d53cf0c42cb",
+  "executableBodySha256": "6d82bcbc4659f12dcfddbbcc4b650fb7e742f7fe904d43b82aa4686384473ad2",
   "nodeVersion": "v24.22.3",
   "npmVersion": "11.19.1",
   "feedbackScope": "Stock modern banner renderer with exact GPT slot retirement and retained-document suspension/resume; unknown legacy/custom/video/native/SafeFrame feedback is skipped. Other ad delivery is unchanged.",
