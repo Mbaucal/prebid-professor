@@ -560,6 +560,7 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
+      if(descriptor.id==='ad-runtime-3.34.0'&&frequency!==null)continue; // Managed display explicitly rejects TakeOver; its ordinary program is exercised below.
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;

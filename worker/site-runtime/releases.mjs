@@ -29,7 +29,7 @@ const payload=row=>({id:row.id,version:row.version,status:row.status,notes:row.n
 export async function packageState(env,site,{testOnly=false}={}){
  const saved=await snapshot(env,site),revision=await digest(saved);let error=null,selected=null,refused=false;
  try{selected=await readPinnedSiteRuntime({siteId:site,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);}
- catch(e){error=e.message;refused=e?.code==='unsupported_configuration'&&knownConfigurationError(e);}
+ catch(e){error=e.message;const pin=JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime;refused=(e?.code==='unsupported_configuration'&&knownConfigurationError(e))||isManagedIntegrationRuntime(pin);}
  // A configuration error does not erase a valid saved script choice. Display
  // only a catalog-verified pin; readiness still requires the complete check.
  let displayPin=selected?.pin??null;

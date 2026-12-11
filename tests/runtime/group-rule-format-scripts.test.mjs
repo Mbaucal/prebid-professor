@@ -15,7 +15,7 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
  * version, with no capability, so the list is static and checked here against generated packages, for
  * both formats. Every numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0'];
+const REJECTS = ['3.21.0', '3.22.0', '3.34.0'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
 const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
@@ -48,7 +48,7 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    assert.match(error.message, refusal, label);
+    assert.match(error.message, descriptor.id==='ad-runtime-3.34.0'?/^Managed display 3\.34\.0 supports GAM\/AdX only\./:refusal, label);
     return false;
   }
 }
