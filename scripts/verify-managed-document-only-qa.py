@@ -16,7 +16,7 @@ spec=importlib.util.spec_from_file_location('special_native_helpers',ROOT/'scrip
 special=importlib.util.module_from_spec(spec);spec.loader.exec_module(special)
 tc_spec=importlib.util.spec_from_file_location('document_tcf',ROOT/'scripts/verify-managed-adversarial.py');tc_module=importlib.util.module_from_spec(tc_spec);tc_spec.loader.exec_module(tc_module);TC=tc_module.tc_string()
 SETUP=r'''(()=>{
- const f=window.fixture={enable:[],events:[],raw:[],defines:[],heldCmp:[],bids:[],auctions:[],cmp:[]};
+ const f=window.fixture={enable:[],events:[],raw:[],defines:[],heldCmp:[],bids:[],won:[],auctions:[],cmp:[]};
  window.__AD_GEO={version:1,getSnapshot:()=>({version:1,status:'known',country:'RS',source:'cloudflare'}),ready:()=>Promise.resolve(__AD_GEO.getSnapshot())};
  const purpose=Object.fromEntries(Array.from({length:24},(_,i)=>[i+1,true])),vendor=Object.fromEntries(Array.from({length:1000},(_,i)=>[i+1,true]));
  function decision(){return {gdprApplies:window.__QA_EU,eventStatus:'tcloaded',cmpStatus:'loaded',listenerId:1,...(window.__QA_EU?{tcString:window.__QA_TC,purpose:{consents:purpose,legitimateInterests:purpose},vendor:{consents:vendor,legitimateInterests:vendor}}:{})};}
@@ -29,11 +29,11 @@ SETUP=r'''(()=>{
   service.refresh=function(slots,options){f.raw.push({at:performance.now(),ids:(slots||service.getSlots()).map(s=>s.getAdUnitPath()),options:options||{}});return refresh.apply(this,arguments);};
   for(const type of ['slotRequested','slotRenderEnded','slotOnload','impressionViewable'])service.addEventListener(type,e=>f.events.push({type,at:performance.now(),id:e.slot.getSlotElementId(),path:e.slot.getAdUnitPath(),empty:e.isEmpty??null}));
  }]};
- window.pbjs={que:[()=>{pbjs.setBidderConfig({bidders:['pubmatic'],config:{pubmatic:{gzipEnabled:false}}});const request=pbjs.requestBids;pbjs.requestBids=function(options){f.auctions.push({at:performance.now(),ids:(options.adUnits||[]).map(u=>u.code)});return request.apply(this,arguments);};pbjs.onEvent('bidResponse',bid=>f.bids.push({code:bid.adUnitCode,adId:bid.adId}));}]};
+ window.pbjs={que:[()=>{pbjs.setBidderConfig({bidders:['pubmatic'],config:{pubmatic:{gzipEnabled:false}}});const request=pbjs.requestBids;pbjs.requestBids=function(options){f.auctions.push({at:performance.now(),ids:(options.adUnits||[]).map(u=>u.code)});return request.apply(this,arguments);};pbjs.onEvent('bidResponse',bid=>f.bids.push({code:bid.adUnitCode,adId:bid.adId}));pbjs.onEvent('bidWon',bid=>f.won.push({code:bid.adUnitCode,adId:bid.adId}));}]};
  f.ready=value=>{if(window.__QA_HOST==='react')__reactApi.ready(value);else if(f.page)adRuntime.setSignals(f.page,{keywords:{route_name:'B'},signalsReady:value});else updatePublisherAdSignals({keywords:{route_name:'A'},signalsReady:value});};
  f.navigate=value=>{if(window.__QA_HOST==='react')__reactApi.navigate('B',value);else{window[Symbol.for('ad.runtime.html-signals.v2')].dispose?.();f.page=adRuntime.beginPage({key:'B',keywords:{route_name:'B'},signalsReady:value});}};
  f.cleanup=()=>{if(window.__QA_HOST==='react')__reactApi.unmount();else if(f.page)adRuntime.disposePage(f.page);else window[Symbol.for('ad.runtime.html-signals.v2')].dispose?.();};
- f.snapshot=()=>({inspect:adRuntime.inspect(),enable:f.enable,events:f.events,raw:f.raw,defines:f.defines,bids:f.bids,auctions:f.auctions,cmp:f.cmp,heldCmp:f.heldCmp.length,ordinaryDOM:document.querySelectorAll('[data-ad-position],#Billboard,#P1,#P2').length,react:window.__reactState||null,slots:googletag.pubads().getSlots().map(s=>({id:s.getSlotElementId(),path:s.getAdUnitPath()})),visible:!!document.getElementById('adsx-takeover-overlay')?.classList.contains('is-visible')});
+ f.snapshot=()=>({inspect:adRuntime.inspect(),enable:f.enable,events:f.events,raw:f.raw,defines:f.defines,bids:f.bids,won:f.won,auctions:f.auctions,cmp:f.cmp,heldCmp:f.heldCmp.length,ordinaryDOM:document.querySelectorAll('[data-ad-position],#Billboard,#P1,#P2').length,react:window.__reactState||null,slots:googletag.pubads().getSlots().map(s=>({id:s.getSlotElementId(),path:s.getAdUnitPath()})),visible:!!document.getElementById('adsx-takeover-overlay')?.classList.contains('is-visible')});
 })();'''
 
 def check(row,label,value):row['checks'].append({'label':label,'passed':bool(value)})
@@ -100,6 +100,7 @@ def run(browser,folder,manifest,case,host,program):
                 check(row,'document TakeOver sends one GAM request and renders a filled native creative',sum('Overlay'in call['ids']for call in row['gam'])==1 and any(e['type']=='slotRenderEnded'and e['path'].endswith('/Overlay')and e['empty']is False for e in row['filled']['events'])and row['filled']['visible'])
             if prebid:
                 check(row,'real Prebid auctions only the document position and supplies actual GAM bid targeting',len(row['filled']['auctions'])==1 and row['filled']['auctions'][0]['ids']==['Overlay']and bool(row['bidderWire'])and bool(row['filled']['bids'])and any('hb_adid='in'&'.join(call['query'].get('prev_scp',call['query'].get('scp',[])))for call in row['gam']))
+                check(row,'the native friendly creative actually invokes Prebid rendering for its document bid',len(row['filled']['won'])==1 and row['filled']['won'][0]['code']=='Overlay'and row['filled']['won'][0]in row['filled']['bids'])
             count=len(row['gam']);page.evaluate('fixture.navigate(false)');special.advance(page,1500);row['afterRoute']=page.evaluate('fixture.snapshot()')
             check(row,'route retirement hides the old document presentation without replay',not row['afterRoute']['visible']and len(row['gam'])==count)
             page.evaluate('fixture.ready(true)');special.advance(page,1500)
