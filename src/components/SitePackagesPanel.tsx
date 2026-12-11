@@ -8,7 +8,7 @@ import AbExperimentPanel from './AbExperimentPanel';
 import ScriptLibraryPanel from './ScriptLibraryPanel';
 import AbTestsPanel from './AbTestsPanel';
 import '../site-workspace/runtime.css';
-import { runtimeLabel } from '../site-workspace/runtime-labels';
+import { runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNoticeSuffix } from '../site-workspace/runtime-notices';
 import {isManagedIntegrationRuntime} from '../../shared/integration-kit/profiles.mjs';
 import type {IntegrationKitFormat} from '../../shared/integration-kit/profiles.mjs';
@@ -44,7 +44,7 @@ export default function SitePackagesPanel({publisherId,endpoint,settingsEndpoint
  return <section className="site-runtime-panel" aria-label="Saved packages"><h2>Generate and releases</h2>
  {message?<p role="status" className={failed?'runtime-error':'runtime-message'}>{message}</p>:null}
  {!state?<p>Loading saved packages…</p>:<>
- <p>{state.site.name} · {state.runtime?runtimeLabel(state.runtime.runtimeVersion):'Setup needed'}{earlierBuild?' · Saved earlier build':''}</p>
+ <p>{state.site.name} · {state.runtime?runtimeLabel(state.runtime.runtimeVersion)+runtimeIntegrationSuffix(state.runtime):'Setup needed'}{earlierBuild?' · Saved earlier build':''}</p>
  {/* Saved bid cache settings the selected script version cannot apply: say why Generate is blocked. */}
  {!state.ready && state.nextStep==='demand' && state.error ? <p role="alert" className="runtime-error">{state.error}</p> : null}
  {(!state.ready && state.nextStep) || editingSetup ? <ScriptSetupPanel
@@ -53,7 +53,7 @@ export default function SitePackagesPanel({publisherId,endpoint,settingsEndpoint
    onChanged={async()=>{await reload();setEditingSetup(false);await onChanged?.();}}
  /> : <>
    {state.error?<p role="alert" className="runtime-error">{state.error}</p>:null}
-   <div className="script-version-summary"><span><strong>{state.enablePrebid?'GAM + Prebid':'GAM / AdX only'}</strong> · {state.runtime?runtimeLabel(state.runtime.runtimeVersion)+runtimeNoticeSuffix(state.runtime):'Setup needed'}{earlierBuild?' · Saved earlier build':''}</span><button disabled={busy} onClick={()=>setEditingSetup(true)}>Change script setup</button></div>
+   <div className="script-version-summary"><span><strong>{state.enablePrebid?'GAM + Prebid':'GAM / AdX only'}</strong> · {state.runtime?runtimeLabel(state.runtime.runtimeVersion)+runtimeIntegrationSuffix(state.runtime)+runtimeNoticeSuffix(state.runtime):'Setup needed'}{earlierBuild?' · Saved earlier build':''}</span><button disabled={busy} onClick={()=>setEditingSetup(true)}>Change script setup</button></div>
  </>}
  {editingSetup && state.ready ? <button disabled={busy} onClick={()=>setEditingSetup(false)}>Cancel setup changes</button> : null}
  <h3>2. Generate your script</h3>

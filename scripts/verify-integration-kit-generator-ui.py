@@ -12,6 +12,19 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / '.generated/integration-kit-generator-ui'
 OUT.mkdir(parents=True, exist_ok=True)
 checks, errors, external = [], [], []
+releases=json.loads((ROOT/'worker/runtime/runtime-releases.json').read_text())
+react_versions=['3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4']
+
+def setup_fixture(selected_version):
+    choices=[]
+    for version in ['3.33.0',*react_versions]:
+        row=next(value for value in releases if value['id']=='ad-runtime-'+version and value['version']==version)
+        choices.append({'version':version,'channel':row['channel'],'pin':{'schemaVersion':1,'runtimeId':row['id'],'runtimeVersion':version,'runtimeSha256':row['codeSha256'],'configSchemaVersion':row['configSchemaVersion'],'capabilities':row['capabilities']}})
+    current=next(value for value in choices if value['version']=='3.35.4')
+    # An explicitly unknown future profile must not gain a compatibility label
+    # merely from a numeric version or its managed-display capability.
+    future=json.loads(json.dumps(current));future.update(version='3.35.5',channel='stable');future['pin'].update(runtimeId='ad-runtime-3.35.5',runtimeVersion='3.35.5',runtimeSha256='f'*64);choices.append(future)
+    return {'revision':'controlled-setup-revision','selected':next(value['pin']for value in choices if value['version']==selected_version),'enablePrebid':False,'validationIssue':None,'prebid':{'status':'off','message':'Prebid is disabled.'},'currentRuntime':current,'runtimes':choices,'history':[]}
 
 def check(name, condition=True):
     assert condition, name
@@ -32,7 +45,7 @@ with sync_playwright() as pw:
             origin, base = fixture['origin'], fixture['base']
             page = browser.new_page(viewport={'width': width, 'height': 1000}, accept_downloads=True)
             page.on('pageerror', lambda error: errors.append(str(error)))
-            flags = {'holdGet': True, 'holdPost': False, 'failPost': False}
+            flags = {'holdGet': True, 'holdPost': False, 'failPost': False, 'holdSetup': True}
             held = []
 
             def send(path, method='GET', body=None):
@@ -49,6 +62,11 @@ with sync_playwright() as pw:
                 req, url = route.request, urlsplit(route.request.url)
                 if url.netloc != urlsplit(origin).netloc:
                     external.append(req.url); route.abort(); return
+                if url.path=='/api/publishers/test-site/builtin-site-settings':
+                    assert req.method=='GET','Compatibility markers must not save script setup.'
+                    if flags['holdSetup']:
+                        flags['holdSetup']=False;held.append(route);return
+                    route.fulfill(content_type='application/json',body=json.dumps(setup_fixture(fixture['runtimeVersion'])));return
                 if url.path == base and req.method == 'GET' and flags['holdGet']:
                     flags['holdGet'] = False; held.append(route); return
                 if url.path == base and req.method == 'POST':
@@ -76,6 +94,36 @@ with sync_playwright() as pw:
                 expect(button).to_be_enabled()
                 select = page.get_by_role('combobox', name='Integration kit', exact=True)
                 notes = page.get_by_placeholder('For example: Bid cache on', exact=True)
+                summary=page.locator('.script-version-summary')
+                if old:expect(summary).not_to_contain_text('HTML + React')
+                else:expect(summary).to_contain_text('HTML + React')
+                if not old and not document_only:
+                    page.get_by_role('button',name='Change script setup',exact=True).click()
+                    setup=page.get_by_role('region',name='Script setup',exact=True)
+                    expect(setup.get_by_text('Loading script setup…',exact=True)).to_be_visible()
+                    check(f'{width} setup markers preserve loading state')
+                    held.pop().fulfill(content_type='application/json',body=json.dumps(setup_fixture(fixture['runtimeVersion'])))
+                    versions=setup.get_by_role('combobox',name='Script version',exact=True)
+                    expect(versions).to_be_enabled()
+                    options=versions.locator('option').evaluate_all('items=>items.map(item=>({text:item.textContent,value:item.value}))')
+                    for version in [*react_versions,'3.33.0','3.35.5']:
+                        option=next(item for item in options if item['text'].split(' · ')[0]==version)
+                        check(f'{width} exact {version} compatibility marker',('HTML + React'in option['text'])==(version in react_versions))
+                    current=next(item for item in options if item['text'].startswith('3.35.4 · '))
+                    check(f'{width} compatibility marker preserves current and Preview labels','Current version'in current['text']and'Preview'in current['text'])
+                    versions.select_option(current['value'])
+                    expect(setup.locator('.script-version-summary')).to_contain_text('HTML + React')
+                    expect(setup.get_by_role('note').filter(has_text='full ad wrapper')).to_contain_text('Prebid, Sticky')
+                    screenshot('react-full-setup')
+                    gam=next(item for item in options if item['text'].startswith('3.34.1 · '));versions.select_option(gam['value'])
+                    expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('GAM / AdX only and ordinary display positions')
+                    expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('Use the supplied integration kit')
+                    screenshot('react-gam-setup')
+                    future=next(item for item in options if item['text'].startswith('3.35.5 · '));versions.select_option(future['value'])
+                    expect(setup.locator('.script-version-summary')).not_to_contain_text('HTML + React')
+                    expect(setup.get_by_role('note').filter(has_text='supplied integration kit')).to_have_count(0)
+                    page.get_by_role('button',name='Cancel setup changes',exact=True).click()
+                    expect(button).to_be_enabled();check(f'{width} compatibility review does not save setup',state()['posts']==[])
                 if old:
                     expect(select).to_have_count(0)
                     button.click()
