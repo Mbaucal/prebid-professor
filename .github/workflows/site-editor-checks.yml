@@ -18,7 +18,8 @@ jobs:
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Direct/compiled comparison alone takes ~8 minutes; retain all native baselines.
+    timeout-minutes: 60
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
