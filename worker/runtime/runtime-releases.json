@@ -1,5 +1,39 @@
 [
   {
+    "id": "ad-runtime-3.34.1",
+    "version": "3.34.1",
+    "codeSha256": "a90424cfc81fbd234c52358aa2eb8b95631f50dc3d0e9b97992ce775716ff6b2",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "advanced-refresh",
+      "config-preview",
+      "consent-readiness",
+      "gam-code-compatibility",
+      "gam-page-request-marker",
+      "gam-request-reporting",
+      "gam-request-timing",
+      "gpt-only",
+      "keyword-gam-control",
+      "managed-display",
+      "neutral-publisher-output",
+      "per-unit-lazy",
+      "react-integration-kit",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps"
+    ],
+    "date": "2026-12-11",
+    "title": "Managed display lifecycle hardening for React and HTML",
+    "sourceManifest": "scripts/prepare-runtime3341.mjs",
+    "sourceCommit": "7408c2674b095c6b90b701251e2ee7ea14d58fbe",
+    "changes": [
+      "Queues early HTML business signals and isolates absent positions. React Activity releases active IDs while retaining hidden DOM.",
+      "Visible dwell excludes hidden-tab time. Native automatic refresh is disabled; initial eligible slots use bounded SRA batches and one correlator per virtual page.",
+      "Adds bounded waiting diagnostics without changing CMP authority or treating timeouts as permission.",
+      "Explicitly selected GAM / AdX display profile. Existing releases and publisher selections remain unchanged."
+    ]
+  },
+  {
     "id": "ad-runtime-3.34.0",
     "version": "3.34.0",
     "codeSha256": "e8715975f39106d2877826c6c53e3a0bd9df0364fb2a3a2157777d836f921edd",
