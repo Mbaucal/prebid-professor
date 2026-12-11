@@ -308,9 +308,16 @@ MANAGED_MOCK = '''() => {
  const gt=googletag,service=gt.pubads(),values=Object.create(null),nativeRequests=[];
  let disabled=false;
  gt.apiReady=true;gt.pubadsReady=false;
- gt.getConfig=()=>({disableInitialLoad:disabled});
+ gt.getConfig=()=>({disableInitialLoad:disabled,targeting:Object.fromEntries(Object.keys(values).map(key=>[key,values[key].slice()]))});
  const setConfig=gt.setConfig;
- gt.setConfig=function(config){if(typeof config.disableInitialLoad==='boolean')disabled=config.disableInitialLoad;return setConfig.apply(this,arguments);};
+ gt.setConfig=function(config){
+  if(typeof config.disableInitialLoad==='boolean')disabled=config.disableInitialLoad;
+  if(config.targeting===null)for(const key of Object.keys(values))delete values[key];
+  else if(config.targeting)for(const [key,value] of Object.entries(config.targeting)){
+   if(value===null)delete values[key];else values[key]=Array.isArray(value)?value.slice():[String(value)];
+  }
+  return setConfig.apply(this,arguments);
+ };
  const enable=gt.enableServices;
  gt.enableServices=function(){gt.pubadsReady=true;return enable.apply(this,arguments);};
  service.getTargeting=key=>(values[key]||[]).slice();
