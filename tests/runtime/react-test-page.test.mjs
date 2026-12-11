@@ -34,11 +34,21 @@ test('simulation tightens the existing opaque sandbox and never allows network o
  const model=packageTestModel(fixture(),'site-a','release');model.releaseId='</script><script>alert(1)</script>';const html=renderReactPackageTestPage(model);assert.doesNotMatch(html,/<script>alert/);assert.match(html,/\\u003c\/script>/);
 });
 test('new managed and full-capability versions use their archived v2 source profile',()=>{
- for(const version of ['3.34.1','3.35.0','3.35.1','3.35.2']){
+ for(const version of ['3.34.1','3.35.0','3.35.1','3.35.2','3.35.3']){
   const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'New saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime={runtimeId:'ad-runtime-'+version,runtimeVersion:version};files['config.json']=encode.encode(JSON.stringify(config));
   assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
  }
  const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
+});
+test('document-only packages preserve their saved profile without inventing React display containers',()=>{
+ const files={...fixture(),...buildV2({format:'react',units:[],siteName:'Document formats only'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));
+ config.runtime={runtimeId:'ad-runtime-3.35.3',runtimeVersion:'3.35.3'};
+ config.core.explicitUnits=[{id:'Overlay',type:'ATF',sizes:[[300,250]],sizeMapName:'display'}];
+ config.adPosition={code:'Overlay'};config.managedDisplay={units:[],documentUnits:[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}]};
+ files['config.json']=encode.encode(JSON.stringify(config));
+ const model=packageTestModel(files,'site-a','document-only');assert.equal(model.reactPreview.profile,'kit-v2');assert.deepEqual(model.units,[]);assert.equal(model.overlay,'Overlay');
+ const html=renderReactPackageTestPage(model),data=JSON.parse(html.match(/data-react-test-model>(.*?)<\/script>/s)[1]);assert.deepEqual(data.units,[]);assert.equal(data.assets.ads,Buffer.from(files['ads.min.js']).toString('base64'));
+ config.core.explicitUnits=[];files['config.json']=encode.encode(JSON.stringify(config));assert.throws(()=>packageTestModel(files,'site-a','invalid-empty'),/empty or duplicated/,'The document-only view does not relax malformed archive validation');
 });
 test('full preview records the archived SDK version, byte size and manifest-bound hash',()=>{
  const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Full saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json'])),sdk=encode.encode('/* real bytes supplied by the archive reader, never rewritten */');

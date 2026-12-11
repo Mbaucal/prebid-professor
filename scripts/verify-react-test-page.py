@@ -24,6 +24,47 @@ def signals(page,text='{"category":"home","ad_mode":"normal"}',ready=True):
  check.set_checked(ready)
  page.get_by_role('button',name='Apply signals',exact=True).click()
 
+def document_only(page,width,hydrate,network,errors,browser):
+ # This checks provider startup with no AdSlot components. The synthetic SDK
+ # deliberately declines out-of-page formats; native format delivery is a
+ # separate acceptance gate, never inferred from this product exercise.
+ assert POSITIONS==0 and FIXTURE.get('handoffPositions')==0
+ page.get_by_label('Simulated response',exact=True).select_option('empty')
+ page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
+ page.wait_for_function("()=>googletag.pubadsReady===true&&window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='ready'")
+ assert page.locator('[data-react-route="A"]').count()==1
+ assert page.locator('.slot-card').count()==0
+ assert report(page)['positions']==[]
+ assert report(page)['runtime']['resources']['activeSlots']==0
+ assert page.evaluate('googletag.getConfig().disableInitialLoad') is True
+ # Do not replace missing native formats with simulated support.
+ page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().events.some(e=>e.type==='native-format-required')")
+ signals(page,ready=False)
+ page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='signals-pending'")
+ signals(page)
+ page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='ready'")
+ page.get_by_label('Keep hidden routes with React Activity',exact=True).check()
+ for name in ['B','A']:
+  page.get_by_role('button',name='Route '+name,exact=True).click()
+  page.wait_for_function("name=>document.querySelector('[data-react-route=\"'+name+'\"]')!==null",arg=name)
+ page.get_by_role('button',name='Exercise 100 transitions',exact=True).click()
+ expect(page.locator('[data-react-stress]')).to_contain_text('100 transitions completed',timeout=20000)
+ page.get_by_label('Keep hidden routes with React Activity',exact=True).uncheck()
+ page.get_by_role('button',name='Unmount ads',exact=True).click()
+ page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activePages===0")
+ page.get_by_role('button',name='Mount ads',exact=True).click()
+ page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='ready'")
+ assert page.locator('.slot-card').count()==0
+ assert report(page)['runtime']['resources']['activeSlots']==0
+ assert report(page)['runtime']['totals']['registered']==0
+ assert report(page)['runtime']['totals']['errors']==0
+ assert not [value for value in report(page)['errors'] if 'JSON' not in value]
+ assert not errors,errors
+ assert len(network)==1,network
+ assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+ page.locator('[data-react-preview-containers]').screenshot(path=str(OUT/f'document-only-{width}-{hydrate}.png'))
+ return {'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'documentOnly':True,'gptServicesReady':True,'mountedDisplayPositions':0,'passed':True,'browserVersion':browser.version,'runtime':report(page)['runtime'],'externalAdRequests':0,'limits':'Actual saved provider and ads.js with zero AdSlot components. Synthetic GPT services startup only; synthetic SDK declines out-of-page formats. Native TakeOver/Interstitial delivery is not qualified.'}
+
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['MANAGED_PREVIEW_CHROMIUM']} if os.environ.get('MANAGED_PREVIEW_CHROMIUM') else {}))
  for width,hydrate in json.loads(os.environ.get('REACT_PREVIEW_CASES','[[1440,false],[390,false],[1440,true],[390,true]]')):
@@ -55,6 +96,10 @@ with sync_playwright() as p:
   except Exception:
    print(json.dumps(report(page),indent=2));raise
   assert report(page)['requests']==[]
+  if FIXTURE.get('documentOnly'):
+   results.append(document_only(page,width,hydrate,network,errors,browser))
+   context.close()
+   continue
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
   page.locator('[data-react-route="A"] [data-simulated-creative]').first.wait_for()
@@ -67,7 +112,7 @@ with sync_playwright() as p:
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
   queued_ack_proof=None
-  if FIXTURE['runtimeVersion']=='3.35.2' or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
    page.get_by_label('Render only the first configured position',exact=True).check()
    page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')
