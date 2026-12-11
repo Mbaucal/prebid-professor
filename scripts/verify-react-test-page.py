@@ -76,7 +76,7 @@ def verify_manual_gam():
  url='https://saved-preview.example.invalid/api/publishers/'+MODEL['siteId']+'/builtin-releases/builtin-release-'+('a'*64)+'/test-page'
  evidence=[]
  with sync_playwright() as p:
-  browser=p.chromium.launch(headless=True,executable_path=os.environ.get('MANAGED_PREVIEW_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+  browser=p.chromium.launch(headless=True,args=['--no-sandbox'],**({'executable_path':os.environ['MANAGED_PREVIEW_CHROMIUM']} if os.environ.get('MANAGED_PREVIEW_CHROMIUM') else {}))
   def open_case(width,checked=False,failure=None,hydrate=False):
    context=browser.new_context(viewport={'width':width,'height':900})
    page=context.new_page();row={'width':width,'checked':checked,'failure':failure,'hydrate':hydrate,'http':[],'wire':[],'blocked':[],'errors':[],'cmpAtGptRequest':[],'networkPassThrough':0}
