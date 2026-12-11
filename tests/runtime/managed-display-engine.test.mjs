@@ -6,6 +6,11 @@ import {createTesseraRequestMetrics} from '../../worker/runtime-325/browser-requ
 import {createGamPageRequestMarker} from '../../worker/runtime-327/browser-page-request.mjs';
 import {validateManagedDisplayInput,validateManagedDisplayConfig,normalizeRefresh} from '../../worker/runtime-334/configuration.mjs';
 import {previewInput} from '../../worker/runtime-334/snapshot.mjs';
+import {compileRuntime334} from '../../worker/runtime-334/compiler.mjs';
+import {prepareRuntime334} from '../../scripts/prepare-runtime334.mjs';
+import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,dirname,resolve} from 'node:path';
 
 const deps={createConsent:createTesseraReadiness,createMetrics:createTesseraRequestMetrics,createPageMarker:createGamPageRequestMarker};
 function configuration({lazy=false,refresh=false,multi=false}={}){
@@ -164,4 +169,20 @@ test('business-signal waiting does not become CMP waiting when the CMP resolves 
 test('an offscreen-only lazy page enters the observable CMP gate only when owned demand becomes eligible',()=>{
   const h=harness({cmp:'pending',lazy:true}),s=start(h);s.node.getBoundingClientRect=()=>({left:0,right:300,top:2000,bottom:2250,width:300,height:250});h.advance(1200);h.emitCmp();h.advance(3000);assert.equal(h.requests.length,0);
   s.node.getBoundingClientRect=()=>({left:0,right:300,top:0,bottom:250,width:300,height:250});h.doc.emit('scroll',{});h.advance();assert.equal(h.requests.length,1);assert.equal(h.requests[0].page.aq_consent_wait[0],'lt_500');
+});
+test('publisher GAM path, site and legal position literals are preserved even when their data contains the former product name',()=>{
+  const value=configuration();value.siteId='tessera-fixture';value.gamPath='/12345/Tessera-Publisher/';value.units[0].id='Tessera.banner';
+  const output=compileRuntime334({managedDisplay:value,options:{enablePrebid:false}});
+  assert.ok(output.adsJs.includes('"siteId":"tessera-fixture"'));assert.ok(output.adsJs.includes('"gamPath":"/12345/Tessera-Publisher/"'));assert.ok(output.adsJs.includes('"id":"Tessera.banner"'));
+});
+test('canonical preparation still rejects an owned public branding literal, without modifying repository sources',async()=>{
+  const temp=await mkdtemp(join(tmpdir(),'managed-branding-source-'));
+  try{
+    for(const path of ['worker/runtime-334/browser-runtime.mjs','worker/runtime-3161/browser-readiness.mjs','worker/runtime-325/browser-request-metrics.mjs','worker/runtime-327/browser-page-request.mjs']){
+      const target=join(temp,path);await mkdir(dirname(target),{recursive:true});let source=await readFile(resolve(path),'utf8');
+      if(path.endsWith('browser-runtime.mjs'))source=source.replace("'use strict';","'use strict';var ownedBrand='Tessera runtime';");
+      await writeFile(target,source);
+    }
+    await assert.rejects(()=>prepareRuntime334(temp,{browserOnly:true}),/neutral names/);
+  }finally{await rm(temp,{recursive:true,force:true});}
 });

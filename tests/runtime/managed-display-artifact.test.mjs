@@ -40,3 +40,9 @@ test('all three kits retain the exact candidate contract, literal inventory and 
     else first=candidate.files;
   }
 });
+test('publisher-provided names containing the former brand are data, not owned public branding',async()=>{
+  const saved=snapshot('html');saved.site.name='Tessera Publisher';saved.site.gam_path='/12345/Tessera-Publisher/';saved.units[0].code='Tessera.banner';
+  const candidate=await buildArtifactCandidate({snapshot:saved,takeOver:{enabled:false},pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_000000'});
+  const config=JSON.parse(text.decode(candidate.files['config.json']));assert.equal(config.managedDisplay.gamPath,saved.site.gam_path);assert.equal(config.managedDisplay.units[0].id,'Tessera.banner');assert.ok(text.decode(candidate.files['implementation.html']).includes('Tessera Publisher'));
+  assert.equal(csvRows(text.decode(candidate.files['div-export.csv']))[1][0],'Tessera.banner');assert.ok(text.decode(candidate.files['ads.js']).includes('/12345/Tessera-Publisher/'));
+});
