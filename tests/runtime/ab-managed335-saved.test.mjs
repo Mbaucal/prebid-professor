@@ -17,11 +17,14 @@ import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-histor
 import {runtime335Source} from '../../scripts/prepare-runtime335.mjs';
 import {expectedIntegrationKitFiles} from '../../shared/integration-kit/profiles.mjs';
 import {describeCandidate,saveDraftRelease,readDraftRelease} from '../../worker/runtime/draft-release-store.mjs';
-import {readPackage} from '../../worker/site-runtime/releases.mjs';
+import {readPackage,generatePackage} from '../../worker/site-runtime/releases.mjs';
+import {siteRuntimeSettings,changeSiteRuntime} from '../../worker/site-runtime/service.mjs';
 import {composeAbBundle,checkAbCompatibility,abTestIdentity,abGamIdentity} from '../../worker/experiments/ab-bundle.mjs';
 import {createAbTest,readAbZip,readAbRecordBytes} from '../../worker/experiments/ab-store.mjs';
 import {isolatedStore} from '../support/isolated-draft-store.mjs';
 import {memoryR2} from '../support/memory-r2.mjs';
+import {workspaceStore} from '../support/test-workspace-store.mjs';
+import {applyBidderAccountSchema} from '../support/bidder-account-schema.mjs';
 
 const SITE='test-site',STAMP='20261211_000000',ACTOR={email:'qa@example.invalid'},encode=new TextEncoder(),decode=new TextDecoder(),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const store=isolatedStore(),env={DB:store.db,BUILDS:store.bucket};
@@ -70,8 +73,9 @@ test('saved335 GAM and Prebid cache pairs preserve exact arm, SDK and installati
 test('saved335 refuses mixed lifecycle, installation, SDK and explicit paid counting before storage writes',async()=>{
  const P=await packages(),old=await legacy();
  for(const[a,b,code]of[[P.gam,old,'integration-protocol-differs'],[P.gam,P.html,'integration-layout-differs'],[P.gam,P.positions,'integration-layout-differs'],[P.gam,P.off,'integration-kit-differs']]){const result=await checkAbCompatibility(input(a,b));assert.equal(result.compatible,false);assert.equal(result.refusal.code,code);}
- const altered=await changed(P.on,'integration/shared/ad-runtime-loader.js',encode.encode(decode.decode(P.on.files['integration/shared/ad-runtime-loader.js'])+'\n// changed source\n'));assert.equal((await checkAbCompatibility(input(P.off,altered))).refusal.code,'integration-kit-differs');
- for(const over of[{loaderVersion:'1.2.0'},{reportingKey:'TestId'},{pageCounting:null}]){const r2=memoryR2();await assert.rejects(()=>createAbTest(r2.bucket,{...input(P.off,P.on),actor:ACTOR,...over}),error=>error.status===422);assert.equal(r2.log.puts.length,0);}
+ for(const path of['integration/shared/ad-runtime-loader.js','implementation.html','min-height.css','sticky.css']){const altered=await changed(P.on,path,encode.encode(decode.decode(P.on.files[path])+'\n/* changed saved installation */\n'));assert.equal((await checkAbCompatibility(input(P.off,altered))).refusal.code,'integration-kit-differs','The shared installation must match for '+path);}
+ await assert.rejects(()=>composeAbBundle(input(P.off,P.on,{loaderVersion:'1.2.0'})),error=>error.status===422&&error.code==='neutral-loader-required');
+ for(const over of[{reportingKey:'TestId'},{pageCounting:null}]){const r2=memoryR2();await assert.rejects(()=>createAbTest(r2.bucket,{...input(P.off,P.on),actor:ACTOR,...over}),error=>error.status===422);assert.equal(r2.log.puts.length,0);}
 });
 test('stored335 A/B downloads retain installation files and do not reconstruct from current helpers',async()=>{
  const P=await packages(),r2=memoryR2(),args={...input(P.off,P.on),actor:ACTOR,now:new Date('2026-12-11T12:00:00Z')},first=await createAbTest(r2.bucket,args),original=await readAbZip(r2.bucket,SITE,first.record.id),puts=r2.log.puts.length;
@@ -79,4 +83,17 @@ test('stored335 A/B downloads retain installation files and do not reconstruct f
  const repeat=await createAbTest(r2.bucket,args);assert.equal(repeat.created,false);assert.equal(repeat.record.id,first.record.id);assert.equal(r2.log.puts.length,puts);assert.deepEqual((await readAbZip(r2.bucket,SITE,first.record.id)).bytes,original.bytes);
  const entries=unzipSync(original.bytes);for(const path of expectedIntegrationKitFiles('both'))assert.deepEqual(entries[path],P.off.files[path]);assert.equal(hash(original.bytes),first.record.bundle.zipSha256);
  const descriptor=await describeCandidate(SITE,{files:P.off.files});assert.equal(descriptor.descriptor.releaseId,P.off.release.id);const draft=await readDraftRelease(store.store,{siteId:SITE,releaseId:P.off.release.id});assert.deepEqual(draft.files,P.off.files,'Saving an A/B test never rewrites the saved source package');
+});
+test('actual MAIN saved335 release keeps its lifecycle installation in the A/B ZIP',async()=>{
+ await packages();const f=workspaceStore();
+ try{
+  f.sqlite.exec((await readFile(new URL('../../migrations/0001_initial.sql',import.meta.url),'utf8')).split('INSERT OR IGNORE INTO publishers')[0]);applyBidderAccountSchema(f.sqlite);
+  const original=snapshot();f.sqlite.prepare('INSERT INTO publishers(id,name,domain,gam_path) VALUES(?,?,?,?)').run(SITE,original.site.name,original.site.domain,original.site.gam_path);f.sqlite.prepare('INSERT INTO publisher_configs(id,publisher_id,config_json) VALUES(?,?,?)').run('cfg335',SITE,original.config.config_json);
+  for(const[index,unit]of original.units.entries())f.sqlite.prepare('INSERT INTO ad_units(id,publisher_id,code,type,size_map_key,sort_order) VALUES(?,?,?,?,?,?)').run('u335-'+index,SITE,unit.code,unit.type,unit.size_map_key,index);
+  f.sqlite.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)').run('map335',SITE,'display',original.maps[0].map_json);
+  const objects=new Map();f.env.BUILDS={async get(key){const row=objects.get(key);return row?{size:row.bytes.length,customMetadata:row.meta,arrayBuffer:async()=>row.bytes.slice().buffer}:null;},async put(key,bytes,options){if(objects.has(key))return null;objects.set(key,{bytes:new Uint8Array(bytes).slice(),meta:options.customMetadata});return{};}};
+  const settings=await siteRuntimeSettings(f.env,SITE),version=settings.runtimes.find(row=>row.pin.runtimeId==='ad-runtime-3.35.0');assert.ok(version,'The final registered335 must be available to the MAIN selector');
+  await changeSiteRuntime(f.env,SITE,ACTOR.email,{action:'version',revision:settings.revision,runtime:version.pin,allowPreview:true});const{release}=await generatePackage(f.env,SITE,ACTOR.email,{revision:(await siteRuntimeSettings(f.env,SITE)).revision,notes:'Saved335 on MAIN'}),pkg=await readPackage(f.env,SITE,release.id);
+  assert.match(pkg.release.id,/^builtin-release-[a-f0-9]{64}$/);const bundle=await composeAbBundle(input(pkg,pkg,{testId:'main335_guard'}));assert.equal(bundle.record.arms.A.name,'Saved335 on MAIN');for(const path of[...expectedIntegrationKitFiles('both'),'implementation.html','min-height.css','sticky.css'])assert.deepEqual(bundle.files[path],pkg.files[path]);assert.deepEqual(bundle.files[`r/${pkg.release.id}/ads.js`],pkg.files['ads.min.js']);
+ }finally{f.sqlite.close();}
 });
