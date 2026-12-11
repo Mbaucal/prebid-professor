@@ -129,6 +129,22 @@ def advance(page, milliseconds):
         page.wait_for_timeout(3)
 
 
+def advance_to_observed_deadline(page, deadline):
+    # The auto-running browser clock can advance less than the sum requested by
+    # run_for. Measure the clock used by the native dispatch instead of assuming
+    # those requested increments reached a refresh observation milestone.
+    started = page.evaluate('Date.now()')
+    assert deadline - started <= 31000, 'Refresh observation exceeds one bounded interval'
+    observed = started
+    for _ in range(100):
+        if observed >= deadline:
+            break
+        advance(page, min(500, deadline - observed))
+        observed = page.evaluate('Date.now()')
+    assert deadline <= observed < deadline + 300, 'Refresh observation escaped its bounded milestone'
+    return {'startedAtMs': started, 'deadlineAtMs': deadline, 'observedAtMs': observed}
+
+
 def wait_native_gpt(page):
     # The SDK is an asynchronously parsed real network resource even though its
     # bytes are fulfilled locally. Its readiness is independent of our virtual
@@ -437,12 +453,22 @@ def run(browser, fixture, gpt, program, case, width=1440):
             dispatches = page.evaluate('__dispatch')
             require(result, 'equivalent updates never delay or duplicate the initial native request', len(dispatches) == 1)
             initial_at = dispatches[0]['at']
-            advance(page, max(0, initial_at + 31000 - page.evaluate('Date.now()')))
+            result['refreshMilestones'] = [advance_to_observed_deadline(page, initial_at + 31000)]
+            dispatches = page.evaluate('__dispatch')
             require(result, 'equivalent React-style signal objects preserve the first refresh deadline',
-                    len(page.evaluate('__dispatch')) == 2)
-            advance(page, max(0, initial_at + 61000 - page.evaluate('Date.now()')))
+                    len(dispatches) == 2)
+            # Each successful native call starts the next dwell/gap interval.
+            # Keep a full 31s observation window after the actual first refresh,
+            # including its 1000ms scheduling allowance; do not accumulate two
+            # polling delays against the initial request's clock.
+            first_refresh_at = dispatches[1]['at']
+            result['refreshMilestones'].append(advance_to_observed_deadline(page, first_refresh_at + 31000))
             dispatches = page.evaluate('__dispatch')
             require(result, 'equivalent objects preserve the second natural refresh deadline', len(dispatches) == 3)
+            gaps = [current['at'] - previous['at'] for previous, current in zip(dispatches, dispatches[1:])]
+            result['refreshGapsMs'] = gaps
+            require(result, 'each natural refresh respects the 30s minimum and one 1s scheduling allowance',
+                    len(gaps) == 2 and all(30000 <= gap <= 31000 for gap in gaps))
             require(result, 'native refresh counters remain initial0 then1 then2',
                     [slot['values'].get('refresh_count') for row in dispatches for slot in row['slots']] == [['0'], ['1'], ['2']])
             require(result, 'all three real GAM requests carry the same complete current context',
