@@ -13,10 +13,19 @@ import {generatePackage,readPackage,packageDownload,packageAssetResponse} from '
 import {assertManagedIntegrationMetadata} from '../../worker/managed-display-package.mjs';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
+import {downloadStoredPackage} from '../../src/download/saved-package.mjs';
 
 const SITE='test-site',decode=bytes=>new TextDecoder().decode(bytes),stores=[],cached=new Map();
 test.after(()=>{for(const store of stores)store.close();});
 const documentUnits=[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}];
+
+async function browserDownload(env,id){
+ const base=`/api/publishers/${SITE}/builtin-releases/${id}`,saved=[],previous={fetch:globalThis.fetch,document:globalThis.document,create:URL.createObjectURL,timer:globalThis.setTimeout};let blob;
+ globalThis.fetch=async url=>{assert(url.startsWith(base+'/'));const rest=url.slice(base.length+1);return packageAssetResponse(new Request('https://admin.invalid'+url),env,SITE,id,rest==='index'?null:decodeURIComponent(rest.replace(/^files\//,'')));};
+ globalThis.document={body:{append(){}},createElement:()=>({click(){saved.push(blob);},remove(){}})};URL.createObjectURL=value=>{blob=value;return 'blob:document-only';};globalThis.setTimeout=()=>0;
+ try{await downloadStoredPackage(id,()=>{},{siteId:SITE});}finally{globalThis.fetch=previous.fetch;globalThis.document=previous.document;URL.createObjectURL=previous.create;globalThis.setTimeout=previous.timer;}
+ assert.equal(saved.length,1);return unzipSync(new Uint8Array(await saved[0].arrayBuffer()));
+}
 
 async function actualPackages(prebid,version='3.35.2'){
   const key=version+'/'+prebid;
@@ -53,6 +62,7 @@ async function actualPackages(prebid,version='3.35.2'){
       assert.deepEqual(kit.positions,[]);assert.equal(publicConfig.options.enablePrebid,prebid);assert.equal(Boolean(pkg.files['prebid.js']),prebid);
       assert.equal(publicConfig.integrationKitFormat,format);
       const download=await packageDownload(f.env,SITE,release.id);assert.equal(download.status,200);assert.deepEqual(unzipSync(new Uint8Array(await download.arrayBuffer())),pkg.files);
+      assert.deepEqual(await browserDownload(f.env,release.id),pkg.files,'Browser download reads the actual saved inventory and preserves every archived byte.');
       const asset=await packageAssetResponse(new Request('https://admin.invalid/local'),f.env,SITE,release.id,'integration/shared/ad-runtime-loader.js');
       assert.equal(asset.status,200);assert.deepEqual(new Uint8Array(await asset.arrayBuffer()),pkg.files['integration/shared/ad-runtime-loader.js']);
       assert.deepEqual((await readPackage(f.env,SITE,release.id)).files,pkg.files);
