@@ -1,0 +1,155 @@
+diff --git a/creative/renderers/display/renderer.js b/creative/renderers/display/renderer.js
+index 744344c..e96cb44 100644
+--- a/creative/renderers/display/renderer.js
++++ b/creative/renderers/display/renderer.js
+@@ -2,13 +2,13 @@ import { registerReportingObserver } from '../../reporting.js';
+ import { BROWSER_INTERVENTION, MESSAGE_EVENT } from '../../constants.js';
+ import { ERROR_NO_AD } from './constants.js';
+ 
+-export function render({ ad, adUrl, width, height, instl }, { mkFrame, sendMessage }, win) {
++export function render({ ad, adUrl, width, height, instl }, { mkFrame, sendMessage, adViewabilityFrame }, win) {
+   registerReportingObserver((report) => {
+     sendMessage(MESSAGE_EVENT, {
+       event: BROWSER_INTERVENTION,
+       intervention: report
+     });
+-  }, ['intervention']);
++  }, ['intervention'], win.document);
+ 
+   if (!ad && !adUrl) {
+     const err = new Error('Missing ad markup or URL');
+@@ -30,7 +30,9 @@ export function render({ ad, adUrl, width, height, instl }, { mkFrame, sendMessa
+     } else {
+       attrs.srcdoc = ad;
+     }
+-    doc.body.appendChild(mkFrame(doc, attrs));
++    const adViewabilityCreativeFrame = mkFrame(doc, attrs);
++    doc.body.appendChild(adViewabilityCreativeFrame);
++    if (typeof adViewabilityFrame === 'function') adViewabilityFrame(adViewabilityCreativeFrame);
+     if (instl && win.frameElement) {
+       // interstitials are rendered in a nested iframe that needs to be sized
+       const style = win.frameElement.style;
+diff --git a/creative/renderers/native/renderer.js b/creative/renderers/native/renderer.js
+index f9f3fdc..3f5642f 100644
+--- a/creative/renderers/native/renderer.js
++++ b/creative/renderers/native/renderer.js
+@@ -80,7 +80,7 @@ export function render({ adId, native }, { sendMessage }, win, getMarkup = getAd
+       event: BROWSER_INTERVENTION,
+       intervention: report
+     });
+-  }, ['intervention']);
++  }, ['intervention'], win.document);
+   const { head, body } = win.document;
+   const resize = () => {
+     // force redraw - for some reason this is needed to get the right dimensions
+diff --git a/creative/reporting.js b/creative/reporting.js
+index 394b9b0..d5c1010 100644
+--- a/creative/reporting.js
++++ b/creative/reporting.js
+@@ -1,12 +1,45 @@
++// One registration per live render document, without rooting detached documents.
++const registrations = new WeakMap();
++
+ export function registerReportingObserver(callback, types, document) {
+-  const view = document?.defaultView || window;
+-  if ('ReportingObserver' in view) {
+-    try {
+-      const observer = new view.ReportingObserver((reports) => {
+-        callback(reports[0]);
+-      }, { buffered: true, types });
+-      observer.observe();
+-    } catch (e) {
++  let view, owner, observer, disposed = false;
++  const pagehide = (event) => {
++    // A BFCache entry may return to the same creative and still needs reporting.
++    if (!event.persisted) disconnect();
++  };
++  function disconnect() {
++    if (disposed) return;
++    disposed = true;
++    if (owner && registrations.get(owner) === disconnect) registrations.delete(owner);
++    try { view?.removeEventListener?.('pagehide', pagehide); } catch (e) {}
++    const current = observer, notify = callback;
++    observer = callback = owner = view = null;
++    if (current) {
++      // Preserve an intervention queued before the document leaves, then release it.
++      try {
++        const reports = current.takeRecords?.();
++        if (reports?.length) notify(reports[0]);
++      } catch (e) {}
++      try { current.disconnect(); } catch (e) {}
+     }
+   }
++  try {
++    // An explicit inactive document must not fall back to the cached renderer realm.
++    view = document === undefined ? window : document?.defaultView;
++    owner = document === undefined ? view?.document : document;
++    if (!view || !owner || !('ReportingObserver' in view)) {
++      disconnect();
++      return disconnect;
++    }
++    registrations.get(owner)?.();
++    observer = new view.ReportingObserver((reports) => {
++      if (!disposed && reports?.length) callback(reports[0]);
++    }, { buffered: true, types });
++    observer.observe();
++    registrations.set(owner, disconnect);
++    view.addEventListener?.('pagehide', pagehide);
++  } catch (e) {
++    disconnect();
++  }
++  return disconnect;
+ }
+diff --git a/modules/tcfControl.ts b/modules/tcfControl.ts
+index fc8f542..9a8a547 100644
+--- a/modules/tcfControl.ts
++++ b/modules/tcfControl.ts
+@@ -456,6 +456,11 @@ export function setEnforcementConfig(config) {
+   }
+ }
+ 
++// Read-only optional feedback guard; never changes native enforcement.
++export function adViewabilityTcfInstalled() {
++  return hooksAdded && RULE_HANDLES.length > 0 && ACTIVE_RULES.purpose[7] != null;
++}
++
+ export function uninstall() {
+   while (RULE_HANDLES.length) RULE_HANDLES.pop()();
+   hooksAdded = false;
+diff --git a/src/adRendering.ts b/src/adRendering.ts
+index 6333aae..db85061 100644
+--- a/src/adRendering.ts
++++ b/src/adRendering.ts
+@@ -15,6 +15,7 @@ import { executeRenderer, isRendererRequired } from './Renderer.js';
+ import { VIDEO } from './mediaTypes.js';
+ import { auctionManager } from './auctionManager.js';
+ import { getCreativeRenderer } from './creativeRenderers.js';
++import { beginAdViewabilityRender, adViewabilityFrameCreated, adViewabilityCommentCreated } from '../libraries/adViewability401/lifecycle.js';
+ import { hook } from './hook.js';
+ import { fireNativeTrackers } from './native.js';
+ import adapterManager from './adapterManager.js';
+@@ -419,6 +420,8 @@ export const renderAdDirect = yieldsIf(() => !legacyRender, function renderAdDir
+   }
+ 
+   function renderFn(adData) {
++    const adViewabilityRender = !legacyRender && !adData.instl && bid?.mediaType === 'banner'
++      ? beginAdViewabilityRender(doc, bid, bid.adId) : null;
+     if (adData.ad && legacyRender) {
+       doc.write(adData.ad);
+       doc.close();
+@@ -430,6 +433,7 @@ export const renderAdDirect = yieldsIf(() => !legacyRender, function renderAdDir
+       ]).then(([render]) => render(adData, {
+         sendMessage: (type, data) => messageHandler(type, data, bid),
+         mkFrame: createIframe,
++        adViewabilityFrame: adViewabilityRender ? (frame) => adViewabilityFrameCreated(adViewabilityRender, frame) : undefined,
+       }, doc.defaultView))
+         .then(
+           () => emitAdRenderSucceeded({ doc, bid, id: bid.adId }),
+@@ -442,6 +446,7 @@ export const renderAdDirect = yieldsIf(() => !legacyRender, function renderAdDir
+     // TODO: this is almost certainly the wrong way to do this
+     const creativeComment = document.createComment(`Creative ${bid.creativeId} served by ${bid.bidder} Prebid.js Header Bidding`);
+     insertElement(creativeComment, doc, 'html');
++    if (adViewabilityRender) adViewabilityCommentCreated(adViewabilityRender, creativeComment);
+   }
+   try {
+     if (!adId || !doc) {
