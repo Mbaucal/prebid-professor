@@ -14,7 +14,7 @@ type RuntimeState={phase?:string;resources?:Record<string,number>;totals?:Record
 type Runtime={protocol:string;inspect():RuntimeState};
 type Targets=Record<string,string[]>;
 type SimSlot={id:string;instance:number;path:string;dead:boolean;element:HTMLElement|null;sizes:unknown[];mapping:{viewport:number[];sizes:unknown[]}[];targeting:Targets;response:Record<string,number>|null;getSlotElementId():string;getAdUnitPath():string;getSizes():unknown[];getTargeting(key:string):string[];getTargetingKeys():string[];setTargeting(key:string,value:unknown):SimSlot;clearTargeting(key?:string):SimSlot;setConfig(value:Record<string,unknown>):SimSlot;getConfig(...keys:string[]):Record<string,unknown>;addService():SimSlot;defineSizeMapping(value:SimSlot['mapping']):SimSlot;getResponseInformation():Record<string,number>|null};
-type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string};
+type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string;requestedAtMs?:number;requestedSlots:number};
 type PreviewWindow=Window&typeof globalThis&{adRuntime?:Runtime;googletag?:Record<string,unknown>;pbjs?:Record<string,unknown>;__tcfapi?:unknown;__REACT_PACKAGE_PREVIEW_REPORT?:()=>unknown};
 const win=window as PreviewWindow;
 const model=JSON.parse(document.querySelector('[data-react-test-model]')!.textContent!) as PreviewModel;
@@ -22,8 +22,8 @@ const simulation=model.deliveryMode==='simulation';
 const hydrationPath=new URL(location.href).searchParams.get('hydrate')==='1';
 const cap=<T,>(values:T[],item:T,max=100)=>{values.push(item);if(values.length>max)values.splice(0,values.length-max);};
 const requests:RequestRow[]=[],events:{atMs:number;type:string;detail:string}[]=[],integrationErrors:string[]=[];
-const requestStats={calls:0,slots:0,firstMarkers:0};
-let responseMode:'filled'|'empty'='filled',responseDelay=80;
+const requestStats={calls:0,slots:0,requestEvents:0,staleRequestEvents:0,firstMarkers:0};
+let responseMode:'filled'|'empty'='filled',responseDelay=80,gptRequestDelay=0;
 type SimBid=Record<string,unknown>&{adUnitCode:string;auctionId:string;adId:string;cpm:number;bidderCode:string;responseTimestamp:number;width:number;height:number};
 type AuctionRow={auctionId:string;codes:string[];startedAtMs:number;delayMs:number;mode:string;completed:boolean;completedAtMs?:number;bidAdIds?:string[]};
 const auctions:AuctionRow[]=[];
@@ -56,12 +56,15 @@ function installSyntheticGpt(){
   collapseEmptyDivs(value:boolean){config.collapseEmptyDivs=value;return service;},setCentering(value:boolean){config.centering=value;return service;},setPrivacySettings(value:Record<string,unknown>){config.privacySettings=value;return service;},setPublisherProvidedId(){event('synthetic-ppid','Publisher ID method was called; its value is not recorded.');return service;},
   refresh(selected:SimSlot[]=slots.slice(),options:{changeCorrelator?:boolean}={}){
    if(options.changeCorrelator!==false)correlator++;
-   const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting'};
+   const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,requestDelay=gptRequestDelay,row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting for synthetic SDK request',requestedSlots:0};
    requestStats.calls++;requestStats.slots+=active.length;requestStats.firstMarkers+=row.slots.filter(slot=>slot.targeting.aq_page_request?.includes('first')).length;
    cap(requests,row);event('simulated-request',active.map(slot=>slot.id+'#'+slot.instance).join(', '));
    for(const slot of active){
-    setTimeout(()=>emit('slotRequested',{slot}),0);
     setTimeout(()=>{
+     row.requestedAtMs??=now();row.requestedSlots++;requestStats.requestEvents++;if(slot.dead)requestStats.staleRequestEvents++;
+     event(slot.dead?'stale-request-event':'simulated-request-event',slot.id+'#'+slot.instance);emit('slotRequested',{slot});
+     row.response='Waiting for synthetic response';
+     setTimeout(()=>{
      const connected=!slot.dead&&slot.element?.isConnected&&document.getElementById(slot.id)===slot.element;
      const mapping=slot.mapping.slice().sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1]).find(value=>innerWidth>=value.viewport[0]&&innerHeight>=value.viewport[1]);
      const size=(mapping?.sizes||slot.sizes).find(value=>Array.isArray(value)&&value.length===2) as number[]|undefined;
@@ -80,7 +83,8 @@ function installSyntheticGpt(){
       const area=Math.max(0,Math.min(rect.right,innerWidth)-Math.max(rect.left,0))*Math.max(0,Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0));
       if(rect.width*rect.height>0&&area/(rect.width*rect.height)>=.5){event('simulated-viewable',slot.id+'#'+slot.instance);emit('impressionViewable',{slot});}
      },1000);
-    },delay);
+     },delay);
+    },requestDelay);
    }
   },
  };
@@ -102,7 +106,7 @@ function installSyntheticGpt(){
   },
   destroySlots(selected:SimSlot[]=slots.slice()){for(const slot of selected){slot.dead=true;slot.element?.querySelector('[data-simulated-creative]')?.remove();const at=slots.indexOf(slot);if(at>=0)slots.splice(at,1);event('simulated-destroy',slot.id+'#'+slot.instance);}return true;},
  };
- win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
+ win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),requestDelayMs:gptRequestDelay,pendingRequestEvents:Math.max(0,requestStats.slots-requestStats.requestEvents),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
 }
 
 /** Synthetic SDK surface exercises saved wrapper lifecycle only. It is not a
@@ -186,7 +190,7 @@ function PrerenderedAdTree({children}:{children:ReactNode}){
 
 function App(){
  const[started,setStarted]=useState(false),[loading,setLoading]=useState(false),[mounted,setMounted]=useState(false),[route,setRoute]=useState<'A'|'B'>('A'),[epoch,setEpoch]=useState(0),[retained,setRetained]=useState(false),[transition,setTransition]=useState(true),[subset,setSubset]=useState(false);
- const[source,setSource]=useState('{"category":"home","ad_mode":"normal"}'),[keywords,setKeywords]=useState<Keywords>({category:'home',ad_mode:'normal'}),[ready,setReady]=useState(false),[appliedReady,setAppliedReady]=useState(false),[cmp,setCmp]=useState<CmpMode>('pending'),[response,setResponse]=useState<'filled'|'empty'>('filled'),[delay,setDelay]=useState(80),[status,setStatus]=useState('Not started'),[snapshot,setSnapshot]=useState(report()),[hydration,setHydration]=useState(hydrationPath),[stress,setStress]=useState(''),[bidMode,setBidMode]=useState(auctionMode),[bidDelay,setBidDelay]=useState(auctionDelay);
+ const[source,setSource]=useState('{"category":"home","ad_mode":"normal"}'),[keywords,setKeywords]=useState<Keywords>({category:'home',ad_mode:'normal'}),[ready,setReady]=useState(false),[appliedReady,setAppliedReady]=useState(false),[cmp,setCmp]=useState<CmpMode>('pending'),[response,setResponse]=useState<'filled'|'empty'>('filled'),[delay,setDelay]=useState(80),[status,setStatus]=useState('Not started'),[snapshot,setSnapshot]=useState(report()),[hydration,setHydration]=useState(hydrationPath),[stress,setStress]=useState(''),[bidMode,setBidMode]=useState(auctionMode),[bidDelay,setBidDelay]=useState(auctionDelay),[sdkDelay,setSdkDelay]=useState(gptRequestDelay);
  const changeCmp=useRef<((mode:CmpMode)=>void)|null>(null),sim=useRef<ReturnType<typeof installSyntheticGpt>|null>(null),stressToken=useRef(0);
  const showError=useCallback((value:unknown)=>{error(value);setStatus('Integration error. See the report below.');setSnapshot(report());},[]);
  const onStatus=useCallback((value:{phase?:string})=>{if(value?.phase)setStatus(value.phase);},[]);
@@ -227,13 +231,15 @@ function App(){
    {model.previewPolicy?.keywordGate.enabled?<><p>The saved keyword rule matches <code>{model.previewPolicy.keywordGate.key}</code> with {model.previewPolicy.keywordGate.values.join(', ')}. Preparing values does not apply them or grant consent.</p><div className="actions"><button onClick={()=>prepareGate(true)}>Prepare matching promo signals</button><button onClick={()=>prepareGate(false)}>Prepare normal signals</button></div></>:<p className="muted">No keyword gate is enabled in this saved package. Editing an example value does not add a gate to the archived runtime.</p>}
    <label className="field">{simulation?'Synthetic CMP state':'Publisher CMP state'}<select aria-label="Synthetic CMP state"value={cmp}disabled={!simulation}onChange={e=>{const value=e.target.value as CmpMode;setCmp(value);changeCmp.current?.(value);}}><option value="pending">Waiting for a decision</option><option value="not-applicable">Synthetic non-EEA decision</option><option value="eu-allow">Synthetic EEA decision: allowed</option><option value="eu-reject">Synthetic EEA decision: rejected</option><option value="missing">CMP missing</option><option value="error">CMP error</option></select></label><p className="muted">A timeout never grants permission. Synthetic CMP values exist only in network-blocked simulation. An application status that never arrives remains blocked and appears in diagnostics.</p>
    {simulation?<div className="actions"><label>Next simulated response<select aria-label="Simulated response"value={response}onChange={e=>{const value=e.target.value as 'filled'|'empty';setResponse(value);responseMode=value;}}><option value="filled">Rendered creative</option><option value="empty">Empty response</option></select></label><label>Response delay (ms)<input type="number"min="20"max="10000"value={delay}onChange={e=>{const value=Math.max(20,Math.min(10000,Number(e.target.value)||20));setDelay(value);responseDelay=value;}}/></label></div>:null}
+   {simulation?<><label>Synthetic GPT request delay (ms)<input aria-label="Synthetic GPT request delay (ms)"type="number"min="0"max="10000"value={sdkDelay}onChange={e=>{const value=Math.max(0,Math.min(10000,Number(e.target.value)||0));setSdkDelay(value);gptRequestDelay=value;}}/></label><p className="muted">Delay the synthetic SDK request acknowledgment after the wrapper calls refresh. Responses follow that acknowledgment. This models an SDK queue after wrapper readiness; it does not simulate a real Google CMP or prove native transport.</p></>:null}
    {simulation&&model.assets.prebid?<><h3>Synthetic Prebid lifecycle</h3><p>Original saved Prebid {model.prebidVersion} · {model.prebidAsset?.sha256||'saved hash unavailable'}. This simulation uses a synthetic API instead of executing the SDK. Partner adapters, bidder network calls, price-floor decisions and native cache selection need the separate native SDK check.</p><div className="actions"><label>Simulated auction result<select aria-label="Simulated auction result"value={bidMode}onChange={e=>{const value=e.target.value as typeof auctionMode;setBidMode(value);auctionMode=value;}}><option value="fresh-bid">Fresh synthetic bid</option><option value="no-bid">No bids</option><option value="timeout">Auction timeout</option></select></label><label>Auction response delay (ms)<input aria-label="Auction response delay (ms)"type="number"min="20"max="30000"value={bidDelay}onChange={e=>{const value=Math.max(20,Math.min(30000,Number(e.target.value)||20));setBidDelay(value);auctionDelay=value;}}/></label></div><p className="muted">Set a long auction delay, navigate or unmount while it runs, then inspect whether the retired response causes a request. Native transport verification is false in this page.</p><pre data-react-auctions>{JSON.stringify(snapshot.auctions,null,2)}</pre></>:null}
   </section>
   <section data-react-preview-containers><h2>React-owned ad containers</h2>{mounted?(hydrationPath?<PrerenderedAdTree>{adTree}</PrerenderedAdTree>:adTree):<p className="panel">The ad subtree is unmounted. Start or mount it to register positions.</p>}</section>
   <section className="panel"><h2>Runtime and request observations</h2><div className="metrics"><div><span>Runtime phase</span><strong data-react-phase>{String(snapshot.runtime?.phase||'Not started')}</strong></div><div><span>Live managed positions</span><strong data-react-slots>{snapshot.runtime?.resources?.activeSlots??0}</strong></div><div><span>{simulation?'Synthetic request calls':'Native managed position requests'}</span><strong data-react-requests>{simulation?requestStats.calls:snapshot.runtime?.totals?.requests??0}</strong></div></div>{snapshot.runtime?.stalled===true?<p role="status">A required signal is still missing. Waiting does not grant permission or start ads.</p>:null}<pre data-react-resources>{JSON.stringify({runtime:snapshot.runtime,requestStats:simulation?snapshot.requestStats:undefined,syntheticGpt:sim.current?.snapshot()},null,2)}</pre>
    <h3>Configured positions at {snapshot.viewport.width} × {snapshot.viewport.height}</h3><div className="table-scroll"><table><thead><tr><th>Position</th><th>DOM IDs</th><th>{simulation?'Synthetic GPT slots':'GPT slots'}</th><th>Height / saved minimum</th><th>Sizes at this viewport</th></tr></thead><tbody>{snapshot.positions.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.domCount}</td><td>{row.gptCount}</td><td>{row.renderedHeight??'—'} px / {row.minHeight||'—'}</td><td>{JSON.stringify(row.sizesAtViewport)}</td></tr>)}</tbody></table></div><p className="muted">An unmounted or retained hidden route should own no active IDs. An empty size-map breakpoint disables that position at this viewport. GPT definition and a GAM request are separate steps.</p>
    <h3>Recent request history</h3>
-   <div className="table-scroll"><table><thead><tr><th>Request</th><th>Time</th><th>Correlator</th><th>Positions and targeting at request</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
+   {simulation?<p className="muted">Raw refresh calls: {snapshot.requestStats.calls}. Observed synthetic SDK request events: {snapshot.requestStats.requestEvents}. SDK slot acknowledgments still queued: {Math.max(0,snapshot.requestStats.slots-snapshot.requestStats.requestEvents)}.</p>:null}
+   <div className="table-scroll"><table><thead><tr><th>Raw call</th><th>Called at</th><th>SDK acknowledgment</th><th>Correlator</th><th>Positions and targeting at call</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.requestedAtMs===undefined?'Queued':row.requestedAtMs+'ms · '+row.requestedSlots+' slots'}</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
    <p className="muted">{simulation?'Request rows are synthetic refresh-call snapshots, not decoded GAM HTTP requests.':'Real GAM traffic can be inspected in browser Network tools. This page does not claim synthetic records are native wire evidence.'} Reports retain at most 100 rows/events and 30 errors.</p>
    <button onClick={async()=>{const value=JSON.stringify(report(),null,2);try{await navigator.clipboard.writeText(value);setStatus('Report copied');}catch{const field=document.querySelector<HTMLTextAreaElement>('[data-react-copy]')!;field.hidden=false;field.value=value;field.focus();field.select();setStatus('Copy the selected report');}}}>Copy React report</button><textarea hidden readOnly data-react-copy aria-label="Report to copy"/>
   </section>

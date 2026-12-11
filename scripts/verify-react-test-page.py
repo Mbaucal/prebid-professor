@@ -66,6 +66,25 @@ with sync_playwright() as p:
    page.screenshot(path=str(OUT/f'sticky-filled-{width}-{hydrate}.png'),full_page=False)
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
+  queued_ack_proof=None
+  if FIXTURE['runtimeVersion']=='3.35.2' or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+   page.get_by_label('Render only the first configured position',exact=True).check()
+   page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
+   page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')
+   before_calls=report(page)['requestStats']['calls']
+   page.get_by_role('button',name='Remount current route',exact=True).click()
+   page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().requestStats.calls>count',arg=before_calls)
+   tested=next(row['sequence'] for row in report(page)['requests'] if row['sequence']>before_calls)
+   page.wait_for_function("sequence=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(row=>row.sequence===sequence&&row.response==='Synthetic creative rendered')",arg=tested)
+   row=next(row for row in report(page)['requests'] if row['sequence']==tested)
+   queued_ack_proof={'requestDelayMs':2000,'rawCalls':report(page)['requestStats']['calls']-before_calls,'acknowledgedSlots':row['requestedSlots'],'observedDelayMs':row['requestedAtMs']-row['atMs']}
+   if queued_ack_proof['rawCalls']!=1:(OUT/f'queued-ack-failure-{width}-{hydrate}.json').write_text(json.dumps({'proof':queued_ack_proof,'report':report(page)},indent=2))
+   assert queued_ack_proof['rawCalls']==1,json.dumps(queued_ack_proof)
+   assert queued_ack_proof['acknowledgedSlots']==1
+   assert queued_ack_proof['observedDelayMs']>=1950,'The SDK request acknowledgment must really be delayed'
+   page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('0')
+   page.get_by_label('Render only the first configured position',exact=True).uncheck()
+   page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===count',arg=POSITIONS)
   if report(page)['prebidAsset']:
    assert report(page)['syntheticSDK'] is True
    assert report(page)['nativeTransportVerified'] is False
@@ -148,7 +167,7 @@ with sync_playwright() as p:
   assert not unexpected,unexpected
   assert not errors,errors
   assert len(network)==1,network
-  results.append({'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'passed':True,'browserVersion':browser.version,'requests':len(report(page)['requests']),'runtime':runtime,'httpRequests':network,'externalAdRequests':0,'limits':'Real saved adapter + managed ads.js, synthetic GPT/TCF/Prebid APIs and creative callbacks, browser prerender/hydration simulation. No native GPT, server/framework SSR, physical BFCache or client staging claim.'})
+  results.append({'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'queuedNativeAck':queued_ack_proof,'passed':True,'browserVersion':browser.version,'requests':len(report(page)['requests']),'runtime':runtime,'httpRequests':network,'externalAdRequests':0,'limits':'Real saved adapter + managed ads.js, synthetic GPT/TCF/Prebid APIs and creative callbacks, browser prerender/hydration simulation. No native GPT, server/framework SSR, physical BFCache or client staging claim.'})
   context.close()
  # A stale version/site label must not qualify the wrong saved runtime or mount
  # React positions. Exercise the actual client/ads bytes under the same CSP.

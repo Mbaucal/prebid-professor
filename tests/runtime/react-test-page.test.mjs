@@ -34,7 +34,7 @@ test('simulation tightens the existing opaque sandbox and never allows network o
  const model=packageTestModel(fixture(),'site-a','release');model.releaseId='</script><script>alert(1)</script>';const html=renderReactPackageTestPage(model);assert.doesNotMatch(html,/<script>alert/);assert.match(html,/\\u003c\/script>/);
 });
 test('new managed and full-capability versions use their archived v2 source profile',()=>{
- for(const version of ['3.34.1','3.35.0','3.35.1']){
+ for(const version of ['3.34.1','3.35.0','3.35.1','3.35.2']){
   const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'New saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime={runtimeId:'ad-runtime-'+version,runtimeVersion:version};files['config.json']=encode.encode(JSON.stringify(config));
   assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
  }

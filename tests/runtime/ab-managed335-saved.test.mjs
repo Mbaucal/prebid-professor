@@ -36,8 +36,9 @@ function snapshot({prebid=false,cache=false,format='both',ids=['P1','P2']}={}){
 }
 async function compiler(version){
  if(version==='3.35.0')return{descriptor:descriptor335,build:build335,input:input335,requirements:prebidRequirements,source:runtime335Source};
- const[{descriptor},{buildArtifactCandidate},{previewInput},{prebidRequirements:requirements3351},{runtime3351Source}]=await Promise.all([import('../../.generated/runtime-3351-manifest.mjs'),import('../../worker/runtime-3351/artifact-candidate.mjs'),import('../../worker/runtime-3351/snapshot.mjs'),import('../../worker/runtime-3351/prebid-requirements.mjs'),import('../../scripts/prepare-runtime3351.mjs')]);
- return{descriptor,build:buildArtifactCandidate,input:previewInput,requirements:requirements3351,source:runtime3351Source};
+ const key=({'3.35.1':'3351','3.35.2':'3352'})[version];assert.ok(key,'Only explicit registered full profiles belong to this matrix');
+ const modules=await Promise.all([import('../../.generated/runtime-'+key+'-manifest.mjs'),import('../../worker/runtime-'+key+'/artifact-candidate.mjs'),import('../../worker/runtime-'+key+'/snapshot.mjs'),import('../../worker/runtime-'+key+'/prebid-requirements.mjs'),import('../../scripts/prepare-runtime'+key+'.mjs')]);
+ return{descriptor:modules[0].descriptor,build:modules[1].buildArtifactCandidate,input:modules[2].previewInput,requirements:modules[3].prebidRequirements,source:modules[4]['runtime'+key+'Source']};
 }
 async function checkedPrebid(saved,profile){
  const folder=new URL('../../vendor/prebid/observer-lifecycle-11.34.0-tessera-1/',import.meta.url),body=await readFile(new URL('prebid.js',folder)),config=JSON.parse(await readFile(new URL('prebid-config.json',folder),'utf8')),bytes=body.buffer.slice(body.byteOffset,body.byteOffset+body.byteLength),requirements=profile.requirements(profile.input(saved,profile.descriptor,STAMP,{enabled:false}),JSON.parse(saved.config.config_json),config.version);
@@ -63,7 +64,7 @@ test('historical neutral333 A/A keeps its pre335 exact identity and ZIP bytes',a
  const bundle=await composeAbBundle(input(pkg,pkg,{testId:'legacy335_guard',name:'Legacy archive guard'}));
  assert.equal(bundle.id,'abx-cf5ad0b83914bddf2852c51098f4da5a41bfd5ee31b492fc4aa80b4e57ff6638');assert.equal(bundle.zipSha256,'2c84163192acde2be3c4f9716b02096a1910191d76638243f2d801ccb0569888');assert.deepEqual(Object.keys(bundle.files).sort(),['_headers','ads.js',`r/${pkg.release.id}/ads.js`].sort());
 });
-for(const version of['3.35.0','3.35.1']){
+for(const version of['3.35.0','3.35.1','3.35.2']){
 test('saved'+version+' GAM and Prebid cache pairs preserve exact arm, SDK and installation bytes',async()=>{
  const P=await packages(version);
  for(const[a,b]of[[P.gam,P.gam],[P.off,P.on],[P.html,P.html],[P.react,P.react],[P.htmlOff,P.htmlOn],[P.reactOff,P.reactOn]]){
