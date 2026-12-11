@@ -51,6 +51,11 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run every generated ads.js and ads.min.js with GPT mock and granted consent (no network)
         run: python scripts/verify-generation-parity-browser.py
+      - name: Qualify the registered managed display pilot with native GPT and actual React StrictMode (no live demand)
+        run: |
+          node scripts/prepare-react-integration-fixtures.mjs --out .generated/managed-react
+          node scripts/prepare-managed-display-native-fixtures.mjs --out .generated/managed-native --react-fixture .generated/managed-react
+          python scripts/verify-managed-display-native.py --fixtures .generated/managed-native --out .generated/managed-native/report.json
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -59,6 +64,8 @@ jobs:
           path: |
             .generated/generation-parity/manifest.json
             .generated/generation-parity/browser-results.json
+            .generated/managed-native/manifest.json
+            .generated/managed-native/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -120,6 +127,8 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/bidder-rules-*.test.mjs
       - name: Verify opt-in key-value demand and refresh controls with immutable package routing
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
+      - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
         run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
@@ -154,6 +163,11 @@ jobs:
         run: python scripts/verify-viewability401-controls.py && python scripts/verify-viewability401-debug.py
       - name: Manual key-value controls, save errors and recovery on desktop and narrow screens
         run: python scripts/verify-keyword-gate-controls-ui.py
+      - name: HTML and React Generate choices and managed preview signal controls on desktop and narrow screens
+        run: |
+          python scripts/verify-integration-kit-generator-ui.py
+          node scripts/prepare-managed-test-page-fixture.mjs
+          python scripts/verify-managed-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
@@ -203,6 +217,8 @@ jobs:
           name: site-editor-evidence
           path: |
             .generated/dynamic399-controls-evidence/**
+            .generated/integration-kit-generator-ui/**
+            .generated/managed-test-page-evidence/**
             .generated/dynamic399-debug-evidence/**
             .generated/dynamic-floors-ab-ui/**
             .generated/viewability401-controls-evidence/**

@@ -172,7 +172,10 @@ def check(entry, errors, initial, final, slots):
             problems.append('managed capture does not cover every actual mock-native request')
         if len(ids)!=len(set(ids)) or any(slot not in dict(slots) for slot in ids):
             problems.append('managed initial request is duplicated or not configured')
-        targets=[values for request in native for values in [request['page']]+[slot['values'] for slot in request['slots']]]
+        # GPT inherits page-level keys; slot targeting need not duplicate them.
+        # Check each exact page snapshot and the effective native slot context,
+        # where a conflicting slot value would override that inherited value.
+        targets=[values for request in native for values in [request['page']]+[{**request['page'],**slot['values']} for slot in request['slots']]]
         if not targets or any(values.get('ad_mode')!=['promo'] or values.get('category')!=['Parity'] for values in targets):
             problems.append('managed native request lost the exact current business context')
         if any(any(key.startswith('hb_') for key in values) for values in targets):
