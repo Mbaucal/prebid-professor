@@ -7,9 +7,18 @@ saved-configuration snapshot adapters and the production styling/minification
 pipeline. It never registers a runtime or modifies publisher settings.
 
 ```sh
-node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/special-fixtures
+node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/special-fixtures --mode development
 python scripts/verify-managed-special-formats-qa.py --fixtures /tmp/special-fixtures --out /tmp/special-report.json
 ```
+
+Final CI must use `--mode registered` after regular canonical preparation. This
+mode requires a clean committed worktree, the exact registered 3.35.0 row, the
+regular generated descriptor and complete source-component manifest, a matching
+recomputed source closure, and unchanged HEAD/source before and after generation.
+Every real source component is also checked against the row's immutable
+`sourceCommit`. Receipts include that commit and registered source SHA. Development
+mode is always labeled `unregistered-development-candidate` and cannot imply a
+registered-byte qualification.
 
 The runner verifies **12 distinct scenarios × 2 byte programs = 24 browser
 executions**. `--case` can be repeated for a bounded reproduction. It exercises
