@@ -1,6 +1,7 @@
 """Actual saved React preview product; all external network denied, no paid traffic."""
 import json
 import os
+import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parent.parent
@@ -40,6 +41,9 @@ with sync_playwright() as p:
   assert len(network)==1
   page.get_by_role('button',name='Start React test',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='signals-pending'")
+  assert report(page)['runtime']['runtimeVersion']==FIXTURE['runtimeVersion']
+  assert report(page)['runtime']['siteId']==MODEL['siteId']
+  assert report(page)['runtime']['protocol']=='managed-display-v1'
   assert report(page)['requests']==[]
   if hydrate:page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().events.some(e=>e.type==='hydration')")
   signals(page,'{bad')
@@ -66,7 +70,7 @@ with sync_playwright() as p:
    assert report(page)['syntheticSDK'] is True
    assert report(page)['nativeTransportVerified'] is False
    assert len(report(page)['prebidAsset']['sha256'])==64
-   assert report(page)['requests'][0]['slots'][0]['targeting']['aq_bid_origin']==['fresh']
+   assert report(page)['requests'][0]['slots'][0]['targeting']['aq_bid_origin']==['fresh'],json.dumps({'requests':report(page)['requests'][:4],'auctions':report(page)['auctions'][:4],'events':report(page)['events'][-20:]})
    assert page.locator('script[type="application/x-ad-preview-archive"][data-archived-sdk-mapping="synthetic-sdk"]').count()==1
    page.get_by_label('Auction response delay (ms)',exact=True).fill('1500')
    before=len(report(page)['auctions'])
@@ -146,6 +150,25 @@ with sync_playwright() as p:
   assert len(network)==1,network
   results.append({'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'passed':True,'browserVersion':browser.version,'requests':len(report(page)['requests']),'runtime':runtime,'httpRequests':network,'externalAdRequests':0,'limits':'Real saved adapter + managed ads.js, synthetic GPT/TCF/Prebid APIs and creative callbacks, browser prerender/hydration simulation. No native GPT, server/framework SSR, physical BFCache or client staging claim.'})
   context.close()
+ # A stale version/site label must not qualify the wrong saved runtime or mount
+ # React positions. Exercise the actual client/ads bytes under the same CSP.
+ context=browser.new_context(viewport={'width':390,'height':900});page=context.new_page();network=[]
+ wrong={**MODEL,'deliveryMode':'simulation','runtimeVersion':'0.0.0'}
+ bad_html=re.sub(r'(<script type="application/json"data-react-test-model>).*?(</script>)',lambda match:match.group(1)+json.dumps(wrong).replace('<','\\u003c')+match.group(2),HTML,flags=re.S)
+ def negative_route(request):
+  network.append(request.request.url)
+  if request.request.url.split('?')[0]==URL:request.fulfill(status=200,headers=HEADERS,body=bad_html)
+  else:raise AssertionError('Unexpected network in identity refusal: '+request.request.url)
+ page.route('**/*',negative_route);page.goto(URL+'?view=react')
+ page.get_by_role('button',name='Start React test',exact=True).click()
+ expect(page.locator('[data-react-errors]')).to_contain_text('does not match this package version')
+ assert report(page)['runtime'] is None
+ assert report(page)['requests']==[]
+ assert page.locator('[data-react-route]').count()==0
+ assert len(network)==1
+ page.locator('details').first.screenshot(path=str(OUT/'runtime-identity-error-390.png'))
+ (OUT/'runtime-identity-report.json').write_text(json.dumps({'passed':True,'expectedVersion':'0.0.0','actualApiVersion':page.evaluate('adRuntime.inspect().runtimeVersion'),'mountedPositions':0,'externalAdRequests':0},indent=2))
+ context.close()
  browser.close()
 (OUT/'report.json').write_text(json.dumps(results,indent=2))
 print(json.dumps(results,indent=2))
