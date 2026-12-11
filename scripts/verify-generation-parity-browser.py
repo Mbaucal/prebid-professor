@@ -39,6 +39,7 @@ for suffix in ['3350', '3351', '3352']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
     parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
+parser.add_argument('--queue-3352', type=Path, default=root / '.generated/managed-monetization-qa-3352/gpt-queue.json')
 args = parser.parse_args()
 output = args.output
 FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352'}
@@ -68,6 +69,41 @@ def require_native_cmp_delay(receipt):
         assert len(late['requests']) == len(late['calls']) == len(row['gam']) == 1, 'Native GPT/CMP delay did not retain exactly one auction, submission and wire request'
         assert sum(event['type'] == 'slotRequested' for event in late['events']) == 1
         assert row['firstMarkers'] == [['first']], 'The single delayed request did not retain its first-page marker'
+
+def require_native_queue(path, version, digest):
+    receipt = json.loads(path.read_text())
+    manifest_path = path.parent / 'manifest.json'
+    fixture_bytes = manifest_path.read_bytes()
+    fixture = json.loads(fixture_bytes)
+    assert receipt['kind'] == 'independent-managed-gpt-queue-qa'
+    assert receipt['passed'] is True and receipt['mode'] == 'fixed' and receipt['registered'] is True
+    assert receipt['networkPassThrough'] == 0 and receipt['productionReady'] is False
+    assert receipt['runtimeVersion'] == fixture['runtimeVersion'] == version
+    assert fixture['registered'] is True and fixture['candidateDirty'] is False
+    assert receipt['fixtureManifestSha256'] == hashlib.sha256(fixture_bytes).hexdigest()
+    assert receipt['source'] == fixture['source'] and receipt['source']['codeSha256'] == digest
+    assert receipt['registration'] == fixture['registration']
+    for key in ['descriptor', 'release']:
+        assert receipt['registration'][key]['version'] == version
+        assert receipt['registration'][key]['codeSha256'] == digest
+    assert receipt['prebidSha256'] == fixture['files']['prebid.js'] == NATIVE_SHA256
+    assert receipt['gpt'] == fixture['gpt'] == json.loads((root / 'vendor/gpt/m202611120201/manifest.json').read_text())
+    assert receipt['fixtureFiles'] == fixture['files']
+    for name, file_digest in fixture['files'].items():
+        assert hashlib.sha256((path.parent / name).read_bytes()).hexdigest() == file_digest
+    runner = root / 'scripts/verify-managed-gpt-queue-qa.py'
+    assert receipt['runnerSha256'] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    assert receipt['tcfFixtureSourceSha256'] == hashlib.sha256((root / 'scripts/verify-managed-adversarial.py').read_bytes()).hexdigest()
+    names = required_cases(runner)
+    assert len(names) == receipt['distinctScenarios'] == 8
+    assert receipt['demands'] == ['gam', 'prebid'] and receipt['programs'] == 2
+    expected = {(name, demand, program) for name in names for demand in ['gam', 'prebid'] for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert receipt['executions'] == receipt['expectedExecutions'] == len(rows) == len(expected) == 32
+    assert {(row['case'], row['demand'], row['program']) for row in rows} == expected
+    assert all(row['passed'] is True and row['networkPassThrough'] == 0 and not row['errors'] and not row.get('error') and row['checks'] and all(check['passed'] is True for check in row['checks']) for row in rows)
+    assert receipt['assertions'] == sum(len(row['checks']) for row in rows)
+    return {'receipt': str(path), 'scenarios': len(names), 'executions': len(rows), 'assertions': receipt['assertions'], 'manifestSha256': receipt['fixtureManifestSha256']}
 
 def qualify_full_handoffs():
     report = json.loads((output / 'browser-results.json').read_text())
@@ -113,6 +149,7 @@ def qualify_full_handoffs():
         require_case_matrix(native, native_cases)
         if version == '3.35.2':
             require_native_cmp_delay(native)
+            queue = require_native_queue(args.queue_3352, version, digest)
         assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
         assert special['qualification'] == 'registered-runtime' and special['version'] == version
         assert special['registeredSourceSha256'] == special['source']['codeSha256'] == digest
@@ -120,6 +157,7 @@ def qualify_full_handoffs():
         assert special['prebidBuild']['sha256'] == special_native
         require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
         receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']),
+                         'queuedNativeAcceptance': queue if version == '3.35.2' else None,
                          'baselineControlsVerified': bool(controls), 'regressionControls': controls,
                          'qualified': native['fullAcceptance'], 'fullAcceptance': native['fullAcceptance']})
     report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
