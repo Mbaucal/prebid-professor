@@ -11,8 +11,9 @@ const root=resolve(import.meta.dirname,'..'),args={};
 for(let i=2;i<process.argv.length;i+=2){assert(['--runtime-root','--out','--mode','--version'].includes(process.argv[i])&&process.argv[i+1]);args[process.argv[i]]=['--mode','--version'].includes(process.argv[i])?process.argv[i+1]:resolve(process.argv[i+1]);}
 const source=args['--runtime-root']??root,out=args['--out']??resolve(root,'.generated/managed-special-formats');
 const mode=args['--mode']??'development';assert(['development','registered'].includes(mode),'Choose development or registered qualification.');
-const selectedVersion=args['--version']??'3350';assert(['3350','3351'].includes(selectedVersion),'Choose --version 3350 or 3351.');
-const version=selectedVersion==='3350'?'3.35.0':'3.35.1',suffix=selectedVersion==='3350'?'335':'3351',runtimeId=`ad-runtime-${version}`;
+const selectedVersion=args['--version']??'3350',profiles={3350:{version:'3.35.0',suffix:'335'},3351:{version:'3.35.1',suffix:'3351'},3352:{version:'3.35.2',suffix:'3352'}};
+assert(Object.hasOwn(profiles,selectedVersion),'Choose --version 3350, 3351 or 3352.');
+const {version,suffix}=profiles[selectedVersion],runtimeId=`ad-runtime-${version}`;
 assert.equal((await readdir(out).catch(error=>{if(error.code==='ENOENT')return[];throw error;})).length,0,'Preserve earlier evidence.');await mkdir(out,{recursive:true});
 const load=path=>import(pathToFileURL(resolve(source,path))),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const git=(...args)=>execFileSync('git',args,{cwd:source,encoding:'utf8'}).trim(),head=git('rev-parse','HEAD'),dirty=!!git('status','--porcelain');
