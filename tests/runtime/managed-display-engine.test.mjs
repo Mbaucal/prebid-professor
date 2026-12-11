@@ -143,3 +143,7 @@ test('unsupported active auction extras reject while dormant saved choices remai
   ])assert.throws(()=>validateManagedDisplayConfig(config),/does not support/);
   assert.equal(validateManagedDisplayConfig({enablePrebid:false,adaptiveAuctionTimeout:{enabled:false},runtimeControls:{deals:{entries:[{enabled:false}]},placementSignals:{units:{P1:{pos:0,devices:{}}}}}}),'both');
 });
+test('a nonrepeating sequence stops at its configured end without consuming extra requests or timers',()=>{
+  const h=harness({refresh:true});h.config.units[0].refresh.schedule={mode:'sequence',sequenceSeconds:[1,1],repeatLast:false};h.config.units[0].refresh.maxRefreshes=5;
+  start(h);h.advance(6000);assert.equal(h.requests.length,3);assert.deepEqual(h.requests.map(request=>request.slots[0].refresh_count[0]),['0','1','2']);assert.equal(h.api.inspect().resources.activeTimers,0);
+});

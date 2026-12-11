@@ -141,6 +141,7 @@ export function createManagedDisplayRuntime(win, config, deps) {
     else if(schedule.fixedSeconds)value=schedule.fixedSeconds;
     return Math.max(1,Number(value)||30);
   }
+  function sequenceComplete(record){var schedule=record.unit.refresh.schedule||{};return schedule.mode==='sequence'&&schedule.repeatLast===false&&Array.isArray(schedule.sequenceSeconds)&&record.refreshes>=schedule.sequenceSeconds.length;}
   function dispatch(record,automatic){
     var page=record.page,revision=page.revision,state=consentState(),ce=state.epoch;
     if(!state.ready||!valid(record,revision,ce)||!sizes(record).length)return false;
@@ -186,7 +187,7 @@ export function createManagedDisplayRuntime(win, config, deps) {
     if(!record.initialSent){if(!record.unit.lazy.enabled||geo.near)dispatch(record,false);return;}
     var rule=record.unit.refresh,canDwell=visible()&&record.page.ready&&consentState().ready;
     var paused=config.keywordGate.pauseRefresh&&promo(record.page);
-    if(!rule.enabled||record.refreshes>=rule.maxRefreshes||paused||!canDwell){record.lastDwellAt=null;return;}
+    if(!rule.enabled||record.refreshes>=rule.maxRefreshes||sequenceComplete(record)||paused||!canDwell){record.lastDwellAt=null;return;}
     if(!record.inView&&geo.pct>=rule.minViewPct)record.inView=true;
     if(record.inView&&geo.pct<rule.exitViewPct)record.inView=false;
     if(!record.inView){if(!rule.accumulateViewTime)record.dwell=0;record.lastDwellAt=null;return;}
@@ -200,7 +201,7 @@ export function createManagedDisplayRuntime(win, config, deps) {
     if(tickTimer!==null){win.clearTimeout(tickTimer);tickTimer=null;}
     if(!current||!current.ready||!visible()||!consentState().ready||!records.size)return;
     var delay=60000,needed=false;
-    records.forEach(function(record){if(!record.initialSent||record.unit.refresh.enabled&&record.refreshes<record.unit.refresh.maxRefreshes){needed=true;delay=Math.min(delay,record.unit.refresh.checkEveryMs||1000);}});
+    records.forEach(function(record){if(!record.initialSent||record.unit.refresh.enabled&&record.refreshes<record.unit.refresh.maxRefreshes&&!sequenceComplete(record)){needed=true;delay=Math.min(delay,record.unit.refresh.checkEveryMs||1000);}});
     if(needed)tickTimer=win.setTimeout(function(){tickTimer=null;schedule();},Math.max(100,delay));
   }
   function onRender(event){var record=event&&slotOwners.get(event.slot);if(!valid(record))return;record.hasRendered=event.isEmpty===false;record.viewable=false;}
