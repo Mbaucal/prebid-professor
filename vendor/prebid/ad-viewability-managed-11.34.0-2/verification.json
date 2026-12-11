@@ -1,9 +1,17 @@
 {
   "schemaVersion": 1,
   "kind": "ad-managed-native-build-self-check",
-  "artifactSha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
-  "auditSha256": "b007eaae6c073ebaefedeb688f41a8379450ca4a4aa96dd3bf70eaca03fb89e3",
-  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "artifactSha256": "85afc5946220c9b7275e86e7a1f96e065a541ae78fdcfcfff87a89d6418dfb2f",
+  "auditSha256": "cf5aad6aa697ed47f3b44dec2f996bb31fda800f54d0bf0c1b53051911eb058f",
+  "integrationSourceCommit": "2e54a712161703614ece2c4a087634ff64f6fb83",
+  "productionReproduction": {
+    "passed": true,
+    "sha256": "85afc5946220c9b7275e86e7a1f96e065a541ae78fdcfcfff87a89d6418dfb2f",
+    "byteSize": 396343,
+    "sameCheckedInstallation": true,
+    "auditModuleExcluded": true,
+    "scope": "Second actual pinned production build after parked-event invalidation fix; exact executable reproduction only."
+  },
   "checks": {
     "pinnedUpstreamAndLock": true,
     "originalCompleteModuleProfile": true,
@@ -12,7 +20,8 @@
     "canonicalCommittedInputs": true,
     "unchangedObserverAndTcfPatches": true,
     "compiledRendererHashes": true,
-    "auditModuleExcludedFromProduction": true
+    "auditModuleExcludedFromProduction": true,
+    "parkedEventInvalidationEngineRepro": true
   },
-  "limits": "Build and static artifact checks only. Independent native/browser lifecycle, sibling retirement and retained-document qualification is recorded separately. Synthetic intercepted traffic only; no publisher activation or SSP/revenue claim."
+  "limits": "Build and static artifact checks plus deterministic engine correlation reproduction only. Independent native/browser lifecycle, sibling retirement and retained-document qualification is recorded separately. Synthetic intercepted traffic only; no publisher activation or SSP/revenue claim."
 }
