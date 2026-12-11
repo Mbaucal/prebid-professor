@@ -17,7 +17,7 @@ export function previewInput(snapshot,descriptor,timestamp,takeOver={enabled:fal
   const overlayCode=input.overlay?.code;
   input.managedDisplay={protocol:'managed-display-v1',runtimeVersion:'3.35.0',siteId:input.core.siteId,
     units:input.core.explicitUnits.filter(unit=>unit.id!==overlayCode&&unit.id!=='Interstitial').map(unit=>structuredClone(unit)),
-    documentUnits:[...(overlayCode?[{id:overlayCode,format:'takeover'}]:[]),...(input.options.interstitial?.enabled?[{id:'Interstitial',format:'interstitial'}]:[])],
+    documentUnits:[...(overlayCode?[{id:overlayCode,format:'takeover'}]:[]),...(input.options.takeOver?.enabled?[{id:'Interstitial',format:'interstitial-fallback'}]:[])],
     ownership:{display:'page-instance',sticky:'page-instance',takeOver:'document',interstitial:'document'}};
   rememberInput(input,identity.safeInput,identity.identity);return input;
 }
