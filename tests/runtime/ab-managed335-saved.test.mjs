@@ -74,7 +74,8 @@ test('saved335 refuses mixed lifecycle, installation, SDK and explicit paid coun
  const P=await packages(),old=await legacy();
  for(const[a,b,code]of[[P.gam,old,'integration-protocol-differs'],[P.gam,P.html,'integration-layout-differs'],[P.gam,P.positions,'integration-layout-differs'],[P.gam,P.off,'integration-kit-differs']]){const result=await checkAbCompatibility(input(a,b));assert.equal(result.compatible,false);assert.equal(result.refusal.code,code);}
  for(const path of['integration/shared/ad-runtime-loader.js','implementation.html','min-height.css','sticky.css']){const altered=await changed(P.on,path,encode.encode(decode.decode(P.on.files[path])+'\n/* changed saved installation */\n'));assert.equal((await checkAbCompatibility(input(P.off,altered))).refusal.code,'integration-kit-differs','The shared installation must match for '+path);}
- for(const over of[{loaderVersion:'1.2.0'},{reportingKey:'TestId'},{pageCounting:null}]){const r2=memoryR2();await assert.rejects(()=>createAbTest(r2.bucket,{...input(P.off,P.on),actor:ACTOR,...over}),error=>error.status===422);assert.equal(r2.log.puts.length,0);}
+ await assert.rejects(()=>composeAbBundle(input(P.off,P.on,{loaderVersion:'1.2.0'})),error=>error.status===422&&error.code==='neutral-loader-required');
+ for(const over of[{reportingKey:'TestId'},{pageCounting:null}]){const r2=memoryR2();await assert.rejects(()=>createAbTest(r2.bucket,{...input(P.off,P.on),actor:ACTOR,...over}),error=>error.status===422);assert.equal(r2.log.puts.length,0);}
 });
 test('stored335 A/B downloads retain installation files and do not reconstruct from current helpers',async()=>{
  const P=await packages(),r2=memoryR2(),args={...input(P.off,P.on),actor:ACTOR,now:new Date('2026-12-11T12:00:00Z')},first=await createAbTest(r2.bucket,args),original=await readAbZip(r2.bucket,SITE,first.record.id),puts=r2.log.puts.length;
