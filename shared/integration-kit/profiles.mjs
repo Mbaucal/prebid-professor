@@ -1,0 +1,33 @@
+/** Mutable application policy. Frozen generators keep their own immutable kit builders. */
+const profiles = Object.freeze([
+  Object.freeze({id: 'ad-runtime-3.34.0', version: '3.34.0', kitVersion: 1, demand: 'gam'}),
+  Object.freeze({id: 'ad-runtime-3.34.1', version: '3.34.1', kitVersion: 2, demand: 'gam'}),
+  Object.freeze({id: 'ad-runtime-3.35.0', version: '3.35.0', kitVersion: 2, demand: 'full'}),
+]);
+export const INTEGRATION_KIT_FORMATS = Object.freeze(['html', 'react', 'both']);
+export function normalizeIntegrationKitFormat(value) {
+  if (value === undefined) return 'both';
+  if (!INTEGRATION_KIT_FORMATS.includes(value)) throw new TypeError('Choose HTML, React or both for the integration kit.');
+  return value;
+}
+/** Classification is not pin validation: storage must also verify registered source and capabilities. */
+export function integrationRuntimeProfile(pin) {
+  return profiles.find(profile => profile.id === pin?.runtimeId && profile.version === pin?.runtimeVersion) ?? null;
+}
+export function isManagedIntegrationRuntime(pin) { return integrationRuntimeProfile(pin) !== null; }
+export function expectedIntegrationKitFiles(value) {
+  const format = normalizeIntegrationKitFormat(value);
+  return ['integration/README.txt', 'integration/manifest.json',
+    'integration/shared/ad-runtime-loader.js', 'integration/shared/ad-runtime-loader.d.ts',
+    ...(format === 'html' || format === 'both' ? ['integration/html/index.html'] : []),
+    ...(format === 'react' || format === 'both' ? ['integration/react/AdRuntime.tsx', 'integration/react/Example.tsx', 'integration/react/README.txt'] : [])].sort();
+}
+export function managedPackageInventory(runtime, format, {prebidEnabled = false, includeManifest = true} = {}) {
+  const profile = integrationRuntimeProfile(runtime);
+  if (!profile) return null;
+  if (typeof prebidEnabled !== 'boolean' || (profile.demand === 'gam' && prebidEnabled)) throw new TypeError('This integration package does not support the selected Prebid mode.');
+  return ['README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv', 'gam-reporting.json',
+    'implementation.html', 'min-height.css', 'sticky.css', ...expectedIntegrationKitFiles(format),
+    ...(profile.demand === 'full' ? ['deals-plan.json'] : []), ...(prebidEnabled ? ['prebid.js'] : []),
+    ...(includeManifest ? ['manifest.json'] : [])].sort();
+}

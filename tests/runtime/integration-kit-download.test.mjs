@@ -13,7 +13,7 @@ function fixture({format = 'both', main = true, manifestFormat = format, configF
   const siteId = main ? 'kit-site' : 'test-site';
   const files = Object.fromEntries(CORE.map(name => [name, encode('controlled ' + name)]));
   Object.assign(files, buildIntegrationKit({format, units: [{id: 'P1'}], siteName: 'Synthetic publisher'}));
-  files['config.json'] = encode({schemaVersion: 1, siteId, runtime, options: {enablePrebid: false}, prebidBuild: null, integrationKitFormat: configFormat});
+  files['config.json'] = encode({schemaVersion: 1, siteId, runtime, options: {enablePrebid: false}, prebidBuild: null, integrationKitFormat: configFormat, managedDisplay: {units: [{id: 'P1'}]}});
   const manifest = {schemaVersion: 1, kind: main ? 'builtin-runtime-release' : 'builtin-runtime-candidate', completeRelease: main, siteId, runtime, prebidBuild: null, integrationKitFormat: manifestFormat, files: {}};
   let id = 'builtin-release-' + 'b'.repeat(64);
   if (main) { manifest.releaseId = id; manifest.version = id; }

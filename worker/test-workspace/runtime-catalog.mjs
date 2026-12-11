@@ -1,3 +1,6 @@
+import {descriptor as managed3341} from '../../.generated/runtime-3341-manifest.mjs';
+import {buildArtifactCandidate as managed3341Candidate} from '../runtime-3341/artifact-candidate.mjs';
+import {previewInput as managed3341Input} from '../runtime-3341/snapshot.mjs';
 import {descriptor as managed334} from '../../.generated/runtime-334-manifest.mjs';
 import {buildArtifactCandidate as managed334Candidate} from '../runtime-334/artifact-candidate.mjs';
 import {previewInput as managed334Input} from '../runtime-334/snapshot.mjs';
@@ -137,12 +140,12 @@ import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-settings.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibility.mjs';
-export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(reporting325),validateRuntimeDescriptor(cache3251),validateRuntimeDescriptor(adaptive326),validateRuntimeDescriptor(page327),validateRuntimeDescriptor(proof328),validateRuntimeDescriptor(openx329),validateRuntimeDescriptor(neutral330),validateRuntimeDescriptor(viewability331),validateRuntimeDescriptor(dynamic332),validateRuntimeDescriptor(keyword333),validateRuntimeDescriptor(managed334)];
+export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(reporting325),validateRuntimeDescriptor(cache3251),validateRuntimeDescriptor(adaptive326),validateRuntimeDescriptor(page327),validateRuntimeDescriptor(proof328),validateRuntimeDescriptor(openx329),validateRuntimeDescriptor(neutral330),validateRuntimeDescriptor(viewability331),validateRuntimeDescriptor(dynamic332),validateRuntimeDescriptor(keyword333),validateRuntimeDescriptor(managed334),validateRuntimeDescriptor(managed3341)];
 export const runtimeDescriptor=runtimeCatalog[0];
 // New placement metadata remains in the saved snapshot and its provenance hash.
 // Frozen generators receive only their historical settings; never rewrite them.
 function snapshotForRuntime(snapshot,descriptor){
-  if(descriptor.id===managed334.id&&descriptor.version===managed334.version)return snapshot;
+  if(descriptor.id===managed334.id&&descriptor.version===managed334.version||descriptor.id===managed3341.id&&descriptor.version===managed3341.version)return snapshot;
   const config=JSON.parse(snapshot.config.config_json);
   requireKeywordGateRuntime(config,descriptor);
   (descriptor.id===keyword333.id?requireKeyword333BidViewabilityRuntime:descriptor.id===dynamic332.id?requireDynamic332BidViewabilityRuntime:requireBidViewabilityRuntime)(config,descriptor);
@@ -168,6 +171,7 @@ export function descriptorForPin(pin){
   return descriptor;
 }
 export function previewInput(snapshot,descriptor,time,takeOver){
+  if(descriptor.id===managed3341.id&&descriptor.version===managed3341.version)return managed3341Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
   if(descriptor.id===managed334.id&&descriptor.version===managed334.version)return managed334Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
   snapshot=snapshotForRuntime(snapshot,descriptor);
   const config=JSON.parse(snapshot.config.config_json);
@@ -211,6 +215,8 @@ export function previewInput(snapshot,descriptor,time,takeOver){
 // original ordering/errors stay intact. Versioned selectors validate all entries.
 function selectorArgs(args,legacy){
   const catalog=legacy&&Array.isArray(args.catalog)?args.catalog.filter(row=>
+    (Object.getOwnPropertyDescriptor(row??{},'id')?.value!==managed3341.id||
+    Object.getOwnPropertyDescriptor(row??{},'version')?.value!==managed3341.version)&&
     (Object.getOwnPropertyDescriptor(row??{},'id')?.value!==managed334.id||
     Object.getOwnPropertyDescriptor(row??{},'version')?.value!==managed334.version)&&
     (Object.getOwnPropertyDescriptor(row??{},'id')?.value!==dynamic332.id||
@@ -220,7 +226,7 @@ function selectorArgs(args,legacy){
   return {...args,catalog,inputAdapter:previewInput};
 }
 export function prepareSiteRuntimeSelection(args,bucket){
-  const id=args.selection?.runtime?.runtimeId,select=id===managed334.id||id===keyword333.id?prepare333:id===dynamic332.id?prepare332:id===viewability331.id?prepare331:prepare;
+  const id=args.selection?.runtime?.runtimeId,select=id===managed3341.id||id===managed334.id||id===keyword333.id?prepare333:id===dynamic332.id?prepare332:id===viewability331.id?prepare331:prepare;
   return select(selectorArgs(args,select===prepare),bucket);
 }
 export function readPinnedSiteRuntime(args,bucket){
@@ -228,7 +234,7 @@ export function readPinnedSiteRuntime(args,bucket){
   // The managed profile has a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
-  if(pin?.runtimeId===managed334.id&&pin?.runtimeVersion===managed334.version){
+  if(pin?.runtimeId===managed334.id&&pin?.runtimeVersion===managed334.version||pin?.runtimeId===managed3341.id&&pin?.runtimeVersion===managed3341.version){
     let descriptor;
     try{descriptor=descriptorForPin(pin);}
     catch{throw new RuntimeSelectionError('runtime_changed','The selected runtime bytes or capabilities changed. Choose an explicit upgrade.',409);}
@@ -239,7 +245,7 @@ export function readPinnedSiteRuntime(args,bucket){
     const pending=outstreamSizingReview(config.runtimeControls?.outstream,outstreamContext(args.snapshot));
     if(pending.length)throw new RuntimeSelectionError('outstream_sizes_review_required','Review Outstream sizes in Formats before Generate. '+pending.map(issue=>issue.message).join(' '));
   }
-  const select=pin?.runtimeId===managed334.id||pin?.runtimeId===keyword333.id?read333:pin?.runtimeId===dynamic332.id?read332:pin?.runtimeId===viewability331.id?read331:read;
+  const select=pin?.runtimeId===managed3341.id||pin?.runtimeId===managed334.id||pin?.runtimeId===keyword333.id?read333:pin?.runtimeId===dynamic332.id?read332:pin?.runtimeId===viewability331.id?read331:read;
   return select(selectorArgs(args,select===read),bucket);
 }
 export async function buildArtifactCandidate(args){
@@ -247,7 +253,7 @@ export async function buildArtifactCandidate(args){
   requireSupportedCacheGenerator(JSON.parse(args.snapshot.config.config_json),descriptor,args.snapshot.bidders??[]);
   previewInput(args.snapshot,descriptor,args.buildTimestamp,args.takeOver);
   const snapshot=snapshotForRuntime(args.snapshot,descriptor),candidateArgs=snapshot===args.snapshot?args:{...args,snapshot};
-  const candidate=await (descriptor.id===managed334.id?managed334Candidate:descriptor.id===keyword333.id?keyword333Candidate:descriptor.id===dynamic332.id?dynamic332Candidate:descriptor.id===viewability331.id?viewability331Candidate:descriptor.id===neutral330.id?neutral330Candidate:descriptor.id===openx329.id?openx329Candidate:descriptor.id===proof328.id?proof328Candidate:descriptor.id===page327.id?page327Candidate:descriptor.id===adaptive326.id?adaptive326Candidate:descriptor.id===cache3251.id?cache3251Candidate:descriptor.id===reporting325.id?reporting325Candidate:descriptor.id===combined324.id?combined324Candidate:descriptor.id===cache323.id?cache323Candidate:descriptor.id===lazy3222.id?lazy3222Candidate:descriptor.id===accounts3221.id?accounts3221Candidate:descriptor.id===rules322.id?rules322Candidate:descriptor.id===patch3212.id?patch3212Candidate:descriptor.id===patch3211.id?patch3211Candidate:descriptor.id===contextual321.id?contextual321Candidate:descriptor.id===combined3201.id?combined3201Candidate:descriptor.id===maps320.id?maps320Candidate:descriptor.id===codes3191.id?codes3191Candidate:descriptor.id===geo319.id?geo319Candidate:descriptor.id===geo318.id?geo318Candidate:descriptor.id===conditional317.id?conditional317Candidate:descriptor.id===patch3162.id?patch3162Candidate:descriptor.id===patch3161.id?patch3161Candidate:descriptor.id===stable316.id?stable316Candidate:descriptor.id===revenueV3.id?revenueV3Candidate:descriptor.id===revenueV2.id?revenueV2Candidate:descriptor.id===revenue.id?revenueCandidate:descriptor.id===readiness.id?readinessCandidate:descriptor.id===reporting.id?reportingCandidate:descriptor.id===next.id?positionsCandidate:referenceCandidate)(candidateArgs);
+  const candidate=await (descriptor.id===managed3341.id?managed3341Candidate:descriptor.id===managed334.id?managed334Candidate:descriptor.id===keyword333.id?keyword333Candidate:descriptor.id===dynamic332.id?dynamic332Candidate:descriptor.id===viewability331.id?viewability331Candidate:descriptor.id===neutral330.id?neutral330Candidate:descriptor.id===openx329.id?openx329Candidate:descriptor.id===proof328.id?proof328Candidate:descriptor.id===page327.id?page327Candidate:descriptor.id===adaptive326.id?adaptive326Candidate:descriptor.id===cache3251.id?cache3251Candidate:descriptor.id===reporting325.id?reporting325Candidate:descriptor.id===combined324.id?combined324Candidate:descriptor.id===cache323.id?cache323Candidate:descriptor.id===lazy3222.id?lazy3222Candidate:descriptor.id===accounts3221.id?accounts3221Candidate:descriptor.id===rules322.id?rules322Candidate:descriptor.id===patch3212.id?patch3212Candidate:descriptor.id===patch3211.id?patch3211Candidate:descriptor.id===contextual321.id?contextual321Candidate:descriptor.id===combined3201.id?combined3201Candidate:descriptor.id===maps320.id?maps320Candidate:descriptor.id===codes3191.id?codes3191Candidate:descriptor.id===geo319.id?geo319Candidate:descriptor.id===geo318.id?geo318Candidate:descriptor.id===conditional317.id?conditional317Candidate:descriptor.id===patch3162.id?patch3162Candidate:descriptor.id===patch3161.id?patch3161Candidate:descriptor.id===stable316.id?stable316Candidate:descriptor.id===revenueV3.id?revenueV3Candidate:descriptor.id===revenueV2.id?revenueV2Candidate:descriptor.id===revenue.id?revenueCandidate:descriptor.id===readiness.id?readinessCandidate:descriptor.id===reporting.id?reportingCandidate:descriptor.id===next.id?positionsCandidate:referenceCandidate)(candidateArgs);
   if(snapshot!==args.snapshot){
     candidate.manifest.configHash=await digest(args.snapshot);
     candidate.files['manifest.json']=new TextEncoder().encode(`${JSON.stringify(candidate.manifest,null,2)}\n`);

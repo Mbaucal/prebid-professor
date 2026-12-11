@@ -1,4 +1,5 @@
 import {prepareRuntime334} from './prepare-runtime334.mjs';
+import {prepareRuntime3341} from './prepare-runtime3341.mjs';
 import {prepareRuntime333} from './prepare-runtime333.mjs';
 import {prepareRuntime332} from './prepare-runtime332.mjs';
 import {prepareRuntime331} from './prepare-runtime331.mjs';
@@ -40,6 +41,7 @@ import { prepareReadinessRuntime } from './prepare-readiness-runtime.mjs';
 import { prepareReportingRuntime } from './prepare-reporting-runtime.mjs';
 import { prepareNextRuntime } from './prepare-next-runtime.mjs';
 import { prepareTestPageClient } from './prepare-test-page-client.mjs';
+import { prepareReactTestPage } from './prepare-react-test-page.mjs';
 import { prepareBrowserCanonical } from './prepare-browser-canonical.mjs';
 const currentRuntimeRelease=runtimeReleaseHistory.find(r=>r.codeSha256==='222569881b377c085f0b5d373523d092d64e2ac5dab05d421c3cc9f371078de9');
 
@@ -133,7 +135,9 @@ export async function prepareBuiltinRuntime(root = ROOT) {
   await prepareRuntime332(root);
   await prepareRuntime333(root);
   await prepareRuntime334(root);
+  await prepareRuntime3341(root);
   await prepareTestPageClient(root);
+  await prepareReactTestPage(root);
   // Source text the Worker entries install; see worker/runtime-canonical/functions.mjs.
   await prepareBrowserCanonical(root);
   return descriptor;

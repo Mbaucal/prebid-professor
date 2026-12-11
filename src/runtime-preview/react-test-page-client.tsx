@@ -1,0 +1,194 @@
+/** Isolated diagnostic driver. The selected AdRuntime component is compiled from saved, verified bytes. */
+import React,{Activity,StrictMode,startTransition,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
+import {createRoot,hydrateRoot} from 'react-dom/client';
+import {flushSync} from 'react-dom';
+import {renderToString} from 'react-dom/server.browser';
+// Resolved by the preview build to the exact selected, verified adapter bundle.
+import {AdRuntimeProvider,AdSlot} from '@saved-react-adapter';
+
+type Keywords=Record<string,string|readonly string[]>;
+type Unit={id:string;type:string;sizes:unknown[];sizeMapName:string;sticky?:boolean};
+type PreviewModel={siteId:string;releaseId:string;runtimeVersion:string;deliveryMode:'simulation'|'gam';units:Unit[];maps:Record<string,{viewport:number[];sizes:unknown[]}[]>;assets:{ads:string;css:string;prebid:string|null};reactPreview:{profile:string;reactVersion:string;sourceSetSha256:string;sources:Record<string,{name:string;sha256:string}>}};
+type RuntimeState={phase?:string;resources?:Record<string,number>;totals?:Record<string,number>;pageEpoch?:number;events?:unknown[];[key:string]:unknown};
+type Runtime={protocol:string;inspect():RuntimeState};
+type Targets=Record<string,string[]>;
+type SimSlot={id:string;instance:number;path:string;dead:boolean;element:HTMLElement|null;sizes:unknown[];mapping:{viewport:number[];sizes:unknown[]}[];targeting:Targets;response:Record<string,number>|null;getSlotElementId():string;getAdUnitPath():string;getSizes():unknown[];getTargeting(key:string):string[];getTargetingKeys():string[];setTargeting(key:string,value:unknown):SimSlot;clearTargeting(key?:string):SimSlot;setConfig(value:Record<string,unknown>):SimSlot;getConfig(...keys:string[]):Record<string,unknown>;addService():SimSlot;defineSizeMapping(value:SimSlot['mapping']):SimSlot;getResponseInformation():Record<string,number>|null};
+type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string};
+type PreviewWindow=Window&typeof globalThis&{adRuntime?:Runtime;googletag?:Record<string,unknown>;__tcfapi?:unknown;__REACT_PACKAGE_PREVIEW_REPORT?:()=>unknown};
+const win=window as PreviewWindow;
+const model=JSON.parse(document.querySelector('[data-react-test-model]')!.textContent!) as PreviewModel;
+const simulation=model.deliveryMode==='simulation';
+const hydrationPath=new URL(location.href).searchParams.get('hydrate')==='1';
+const cap=<T,>(values:T[],item:T,max=100)=>{values.push(item);if(values.length>max)values.splice(0,values.length-max);};
+const requests:RequestRow[]=[],events:{atMs:number;type:string;detail:string}[]=[],integrationErrors:string[]=[];
+let responseMode:'filled'|'empty'='filled',responseDelay=80;
+const now=()=>Math.round(performance.now());
+function event(type:string,detail:string){cap(events,{atMs:now(),type,detail:detail.slice(0,300)});}
+function error(value:unknown){const message=(value instanceof Error?value.message:String(value)).slice(0,600);if(!integrationErrors.includes(message))cap(integrationErrors,message,30);event('error',message);}
+window.addEventListener('error',e=>error(e.message));
+window.addEventListener('unhandledrejection',e=>error(e.reason));
+document.addEventListener('visibilitychange',()=>event('document-visibility',document.visibilityState));
+window.addEventListener('pageshow',e=>event('pageshow',e.persisted?'Browser reported persisted restoration':'New document / ordinary pageshow'));
+window.addEventListener('pagehide',e=>event('pagehide',e.persisted?'Browser reported persisted departure':'Ordinary departure'));
+window.addEventListener('securitypolicyviolation',e=>{let origin='blocked resource';try{origin=new URL(e.blockedURI).origin;}catch{}event('network-blocked',e.violatedDirective+' · '+origin);});
+
+function normalized(value:unknown):string[]{return(Array.isArray(value)?value:[value]).map(String);}
+function changeTarget(target:Targets,key:string,value:unknown){if(value===null||value===undefined)delete target[key];else target[key]=normalized(value);}
+function applyConfig(target:Targets,value:unknown){if(value===null){Object.keys(target).forEach(key=>delete target[key]);return;}if(value&&typeof value==='object')for(const[key,item]of Object.entries(value))changeTarget(target,key,item);}
+function installSyntheticGpt(){
+ const pageTargets:Targets={},slots:SimSlot[]=[],listeners=new Map<string,Set<(e:Record<string,unknown>)=>void>>(),config:Record<string,unknown>={disableInitialLoad:false};
+ let serial=0,correlator=1000;
+ const emit=(name:string,value:Record<string,unknown>)=>{for(const listener of listeners.get(name)||[])listener(value);};
+ const service={
+  getSlots:()=>slots.slice(),
+  addEventListener(name:string,listener:(e:Record<string,unknown>)=>void){if(!listeners.has(name))listeners.set(name,new Set());listeners.get(name)!.add(listener);return service;},
+  removeEventListener(name:string,listener:(e:Record<string,unknown>)=>void){listeners.get(name)?.delete(listener);return service;},
+  setTargeting(key:string,value:unknown){changeTarget(pageTargets,key,value);return service;},clearTargeting(key?:string){if(key)delete pageTargets[key];else Object.keys(pageTargets).forEach(name=>delete pageTargets[name]);return service;},
+  getTargeting:(key:string)=>(pageTargets[key]||[]).slice(),getTargetingKeys:()=>Object.keys(pageTargets),
+  enableSingleRequest(){config.singleRequest=true;return true;},disableInitialLoad(){config.disableInitialLoad=true;},
+  refresh(selected:SimSlot[]=slots.slice(),options:{changeCorrelator?:boolean}={}){
+   if(options.changeCorrelator!==false)correlator++;
+   const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting'};
+   cap(requests,row);event('simulated-request',active.map(slot=>slot.id+'#'+slot.instance).join(', '));
+   for(const slot of active){
+    setTimeout(()=>emit('slotRequested',{slot}),0);
+    setTimeout(()=>{
+     const connected=!slot.dead&&slot.element?.isConnected&&document.getElementById(slot.id)===slot.element;
+     const mapping=slot.mapping.slice().sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1]).find(value=>innerWidth>=value.viewport[0]&&innerHeight>=value.viewport[1]);
+     const size=(mapping?.sizes||slot.sizes).find(value=>Array.isArray(value)&&value.length===2) as number[]|undefined;
+     slot.response=empty?null:{advertiserId:900001,campaignId:900002,lineItemId:900003,creativeId:900004};
+     if(connected&&!empty&&size){
+      const creative=document.createElement('div');creative.dataset.simulatedCreative='';creative.setAttribute('role','img');creative.setAttribute('aria-label','Simulated creative for '+slot.id);creative.style.cssText=`box-sizing:border-box;width:${size[0]}px;max-width:100%;height:${size[1]}px;display:grid;place-content:center;border:2px solid #08795f;background:#e3f5ef;color:#16493f;text-align:center;font:15px/1.4 system-ui;`;
+      creative.textContent='SIMULATED CREATIVE · '+slot.id+' · '+size.join(' × ');slot.element!.replaceChildren(creative);
+     }
+     row.response=slot.dead?'Late response to disposed instance':empty?'Synthetic empty response':'Synthetic creative rendered';
+     event(slot.dead?'stale-render':'simulated-render',slot.id+'#'+slot.instance+' · '+row.response);
+     // Real render callbacks are asynchronous and keep the original slot identity,
+     // including when the old instance was disposed during the pending response.
+     emit('slotRenderEnded',{slot,isEmpty:empty,size:size||null,advertiserId:900001,campaignId:900002,lineItemId:900003,creativeId:900004});
+     if(connected&&!empty)setTimeout(()=>{
+      const rect=slot.element?.getBoundingClientRect();if(slot.dead||!rect||document.visibilityState!=='visible')return;
+      const area=Math.max(0,Math.min(rect.right,innerWidth)-Math.max(rect.left,0))*Math.max(0,Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0));
+      if(rect.width*rect.height>0&&area/(rect.width*rect.height)>=.5){event('simulated-viewable',slot.id+'#'+slot.instance);emit('impressionViewable',{slot});}
+     },1000);
+    },delay);
+   }
+  },
+ };
+ const gt={
+  apiReady:true,pubadsReady:false,cmd:{push:(callback:()=>void)=>callback()},pubads:()=>service,
+  getConfig(...keys:string[]){const result={...config,targeting:structuredClone(pageTargets)};return keys.length?Object.fromEntries(keys.map(key=>[key,result[key as keyof typeof result]])):result;},
+  setConfig(value:Record<string,unknown>){if(Object.hasOwn(value,'targeting'))applyConfig(pageTargets,value.targeting);for(const[key,item]of Object.entries(value))if(key!=='targeting')config[key]=structuredClone(item);},
+  enableServices(){gt.pubadsReady=true;},display(id:string){event('simulated-display',id);},openConsole(){event('console-unavailable','Simulation has no Google Publisher Console.');},
+  sizeMapping(){const rows:SimSlot['mapping']=[];const builder={addSize(viewport:number[],sizes:unknown[]){rows.push({viewport,sizes});return builder;},build:()=>rows};return builder;},
+  defineSlot(path:string,sizes:unknown[],id:string){
+   const slot:SimSlot={id,path,instance:++serial,dead:false,element:document.getElementById(id),sizes,mapping:[],targeting:{},response:null,
+    getSlotElementId:()=>id,getAdUnitPath:()=>path,getSizes:()=>sizes,
+    getTargeting:key=>(slot.targeting[key]||[]).slice(),getTargetingKeys:()=>Object.keys(slot.targeting),
+    setTargeting(key,value){changeTarget(slot.targeting,key,value);return slot;},clearTargeting(key){if(key)delete slot.targeting[key];else Object.keys(slot.targeting).forEach(name=>delete slot.targeting[name]);return slot;},
+    setConfig(value){if(Object.hasOwn(value,'targeting'))applyConfig(slot.targeting,value.targeting);return slot;},getConfig:()=>({targeting:structuredClone(slot.targeting)}),
+    addService:()=>slot,defineSizeMapping(value){slot.mapping=value;return slot;},getResponseInformation:()=>slot.response};
+   slots.push(slot);return slot;
+  },
+  destroySlots(selected:SimSlot[]=slots.slice()){for(const slot of selected){slot.dead=true;slot.element?.querySelector('[data-simulated-creative]')?.remove();const at=slots.indexOf(slot);if(at>=0)slots.splice(at,1);event('simulated-destroy',slot.id+'#'+slot.instance);}return true;},
+ };
+ win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
+}
+
+type CmpMode='pending'|'not-applicable'|'eu-allow'|'eu-reject'|'missing'|'error';
+function syntheticConsent(initial:CmpMode){
+ let mode=initial,serial=0;const listeners=new Map<number,(value:unknown,success:boolean)=>void>();
+ const decision=()=>({gdprApplies:mode!=='not-applicable',cmpStatus:mode==='pending'?'loading':'loaded',eventStatus:mode==='pending'?'cmpuishown':'tcloaded',
+  // A synthetic gate fixture, not publisher consent and never sent to a network.
+  tcString:mode==='pending'?'':'SIMULATION-NOT-FOR-NETWORK',purpose:{consents:{1:mode==='eu-allow'}},vendor:{consents:{}}});
+ const install=()=>{if(mode==='missing'){delete win.__tcfapi;return;}win.__tcfapi=(command:string,_version:number,callback:(data:unknown,success:boolean)=>void,parameter?:number)=>{
+  if(command==='addEventListener'){const id=++serial;listeners.set(id,callback);queueMicrotask(()=>mode==='error'?callback(null,false):callback({...decision(),listenerId:id},true));}
+  else if(command==='removeEventListener'){callback(listeners.delete(parameter||0),true);}
+  else if(command==='ping')callback({cmpLoaded:mode!=='pending',cmpStatus:mode==='pending'?'loading':'loaded',apiVersion:'2.2'},true);
+ };};
+ install();return(next:CmpMode)=>{mode=next;install();for(const[id,callback]of listeners)mode==='error'||mode==='missing'?callback(null,false):callback({...decision(),listenerId:id},true);event('simulated-cmp',mode);};
+}
+
+function loadScript(source:string,label:string){return new Promise<void>((resolve,reject)=>{const tag=document.createElement('script');tag.src=source;tag.onload=()=>resolve();tag.onerror=()=>reject(Error(label+' could not load.'));document.head.appendChild(tag);});}
+function readRuntime(){try{const value=win.adRuntime?.inspect();if(!value||typeof value!=='object')return null;return{phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals};}catch{return null;}}
+function report(){return{schemaVersion:1,scope:simulation?'SIMULATION: synthetic GPT/TCF and creatives; no native GAM wire or publisher consent proof':'Manual saved GAM preview; publisher CMP and real campaign delivery require staging acceptance',siteId:model.siteId,releaseId:model.releaseId,runtimeVersion:model.runtimeVersion,
+ provenance:model.reactPreview,documentVisibility:document.visibilityState,runtime:readRuntime(),requests:requests.slice(),events:events.slice(),errors:integrationErrors.slice(),physicalBfCacheQualified:false,nativeDemandQualified:false};}
+win.__REACT_PACKAGE_PREVIEW_REPORT=report;
+
+type RouteProps={name:'A'|'B';epoch:number;keywords:Keywords;ready:boolean;positions:Unit[];onError:(value:unknown)=>void;onStatus:(value:{phase?:string})=>void};
+function PreviewRoute({name,epoch,keywords,ready,positions,onError,onStatus}:RouteProps){
+ const values=useMemo(()=>({...keywords,route_name:name}),[keywords,name]);
+ return <AdRuntimeProvider runtimeUrl="https://saved-package.invalid/ads.js"pageKey={name+':'+epoch}keywords={values}signalsReady={ready}onError={onError}onStatus={onStatus}>
+  <section data-react-route={name}><h2>Route {name}</h2>{positions.map(unit=><article className="slot-card"key={unit.id}><div className="slot-title"><strong>{unit.id}</strong><small>{unit.type}</small></div><AdSlot id={unit.id}/></article>)}</section>
+ </AdRuntimeProvider>;
+}
+function HydrationCommit({ready}:{ready:()=>void}){useLayoutEffect(ready,[ready]);return null;}
+function PrerenderedAdTree({children}:{children:ReactNode}){
+ const host=useRef<HTMLDivElement>(null),current=useRef(children),owned=useRef<ReturnType<typeof hydrateRoot>|null>(null),committed=useRef(false);
+ useLayoutEffect(()=>{current.current=children;});
+ const ready=useCallback(()=>{committed.current=true;event('hydration','Archived adapter prerender/hydration committed');},[]);
+ const tree=useCallback((value:ReactNode)=><StrictMode><HydrationCommit ready={ready}/>{value}</StrictMode>,[ready]);
+ useLayoutEffect(()=>{
+  let canceled=false,instance:ReturnType<typeof hydrateRoot>|null=null;
+  // StrictMode's discarded probe never creates a second root or request.
+  queueMicrotask(()=>{if(canceled||!host.current)return;const first=tree(current.current);host.current.innerHTML=renderToString(first);instance=hydrateRoot(host.current,first,{onRecoverableError:error});owned.current=instance;});
+  return()=>{canceled=true;committed.current=false;if(owned.current===instance)owned.current=null;if(instance)queueMicrotask(()=>instance?.unmount());};
+ },[tree]);
+ useLayoutEffect(()=>{if(owned.current&&committed.current)owned.current.render(tree(children));},[children,tree]);
+ return <div ref={host}data-react-hydration-host/>;
+}
+
+function App(){
+ const[started,setStarted]=useState(false),[loading,setLoading]=useState(false),[mounted,setMounted]=useState(false),[route,setRoute]=useState<'A'|'B'>('A'),[epoch,setEpoch]=useState(0),[retained,setRetained]=useState(false),[transition,setTransition]=useState(true),[subset,setSubset]=useState(false);
+ const[source,setSource]=useState('{"category":"home","ad_mode":"normal"}'),[keywords,setKeywords]=useState<Keywords>({category:'home',ad_mode:'normal'}),[ready,setReady]=useState(false),[appliedReady,setAppliedReady]=useState(false),[cmp,setCmp]=useState<CmpMode>('pending'),[response,setResponse]=useState<'filled'|'empty'>('filled'),[delay,setDelay]=useState(80),[status,setStatus]=useState('Not started'),[snapshot,setSnapshot]=useState(report()),[hydration,setHydration]=useState(hydrationPath),[stress,setStress]=useState('');
+ const changeCmp=useRef<((mode:CmpMode)=>void)|null>(null),sim=useRef<ReturnType<typeof installSyntheticGpt>|null>(null),stressToken=useRef(0);
+ const showError=useCallback((value:unknown)=>{error(value);setStatus('Integration error. See the report below.');setSnapshot(report());},[]);
+ const onStatus=useCallback((value:{phase?:string})=>{if(value?.phase)setStatus(value.phase);},[]);
+ useEffect(()=>{const timer=setInterval(()=>setSnapshot(report()),500);return()=>{clearInterval(timer);stressToken.current++;};},[]);
+ async function start(){
+  if(started||loading)return;setLoading(true);setStatus('Loading the saved runtime…');
+  try{
+   if(simulation){sim.current=installSyntheticGpt();changeCmp.current=syntheticConsent(cmp);}
+   else await loadScript('https://securepubads.g.doubleclick.net/tag/js/gpt.js','Google GPT');
+   if(model.assets.prebid){
+    if(simulation)throw Error('This saved Prebid package needs the native demand test harness. No external SDK or bidder request was started.');
+    await loadScript('data:application/javascript;base64,'+model.assets.prebid,'Saved Prebid');
+   }
+   await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
+   if(win.adRuntime?.protocol!=='managed-display-v1')throw Error('The saved runtime does not expose the supported managed integration protocol.');
+   setStarted(true);setMounted(true);setStatus('Started. Business readiness and CMP are independent.');
+  }catch(e){showError(e);}finally{setLoading(false);}
+ }
+ function apply(){try{if(source.length>16000)throw Error('Use at most 16,000 characters of test JSON.');const value=JSON.parse(source);if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Keywords must be a JSON object.');setKeywords(value);setAppliedReady(ready);setStatus('Test signals applied. This does not grant CMP consent.');}catch(e){showError(e);}}
+ function navigate(next:'A'|'B'){if(transition)startTransition(()=>setRoute(next));else flushSync(()=>setRoute(next));event('react-route',next);}
+ async function cycles(){const token=++stressToken.current;for(let index=0;index<100&&token===stressToken.current;index++){navigate(index%2?'A':'B');setStress((index+1)+' / 100');await new Promise(resolve=>setTimeout(resolve,70));}if(token===stressToken.current)setStress('100 transitions completed; compare live resources below.');}
+ const positions=subset?model.units.filter(unit=>!unit.sticky).slice(0,1):model.units.filter(unit=>!unit.sticky);
+ const routeProps={epoch,keywords,ready:appliedReady,positions,onError:showError,onStatus};
+ const adTree=retained?<><Activity mode={route==='A'?'visible':'hidden'}><PreviewRoute name="A"{...routeProps}/></Activity><Activity mode={route==='B'?'visible':'hidden'}><PreviewRoute name="B"{...routeProps}/></Activity></>:<PreviewRoute key={route}name={route}{...routeProps}/>;
+ return <>
+  <section className="panel"><h2>React integration exercise</h2><div className="pill-row"><span className={'pill '+(simulation?'simulation':'real')}>{simulation?'SIMULATION · no ad network':'MANUAL GAM MODE'}</span><span className="pill">React {model.reactPreview.reactVersion} development · StrictMode</span><span className="pill">Document: {document.visibilityState}</span></div>
+   <p>{simulation?'The archived ads.js and archived React adapter run with a synthetic GPT/TCF. Creative and viewability events are simulated and asynchronous. This is a lifecycle check, not revenue or native Google delivery proof.':'Start loads Google GPT and the saved package. No simulated CMP permission is installed. This opaque page may remain waiting for the publisher CMP; complete delivery verification on publisher staging.'}</p>
+   <div className="actions"><button className="primary"onClick={start}disabled={started||loading}>{loading?'Loading…':started?'Test started':'Start React test'}</button><button onClick={()=>location.reload()}>Restart document</button><button disabled={!started}onClick={()=>setMounted(value=>!value)}>{mounted?'Unmount ads':'Mount ads'}</button><button disabled={!started}onClick={()=>setEpoch(value=>value+1)}>Remount current route</button></div><p role="status"data-react-status>{status}</p>
+   <div className="actions"><label><input type="checkbox"checked={retained}onChange={e=>setRetained(e.target.checked)}/>Keep hidden routes with React Activity</label><label><input type="checkbox"checked={transition}onChange={e=>setTransition(e.target.checked)}/>Use startTransition</label><label><input type="checkbox"checked={subset}onChange={e=>setSubset(e.target.checked)}/>Render only the first configured position</label></div>
+   <div className="actions"><button disabled={!started||!mounted}onClick={()=>navigate('A')}>Route A</button><button disabled={!started||!mounted}onClick={()=>navigate('B')}>Route B</button><button disabled={!started||!mounted}onClick={cycles}>Exercise 100 transitions</button><button onClick={()=>{stressToken.current++;setStress('Stopped');}}>Stop transitions</button></div><p data-react-stress>{stress}</p>
+   <p className="muted">Route controls exercise the saved provider and components, including retained DOM in Activity. They are not a complete Next.js or React Router application. Switch to another browser tab and return to test real document visibility.</p>
+   <button onClick={()=>window.open('about:blank','_blank','noopener')}>Open helper tab</button>
+  </section>
+  <section className="panel"><h2>Business signals and consent</h2><label htmlFor="react-keywords">Test keywords (JSON)</label><textarea id="react-keywords"value={source}onChange={e=>setSource(e.target.value)}spellCheck={false}/><div className="actions"><label><input type="checkbox"checked={ready}onChange={e=>setReady(e.target.checked)}/>Business signals are ready</label><button onClick={apply}>Apply signals</button></div>
+   <label className="field">{simulation?'Synthetic CMP state':'Publisher CMP state'}<select aria-label="Synthetic CMP state"value={cmp}disabled={!simulation}onChange={e=>{const value=e.target.value as CmpMode;setCmp(value);changeCmp.current?.(value);}}><option value="pending">Waiting for a decision</option><option value="not-applicable">Synthetic non-EEA decision</option><option value="eu-allow">Synthetic EEA decision: allowed</option><option value="eu-reject">Synthetic EEA decision: rejected</option><option value="missing">CMP missing</option><option value="error">CMP error</option></select></label><p className="muted">A timeout never grants permission. Synthetic CMP values exist only in network-blocked simulation. An application status that never arrives remains blocked and appears in diagnostics.</p>
+   {simulation?<div className="actions"><label>Next simulated response<select aria-label="Simulated response"value={response}onChange={e=>{const value=e.target.value as 'filled'|'empty';setResponse(value);responseMode=value;}}><option value="filled">Rendered creative</option><option value="empty">Empty response</option></select></label><label>Response delay (ms)<input type="number"min="20"max="10000"value={delay}onChange={e=>{const value=Math.max(20,Math.min(10000,Number(e.target.value)||20));setDelay(value);responseDelay=value;}}/></label></div>:null}
+  </section>
+  <section className="panel"><h2>Runtime and request observations</h2><div className="metrics"><div><span>Runtime phase</span><strong data-react-phase>{String(snapshot.runtime?.phase||'Not started')}</strong></div><div><span>Live managed positions</span><strong data-react-slots>{snapshot.runtime?.resources?.activeSlots??0}</strong></div><div><span>Requests observed</span><strong data-react-requests>{requests.length}</strong></div></div><pre data-react-resources>{JSON.stringify({runtime:snapshot.runtime,syntheticGpt:sim.current?.snapshot()},null,2)}</pre>
+   <div className="table-scroll"><table><thead><tr><th>Request</th><th>Time</th><th>Correlator</th><th>Positions and targeting at request</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
+   <p className="muted">{simulation?'Request rows are synthetic refresh-call snapshots, not decoded GAM HTTP requests.':'Real GAM traffic can be inspected in browser Network tools. This page does not claim synthetic records are native wire evidence.'} Reports retain at most 100 rows/events and 30 errors.</p>
+   <button onClick={async()=>{const value=JSON.stringify(report(),null,2);try{await navigator.clipboard.writeText(value);setStatus('Report copied');}catch{const field=document.querySelector<HTMLTextAreaElement>('[data-react-copy]')!;field.hidden=false;field.value=value;field.focus();field.select();setStatus('Copy the selected report');}}}>Copy React report</button><textarea hidden readOnly data-react-copy aria-label="Report to copy"/>
+  </section>
+  <details className="panel"open={integrationErrors.length>0}><summary>Errors and lifecycle events</summary><pre data-react-errors>{integrationErrors.join('\n')||'No errors recorded.'}</pre><pre data-react-events>{JSON.stringify(snapshot.events,null,2)}</pre></details>
+  <section className="panel"><h2>Prerender / hydration simulation</h2><p>Use this link to start a fresh document with browser-generated server-format markup and hydrateRoot. It checks the archived component hydration path; a real server/framework integration still needs its own staging test.</p><label><input type="checkbox"checked={hydration}onChange={e=>setHydration(e.target.checked)}/>Prerender markup before hydration on next restart</label><button onClick={()=>{const url=new URL(location.href);url.searchParams.set('hydrate',hydration?'1':'0');location.href=url.href;}}>Restart with selected hydration path</button></section>
+  <h2>React-owned ad containers</h2>{mounted?(hydrationPath?<PrerenderedAdTree>{adTree}</PrerenderedAdTree>:adTree):<p className="panel">The ad subtree is unmounted. Start or mount it to register positions.</p>}
+ </>;
+}
+const root=document.getElementById('react-test-root')!;
+const element=<StrictMode><App/></StrictMode>;
+try{createRoot(root).render(element);}catch(e){error(e);root.textContent='React preview could not initialize: '+(e instanceof Error?e.message:'Unknown error');}

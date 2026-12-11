@@ -46,7 +46,7 @@ export function inspectBidViewability() {
   const owner = own(window, '__AD_VIEWABILITY');
   const read = own(owner, 'snapshot');
   const runtimeVersion = own(owner, 'runtimeVersion');
-  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && ['3.31.0', '3.32.0', '3.33.0'].includes(runtimeVersion) && typeof read === 'function') {
+  if (own(owner, 'protocol') === 'ad-viewability-runtime-1' && ['3.31.0', '3.32.0', '3.33.0', '3.35.0'].includes(runtimeVersion) && typeof read === 'function') {
     try {
       const snapshot = Reflect.apply(read, owner, []);
       if (own(snapshot, 'schemaVersion') === 1) {

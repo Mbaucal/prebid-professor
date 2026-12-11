@@ -10,8 +10,8 @@ import AbTestsPanel from './AbTestsPanel';
 import '../site-workspace/runtime.css';
 import { runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNoticeSuffix } from '../site-workspace/runtime-notices';
-import {isManagedIntegrationRuntime} from '../../shared/integration-kit/build.mjs';
-import type {IntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
+import {isManagedIntegrationRuntime} from '../../shared/integration-kit/profiles.mjs';
+import type {IntegrationKitFormat} from '../../shared/integration-kit/profiles.mjs';
 type Release = {id:string;version:string;notes:string|null;status:'draft'|'staging'|'production'|'archived'|'failed';createdAt:string;publishedAt:string|null;canRestore?:boolean};
 type PackageState = {
  site:{id:string;name:string};runtime:{runtimeId?:string;runtimeVersion:string;runtimeSha256?:string}|null;enablePrebid:boolean;

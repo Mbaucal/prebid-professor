@@ -15,7 +15,7 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
  * version, with no capability, so the list is static and checked here against generated packages, for
  * both formats. Every numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0', '3.34.0'];
+const REJECTS = ['3.21.0', '3.22.0', '3.34.0', '3.34.1'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
 const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
@@ -48,7 +48,7 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    assert.match(error.message, descriptor.id==='ad-runtime-3.34.0'?/^Managed display 3\.34\.0 supports GAM\/AdX only\./:refusal, label);
+    assert.match(error.message, ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)?new RegExp('^Managed display '+descriptor.version.replaceAll('.','\\.')+' supports GAM/AdX only\\.'):refusal, label);
     return false;
   }
 }
@@ -62,12 +62,12 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
     for (const format of Object.keys(FORMATS)) for (const scope of ['__DEFAULT__', '__ATF__'])
       assert.equal(await excludes(descriptor, scope, format), GROUP_RULE_FORMAT_SCRIPTS.includes(release.version), `${release.version} ${scope} ${format}`);
   }
-  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.31.0', '3.32.0', '3.33.0']);
+  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.31.0', '3.32.0', '3.33.0', '3.35.0']);
 });
 
 test('the help text names every listed script and 3.22.0 explicitly, never "and later"', () => {
   const text = groupRuleFormatText();
-  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.31.0, 3.32.0 and 3.33.0, Default, ATF and BTF conditions apply only to those formats; '
+  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.31.0, 3.32.0, 3.33.0 and 3.35.0, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
 });
