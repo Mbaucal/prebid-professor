@@ -55,7 +55,8 @@ GRANT = r'''
 STATE = '''() => ({defined: window.__defined, enableServices: window.__enable,
  requests: __testAds.observations.requests.map(request => request.id), bids: __testAds.observations.bids.length,
  accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? [],
- keywordTargeting: window.__keywordParity?.() ?? null})'''
+ keywordTargeting: window.__keywordParity?.() ?? null,
+ managedTargeting: window.__managedParity?.() ?? null})'''
 ACCOUNT_MOCK = '''() => {
  pbjs.version='11.34.0'; pbjs.aliasRegistry={};
  pbjs.aliasBidder=(base,alias)=>{pbjs.aliasRegistry[alias]=base;};
@@ -82,6 +83,35 @@ KEYWORD_MOCK = '''() => {
  };
  window.__keywordParity=()=>({...snapshot(service.getSlots()),nativeRequests});
 }'''
+# Only 3.34 needs the modern initial-load ownership getter. Earlier programs
+# continue to use the unchanged historical mock. The actual native SDK matrix
+# independently qualifies the shipped HTML and React installers.
+MANAGED_MOCK = '''() => {
+ const gt=googletag,service=gt.pubads(),values=Object.create(null),nativeRequests=[];
+ let disabled=false;
+ gt.apiReady=true;gt.pubadsReady=false;
+ gt.getConfig=()=>({disableInitialLoad:disabled});
+ const setConfig=gt.setConfig;
+ gt.setConfig=function(config){if(typeof config.disableInitialLoad==='boolean')disabled=config.disableInitialLoad;return setConfig.apply(this,arguments);};
+ const enable=gt.enableServices;
+ gt.enableServices=function(){gt.pubadsReady=true;return enable.apply(this,arguments);};
+ service.getTargeting=key=>(values[key]||[]).slice();
+ service.getTargetingKeys=()=>Object.keys(values);
+ service.setTargeting=(key,value)=>{values[key]=Array.isArray(value)?value.slice():[String(value)];return service;};
+ service.clearTargeting=key=>{delete values[key];return service;};
+ service.setTargeting('foreign_parity','keep');
+ const snapshot=target=>Object.fromEntries(target.getTargetingKeys().map(key=>[key,target.getTargeting(key).slice()]));
+ const native=service.refresh;
+ service.refresh=function(list){nativeRequests.push({page:snapshot(service),slots:(list||[]).map(slot=>({id:slot.getSlotElementId(),values:snapshot(slot)}))});return native.apply(this,arguments);};
+ window.__managedBeforeReady=null;window.__managedAfterCleanup=null;
+ window.__managedParity=()=>({nativeRequests,beforeReady:window.__managedBeforeReady,afterCleanup:window.__managedAfterCleanup,page:snapshot(service)});
+}'''
+MANAGED_REGISTER = '''ids => {
+ if(!window.adRuntime||adRuntime.protocol!=='managed-display-v1')throw Error('Managed display API missing');
+ const page=adRuntime.beginPage({key:'/controlled-parity',keywords:{ad_mode:'promo',category:'Parity'},signalsReady:false});
+ window.__managedPage=page;
+ window.__managedHandles=ids.map(id=>adRuntime.registerSlot(page,{id,element:document.getElementById(id)}));
+}'''
 EMPTY = {'defined': [], 'enableServices': 0, 'requests': [], 'bids': 0}
 COUNTRY = json.dumps({'version': 1, 'status': 'known', 'country': 'RS', 'source': 'cloudflare'})
 
@@ -98,7 +128,8 @@ def check(entry, errors, initial, final, slots):
     problems = []
     if errors:
         problems.append('uncaught: ' + ' | '.join(sorted(set(errors))))
-    missing = [slot for slot, _ in slots if slot not in final['defined']]
+    managed = bool(entry.get('managedDisplayCase'))
+    missing = [slot for slot, lazy in slots if slot not in final['defined'] and (not managed or not lazy)]
     if missing:
         problems.append('no GPT slot for ' + ','.join(missing))
     eager = [slot for slot, lazy in slots if not lazy and slot not in initial['requests']]
@@ -128,6 +159,33 @@ def check(entry, errors, initial, final, slots):
         for code,mode in [('adf_smn','inherit'),('adf_ag','none'),('adf_other','custom'),('pubmatic','inherit')]:
             if accounts.get(code,{}).get('mode')!=mode or accounts.get(code,{}).get('status')!='configured':
                 problems.append('account did not configure: '+code)
+    if managed:
+        evidence=final.get('managedTargeting') or {}
+        before=evidence.get('beforeReady') or {}
+        if before.get('requests')!=0 or before.get('bids')!=0 or before.get('registered')!=len(slots):
+            problems.append('managed driver did not register every position while holding demand for business readiness')
+        if final['bids']:
+            problems.append('managed GAM-only program started Prebid demand')
+        native=evidence.get('nativeRequests', [])
+        ids=[slot['id'] for request in native for slot in request['slots']]
+        if not native or ids!=final['requests']:
+            problems.append('managed capture does not cover every actual mock-native request')
+        if len(ids)!=len(set(ids)) or any(slot not in dict(slots) for slot in ids):
+            problems.append('managed initial request is duplicated or not configured')
+        targets=[values for request in native for values in [request['page']]+[slot['values'] for slot in request['slots']]]
+        if not targets or any(values.get('ad_mode')!=['promo'] or values.get('category')!=['Parity'] for values in targets):
+            problems.append('managed native request lost the exact current business context')
+        if any(any(key.startswith('hb_') for key in values) for values in targets):
+            problems.append('managed GAM-only native request contains Prebid targeting')
+        first=[slot for request in native for slot in request['slots'] if slot['values'].get('aq_page_request')==['first']]
+        if len(first)!=1:
+            problems.append('managed document marker did not identify exactly one eligible initial mock request')
+        after=evidence.get('afterCleanup') or {}
+        resources=after.get('resources') or {}
+        if any(resources.get(key)!=0 for key in ['activePages','activeSlots','activeTimers','observedElements']) or after.get('liveGpt')!=[] or after.get('requests')!=len(final['requests']):
+            problems.append('managed page disposal retained owned resources or sent a later request')
+        if evidence.get('page',{}).get('foreign_parity')!=['keep'] or 'category' in evidence.get('page',{}) or 'ad_mode' in evidence.get('page',{}):
+            problems.append('managed cleanup failed to clear only its owned page context')
     if entry['takeover'] != 'none' and TAKEOVER_SLOT not in initial['requests']:
         problems.append('TakeOver not requested on the first view')
     if entry['takeover'] == 'none' and TAKEOVER_SLOT in final['requests']:
@@ -159,6 +217,8 @@ with sync_playwright() as pw:
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
         body, slots = containers((directory / 'implementation.html').read_text())
+        if entry.get('managedDisplayCase'):
+            body='<style>'+(directory/'min-height.css').read_text()+'</style>'+body
         row = {'dir': entry['dir'], 'identicalToDirect': entry['identical'], 'containers': [slot for slot, _ in slots], 'programs': {}}
         for name in ['ads.js', 'ads.min.js']:
             counter += 1
@@ -186,11 +246,20 @@ with sync_playwright() as pw:
                 page.evaluate(GRANT)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
+                if entry.get('managedDisplayCase'): page.evaluate(MANAGED_MOCK)
                 attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
+                if entry.get('managedDisplayCase'):
+                    attempt('managed register', lambda: page.evaluate(MANAGED_REGISTER, [slot for slot, _ in slots]))
+                    advance(2)
+                    attempt('managed pending', lambda: page.evaluate("__managedBeforeReady={requests:__testAds.observations.requests.length,bids:__testAds.observations.bids.length,registered:__managedHandles.filter(Boolean).length}"))
+                    attempt('managed ready', lambda: page.evaluate("adRuntime.setSignals(__managedPage,{keywords:{ad_mode:'promo',category:'Parity'},signalsReady:true})"))
                 advance(6)
                 initial = attempt('state', lambda: page.evaluate(STATE), EMPTY)
                 attempt('scroll', lambda: page.evaluate('window.scrollTo(0, document.body.scrollHeight)'))
                 advance(12)
+                if entry.get('managedDisplayCase'):
+                    attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
+                    advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
             finally:
                 page.remove_listener('pageerror', listener)
@@ -199,6 +268,8 @@ with sync_playwright() as pw:
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
+            if entry.get('managedDisplayCase'):
+                row['programs'][name]['managedTargeting']=final.get('managedTargeting')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
         results.append(row)
