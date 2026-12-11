@@ -69,7 +69,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
-const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1'];
+const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
 const MAPS = {display: [{viewport: [0, 0], sizes: [[300, 250]]}, {viewport: [768, 0], sizes: [[728, 90], [300, 250]]}],

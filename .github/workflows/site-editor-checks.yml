@@ -75,6 +75,11 @@ jobs:
           python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3351 --out .generated/managed-monetization-qa-3351/report.json
           node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3351 --out .generated/managed-special-formats-3351
           python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3351 --out .generated/managed-special-formats-3351/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3352 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3352
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3352
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3352 --out .generated/managed-special-formats-3352
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3352 --out .generated/managed-special-formats-3352/report.json
       - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
         run: python scripts/verify-generation-parity-browser.py --qualify-full
       - name: Keep only the synthetic generation report
@@ -98,6 +103,10 @@ jobs:
             .generated/managed-monetization-qa-3351/report.json
             .generated/managed-special-formats-3351/manifest.json
             .generated/managed-special-formats-3351/report.json
+            .generated/managed-monetization-qa-3352/manifest.json
+            .generated/managed-monetization-qa-3352/report.json
+            .generated/managed-special-formats-3352/manifest.json
+            .generated/managed-special-formats-3352/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -206,6 +215,8 @@ jobs:
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full python scripts/verify-react-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.1
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3351 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.2
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3352 python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
