@@ -8,6 +8,13 @@ export function normalizeIntegrationKitFormat(value) {
 export function isManagedIntegrationRuntime(pin) {
   return pin?.runtimeId === 'ad-runtime-3.34.0' && pin.runtimeVersion === '3.34.0';
 }
+export function expectedIntegrationKitFiles(value) {
+  const format = normalizeIntegrationKitFormat(value);
+  return ['integration/README.txt', 'integration/manifest.json',
+    'integration/shared/ad-runtime-loader.js', 'integration/shared/ad-runtime-loader.d.ts',
+    ...(format === 'html' || format === 'both' ? ['integration/html/index.html'] : []),
+    ...(format === 'react' || format === 'both' ? ['integration/react/AdRuntime.tsx', 'integration/react/Example.tsx', 'integration/react/README.txt'] : [])].sort();
+}
 
 /** Literal source stays byte-identical when the production Worker is bundled. */
 export const adRuntimeLoaderSource = String.raw`export function createAdRuntimeLoader(win) {
