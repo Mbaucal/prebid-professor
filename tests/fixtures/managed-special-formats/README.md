@@ -7,12 +7,19 @@ saved-configuration snapshot adapters and the production styling/minification
 pipeline. It never registers a runtime or modifies publisher settings.
 
 ```sh
-node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/special-fixtures --mode development
+node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/special-fixtures --mode development --version 3350
 python scripts/verify-managed-special-formats-qa.py --fixtures /tmp/special-fixtures --out /tmp/special-report.json
 ```
 
+Use `--version 3350` (the default) for the frozen 3.35.0 baseline and `--version
+3351` for the separate 3.35.1 patch. The selection binds its own compiler,
+snapshot adapter, canonical source function, generated descriptor and release
+row. It never reuses a different version after failure. The 3.35.0 native baseline
+keeps SDK profile 1; 3.35.1 uses the approved managed SDK profile 2, SHA `46503f…`.
+Both SDK byte hashes and the selected profile are recorded.
+
 Final CI must use `--mode registered` after regular canonical preparation. This
-mode requires a clean committed worktree, the exact registered 3.35.0 row, the
+mode requires a clean committed worktree, the exact selected registered row, the
 regular generated descriptor and complete source-component manifest, a matching
 recomputed source closure, and unchanged HEAD/source before and after generation.
 Every real source component is also checked against the row's immutable
