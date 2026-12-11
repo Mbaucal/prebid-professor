@@ -268,7 +268,7 @@ def assert_registered_head(manifest):
  actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');parser.add_argument('--known-old-controls',action='store_true');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
  assert manifest['kind']in ['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa']and not manifest['productionReady']
  if manifest['registered']:
   assert manifest['registration']['descriptor']['codeSha256']==manifest['source']['codeSha256']==manifest['registration']['release']['codeSha256'];assert manifest['registration']['kitComponents'];assert_registered_head(manifest)
@@ -277,11 +277,15 @@ def main():
  if 'react-ab-readiness'in args.cases.split(','):
   ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
- report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[]}
+ known_controls={'3.35.0':'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c','3.35.1':'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
+ if args.known_old_controls:assert known_controls.get(manifest.get('runtimeVersion','3.35.0'))==manifest['source']['codeSha256'],'Known-old controls require the exact frozen3350/c749 or3351/efb source;3352 cannot omit this case.'
+ report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[],'regressionControls':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
   for case in args.cases.split(','):
    assert case in CASES
+   if case=='native-gpt-cmp-delay'and args.known_old_controls:
+    report['regressionControls'].append({'case':case,'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'sourceSha256':manifest['source']['codeSha256'],'executed':False,'passed':False,'fullAcceptance':False,'reason':'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'});continue
    if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2']:
     report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
@@ -289,5 +293,5 @@ def main():
   browser.close()
  if manifest['registered']:report['registeredAfter']=assert_registered_head(manifest)
  for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
- report['passed']=all(row['passed']for row in report['cases']);args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
+ report['passed']=all(row['passed']for row in report['cases']);report['fullAcceptance']=report['passed']and not report['regressionControls']and set(args.cases.split(','))==set(CASES)and set(args.programs.split(','))=={'ads.js','ads.min.js'};args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
 if __name__=='__main__':main()
