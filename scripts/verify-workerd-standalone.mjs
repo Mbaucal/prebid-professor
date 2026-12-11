@@ -84,7 +84,7 @@ try {
     const next = JSON.parse(saved.config_json);
     delete next.builtinRuntimeSelection;
     next.enablePrebid = false;
-    const supportsPositions = runtime.pin.capabilities.includes('per-unit-lazy');
+    const supportsPositions = runtime.pin.runtimeId!=='ad-runtime-3.34.0'&&runtime.pin.capabilities.includes('per-unit-lazy');
     next.runtimeControls = { ...next.runtimeControls, adPositions: supportsPositions ? { Overlay: {
       demand: 'gam', desktopMinWidth: 1024, desktopSeconds: 10, mobileSeconds: 5, countdown: true, frequencyMinutes: 0,
     } } : {} };
