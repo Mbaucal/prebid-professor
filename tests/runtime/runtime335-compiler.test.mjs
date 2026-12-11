@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parse} from 'acorn';
+import vm from 'node:vm';
 import {bidCacheSite} from './bid-cache323-site.mjs';
 import {descriptor as parent} from '../../.generated/runtime-333-manifest.mjs';
 import {previewInput} from '../../worker/runtime-335/snapshot.mjs';
@@ -40,4 +41,22 @@ test('source authority is one literal array retaining every immutable parent inp
   const rows=tree.body.filter(node=>node.type==='ExportNamedDeclaration'&&node.declaration?.declarations?.some(item=>item.id.name==='sourceFiles'));
   assert.equal(rows.length,1);assert.equal(rows[0].declaration.declarations[0].init.type,'ArrayExpression');
   const source=await runtime335Source(new URL('../..',import.meta.url).pathname);assert.equal(source.components.length,303);assert.match(source.codeSha256,/^[a-f0-9]{64}$/);
+});
+test('actual compiled registry and registration preserve numeric, punctuated and prototype-like GAM codes',()=>{
+  const snapshot=fixture({prebid:false,cache:false,gate:false}),ids=['123','P.1:foo-2','__proto__','constructor','toString'];
+  snapshot.units=ids.map((code,sort_order)=>({...snapshot.units[0],code,sort_order}));
+  const input=previewInput(snapshot,descriptor,'20261211_120000'),source=compileRuntime335(input).adsJs,tree=parse(source,{ecmaVersion:2015}),all=[];
+  (function walk(node){if(!node||typeof node!=='object')return;all.push(node);for(const value of Object.values(node))if(Array.isArray(value))value.forEach(walk);else if(value&&typeof value==='object')walk(value);})(tree);
+  const registry=all.find(node=>node.type==='VariableDeclarator'&&node.id?.name==='_adManagedRegistrationUnits');
+  const populate=all.find(node=>node.type==='ExpressionStatement'&&node.expression?.callee?.property?.name==='forEach'&&node.expression.arguments?.[0]?.params?.[0]?.name==='row'&&source.slice(node.start,node.end).includes('_adManagedRegistrationUnits[row[0]]=row[1]'));
+  const engine=all.find(node=>node.type==='CallExpression'&&node.callee?.name==='createAdLifecycle').arguments[2];
+  const lookup=engine.properties.find(node=>node.key?.name==='unit').value;
+  const elements=[],doc={documentElement:{contains:node=>elements.includes(node)},querySelectorAll:()=>elements,getElementById:id=>elements.find(node=>node.id===id),addEventListener(){}};
+  const window={document:doc,setTimeout(){return 1;},clearTimeout(){},addEventListener(){}};
+  const context=vm.createContext({Object,Map,Set,Date,Array,Number,String,JSON,TypeError,Error,window});
+  vm.runInContext('var '+source.slice(registry.start,registry.end)+';\n'+source.slice(populate.start,populate.end)+';\nvar lookup='+source.slice(lookup.start,lookup.end)+';\n'+functionText(source,'createAdLifecycle')+'\nvar owner=createAdLifecycle(window,{siteId:"compiled",capabilities:[]},{unit:lookup,consent:function(){return {ready:true,phase:"decision-ready"};},signals:function(){},invalidate:function(){}});',context);
+  const page=window.adRuntime.beginPage({key:'compiled-codes',keywords:{},signalsReady:true});
+  for(const id of ids){const element={id,nodeType:1,ownerDocument:doc,isConnected:true};elements.push(element);assert(window.adRuntime.registerSlot(page,{id,element}),id);}
+  assert.equal(window.adRuntime.inspect().resources.activeSlots,ids.length);
+  for(const id of ['hasOwnProperty','valueOf','unknown'])assert.throws(()=>window.adRuntime.registerSlot(page,{id,element:{}}),/not configured/,id);
 });
