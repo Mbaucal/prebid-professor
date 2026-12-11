@@ -1,0 +1,49 @@
+/** Actual minified Generate UI with explicitly synthetic API responses and packages. */
+import {createInterface} from 'node:readline';
+import {createHash} from 'node:crypto';
+import {build} from 'esbuild';
+import {buildIntegrationKit} from '../shared/integration-kit/build.mjs';
+
+const old=process.argv.includes('--old');
+const origin='https://integration-generator.fixture.invalid',base='/fixture/releases';
+const runtime={schemaVersion:1,runtimeId:old?'ad-runtime-3.33.0':'ad-runtime-3.34.0',runtimeVersion:old?'3.33.0':'3.34.0',runtimeSha256:'a'.repeat(64),configSchemaVersion:1,capabilities:['config-preview','gam-request-reporting']};
+const releases=[],packages=new Map(),posts=[];
+const encode=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value));
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+function generate(body){
+ const format=old?undefined:body.integrationKitFormat;
+ const files=Object.fromEntries(['README.txt','ads.js','ads.min.js','div-export.csv','implementation.html','min-height.css','sticky.css','gam-reporting.json'].map(name=>[name,encode('synthetic '+name)]));
+ if(!old)Object.assign(files,buildIntegrationKit({format,units:[{id:'P1'}],siteName:'Synthetic UI publisher'}));
+ files['config.json']=encode({schemaVersion:1,siteId:'test-site',runtime,prebidBuild:null,options:{enablePrebid:false},...(!old?{integrationKitFormat:format}:{})});
+ const manifest={schemaVersion:1,kind:'builtin-runtime-candidate',completeRelease:false,siteId:'test-site',runtime,prebidBuild:null,...(!old?{integrationKitFormat:format}:{}),files:{}};
+ for(const[name,bytes]of Object.entries(files))manifest.files[name]={sha256:hash(bytes),byteSize:bytes.length};
+ files['manifest.json']=encode(manifest);
+ const inventory=Object.keys(files).sort().map(name=>({name,sha256:hash(files[name]),byteSize:files[name].length}));
+ const id='builtin-draft-'+hash(encode({siteId:'test-site',inventory}));
+ const descriptor={releaseId:id,siteId:'test-site',files:inventory,runtime,...(!old?{integrationKitFormat:format}:{})};
+ packages.set(id,{descriptor,files});
+ const release={id,version:id,notes:body.notes||'Generated package',status:'draft',createdAt:'2026-12-11T00:00:00Z',publishedAt:null};
+ if(!releases.some(row=>row.id===id))releases.unshift(release);
+ return {release,testOnly:true};
+}
+const state=()=>({site:{id:'test-site',name:'Synthetic UI publisher'},runtime,enablePrebid:false,revision:'fixture-revision',channelRevision:'fixture-channel',ready:true,error:null,nextStep:null,testOnly:true,releases,earlierReleases:[]});
+const bundle=await build({stdin:{contents:`import{createRoot}from'react-dom/client';import SitePackagesPanel from'./src/components/SitePackagesPanel';import'./src/dashboard-styles';createRoot(document.getElementById('root')).render(<main style={{maxWidth:1100,margin:'0 auto'}}><SitePackagesPanel publisherId="test-site" endpoint="${base}"/></main>);`,loader:'tsx',resolveDir:process.cwd()},bundle:true,write:false,outdir:'.generated/integration-kit-generator-ui/fixture',jsx:'automatic',format:'iife',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
+console.log(JSON.stringify({ready:true,origin,base,old,scope:'Actual production-minified Generate component; explicitly synthetic API responses and package bytes. No real publisher, ads or external requests.'}));
+for await(const line of createInterface({input:process.stdin})){
+ try{
+  const input=JSON.parse(line);let response;
+  if(input.path==='/')response=new Response('<!doctype html><html lang="en"><meta name="viewport"content="width=device-width,initial-scale=1"><link rel="stylesheet"href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script></html>',{headers:{'content-type':'text/html'}});
+  else if(['/fixture.js','/fixture.css'].includes(input.path)){const ext=input.path.endsWith('.js')?'.js':'.css';response=new Response(bundle.outputFiles.find(file=>file.path.endsWith(ext)).text,{headers:{'content-type':ext==='.js'?'application/javascript':'text/css'}});}
+  else if(input.path===base&&input.method==='GET')response=Response.json(state());
+  else if(input.path===base&&input.method==='POST'){const body=JSON.parse(input.body);posts.push(body);response=Response.json(generate(body),{status:201});}
+  else if(input.path==='/__fixture/state')response=Response.json({posts,releases,settingsChanged:false,formats:[...packages.values()].map(value=>value.descriptor.integrationKitFormat??null)});
+  else{
+   const match=input.path.match(/^\/test-api\/releases\/(builtin-draft-[a-f0-9]{64})\/(index|files\/(.+))$/);
+   if(!match||!packages.has(match[1]))throw Error('Unknown synthetic fixture route: '+input.path);
+   const value=packages.get(match[1]);
+   if(match[2]==='index')response=Response.json({descriptor:value.descriptor});
+   else{const name=decodeURIComponent(match[3]);if(!Object.hasOwn(value.files,name))throw Error('Unknown synthetic file');response=new Response(value.files[name]);}
+  }
+  console.log(JSON.stringify({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer()).toString('base64')}));
+ }catch(error){console.log(JSON.stringify({error:error.message}));}
+}
