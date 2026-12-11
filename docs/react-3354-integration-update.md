@@ -14,6 +14,16 @@ Use conditional mounting to remove an ad position in React. The configured Stick
 
 Keep one provider above the routed content and derive its page key from a real content transition. React Activity and SSR/hydration use the supplied components. Let the component assign the native element ID while it owns the position. An AdSlot outside its provider throws during rendering; use the normal application error boundary for integration mistakes.
 
+## Sizes, refresh and navigation
+
+For ordinary positions, use the saved site's size maps and import the package's `min-height.css` to reserve responsive space before the ad renders. React does not impose a fixed 250 px height or a single creative size. The reserved minimum and allowed creative sizes follow the configured breakpoint; unrelated fixed heights in the host stylesheet can clip a larger allowed creative. Sticky and TakeOver use their own configured presentation.
+
+Initial demand follows the saved lazy-load policy and the readiness conditions above. The usual refresh entry threshold of 50% visibility and minimum interval of 30 seconds are separate refresh settings; they do not mean that the initial request always waits for 50% visibility. Refresh also follows the saved exit threshold, visible dwell policy, caps and campaign exclusions. Time in a hidden browser tab does not advance eligible visible dwell.
+
+Within the same page, refresh reuses the existing GPT slot. Do not unmount and recreate the React ad component for each refresh. With Prebid enabled, a new eligible auction runs and eligible cached bids can compete under the saved cache policy.
+
+A real route/content transition must update the provider's `pageKey`. This disposes the previous ordinary and Sticky slot instances and registers the current page's positions afresh, even when React preserves their component trees. A routine React rerender does not create a new ad page. GPT, Prebid and the runtime stay loaded once per document; document-owned TakeOver/Interstitial formats and the existing document-level A/B and `aq_page_request` assignment do not restart on every virtual route.
+
 ## Signals and status
 
 Pass a complete, nonprivate keyword snapshot. A later update replaces the previous snapshot. Keep `signalsReady=false` until the site knows its business decision; a missing decision or elapsed timer does not select a policy. Business readiness and CMP readiness are separate conditions.

@@ -1,8 +1,14 @@
+import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
+
 // Public labels only. Stored version identities, hashes and release files stay exact.
 export function runtimeLabel(version: unknown) {
   if (typeof version !== 'string' || !version.trim()) return 'Invalid saved version';
   const value = version.trim();
   return /^(\d+\.\d+\.\d+)-(?:tessera|revenue)\.preview\.\d+$/.exec(value)?.[1] ?? value;
+}
+
+export function runtimeIntegrationSuffix(pin: unknown) {
+  return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
 }
 
 // Offer supported numeric releases without relabeling a development generator.
