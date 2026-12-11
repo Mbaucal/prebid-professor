@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {runtimeCatalog,runtimeDescriptor,previewInput} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {bidCacheSite} from './bid-cache323-site.mjs';
+
+const at='20261211_120000';
+function exact(version){
+  const value=runtimeCatalog.find(row=>row.id==='ad-runtime-'+version&&row.version===version);
+  assert(value,'The exact '+version+' profile must be explicitly selectable.');
+  return value;
+}
+function snapshot(prebid){
+  const value=bidCacheSite({cache:{enabled:true,maxBidAgeSeconds:60}}),config=JSON.parse(value.config.config_json);
+  config.enablePrebid=prebid;
+  config.runtimeControls.keywordGate={enabled:true,key:'ad_mode',values:['promo'],pauseRefresh:true};
+  value.config.config_json=JSON.stringify(config);return value;
+}
+
+test('the corrected GAM profile retains its scoped capabilities while full React preserves every 3.33 capability',()=>{
+  const old=exact('3.34.0'),gam=exact('3.34.1'),base=exact('3.33.0'),full=exact('3.35.0');
+  assert.deepEqual(gam.capabilities,old.capabilities,'A lifecycle correction must not silently promise Prebid or special formats.');
+  for(const capability of base.capabilities)assert(full.capabilities.includes(capability),'Full React lost '+capability);
+  for(const runtime of [gam,full]){
+    assert.equal(runtime.channel,'preview');
+    for(const capability of ['managed-display','keyword-gam-control'])assert(runtime.capabilities.includes(capability),runtime.version+' '+capability);
+    assert.notEqual(runtimeDescriptor,runtime,'New profiles must never change the default selection.');
+  }
+  for(const capability of ['bid-cache','bidder-rules','bidder-accounts','bidder-schain','prebid-deals','outstream-pilot','dynamic-price-floors','bid-viewability']){
+    assert(full.capabilities.includes(capability),'Full React requires '+capability);
+    assert(!gam.capabilities.includes(capability),'GAM-only must not advertise '+capability);
+  }
+});
+
+test('full React accepts the existing Prebid cache and keyword gate without changing saved partner intent',()=>{
+  const saved=snapshot(true),before=structuredClone(saved);
+  const input=previewInput(saved,exact('3.35.0'),at);
+  assert.equal(input.core.generatorProfileId,'ad-runtime-3.35.0');
+  assert.equal(input.options.enablePrebid,true);
+  assert.equal(input.bidCache.defaultEnabled,true);
+  assert.deepEqual(input.keywordGate,{enabled:true,key:'ad_mode',values:['promo'],pauseRefresh:true});
+  assert.deepEqual(saved,before);
+});
+
+test('GAM-only generations still refuse Prebid with their own exact actionable version error',()=>{
+  for(const version of ['3.34.0','3.34.1']){
+    const saved=snapshot(true),before=structuredClone(saved);
+    assert.throws(()=>previewInput(saved,exact(version),at),{message:'Managed display '+version+' supports GAM/AdX only. Turn Prebid off explicitly before generating.'});
+    assert.deepEqual(saved,before);
+  }
+});
