@@ -72,3 +72,6 @@ test('foreign preenabled GPT fails closed even with disableInitialLoad set',()=>
 test('inactive page registration returns null and duplicate IDs are rejected',()=>{
   const h=harness(),a=h.begin(),b=h.begin('B');assert.equal(h.api.registerSlot(a,{}),null);h.register(b);const node=h.elements[0];h.elements.push({...node});assert.throws(()=>h.api.registerSlot(b,{id:'P1',element:node}),/Duplicate/);
 });
+test('publisher inputs cannot replace reserved reporting or invoke array accessors',()=>{
+  const h=harness();assert.throws(()=>h.begin('A',{aq_page_request:'first'}),/reserved/);let invoked=false;const list=[];Object.defineProperty(list,'0',{get(){invoked=true;return 'normal';},enumerable:true});assert.throws(()=>h.begin('A',{mode:list}),/accessors/);assert.equal(invoked,false);assert.throws(()=>h.begin('A',{mode:Infinity}),/finite/);
+});
