@@ -9,27 +9,48 @@ import {managedMonetizationSite} from '../tests/runtime/managed-monetization-sit
 import {finalizeJavaScript} from '../worker/runtime/artifact-minifier.mjs';
 
 const root=resolve(import.meta.dirname,'..'),args={};
-for(let i=2;i<process.argv.length;i+=2){assert(['--runtime-root','--out','--prebid'].includes(process.argv[i])&&process.argv[i+1]);args[process.argv[i]]=resolve(process.argv[i+1]);}
+for(let i=2;i<process.argv.length;i+=2){assert(['--runtime-root','--out','--prebid','--mode'].includes(process.argv[i])&&process.argv[i+1]);args[process.argv[i]]=process.argv[i]==='--mode'?process.argv[i+1]:resolve(process.argv[i+1]);}
 const candidate=args['--runtime-root']??root,out=args['--out']??resolve(root,'.generated/managed-monetization-qa'),native=args['--prebid']??resolve(root,'vendor/prebid/ad-viewability-11.34.0-1');
+const mode=args['--mode']??'candidate';assert(['candidate','registered'].includes(mode));
 assert.equal((await readdir(out).catch(error=>{if(error.code==='ENOENT')return [];throw error;})).length,0,'Use an empty immutable evidence directory.');
 const load=path=>import(pathToFileURL(resolve(candidate,path)).href),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const {compileRuntime335}=await load('worker/runtime-335/compiler.mjs'),{previewInput}=await load('worker/runtime-335/snapshot.mjs'),{runtime335Source}=await load('scripts/prepare-runtime335.mjs');
 const {descriptor:parent}=await load('.generated/runtime-333-manifest.mjs'),{prebidRequirements}=await load('worker/runtime-335/prebid-requirements.mjs');
 const sdk=await readFile(resolve(native,'prebid.js')),prebid=JSON.parse(await readFile(resolve(native,'prebid-config.json'),'utf8')),nativeBuild=JSON.parse(await readFile(resolve(native,'manifest.json'),'utf8'));
-assert.equal(prebid.version,'11.34.0');assert.equal(nativeBuild.sourceCommit,'195e0c6069928ed906bde550cb4e4183d1dc8474');assert.equal(sha(sdk),'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc');assert.equal(nativeBuild.buildSha256,sha(sdk));
+assert.equal(prebid.version,'11.34.0');assert.equal(nativeBuild.sourceCommit,'195e0c6069928ed906bde550cb4e4183d1dc8474');if(nativeBuild.protocol==='ad-viewability-2'){assert.equal(sha(sdk),'93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0','Exact new managed-native QA candidate required.');assert.deepEqual(nativeBuild.capabilities,['retire-slots','bfcache-resume']);}else assert.equal(sha(sdk),'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc');assert.equal(nativeBuild.buildSha256,sha(sdk));
 assert.deepEqual(prebid.modules,nativeBuild.modules);assert(!prebid.modules.includes('viewability401Qa'));
-const before=await runtime335Source(candidate),descriptor={...parent,id:'ad-runtime-3.35.0',version:'3.35.0',channel:'preview',codeSha256:before.codeSha256};
+const before=await runtime335Source(candidate),headBefore=execFileSync('git',['rev-parse','HEAD'],{cwd:candidate,encoding:'utf8'}).trim();
+let descriptor={...parent,id:'ad-runtime-3.35.0',version:'3.35.0',channel:'preview',codeSha256:before.codeSha256},registration=null,artifactBuilder=null,inspectPrebid=null,pinRuntime=null;
+if(mode==='registered'){
+ const generated=await load('.generated/runtime-335-manifest.mjs'),history=await load('worker/runtime/runtime-release-history.mjs');
+ const metadata=await load('worker/runtime/version-pin.mjs');descriptor=metadata.validateRuntimeDescriptor(generated.descriptor);pinRuntime=metadata.pinRuntime;
+ assert.equal(descriptor.id,'ad-runtime-3.35.0');assert.equal(descriptor.version,'3.35.0');assert.equal(descriptor.codeSha256,before.codeSha256);assert.deepEqual(generated.sourceComponents,before.components,'Generated source closure must match current exact source bytes.');
+ const rows=history.runtimeReleaseHistory.filter(row=>row.id===descriptor.id&&row.version===descriptor.version);assert.equal(rows.length,1,'Exactly one immutable release row required.');const release=rows[0];history.assertRuntimeReleaseSource(before.codeSha256,release);
+ assert.deepEqual([...release.capabilities].sort(),[...descriptor.capabilities]);assert.equal(release.configSchemaVersion,descriptor.configSchemaVersion);assert.equal(release.channel,descriptor.channel);
+ const kitComponents=['shared/integration-kit-v2/build.mjs','shared/integration-kit-v2/build.d.mts'].map(path=>{const component=before.components.find(row=>row.path===path);assert(component,'Registered335 must bind the actual kit source closure: '+path);return component;});
+ for(const component of kitComponents)assert.equal(sha(await readFile(resolve(candidate,component.path))),component.sha256);
+ assert.equal(nativeBuild.protocol,'ad-viewability-2','Registered full feature QA requires the managed native profile.');
+ ({buildArtifactCandidate:artifactBuilder}=await load('worker/runtime-335/artifact-candidate.mjs'));({inspectPrebidArtifact:inspectPrebid}=await load('worker/runtime/prebid-artifact-check-v2.mjs'));
+ registration={descriptor,release,kitComponents,sourceHead:headBefore};
+}
 
 const variants=[{name:'cache-on'},{name:'cache-off',cache:false},{name:'accounts',aliases:true},{name:'manual',manual:true},{name:'dynamic',dynamic:true},{name:'feedback',feedback:true},{name:'feedback-pixels',feedback:true,pixels:true},{name:'feedback-two',feedback:true,ids:['P1','P2']},{name:'schedule',schedule:{mode:'firstThenFixed',firstSeconds:30,nextSeconds:60}}];
 const files={},packages=[];async function put(path,bytes){await mkdir(dirname(resolve(out,path)),{recursive:true});await writeFile(resolve(out,path),bytes,{flag:'wx'});files[path]=sha(bytes);}
 for(const variant of variants){
  const snapshot=managedMonetizationSite(variant),input=previewInput(snapshot,descriptor,'20261211_120000'),requirements=prebidRequirements(input,JSON.parse(snapshot.config.config_json),prebid.version);assert.deepEqual(requirements.issues,[]);assert(requirements.modules.every(module=>prebid.modules.includes(module)));
- const source=compileRuntime335(input),generated=await finalizeJavaScript(source.adsJs,{cleanComments:true});
+ let generated;
+ if(artifactBuilder){
+  const bytes=sdk.buffer.slice(sdk.byteOffset,sdk.byteOffset+sdk.byteLength),build={id:'native',publisher_id:snapshot.site.id,status:'current',version:prebid.version,file_key:`publishers/${snapshot.site.id}/prebid-builds/native/prebid.js`,modules_json:JSON.stringify(prebid.modules)};
+  const report=await inspectPrebid({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return{size:bytes.byteLength,customMetadata:{sha256:sha(sdk),version:prebid.version},async arrayBuffer(){return bytes;}};}});assert.equal(report.status,'checked',JSON.stringify(report));
+  const artifact=await artifactBuilder({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_120000',prebid:{bytes,report}});
+  generated={adsJs:artifact.files['ads.js'],adsMinJs:artifact.files['ads.min.js']};await put(variant.name+'/artifact-manifest.json',artifact.files['manifest.json']);await put(variant.name+'/artifact-config.json',artifact.files['config.json']);
+ }else{const source=compileRuntime335(input);generated=await finalizeJavaScript(source.adsJs,{cleanComments:true});}
  for(const program of ['ads.js','ads.min.js']){const path=variant.name+'/'+program;await put(path,generated[program==='ads.js'?'adsJs':'adsMinJs']);packages.push({variant:variant.name,program,path,sha256:files[path]});}
  await put(variant.name+'/input.json',JSON.stringify(input,null,2)+'\n');await put(variant.name+'/snapshot.json',JSON.stringify(snapshot,null,2)+'\n');
 }
 const after=await runtime335Source(candidate);assert.equal(after.codeSha256,before.codeSha256,'Candidate changed during fixture generation; discard and regenerate a coherent receipt.');
+if(registration)assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:candidate,encoding:'utf8'}).trim(),headBefore,'Registered qualification must cover one exact source head.');
 await symlink(resolve(native,'prebid.js'),resolve(out,'prebid.js'));files['prebid.js']=sha(sdk);
 const gpt=JSON.parse(await readFile(resolve(root,'vendor/gpt/m202611120201/manifest.json'),'utf8'));for(const row of gpt.files)assert.equal(sha(await readFile(resolve(root,'vendor/gpt/m202611120201',row.file))),row.sha256);
-const manifest={schemaVersion:1,kind:'independent-unregistered-managed-monetization-qa',productionReady:false,registered:false,candidateRoot:candidate,candidateCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:candidate,encoding:'utf8'}).trim(),candidateDirty:!!execFileSync('git',['status','--porcelain'],{cwd:candidate,encoding:'utf8'}).trim(),source:before,prebid,nativeBuild,gpt,files,packages,scope:'Exact unregistered compiler candidates; real pinned Prebid/GPT with locally intercepted synthetic transport. No publisher change, SSP acceptance, revenue, positive tracking-pixel or complete-format parity claim.'};
-await put('manifest.json',JSON.stringify(manifest,null,2)+'\n');console.log(JSON.stringify({out,unregistered:true,sourceSha256:before.codeSha256,variants:variants.map(row=>row.name),programs:packages.length}));
+const manifest={schemaVersion:1,kind:'independent-managed-monetization-qa',productionReady:false,registered:!!registration,registration,candidateRoot:candidate,candidateCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:candidate,encoding:'utf8'}).trim(),candidateDirty:!!execFileSync('git',['status','--porcelain'],{cwd:candidate,encoding:'utf8'}).trim(),source:before,prebid,nativeBuild,gpt,files,packages,scope:(registration?'Exact registered artifact-builder output, matching current source, generated descriptor, immutable history and kit closure.':'Explicit unregistered compiler candidate only.')+' Real pinned Prebid/GPT with locally intercepted synthetic transport. No publisher change, SSP acceptance, revenue or complete-format parity claim.'};
+await put('manifest.json',JSON.stringify(manifest,null,2)+'\n');console.log(JSON.stringify({out,registered:!!registration,sourceSha256:before.codeSha256,variants:variants.map(row=>row.name),programs:packages.length}));

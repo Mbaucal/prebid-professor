@@ -8,8 +8,9 @@ import {buildIntegrationKit} from '../shared/integration-kit-v2/build.mjs';
 import {AB_LOADER_CONFIG_SCHEMA,AB_LOADER_VERSION,renderAbLoader} from '../worker/experiments/ab-loader-1.5.0.mjs';
 import registry from '../worker/experiments/ab-loader-registry.json' with {type:'json'};
 const root=resolve(import.meta.dirname,'..'),folder=resolve(process.argv[2]??''),manifest=JSON.parse(await readFile(resolve(folder,'manifest.json'),'utf8'));
-assert.equal(manifest.kind,'independent-unregistered-managed-monetization-qa');
+assert(['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa'].includes(manifest.kind));
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),files=buildIntegrationKit({format:'react',units:[{id:'P1'}],siteName:'Independent native React A/B QA',prebidUrl:'../../prebid.js',prebidVersion:'11.34.0'}),out=resolve(folder,'react-ab');
+if(manifest.registered){for(const component of manifest.registration.kitComponents)assert.equal(sha(await readFile(resolve(root,component.path))),component.sha256,'React proof must use the registered exact helper bytes.');}
 await mkdir(out,{recursive:true});const hashes={};async function put(path,bytes){await mkdir(dirname(resolve(out,path)),{recursive:true});await writeFile(resolve(out,path),bytes,{flag:'wx'});hashes[path]=sha(bytes);}
 for(const[path,bytes]of Object.entries(files))await put(path,bytes);
 const entry=String.raw`import React,{Activity,StrictMode,startTransition,useLayoutEffect,useMemo,useState}from'react';
@@ -30,5 +31,5 @@ for(const program of ['ads.js','ads.min.js']){
  const config={schema:AB_LOADER_CONFIG_SCHEMA,id:'abx-'+'e'.repeat(64),site:'managed-monetization-qa',testId:'managed_native_335',name:'Independent native React cache comparison',trafficBPercent:100,arms:{A:await arm('A','cache-off'),B:await arm('B','cache-on')},loader:{version:AB_LOADER_VERSION,sha256:registry[AB_LOADER_VERSION].sha256}};
  await put(prefix+'/ads.js',renderAbLoader(config));
 }
-await put('manifest.json',JSON.stringify({schemaVersion:1,kind:'independent-react-ab-native-qa',registered:false,productionReady:false,react:JSON.parse(await readFile(resolve(root,'node_modules/react/package.json'),'utf8')).version,loaderVersion:AB_LOADER_VERSION,loaderSha256:registry[AB_LOADER_VERSION].sha256,sourceSha256:manifest.source.codeSha256,lockfileSha256:sha(await readFile(resolve(root,'package-lock.json'))),files:hashes},null,2)+'\n');
+await put('manifest.json',JSON.stringify({schemaVersion:1,kind:'independent-react-ab-native-qa',registered:manifest.registered,productionReady:false,react:JSON.parse(await readFile(resolve(root,'node_modules/react/package.json'),'utf8')).version,loaderVersion:AB_LOADER_VERSION,loaderSha256:registry[AB_LOADER_VERSION].sha256,sourceSha256:manifest.source.codeSha256,lockfileSha256:sha(await readFile(resolve(root,'package-lock.json'))),files:hashes},null,2)+'\n');
 console.log(JSON.stringify({out,registered:false,productionReady:false,loader:AB_LOADER_VERSION,files:Object.keys(hashes).length}));

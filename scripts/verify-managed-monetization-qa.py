@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-churn','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
@@ -72,11 +72,11 @@ def filled_response(ids,ad_id=None):
  return '\n'.join(lines)+'\n'
 
 def run(browser,folder,manifest,case,program):
- variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')else'schedule'if case=='refresh-schedule'else'cache-on'
+ variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')or case=='late-valid-native-render'else'schedule'if case=='refresh-schedule'else'cache-on'
  meta=next(row for row in manifest['packages']if row['variant']==variant and row['program']==program)
  row={'case':case,'program':program,'variant':variant,'checks':[],'wire':[],'gam':[],'model':[],'trackers':[],'blocked':[],'errors':[],'passed':False,'productionReady':False}
  context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block',timezone_id='UTC');page=context.new_page();page.on('pageerror',lambda error:row['errors'].append(str(error)))
- held=[];held_variant=[];ab_prefix='readable'if program=='ads.js'else'minified';hold=case in ['stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction']
+ held=[];held_variant=[];held_gam=[];ab_prefix='readable'if program=='ads.js'else'minified';hold=case in ['stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction']
  gpt={entry['url']:(ROOT/'vendor/gpt/m202611120201'/entry['file']).read_bytes()for entry in manifest['gpt']['files']}
  for entry in manifest['gpt']['files']:assert hashlib.sha256(gpt[entry['url']]).hexdigest()==entry['sha256']
  def response(r,body,bidder,prices):
@@ -101,7 +101,9 @@ def run(browser,folder,manifest,case,program):
   elif '/gampad/ads?'in url:
    gam=decode(request);gam['phase']=page.evaluate('fixture.phase');row['gam'].append(gam)
    ids=list(gam['slots']);ad_id={code:values.get('hb_adid',[None])[0]for code,values in gam['slots'].items()}
-   r.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=filled_response(ids,ad_id if case.startswith('feedback-')else None))
+   body=filled_response(ids,ad_id if case.startswith('feedback-')or case=='late-valid-native-render'else None)
+   if case=='late-valid-native-render':held_gam.append((r,body))
+   else:r.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=body)
   elif url.startswith(ORIGIN+'/track/'):
    row['trackers'].append({'url':url,'phase':page.evaluate('fixture.phase')});r.fulfill(content_type='application/javascript'if url.endswith('.js')else'image/gif',body=''if url.endswith('.js')else b'GIF89a\x01\x00\x01\x00\x00\x00\x00\x3b')
   elif url==ORIGIN+'/model.json':
@@ -121,7 +123,7 @@ def run(browser,folder,manifest,case,program):
    for pending,source in held_variant:pending.fulfill(content_type='application/javascript',body=source)
    held_variant.clear()
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
-  if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case=='feedback-late-view')
+  if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case in ['feedback-late-view','feedback-bfcache-unviewed'])
   if case=='feedback-sibling':page.evaluate('window.__sibling=fixture.register(__page,"P2",1400)')
   if case=='react-ab-readiness':
    until(page,'fixture.requests.length===1');advance(page,1500);check(row,'latest committed React route owns the first native ad request',row['gam'][0]['page'].get('route_name')==['B']);check(row,'A/B assignment survives managed publisher context',row['gam'][0]['page'].get('Variant')==['B']and row['gam'][0]['page'].get('VersionId')==['managed_native_335'])
@@ -186,6 +188,13 @@ def run(browser,folder,manifest,case,program):
     advance(page,2000);before=page.evaluate('fixture.snapshot()');check(row,'first native feedback succeeds before parking',len(before['viewable'])==1);page.evaluate('dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}))');advance(page,30000);page.evaluate('dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="restored";fixture.offers=[1];__slot=fixture.register(__page)');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['beforeParking']=before;row['afterRestoring']=after
     check(row,'native viewability remains available for a fresh instance after persisted lifecycle resume',len(after['viewable'])==2);check(row,'restoring never repeats the old bid feedback',len({bid['adId']for bid in after['viewable']})==2)
     row['qualification']='Controlled persisted lifecycle events with native SDKs; physical browser BFCache restoration is not asserted.'
+   elif case=='feedback-bfcache-unviewed':
+    advance(page,2000);before=page.evaluate('fixture.snapshot()');check(row,'native creative remains unviewed before suspension',bool(before['rendered'])and not before['viewable']);page.evaluate('dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}))');advance(page,30000);page.evaluate('dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));__slot.element.style.marginTop="0px";dispatchEvent(new Event("scroll"))');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['beforeParking']=before;row['afterRestoring']=after
+    check(row,'retained valid native proof emits its first feedback after persisted lifecycle resume',len(after['viewable'])==1);row['qualification']='Controlled persisted lifecycle with unchanged live DOM; physical BFCache is not asserted.'
+   elif case=='late-valid-native-render':
+    advance(page,130000);before=page.evaluate('fixture.snapshot()');row['beforeLateRender']=before;check(row,'native event history can expire while a targeted bid is still valid',before['nativeEvents']==0 and before['nativePool']>0 and not before['rendered'])
+    for pending,body in held_gam:pending.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=body)
+    held_gam.clear();advance(page,3500);after=page.evaluate('fixture.snapshot()');row['afterLateRender']=after;check(row,'valid late creative still renders and reports viewability beyond event-history TTL',len(after['rendered'])==1 and len(after['viewable'])==1)
    elif case=='feedback-churn':
     for index in range(70):
      target=page.evaluate('fixture.rendered.length')+1;page.evaluate('(i)=>{adRuntime.disposePage(__page);__slot.element.remove();fixture.phase="churn-"+i;fixture.offers=[1];__page=fixture.begin("churn-"+i);__slot=fixture.register(__page);}',index);until(page,'fixture.rendered.length>='+str(target))
@@ -206,7 +215,7 @@ def run(browser,folder,manifest,case,program):
   try:row['failureState']=page.evaluate('fixture.snapshot()')
   except Exception:pass
  finally:
-  for pending,*_ in held+held_variant:
+  for pending,*_ in held+held_variant+held_gam:
    try:pending.abort()
    except Exception:pass
   context.close()
@@ -214,13 +223,15 @@ def run(browser,folder,manifest,case,program):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
- assert manifest['kind']=='independent-unregistered-managed-monetization-qa'and not manifest['productionReady']and not manifest['registered']
+ assert manifest['kind']in ['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa']and not manifest['productionReady']
+ if manifest['registered']:
+  assert manifest['registration']['descriptor']['codeSha256']==manifest['source']['codeSha256']==manifest['registration']['release']['codeSha256'];assert manifest['registration']['kitComponents']
  for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
  ab=None
  if 'react-ab-readiness'in args.cases.split(','):
   ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
- report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':False,'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[]}
+ report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
   for case in args.cases.split(','):
