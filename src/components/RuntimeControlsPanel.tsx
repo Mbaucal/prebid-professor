@@ -14,7 +14,7 @@ type RuntimeControlsPayload = {
   bidViewabilityAvailability?: { eligible: boolean; reason: string | null };
   dynamicFloorsAvailability?: { eligible: boolean; reason: string | null };
   dynamicFloorsValidationIssue?: string | null;
-  keywordGateAvailability?: { eligible: boolean; reason: string | null };
+  keywordGateAvailability?: { eligible: boolean; reason: string | null; mode?: 'managed-gam' };
   keywordGateValidationIssue?: string | null;
   controls: {
     bidViewability?: { enabled: boolean; firePixels: boolean };
@@ -412,8 +412,10 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
         <div className="runtime-controls-card-heading">
           <div>
             <span className="panel-kicker">Publisher signals</span>
-            <h3>Skip Prebid by key-value</h3>
-            <p>For matching requests, skip Prebid auctions and cached bids while keeping the GAM request. Configure GAM to serve only the intended self-promo campaigns.</p>
+            <h3>{payload.keywordGateAvailability?.mode === 'managed-gam' ? 'Key-value refresh control' : 'Skip Prebid by key-value'}</h3>
+            <p>{payload.keywordGateAvailability?.mode === 'managed-gam'
+              ? 'Pause automatic display refresh for matching values while keeping initial and lazy GAM requests. Configure GAM to serve only the intended self-promo campaigns.'
+              : 'For matching requests, skip Prebid auctions and cached bids while keeping the GAM request. Configure GAM to serve only the intended self-promo campaigns.'}</p>
           </div>
         </div>
         <label className="runtime-controls-check">
@@ -426,7 +428,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
             type="checkbox"
           />
           <span>
-            <strong>Enable key-value Prebid rule</strong>
+            <strong>{payload.keywordGateAvailability?.mode === 'managed-gam' ? 'Enable key-value refresh rule' : 'Enable key-value Prebid rule'}</strong>
             <small>Off by default. Key names and matching values are case-sensitive.</small>
           </span>
         </label>

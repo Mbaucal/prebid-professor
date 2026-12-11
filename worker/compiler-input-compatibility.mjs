@@ -1,6 +1,7 @@
 import { requireBidderAccounts } from './site-runtime/bidder-account-settings.mjs';
 import {requireAdaptiveTimeoutRuntime} from '../shared/auction-timeout/settings.mjs';
 import {requireDynamicFloorsRuntime,requireKeywordGateRuntime} from './runtime-333/settings-guard.mjs';
+import {previewInput as managedDisplayInput} from './runtime-334/snapshot.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -31,6 +32,12 @@ export function assertSchainCompatibility(schain, runtime) {
 }
 
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
+  if ((runtime?.id ?? runtime?.runtimeId) === 'ad-runtime-3.34.0'
+      && (runtime?.version ?? runtime?.runtimeVersion) === '3.34.0'
+      && runtime?.capabilities?.includes('managed-display')) {
+    managedDisplayInput(snapshot, runtime, '20000101_000000');
+    return;
+  }
   assertSizeMapCompatibility(snapshot, runtime);
   requireBidderAccounts(snapshot, runtime);
   const config = JSON.parse(snapshot.config.config_json);

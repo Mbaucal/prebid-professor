@@ -3,7 +3,7 @@ import { publicRuntimeChoices, publicRuntimeHistory, runtimeLabel } from '../sit
 import { runtimeNotice, runtimeNoticeSuffix, runtimeNoticeText } from '../site-workspace/runtime-notices';
 import '../site-workspace/runtime.css';
 
-type Pin = { runtimeSha256: string; runtimeVersion: string; capabilities?: readonly string[] };
+type Pin = { runtimeId: string; runtimeSha256: string; runtimeVersion: string; capabilities?: readonly string[] };
 type Runtime = { version: string; channel?: string; pin: Pin };
 type State = {
   revision: string; selected: Pin | null; enablePrebid: boolean; validationIssue: string | null;
@@ -145,6 +145,9 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use current version</button> : null}
       </div>
       {selected?.channel === 'preview' ? <p className="script-prebid-note" role="note">Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.</p> : null}
+      {selected?.version === '3.34.0' && selected.pin.runtimeId === 'ad-runtime-3.34.0' ? <p className="script-prebid-note" role="note">
+        Managed display pilot for HTML and React. Choose GAM / AdX only and ordinary display positions. This version requires the supplied HTML or React integration; replacing an earlier ads.js alone is not sufficient. Prebid and special formats are outside this pilot.
+      </p> : null}
       {/* Described by the select, so screen readers hear the warning with the version, not only when reading the page. */}
       {notice ? <p id={noticeId} className="script-prebid-note" role="note">{runtimeNoticeText(notice, choices, current)}</p> : null}
       <p className="script-prebid-note">Changing the script version keeps your ad units, size maps, bidders and other site settings. Save the setup, then generate a new package to apply it.</p>

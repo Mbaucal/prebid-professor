@@ -1,4 +1,5 @@
 import { sha256 } from './prebid-artifact-check.mjs';
+import {managedIntegrationFiles,assertManagedIntegrationContents} from '../managed-display-package.mjs';
 
 // Storage adapter only. NOT imported by a Worker HTTP route. No env.DB/BUILDS fallback.
 // The caller must supply an explicitly isolated store, the authenticated actor,
@@ -42,7 +43,12 @@ export async function describeCandidate(siteId, candidate) {
   scope(siteId);
   requireThat(record(candidate?.files), 'A server-generated candidate is required.');
   const names = Object.keys(candidate.files).sort();
-  requireThat(same(names.filter(n=>n!=='prebid.js'&&n!=='gam-reporting.json'&&n!=='deals-plan.json'), REQUIRED), 'Unexpected candidate file set.');
+  const manifestBytes=candidate.files['manifest.json'];
+  requireThat(manifestBytes instanceof Uint8Array&&manifestBytes.byteLength>0&&manifestBytes.byteLength<=MAX_FILE,'Invalid candidate manifest bytes.');
+  const candidateManifest=json(manifestBytes);
+  const kitNames=managedIntegrationFiles(candidateManifest.runtime,candidateManifest.integrationKitFormat);
+  requireThat(same(names.filter(n=>n!=='prebid.js'&&n!=='gam-reporting.json'&&n!=='deals-plan.json'&&!kitNames?.includes(n)), REQUIRED), 'Unexpected candidate file set.');
+  if(kitNames)requireThat(kitNames.every(name=>names.includes(name))&&!names.includes('prebid.js')&&!names.includes('deals-plan.json'),'Managed integration file inventory is incomplete.');
   const files = Object.create(null); let byteSize = 0;
   for (const name of names) {
     const bytes = candidate.files[name];
@@ -67,6 +73,7 @@ export async function describeCandidate(siteId, candidate) {
   requireThat(typeof config.options?.enablePrebid === 'boolean', 'Explicit Prebid mode is required.');
   const enabled = config.options.enablePrebid;
   requireThat(Boolean(files['prebid.js']) === enabled && same(config.prebidBuild,manifest.prebidBuild), 'Prebid mode/pin mismatch.');
+  assertManagedIntegrationContents(files,config,manifest);
   const inventory = [];
   for (const name of names) {
     const entry = { name, byteSize: files[name].byteLength, sha256: await sha256(files[name]) };
@@ -86,6 +93,7 @@ export async function describeCandidate(siteId, candidate) {
   const descriptor = { schemaVersion: 1, kind: 'builtin-stored-draft', completeRelease: false,
     siteId, releaseId, version: releaseId, packageSha256, byteSize,
     configHash: manifest.configHash, runtime, prebidBuild: manifest.prebidBuild, files: inventory };
+  if(kitNames)descriptor.integrationKitFormat=manifest.integrationKitFormat;
   return { descriptor, files };
 }
 
@@ -194,9 +202,10 @@ export async function readDraftReleaseIndex(store, { siteId, releaseId }) {
     && descriptor.version === releaseId && descriptor.kind === 'builtin-stored-draft' && descriptor.completeRelease === false
     && HASH.test(descriptor.packageSha256) && record(descriptor.runtime), 'Stored draft identity mismatch.');
   const inventory = descriptor.files;
-  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= 12, 'Invalid stored inventory.');
+  const kitNames=managedIntegrationFiles(descriptor.runtime,descriptor.integrationKitFormat);
+  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= (kitNames?10+kitNames.length:12), 'Invalid stored inventory.');
   const expectedNames = [...REQUIRED, ...(descriptor.prebidBuild ? ['prebid.js'] : []),
-    ...(descriptor.runtime?.capabilities?.includes('gam-request-reporting') ? ['gam-reporting.json'] : []), ...(hasDealsPlan(descriptor.runtime)?['deals-plan.json']:[])].sort();
+    ...(descriptor.runtime?.capabilities?.includes('gam-request-reporting') ? ['gam-reporting.json'] : []), ...(hasDealsPlan(descriptor.runtime)?['deals-plan.json']:[]),...(kitNames??[])].sort();
   requireThat(same(inventory.map((e) => e.name),expectedNames), 'Invalid stored file names.');
   requireThat(inventory.every((entry) => Number.isSafeInteger(entry.byteSize) && entry.byteSize > 0
     && entry.byteSize <= MAX_FILE && HASH.test(entry.sha256)) && inventory.reduce((n,e) => n + e.byteSize,0) <= MAX_PACKAGE,

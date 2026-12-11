@@ -7,12 +7,19 @@ export async function keywordGateAvailability(_env, _siteId, config) {
   const saved = readSavedKeywordGate(config?.runtimeControls?.keywordGate);
   if (saved.validationIssue) return {eligible: false, reason: `Saved key-value Prebid settings need review. ${saved.validationIssue}`};
   const pin = config?.builtinRuntimeSelection?.runtime;
+  let managed = false;
   try {
     const descriptor = runtimeCatalog.find(row => row.id === pin?.runtimeId && row.version === pin?.runtimeVersion);
-    if (descriptor?.id !== 'ad-runtime-3.33.0' || descriptor.version !== '3.33.0') throw new Error('unsupported');
-    assertPinnedRuntime(pin, descriptor, {configSchemaVersion: 1, capabilities: ['keyword-prebid-gate']});
+    managed = descriptor?.id === 'ad-runtime-3.34.0' && descriptor.version === '3.34.0';
+    const prebid = descriptor?.id === 'ad-runtime-3.33.0' && descriptor.version === '3.33.0';
+    if (!managed && !prebid) throw new Error('unsupported');
+    assertPinnedRuntime(pin, descriptor, {configSchemaVersion: 1, capabilities: [managed ? 'keyword-gam-control' : 'keyword-prebid-gate']});
   } catch {
-    return {eligible: false, reason: 'Choose and save script 3.33.0 in Script setup before enabling a key-value Prebid rule.'};
+    return {eligible: false, reason: 'Choose and save script 3.33.0 for Prebid, or 3.34.0 for managed GAM display, before enabling a key-value rule.'};
+  }
+  if (managed) {
+    if (config.enablePrebid !== false) return {eligible: false, reason: 'The managed display pilot requires GAM / AdX only. Save that demand mode in Script setup.', mode: 'managed-gam'};
+    return {eligible: true, reason: null, mode: 'managed-gam'};
   }
   if (config.enablePrebid !== true) return {eligible: false, reason: 'Enable Prebid before enabling a key-value Prebid rule. GAM-only scripts already skip Prebid.'};
   return {eligible: true, reason: null};

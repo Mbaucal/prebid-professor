@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describeCandidate } from '../worker/runtime/draft-release-store.mjs';
 import { parsePrebidHeader } from '../worker/runtime/prebid-artifact-check-v2.mjs';
+import {managedIntegrationFiles,managedPackageFileNames,assertManagedIntegrationContents} from '../worker/managed-display-package.mjs';
 
 const SOURCE_ORIGIN = 'https://prebid-professor.mbaucal.workers.dev';
 const HASH = /^[a-f0-9]{64}$/;
@@ -52,7 +53,10 @@ export function manifestInventory(bytes, expected) {
   const names = Object.keys(m.files).sort();
   const builtin = m.kind === 'builtin-runtime-candidate';
   const complete = m.kind === 'builtin-runtime-release' && m.completeRelease === true;
-  requireThat(names.every(n => ALLOWED.includes(n) || ((builtin || complete) && n === DEALS_PLAN)), 'Manifest contains an unsupported file name.');
+  const kitNames=(builtin||complete)?managedIntegrationFiles(m.runtime,m.integrationKitFormat):null;
+  requireThat(names.every(n => ALLOWED.includes(n) || ((builtin || complete) && n === DEALS_PLAN)||kitNames?.includes(n)), 'Manifest contains an unsupported file name.');
+  if(kitNames)requireThat(kitNames.every(name=>names.includes(name))&&!names.includes('prebid.js')&&!names.includes(DEALS_PLAN),'Managed integration file inventory is incomplete.');
+  if(kitNames)requireThat(same(names,managedPackageFileNames(m.runtime,m.integrationKitFormat,{includeManifest:false})),'Managed package file inventory differs from its exact profile.');
   if (!builtin) {
     requireThat(m.releaseId === expected.release_id && m.version === expected.release_version, 'Manifest belongs to another release.');
     requireThat(REQUIRED.filter(n=>!(complete&&m.prebidBuild===null&&n==='prebid.js')).every(n => names.includes(n)), 'Required release files are missing.');
@@ -77,6 +81,7 @@ export async function verifyPackage(files, expected) {
   requireThat(same(Object.keys(files).sort(), [...entries.map(e => e.name), 'manifest.json'].sort()), 'Package file set differs from manifest.');
   for (const e of entries) requireThat(files[e.name] instanceof Uint8Array && files[e.name].byteLength === e.byteSize && digest(files[e.name]) === e.sha256, `Release bytes do not match manifest: ${e.name}.`);
   const config = json(files['config.json']);
+  if(builtin||(manifest.kind==='builtin-runtime-release'&&manifest.completeRelease===true))assertManagedIntegrationContents(files,config,manifest);
   if (files[DEALS_PLAN]) {
     let plan;
     try { plan = json(files[DEALS_PLAN]); } catch { plan = null; }
