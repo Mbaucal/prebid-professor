@@ -4,6 +4,7 @@ const profiles = Object.freeze([
   Object.freeze({id: 'ad-runtime-3.34.1', version: '3.34.1', kitVersion: 2, demand: 'gam'}),
   Object.freeze({id: 'ad-runtime-3.35.0', version: '3.35.0', kitVersion: 2, demand: 'full'}),
   Object.freeze({id: 'ad-runtime-3.35.1', version: '3.35.1', kitVersion: 2, demand: 'full'}),
+  Object.freeze({id: 'ad-runtime-3.35.2', version: '3.35.2', kitVersion: 2, demand: 'full'}),
 ]);
 export const INTEGRATION_KIT_FORMATS = Object.freeze(['html', 'react', 'both']);
 export function normalizeIntegrationKitFormat(value) {

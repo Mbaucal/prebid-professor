@@ -1,3 +1,4 @@
+import {prepareRuntime3352} from './prepare-runtime3352.mjs';
 import {prepareRuntime3351} from './prepare-runtime3351.mjs';
 import {prepareRuntime335} from './prepare-runtime335.mjs';
 import {prepareRuntime334} from './prepare-runtime334.mjs';
@@ -140,6 +141,7 @@ export async function prepareBuiltinRuntime(root = ROOT) {
   await prepareRuntime3341(root);
   await prepareRuntime335(root);
   await prepareRuntime3351(root);
+  await prepareRuntime3352(root);
   await prepareTestPageClient(root);
   await prepareReactTestPage(root);
   // Source text the Worker entries install; see worker/runtime-canonical/functions.mjs.

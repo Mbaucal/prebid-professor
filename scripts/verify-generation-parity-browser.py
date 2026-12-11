@@ -35,14 +35,15 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
-for suffix in ['3350', '3351']:
-    tail = '' if suffix == '3350' else '-3351'
+for suffix in ['3350', '3351', '3352']:
+    tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
     parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
 args = parser.parse_args()
 output = args.output
-FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351'}
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352'}
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
+NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
 def required_cases(path):
     for node in ast.parse(path.read_text()).body:
@@ -55,6 +56,18 @@ def require_case_matrix(receipt, names):
     rows = receipt['cases']
     assert rows and all(row['passed'] is True for row in rows), 'Native/special case failed or absent'
     assert len(rows) == len(expected) and {(row['case'], row['program']) for row in rows} == expected, 'Incomplete or duplicated readable/minified native matrix'
+
+def require_native_cmp_delay(receipt):
+    rows = [row for row in receipt['cases'] if row['case'] == NATIVE_CMP_DELAY_CASE]
+    assert len(rows) == 2 and {row['program'] for row in rows} == {'ads.js', 'ads.min.js'}, 'Missing readable/minified native GPT/CMP delay proof'
+    for row in rows:
+        assert row['passed'] is True
+        early, late = row['whileNativeCmpPending'], row['afterNativeCmp']
+        assert any(call['native'] is True and call['cmd'] != 'ping' and call['callbackAt'] is None for call in early['cmpCalls']), 'Native GPT did not actually wait on the delayed CMP callback'
+        assert len(early['requests']) == len(early['calls']) == 1, 'Initial native submission was repeated while GPT awaited CMP'
+        assert len(late['requests']) == len(late['calls']) == len(row['gam']) == 1, 'Native GPT/CMP delay did not retain exactly one auction, submission and wire request'
+        assert sum(event['type'] == 'slotRequested' for event in late['events']) == 1
+        assert row['firstMarkers'] == [['first']], 'The single delayed request did not retain its first-page marker'
 
 def qualify_full_handoffs():
     report = json.loads((output / 'browser-results.json').read_text())
@@ -77,6 +90,19 @@ def qualify_full_handoffs():
         assert native['candidateSource']['codeSha256'] == native['registration']['descriptor']['codeSha256'] == native['registration']['release']['codeSha256'] == native['registeredAfter']['codeSha256'] == digest
         assert native['prebidSha256'] == NATIVE_SHA256
         native_cases = required_cases(root / 'scripts/verify-managed-monetization-qa.py')
+        assert NATIVE_CMP_DELAY_CASE in native_cases, 'The native verifier lacks the mandatory GPT/CMP delay case'
+        controls = native['regressionControls']
+        historical_sources = {'3.35.0': 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c',
+                              '3.35.1': 'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
+        if version in historical_sources:
+            assert digest == historical_sources[version], 'Known controls require the exact frozen historical source'
+            assert native['fullAcceptance'] is False
+            assert controls == [{'case': NATIVE_CMP_DELAY_CASE, 'runtimeVersion': version, 'sourceSha256': digest,
+                                 'executed': False, 'passed': False, 'fullAcceptance': False,
+                                 'reason': 'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'}]
+            native_cases.remove(NATIVE_CMP_DELAY_CASE)
+        else:
+            assert version == '3.35.2' and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
         omitted = native.get('notApplicableCases', [])
         if version == '3.35.0':
             assert digest == 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c'
@@ -85,15 +111,21 @@ def qualify_full_handoffs():
         else:
             assert omitted == []
         require_case_matrix(native, native_cases)
+        if version == '3.35.2':
+            require_native_cmp_delay(native)
         assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
         assert special['qualification'] == 'registered-runtime' and special['version'] == version
         assert special['registeredSourceSha256'] == special['source']['codeSha256'] == digest
         special_native = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc' if version == '3.35.0' else NATIVE_SHA256
         assert special['prebidBuild']['sha256'] == special_native
         require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
-        receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']), 'qualified': True})
+        receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']),
+                         'baselineControlsVerified': bool(controls), 'regressionControls': controls,
+                         'qualified': native['fullAcceptance'], 'fullAcceptance': native['fullAcceptance']})
     report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
-    report['fullyQualified'] = True
+    report['fullyQualified'] = all(row['qualified'] for row in receipts)
+    report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts if row['qualified']]
+    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.2']
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
     print(json.dumps(report['fullQualification'], indent=1))
 
