@@ -51,6 +51,7 @@ export function createAdLifecycle(win, config, engine) {
     if(list.length>30){for(var start=0;start<list.length;start+=30)send(list.slice(start,start+30),automatic,preloaded);return;}
     list=list.filter(function(record){return alive(record)&&record.slot&&!record.pending;});if(!list.length)return;
     var token=capture(list.map(function(record){return record.id;}));if(!valid(token)||!engine.consent().ready)return;
+    engine.signals(token.page.keywords);if(!valid(token))return;
     list.forEach(function(record){record.pending=true;record.pendingToken=token;record.lastDwell=null;});
     engine.request(list.map(function(record){return record.slot;}),token,automatic,function(sent){
       if(!valid(token))totals.staleCallbacks++;
