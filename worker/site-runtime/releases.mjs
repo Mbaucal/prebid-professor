@@ -13,13 +13,13 @@ import { siteSetupState } from './setup-state.mjs';
 import { artifactResponseHeaders } from '../artifact-response-headers.ts';
 import { refreshSummary } from './refresh-summary.mjs';
 import { assertPinnedRuntime } from '../runtime/version-pin.mjs';
-import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
+import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegrationKitFormat,managedPackageInventory} from '../../shared/integration-kit/profiles.mjs';
 import {assertManagedPackagePin} from '../managed-display-package.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const ID=/^builtin-release-[a-f0-9]{64}$/;
-const hasDealsPlan=runtime=>[['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.32.0','3.32.0'],['ad-runtime-3.31.0','3.31.0'],['ad-runtime-3.30.0','3.30.0'],['tessera-3.29.0','3.29.0'],['tessera-3.28.0','3.28.0'],['tessera-3.27.0','3.27.0'],['tessera-3.26.0','3.26.0'],['tessera-3.25.1','3.25.1'],['tessera-3.25.0','3.25.0'],['tessera-3.24.0','3.24.0'],['tessera-3.22.2','3.22.2'],['tessera-3.23.0','3.23.0'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1'],['tessera-3.19.0','3.19.0'],['tessera-3.18.0','3.18.0'],['tessera-3.17.0','3.17.0'],['tessera-3.16.2','3.16.2'],['tessera-3.16.1','3.16.1'],['tessera-3.16.0','3.16.0'],['tessera-revenue-preview-1','3.16.0-revenue.preview.1'],['tessera-revenue-preview-2','3.16.0-revenue.preview.2'],['tessera-revenue-preview-3','3.16.0-revenue.preview.3']].some(([id,version])=>runtime?.runtimeId===id&&runtime?.runtimeVersion===version)&&runtime?.capabilities?.includes('prebid-deals');
+const hasDealsPlan=runtime=>[['ad-runtime-3.35.0','3.35.0'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.32.0','3.32.0'],['ad-runtime-3.31.0','3.31.0'],['ad-runtime-3.30.0','3.30.0'],['tessera-3.29.0','3.29.0'],['tessera-3.28.0','3.28.0'],['tessera-3.27.0','3.27.0'],['tessera-3.26.0','3.26.0'],['tessera-3.25.1','3.25.1'],['tessera-3.25.0','3.25.0'],['tessera-3.24.0','3.24.0'],['tessera-3.22.2','3.22.2'],['tessera-3.23.0','3.23.0'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1'],['tessera-3.19.0','3.19.0'],['tessera-3.18.0','3.18.0'],['tessera-3.17.0','3.17.0'],['tessera-3.16.2','3.16.2'],['tessera-3.16.1','3.16.1'],['tessera-3.16.0','3.16.0'],['tessera-revenue-preview-1','3.16.0-revenue.preview.1'],['tessera-revenue-preview-2','3.16.0-revenue.preview.2'],['tessera-revenue-preview-3','3.16.0-revenue.preview.3']].some(([id,version])=>runtime?.runtimeId===id&&runtime?.runtimeVersion===version)&&runtime?.capabilities?.includes('prebid-deals');
 const check=(ok,message,status=409)=>{if(!ok)throw Object.assign(new Error(message),{status});};
 const db=env=>env.DB.withSession('first-primary');
 const snapshot=(env,site)=>readPreviewSnapshot(db(env),site,{includePrebid:true});
@@ -72,7 +72,7 @@ async function build(env,site,revision,stamp,testOnly,integrationKitFormat){
   const config=JSON.parse(generationSnapshot.config.config_json);
   config.runtimeControls={...config.runtimeControls,integrationKitFormat:format};
   generationSnapshot.config.config_json=JSON.stringify(config);
- }else check(integrationKitFormat===undefined,'HTML/React integration kits require the explicitly selected managed display script 3.34.0.',422);
+ }else check(integrationKitFormat===undefined,'HTML/React integration kits require an explicitly selected managed integration script.',422);
  const candidate=await buildArtifactCandidate({snapshot:generationSnapshot,pin:selected.pin,prebid:selected.prebid,takeOver:takeOverForBuild(saved),buildTimestamp:stamp,countryTarget:testOnly?'test':'main'});
  check(await digest(await snapshot(env,site))===revision,'Settings changed during generation. Generate again.');
  await describeCandidate(site,candidate);
@@ -154,8 +154,8 @@ export async function readPackage(env,site,id,{testOnly=false,requestedFile=null
   assertManagedPackagePin(m.runtime);
   check(typeof m.integrationKitFormat==='string','Managed integration format is missing.');
   integrationFiles=expectedIntegrationKitFiles(m.integrationKitFormat);
-  const expected=['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css','gam-reporting.json',...integrationFiles].sort();
-  check(JSON.stringify(Object.keys(m.files).sort())===JSON.stringify(expected)&&m.prebidBuild===null,'Managed release file set differs.');
+  const expected=managedPackageInventory(m.runtime,m.integrationKitFormat,{includeManifest:false,prebidEnabled:Boolean(m.prebidBuild)});
+  check(JSON.stringify(Object.keys(m.files).sort())===JSON.stringify(expected),'Managed release file set differs.');
   check(m.files['config.json']?.sha256===m.configHash,'Managed configuration identity differs.');
  }
  check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css'].every(n=>Object.hasOwn(m.files,n))&&Object.hasOwn(m.files,'prebid.js')===Boolean(m.prebidBuild),'Release file set differs.');
@@ -180,7 +180,7 @@ export async function packageAssetResponse(request,env,site,id,name){
   const files=Object.entries(p.manifest.files).map(([name,e])=>({name,byteSize:e.byteSize,sha256:e.sha256}));
   files.push({name:'manifest.json',byteSize:p.files['manifest.json'].length,sha256:await sha256(p.files['manifest.json'])});
   files.sort((a,b)=>a.name.localeCompare(b.name,'en'));
-  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat}:{})}});
+  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat,prebidBuild:p.manifest.prebidBuild}:{})}});
  }catch(e){return json({error:e.message},e.status??422);}
 }
 export async function packageDownload(env,site,id,options){const p=await readPackage(env,site,id,options);return new Response(zip(p.files),{headers:{'content-type':'application/zip','cache-control':'private, no-store','content-disposition':`attachment; filename="${id}.zip"`}});}
