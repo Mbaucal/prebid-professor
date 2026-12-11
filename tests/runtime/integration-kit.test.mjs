@@ -4,7 +4,7 @@ import {mkdirSync, writeFileSync} from 'node:fs';
 import {resolve, dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
-import {adRuntimeLoaderSource, buildIntegrationKit, isManagedIntegrationRuntime, normalizeIntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
+import {adRuntimeLoaderSource, buildIntegrationKit, expectedIntegrationKitFiles, isManagedIntegrationRuntime, normalizeIntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
 
 const text = bytes => new TextDecoder().decode(bytes);
 const loader = await import('data:text/javascript;base64,' + Buffer.from(adRuntimeLoaderSource).toString('base64'));
@@ -32,12 +32,15 @@ test('HTML, React and both produce deterministic selected examples without chang
   assert.deepEqual(buildIntegrationKit({...sample, format: 'both'}), both);
   assert.deepEqual(sample.units, [{id: 'Billboard'}, {id: 'P1'}]);
   for (const [format, files] of [['html', html], ['react', react], ['both', both]]) {
+    assert.deepEqual(Object.keys(files).sort(), expectedIntegrationKitFiles(format));
     const manifest = JSON.parse(text(files['integration/manifest.json']));
     assert.equal(manifest.format, format);
     assert.deepEqual(manifest.positions, ['Billboard', 'P1']);
     assert.deepEqual(manifest.files, Object.keys(files).filter(name => name !== 'integration/manifest.json').sort());
     for (const bytes of Object.values(files)) assert.doesNotMatch(text(bytes), /tessera|Member\s*[:=]|localStorage|sessionStorage/i);
   }
+  const mutated = expectedIntegrationKitFiles('react'); mutated.push('../unexpected.js');
+  assert(!expectedIntegrationKitFiles('react').includes('../unexpected.js'));
 });
 
 test('examples preserve configured IDs and escape HTML and inline JavaScript boundaries', () => {
