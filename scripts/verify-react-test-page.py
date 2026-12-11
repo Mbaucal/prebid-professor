@@ -70,7 +70,7 @@ with sync_playwright() as p:
    assert report(page)['syntheticSDK'] is True
    assert report(page)['nativeTransportVerified'] is False
    assert len(report(page)['prebidAsset']['sha256'])==64
-   assert report(page)['requests'][0]['slots'][0]['targeting']['aq_bid_origin']==['fresh']
+   assert report(page)['requests'][0]['slots'][0]['targeting']['aq_bid_origin']==['fresh'],json.dumps({'requests':report(page)['requests'][:4],'auctions':report(page)['auctions'][:4],'events':report(page)['events'][-20:]})
    assert page.locator('script[type="application/x-ad-preview-archive"][data-archived-sdk-mapping="synthetic-sdk"]').count()==1
    page.get_by_label('Auction response delay (ms)',exact=True).fill('1500')
    before=len(report(page)['auctions'])
