@@ -28,7 +28,7 @@ const pinOf = version => runtimes.find(r => r.version === version).pin;
 test('only exact registered earlier builds carry notices; the registry is read, never changed', () => {
   const before = JSON.stringify(runtimeReleaseHistory);
   const noticed = runtimeReleaseHistory.filter(r => runtimeNotice({runtimeVersion: r.version, runtimeSha256: r.codeSha256}));
-  assert.deepEqual(noticed.map(r => r.version), ['3.34.0','3.25.0','3.24.0','3.23.0','3.22.0']);
+  assert.deepEqual(noticed.map(r => r.version), ['3.35.0','3.34.0','3.25.0','3.24.0','3.23.0','3.22.0']);
   const notice = runtimeNotice(pinOf('3.22.0'));
   assert.equal(notice.runtimeSha256, record.codeSha256);
   assert.equal(record.channel, 'stable', '3.22.0 stays a stable, savable choice without preview opt-in');
@@ -48,7 +48,7 @@ test('Script setup labels: 3.22.0 gets the short suffix, order and every other l
   assert.deepEqual(['3.22.1', '3.22.0', '3.21.2'].map(version => labels[index(version)]), ['3.22.1 · Preview', '3.22.0' + SUFFIX, '3.21.2']);
   assert.deepEqual(labels.filter(label => label.includes(SUFFIX)), ['3.22.0' + SUFFIX]);
   assert.equal(SUFFIX.split(' · ')[1], 'No 3.21.1+ fixes', 'Verifiers split labels on the existing separator');
-  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0','3.25.0','3.34.0'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
+  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0','3.25.0','3.34.0','3.35.0'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
   assert.equal(runtimeNoticeSuffix(pinOf('3.23.0')),' · Earlier bid cache');
 });
 

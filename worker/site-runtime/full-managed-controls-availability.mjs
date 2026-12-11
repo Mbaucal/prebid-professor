@@ -22,13 +22,14 @@ export async function bidViewabilityAvailability(env, siteId, config, {savedConf
   if (saved.validationIssue) return unavailable(`Saved bid viewability settings need review. ${saved.validationIssue}`);
   const selection = record(config?.builtinRuntimeSelection) ? config.builtinRuntimeSelection : {};
   const pin = selection.runtime;
+  const version = ['3.35.0','3.35.1'].find(value => pin?.runtimeId === 'ad-runtime-' + value && pin.runtimeVersion === value);
   let descriptor;
   try {
     descriptor = runtimeCatalog.find(row => row.id === pin?.runtimeId && row.version === pin?.runtimeVersion);
-    if (descriptor?.id !== 'ad-runtime-3.35.0' || descriptor.version !== '3.35.0') throw new Error('unsupported');
+    if (!version || descriptor?.id !== 'ad-runtime-' + version || descriptor.version !== version) throw new Error('unsupported');
     assertPinnedRuntime(pin, descriptor, {configSchemaVersion: 1, capabilities: ['bid-viewability']});
   } catch {
-    return unavailable('Choose and save script 3.35.0 in Script setup before enabling bid viewability feedback.');
+    return unavailable('Choose and save script ' + (version || '3.35.0 or 3.35.1') + ' in Script setup before enabling bid viewability feedback.');
   }
   if (config.enablePrebid !== true) return unavailable('Enable Prebid before enabling bid viewability feedback.');
   const selected = selection.prebid;

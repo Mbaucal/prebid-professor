@@ -1,15 +1,24 @@
 // Mutable readiness proof uses the exact selected full runtime input and requirements.
 import {normalizeDynamicFloors} from '../../shared/dynamic-floors/settings.mjs';
 import {sha256} from '../runtime/prebid-artifact-check-v2.mjs';
-import {previewInput} from '../runtime-335/snapshot.mjs';
-import {prebidRequirements} from '../runtime-335/prebid-requirements.mjs';
+import {previewInput as input335} from '../runtime-335/snapshot.mjs';
+import {prebidRequirements as requirements335} from '../runtime-335/prebid-requirements.mjs';
+import {previewInput as input3351} from '../runtime-3351/snapshot.mjs';
+import {prebidRequirements as requirements3351} from '../runtime-3351/prebid-requirements.mjs';
 import {normalizeBidViewability} from '../../shared/bid-viewability/settings.mjs';
 import {inspectManagedViewabilityBuild as inspectViewabilityBuild} from '../../shared/bid-viewability/managed-build-proof.mjs';
 
+function profile(runtime){
+  if(runtime?.id==='ad-runtime-3.35.0'&&runtime.version==='3.35.0')return{previewInput:input335,prebidRequirements:requirements335};
+  if(runtime?.id==='ad-runtime-3.35.1'&&runtime.version==='3.35.1')return{previewInput:input3351,prebidRequirements:requirements3351};
+  return null;
+}
+
 /** Server-owned fresh snapshot and checked pin only; never writes settings or stored artifacts. */
 export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPin}) {
-  if (runtime?.id !== 'ad-runtime-3.35.0' || runtime.version !== '3.35.0' || !runtime.capabilities?.includes('bid-viewability')) {
-    return {compatible: false, reason: 'Choose and save script 3.35.0 before enabling feedback.'};
+  const selected=profile(runtime);
+  if (!selected || !runtime.capabilities?.includes('bid-viewability')) {
+    return {compatible: false, reason: 'Choose and save script 3.35.0 or 3.35.1 before enabling feedback.'};
   }
   const proof = await inspectViewabilityBuild(bytes, prebidPin);
   if (!proof.supported) return {compatible: false, reason: proof.reason};
@@ -19,8 +28,8 @@ export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPi
     const settings = normalizeBidViewability(config.runtimeControls?.bidViewability);
     config.runtimeControls = {...config.runtimeControls, bidViewability: {...settings, enabled: true}};
     copy.config.config_json = JSON.stringify(config);
-    const input = previewInput(copy, runtime, '20000101_000000');
-    const requirements = prebidRequirements(input, config, prebidPin?.version);
+    const input = selected.previewInput(copy, runtime, '20000101_000000');
+    const requirements = selected.prebidRequirements(input, config, prebidPin?.version);
     if (requirements.issues.length) return {compatible: false, reason: 'Review the site Prebid settings before enabling feedback.'};
     const installed = Array.isArray(prebidPin?.modules) ? prebidPin.modules : [];
     const missing = requirements.modules.filter(name => !installed.includes(name));
@@ -33,7 +42,8 @@ export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPi
 
 /** Checked artifact and fresh saved requirements; never fetches a model or writes a site. */
 export async function inspectDynamicFloorsSite(snapshot, bytes, {runtime, prebidPin}) {
-  if(runtime?.id!=='ad-runtime-3.35.0'||runtime.version!=='3.35.0'||!runtime.capabilities?.includes('dynamic-price-floors'))return {compatible:false,reason:'Choose and save script 3.35.0 before enabling a dynamic floor model.'};
+  const selected=profile(runtime);
+  if(!selected||!runtime.capabilities?.includes('dynamic-price-floors'))return {compatible:false,reason:'Choose and save script 3.35.0 or 3.35.1 before enabling a dynamic floor model.'};
   if(!['11.11.0','11.34.0'].includes(prebidPin?.version))return {compatible:false,reason:'Select a checked Prebid 11.11.0 or 11.34.0 build.'};
   try {
     const content=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
@@ -44,8 +54,8 @@ export async function inspectDynamicFloorsSite(snapshot, bytes, {runtime, prebid
     // activation validates the operator's real URL before any settings write.
     config.runtimeControls={...config.runtimeControls,dynamicFloors:{...saved,endpoint:saved.endpoint||'https://floor-model.example.invalid/model.json',enabled:true}};
     copy.config.config_json=JSON.stringify(config);
-    const input=previewInput(copy,runtime,'20000101_000000');
-    const requirements=prebidRequirements(input,config,prebidPin.version);
+    const input=selected.previewInput(copy,runtime,'20000101_000000');
+    const requirements=selected.prebidRequirements(input,config,prebidPin.version);
     if(requirements.issues.length)return {compatible:false,reason:requirements.issues.map(row=>row.message).join(' ')};
     const installed=Array.isArray(prebidPin.modules)?prebidPin.modules:[];
     const missing=requirements.modules.filter(name=>!installed.includes(name));

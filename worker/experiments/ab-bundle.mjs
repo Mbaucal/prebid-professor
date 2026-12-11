@@ -3,7 +3,8 @@ import {parse} from 'acorn';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 import {describeCandidate} from '../runtime/draft-release-store.mjs';
 import {assertManagedIntegrationContents} from '../managed-display-package.mjs';
-import {expectedIntegrationKitFiles} from '../../shared/integration-kit/profiles.mjs';
+import {expectedIntegrationKitFiles,integrationRuntimeProfile} from '../../shared/integration-kit/profiles.mjs';
+const fullManagedRuntime=pin=>integrationRuntimeProfile(pin)?.demand==='full';
 import {PAGES_HEADERS} from '../../shared/pages/headers.mjs';
 import * as legacyLoader from './ab-loader-1.0.1.mjs';
 import * as previousLoader from './ab-loader-1.0.2.mjs';
@@ -120,7 +121,7 @@ async function savedVersion(pkg,side){
     const names=Object.keys(files).filter(n=>n!=='manifest.json').sort();
     if(manifest.kind!=='builtin-runtime-release'||manifest.releaseId!==id||!record(manifest.files)||!same(names,Object.keys(manifest.files).sort()))refuse('package-unverified',unverified,'packages');
     for(const name of names)if(!(files[name] instanceof Uint8Array)||await sha256(files[name])!==manifest.files[name]?.sha256)refuse('package-unverified',unverified,'packages');
-    if(manifest.runtime.runtimeId==='ad-runtime-3.35.0'&&manifest.runtime.runtimeVersion==='3.35.0'){
+    if(fullManagedRuntime(manifest.runtime)){
       try{assertManagedIntegrationContents(files,config,manifest);}catch{refuse('package-unverified',unverified,'packages');}
     }
   }
@@ -139,7 +140,7 @@ async function compatibilityChecks(site,A,B,loaderVersion){
     if(loaderVersion!=='1.3.0')refuse('original-loader-required','Original scripts require the single-attempt original-script loader.','startup');
     return [...checks,{check:'original-source-hashes',result:'verified'},{check:'original-pair',result:A.original.pair},{check:'startup',result:'single-attempt-no-fallback'}];
   }
-  const fullManaged=v=>v.runtime.runtimeId==='ad-runtime-3.35.0'&&v.runtime.runtimeVersion==='3.35.0';
+  const fullManaged=v=>fullManagedRuntime(v.runtime);
   if(fullManaged(A)!==fullManaged(B))refuse('integration-protocol-differs','Choose two full managed versions for a React/HTML lifecycle test, or two compatible earlier scripts. The two integration protocols cannot share one installation.','integration');
   if(fullManaged(A)){
     if(A.config.integrationKitFormat!==B.config.integrationKitFormat||!same(A.config.managedDisplay?.units?.map(unit=>unit.id),B.config.managedDisplay?.units?.map(unit=>unit.id)))refuse('integration-layout-differs','Generate both managed versions with the same integration format and configured positions before preparing the A/B package.','integration');
@@ -315,13 +316,13 @@ const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-outp
   v.runtime.runtimeId==='ad-runtime-3.31.0'&&v.runtime.runtimeVersion==='3.31.0'&&v.runtime.capabilities?.includes('bid-viewability')||
   v.runtime.runtimeId==='ad-runtime-3.32.0'&&v.runtime.runtimeVersion==='3.32.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')||
   v.runtime.runtimeId==='ad-runtime-3.33.0'&&v.runtime.runtimeVersion==='3.33.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')&&v.runtime.capabilities?.includes('keyword-prebid-gate')||
-  v.runtime.runtimeId==='ad-runtime-3.35.0'&&v.runtime.runtimeVersion==='3.35.0'&&['managed-display','keyword-gam-control','bid-viewability','dynamic-price-floors','keyword-prebid-gate'].every(capability=>v.runtime.capabilities?.includes(capability)));
+  fullManagedRuntime(v.runtime)&&['managed-display','keyword-gam-control','bid-viewability','dynamic-price-floors','keyword-prebid-gate'].every(capability=>v.runtime.capabilities?.includes(capability)));
 function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   // Mixed original/generated sources belong to the source compatibility gate,
   // before comparing the generated arm's public runtime format.
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   const a=neutralVersion(A),b=neutralVersion(B);
-  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.35.0')?'3.35.0':neutralVersions.includes('3.33.0')?'3.33.0':neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
+  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.35.1')?'3.35.1':neutralVersions.includes('3.35.0')?'3.35.0':neutralVersions.includes('3.33.0')?'3.33.0':neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){
     if(pageCounting!==undefined)refuse('neutral-counting-unavailable',`Script ${versionLabel} currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.`,'pageCounting');
@@ -329,7 +330,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
     if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required',`Generate the A/B package with the matching neutral loader for both script ${versionLabel} versions.`,'startup');
     return neutralLoader.AB_LOADER_VERSION;
   }
-  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0, 3.32.0, 3.33.0 or 3.35.0.','startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0, 3.32.0, 3.33.0, 3.35.0 or 3.35.1.','startup');
   return loaderVersion??(pageCounting===undefined&&reportingKey==='VersionId'?versionLoader.AB_LOADER_VERSION:undefined);
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.
@@ -388,7 +389,7 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
   if(A.files['prebid.js'])files['prebid.js']=A.files['prebid.js'].slice();
   // For A/A both arms name the same path, so the bundle holds one arm file.
   for(const v of [A,B])files[`r/${v.id}/ads.js`]=v.files['ads.min.js'].slice();
-  if(A.runtime.runtimeId==='ad-runtime-3.35.0'&&A.runtime.runtimeVersion==='3.35.0'){
+  if(fullManagedRuntime(A.runtime)){
     for(const path of [...expectedIntegrationKitFiles(A.config.integrationKitFormat),'implementation.html','min-height.css','sticky.css'])files[path]=A.files[path].slice();
     files['README.txt']=encode.encode('Managed HTML / React A/B package\n\nThe root ads.js is the A/B loader. Use the included saved integration examples with that root URL; they wait for the one selected arm to expose its lifecycle API. Keep the publisher CMP and account/business signal connection.\nOne arm is assigned per document; React navigation does not assign a new arm or reset aq_page_request. No paid page counter is included.\nThe original scripts, SDK and integration bytes are preserved. The synthetic React test page and the real publisher staging acceptance are separate checks.\n');
   }

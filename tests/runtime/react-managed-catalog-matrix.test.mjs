@@ -17,10 +17,11 @@ function snapshot(prebid){
 }
 
 test('the corrected GAM profile retains its scoped capabilities while full React preserves every 3.33 capability',()=>{
-  const old=exact('3.34.0'),gam=exact('3.34.1'),base=exact('3.33.0'),full=exact('3.35.0');
+  const old=exact('3.34.0'),gam=exact('3.34.1'),base=exact('3.33.0'),full=exact('3.35.0'),patch=exact('3.35.1');
+  assert.deepEqual(patch.capabilities,full.capabilities,'The patch must retain every full managed capability.');
   assert.deepEqual(gam.capabilities,old.capabilities,'A lifecycle correction must not silently promise Prebid or special formats.');
   for(const capability of base.capabilities)assert(full.capabilities.includes(capability),'Full React lost '+capability);
-  for(const runtime of [gam,full]){
+  for(const runtime of [gam,full,patch]){
     assert.equal(runtime.channel,'preview');
     for(const capability of ['managed-display','keyword-gam-control'])assert(runtime.capabilities.includes(capability),runtime.version+' '+capability);
     assert.notEqual(runtimeDescriptor,runtime,'New profiles must never change the default selection.');
@@ -31,10 +32,10 @@ test('the corrected GAM profile retains its scoped capabilities while full React
   }
 });
 
-test('full React accepts the existing Prebid cache and keyword gate without changing saved partner intent',()=>{
+for(const version of ['3.35.0','3.35.1'])test(version+' full React accepts existing Prebid cache and keyword gate without changing saved partner intent',()=>{
   const saved=snapshot(true),before=structuredClone(saved);
-  const input=previewInput(saved,exact('3.35.0'),at);
-  assert.equal(input.core.generatorProfileId,'ad-runtime-3.35.0');
+  const input=previewInput(saved,exact(version),at);
+  assert.equal(input.core.generatorProfileId,'ad-runtime-'+version);
   assert.equal(input.options.enablePrebid,true);
   assert.equal(input.bidCache.defaultEnabled,true);
   assert.deepEqual(input.keywordGate,{enabled:true,key:'ad_mode',values:['promo'],pauseRefresh:true});

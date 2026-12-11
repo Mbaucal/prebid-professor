@@ -2,7 +2,7 @@
 
 Observational call-through wrappers record native calls. No consent, demand,
 render or auction callback is replaced, and no HTTP request passes through.
-This is an unregistered candidate qualification, never a revenue claim.
+Source registration and exact runtime hashes are recorded explicitly; no revenue claim.
 """
 import argparse,gzip,hashlib,json,traceback,subprocess
 from datetime import datetime,timezone,timedelta
@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','route-context','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-cache','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','promo-operation-cleanup','route-context','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-cache','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
@@ -72,7 +72,7 @@ def filled_response(ids,ad_id=None):
  return '\n'.join(lines)+'\n'
 
 def run(browser,folder,manifest,case,program):
- variant='route-context'if case=='route-context'else'cache-two'if case=='completed-cache-slot-boundary'else'accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')or case=='late-valid-native-render'else'schedule'if case=='refresh-schedule'else'cache-on'
+ variant='promo-operations'if case=='promo-operation-cleanup'else'route-context'if case=='route-context'else'cache-two'if case=='completed-cache-slot-boundary'else'accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')or case=='late-valid-native-render'else'schedule'if case=='refresh-schedule'else'cache-on'
  meta=next(row for row in manifest['packages']if row['variant']==variant and row['program']==program)
  row={'case':case,'program':program,'variant':variant,'checks':[],'wire':[],'gam':[],'model':[],'trackers':[],'countryRequests':[],'blocked':[],'errors':[],'passed':False,'productionReady':False}
  context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block',timezone_id='UTC');page=context.new_page();page.on('pageerror',lambda error:row['errors'].append(str(error)))
@@ -126,7 +126,7 @@ def run(browser,folder,manifest,case,program):
    for pending,source in held_variant:pending.fulfill(content_type='application/javascript',body=source)
    held_variant.clear()
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
-  if case not in ['react-ab-readiness','route-context']:page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case in ['feedback-late-view','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view'])
+  if case not in ['react-ab-readiness','route-context']:page.evaluate('({late,promo})=>{window.__page=promo?adRuntime.beginPage({key:"promo",keywords:{route_name:"A",control_mode:"promo"},signalsReady:true}):fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',{'late':case in ['feedback-late-view','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view'],'promo':case=='promo-operation-cleanup'})
   if case in ['feedback-sibling','completed-cache-slot-boundary']:page.evaluate('(late)=>{window.__sibling=fixture.register(__page,"P2",late?1400:null)}',case=='feedback-sibling')
   if case=='route-context':
    until(page,'window.__AD_GEO?.getSnapshot().status==="known"');page.evaluate('googletag.setConfig({targeting:{foreign_key:["preserved"]}})');contexts=[]
@@ -167,7 +167,13 @@ def run(browser,folder,manifest,case,program):
    else:check(row,'replacement sends exactly once with its own fresh bid',len(row['gam'])==1 and row['gam'][0]['phase']=='replacement'and any(values.get('hb_pb')==['1.00']for values in row['gam'][0]['slots'].values()))
   else:
    until(page,'fixture.requests.length>=1');advance(page,1500)
-   if case=='saved-accounts':
+   if case=='promo-operation-cleanup':
+    samples=[]
+    for step in range(6):
+     if step:advance(page,31000)
+     until(page,'fixture.requests.length>='+str(step+1));advance(page,300);current=page.evaluate('fixture.snapshot()');resources=current['readiness']['resources'];samples.append({'request':step+1,'pendingOperations':resources.get('pendingOperations')});check(row,'completed promo opportunity releases its managed operation '+str(step+1),resources.get('pendingOperations')==0)
+    row['operationSamples']=samples;check(row,'promo refresh performs GAM-only opportunities without any Prebid auction',len(row['gam'])==6 and not page.evaluate('fixture.calls')and all(gam['page'].get('control_mode')==['promo']and not any(key.startswith('hb_')for values in gam['slots'].values()for key in values)for gam in row['gam']));page.evaluate('adRuntime.disposePage(__page);__slot.element.remove()');advance(page,300);check(row,'page cancellation leaves no queued managed operation',page.evaluate('fixture.snapshot().readiness.resources.pendingOperations')==0)
+   elif case=='saved-accounts':
     state=page.evaluate('fixture.snapshot()');check(row,'saved base and alias bidder codes survive the actual native auction',{bid['bidder']for bid in state['native']}=={'openx','pubmatic','pm_secondary'})
     check(row,'exact saved PubMatic account IDs survive native base and alias requests',any(bid['bidder']=='pubmatic'and str(bid['params'].get('publisherId'))=='20002'and bid['params'].get('adSlot')=='30003@300x250'for bid in state['native'])and any(bid['bidder']=='pm_secondary'and str(bid['params'].get('publisherId'))=='20004'and bid['params'].get('adSlot')=='40005@300x250'for bid in state['native']))
     check(row,'saved OpenX account ID survives the native request',any(wire['bidder']=='openx'and any(str(imp.get('tagid'))=='10001'for imp in wire['body']['imp'])for wire in row['wire']))
@@ -251,9 +257,9 @@ def run(browser,folder,manifest,case,program):
  return row
 
 def assert_registered_head(manifest):
- root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
- script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const{runtime335Source}=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime335.mjs')));console.log(JSON.stringify(await runtime335Source(root)));"
- actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root)],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
+ assert manifest.get('runtimeSuffix','335')in ['335','3351'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const m=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime'+process.argv[2]+'.mjs')));console.log(JSON.stringify(await m['runtime'+process.argv[2]+'Source'](root)));"
+ actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
@@ -265,11 +271,13 @@ def main():
  if 'react-ab-readiness'in args.cases.split(','):
   ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
- report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[]}
+ report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
   for case in args.cases.split(','):
    assert case in CASES
+   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')!='3.35.1':
+    report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
   browser.close()

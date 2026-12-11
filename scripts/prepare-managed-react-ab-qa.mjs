@@ -27,7 +27,7 @@ await put('entry.tsx',entry);
 const built=await build({stdin:{contents:entry,resolveDir:out,sourcefile:'entry.tsx',loader:'tsx'},write:false,bundle:true,platform:'browser',format:'iife',jsx:'automatic',nodePaths:[resolve(root,'node_modules')],define:{'process.env.NODE_ENV':'"development"'},logLevel:'silent'});await put('react-client.js',built.outputFiles[0].contents);
 for(const program of ['ads.js','ads.min.js']){
  const prefix=program==='ads.js'?'readable':'minified';
- const arm=async(side,variant)=>{const source=await readFile(resolve(folder,variant,program)),path='r/qa-'+side.toLowerCase()+'/ads.js';await put(prefix+'/'+path,source);return{release:'qa-'+side.toLowerCase(),name:side,runtimeVersion:'3.35.0',path,sha256:sha(source),integrity:'sha384-'+createHash('sha384').update(source).digest('base64')};};
+ const arm=async(side,variant)=>{const source=await readFile(resolve(folder,variant,program)),path='r/qa-'+side.toLowerCase()+'/ads.js';await put(prefix+'/'+path,source);return{release:'qa-'+side.toLowerCase(),name:side,runtimeVersion:manifest.runtimeVersion??'3.35.0',path,sha256:sha(source),integrity:'sha384-'+createHash('sha384').update(source).digest('base64')};};
  const config={schema:AB_LOADER_CONFIG_SCHEMA,id:'abx-'+'e'.repeat(64),site:'managed-monetization-qa',testId:'managed_native_335',name:'Independent native React cache comparison',trafficBPercent:100,arms:{A:await arm('A','cache-off'),B:await arm('B','cache-on')},loader:{version:AB_LOADER_VERSION,sha256:registry[AB_LOADER_VERSION].sha256}};
  await put(prefix+'/ads.js',renderAbLoader(config));
 }
