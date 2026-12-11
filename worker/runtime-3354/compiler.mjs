@@ -103,6 +103,9 @@ export function compileRuntime3354(input){
     text=once(text,'if(!alive(record)||!special||!special.sticky', 'if(!alive(record)||!view(record).requestable||!special||!special.sticky');
     return text;
   });
+  // Sticky owns its hidden/empty presentation and retry. Native GPT must not
+  // independently collapse that host to display:none after an empty response.
+  source=changeFunction(source,'defineAllSlots',text=>once(text,'slot.addService(googletag.pubads());',"slot.addService(googletag.pubads());\n        if(id===STICKY_TARGET_ID||id===STICKY_TOP_TARGET_ID)slot.setConfig({collapseDiv:'DISABLED'});"));
   const calls=nodes(parse(source,{ecmaVersion:2015}),node=>node.type==='CallExpression'&&node.callee?.name==='createAdLifecycle');if(calls.length!==1)throw Error('3.35.4 expected one managed engine binding.');const engine=calls[0].arguments[2];
   source=source.slice(0,engine.end-1)+`,
     consentWait:function(ready){_gamReporting.metrics.enter(ready);},
