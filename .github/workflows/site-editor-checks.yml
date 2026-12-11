@@ -12,6 +12,10 @@ on:
         required: true
         type: string
 
+# Helper imports must preserve the clean source required by registered qualification.
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
 permissions:
   contents: read
 jobs:
