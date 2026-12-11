@@ -13,8 +13,8 @@ for(let i=2;i<process.argv.length;i+=2){assert(['--runtime-root','--out','--mode
 const source=args['--runtime-root']??root,out=args['--out']??resolve(root,'.generated/managed-special-formats');
 const mode=args['--mode']??'development';assert(['development','registered'].includes(mode),'Choose development or registered qualification.');
 const suite=args['--suite']??'formats';assert(['formats','document-only'].includes(suite));
-const selectedVersion=args['--version']??'3350',profiles={3350:{version:'3.35.0',suffix:'335'},3351:{version:'3.35.1',suffix:'3351'},3352:{version:'3.35.2',suffix:'3352'},3353:{version:'3.35.3',suffix:'3353'}};
-assert(Object.hasOwn(profiles,selectedVersion),'Choose --version 3350, 3351, 3352 or 3353.');
+const selectedVersion=args['--version']??'3350',profiles={3350:{version:'3.35.0',suffix:'335'},3351:{version:'3.35.1',suffix:'3351'},3352:{version:'3.35.2',suffix:'3352'},3353:{version:'3.35.3',suffix:'3353'},3354:{version:'3.35.4',suffix:'3354'}};
+assert(Object.hasOwn(profiles,selectedVersion),'Choose --version 3350, 3351, 3352, 3353 or 3354.');
 const {version,suffix}=profiles[selectedVersion],runtimeId=`ad-runtime-${version}`;
 assert.equal((await readdir(out).catch(error=>{if(error.code==='ENOENT')return[];throw error;})).length,0,'Preserve earlier evidence.');await mkdir(out,{recursive:true});
 const load=path=>import(pathToFileURL(resolve(source,path))),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
