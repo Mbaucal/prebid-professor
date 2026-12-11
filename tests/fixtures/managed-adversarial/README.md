@@ -32,8 +32,8 @@ fixed` fails the process unless all requested cases pass. Existing evidence is
 never overwritten. `--case` can be repeated; `--browser` selects Chromium, Firefox,
 or WebKit. A browser that cannot launch receives a failed, zero-execution receipt.
 
-The matrix contains **20 distinct scenarios**, each run against readable and
-minified bytes (**40 browser executions**, not 40 independent scenarios):
+The matrix contains **21 distinct scenarios**, each run against readable and
+minified bytes (**42 browser executions**, not 42 independent scenarios):
 
 | Area | Checks |
 | --- | --- |
@@ -43,7 +43,7 @@ minified bytes (**40 browser executions**, not 40 independent scenarios):
 | Timing | 10 seconds visible, 120 hidden, then visible dwell; fetch versus render margin |
 | GAM | Initial SRA, 31-slot boundary (30+1), stable page correlators, new route correlator, one document-first marker, auto-refresh opt-outs before enable |
 | Policy | Valid EU TCF decision on native request, missing CMP, timeout then decision, business-pending diagnostics, promo refresh pause/resume |
-| Filled delivery | Actual native creative iframe, nonempty render, visibility and impression-viewable events, filled late response disposal |
+| Filled delivery | Actual native creative iframe, nonempty render, visibility and impression-viewable events, filled late response disposal, React Activity routes with three actual filled native renders |
 
 ## Synthetic filled native response
 
