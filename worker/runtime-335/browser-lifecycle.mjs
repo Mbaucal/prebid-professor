@@ -61,7 +61,7 @@ export function createAdLifecycle(win, config, engine) {
   function pump(){
     if(!current||failed)return;if(suspended||doc.hidden||doc.visibilityState==='hidden'){records.forEach(function(record){record.lastDwell=null;});publish();schedule(250);return;}if(!wire()){if(!failed)schedule(50);return;}
     var consent=engine.consent();if(!current.ready||!consent.ready){records.forEach(function(record){record.lastDwell=null;});publish();schedule(250);return;}
-    var pending=Array.from(records.values()).filter(function(record){return alive(record)&&!record.slot;});
+    var pending=Array.from(records.values()).filter(function(record){return alive(record)&&!record.slot&&engine.sizes(record.id);});
     if(pending.length&&!defining){defining=true;engine.define(pending.map(function(record){return record.element;}),function(){defining=false;schedule();});}
     if(!documentStarted){documentStarted=true;if(engine.documentStart)engine.documentStart();}
     var initial=[],prefetched=[],automatic=[],at=Date.now();
