@@ -263,7 +263,7 @@ def run(browser,folder,manifest,case,program):
  return row
 
 def assert_registered_head(manifest):
- assert manifest.get('runtimeSuffix','335')in ['335','3351','3352'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ assert manifest.get('runtimeSuffix','335')in ['335','3351','3352','3353'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
  script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const m=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime'+process.argv[2]+'.mjs')));console.log(JSON.stringify(await m['runtime'+process.argv[2]+'Source'](root)));"
  actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
@@ -278,7 +278,7 @@ def main():
   ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
  known_controls={'3.35.0':'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c','3.35.1':'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
- if args.known_old_controls:assert known_controls.get(manifest.get('runtimeVersion','3.35.0'))==manifest['source']['codeSha256'],'Known-old controls require the exact frozen3350/c749 or3351/efb source;3352 cannot omit this case.'
+ if args.known_old_controls:assert known_controls.get(manifest.get('runtimeVersion','3.35.0'))==manifest['source']['codeSha256'],'Known-old controls require the exact frozen3350/c749 or3351/efb source;3352 and later cannot omit this case.'
  report={'schemaVersion':1,'scope':__doc__,'runnerSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'runnerCommit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[],'regressionControls':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
@@ -286,7 +286,7 @@ def main():
    assert case in CASES
    if case=='native-gpt-cmp-delay'and args.known_old_controls:
     report['regressionControls'].append({'case':case,'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'sourceSha256':manifest['source']['codeSha256'],'executed':False,'passed':False,'fullAcceptance':False,'reason':'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'});continue
-   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2']:
+   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2','3.35.3']:
     report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
