@@ -117,7 +117,7 @@ def run(browser,folder,manifest,case,program):
    r.fulfill(content_type='application/json',headers={'access-control-allow-origin':ORIGIN},body=json.dumps(model))
   elif url.startswith('https://cdn.jsdelivr.net/gh/prebid/currency-file@1/latest.json'):r.fulfill(content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps({'conversions':{'EUR':{'EUR':1,'USD':1.2},'USD':{'USD':1,'EUR':1/1.2}}}))
   else:row['blocked'].append(url);r.abort()
- context.route('**/*',route);page.add_init_script('window.__QA_ROUTE_CONTEXT='+json.dumps(case=='route-context')+';window.__QA_NATIVE_CMP_DELAY='+json.dumps(case=='native-gpt-cmp-delay')+';window.__QA_TC_STRING='+json.dumps(granted_tc_string())+';');page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
+ context.route('**/*',route);page.add_init_script('window.__QA_ROUTE_CONTEXT='+json.dumps(case=='route-context')+';window.__QA_NATIVE_CMP_DELAY='+json.dumps(case=='native-gpt-cmp-delay')+';window.__QA_TC_STRING='+json.dumps(granted_tc_string())+';');page.add_init_script(SETUP);page.clock.install(time=NOW-timedelta(days=1));page.clock.pause_at(NOW)
  try:
   page.goto(ORIGIN+'/',wait_until='domcontentloaded')
   if case=='react-ab-readiness':
@@ -279,7 +279,7 @@ def main():
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
  known_controls={'3.35.0':'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c','3.35.1':'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
  if args.known_old_controls:assert known_controls.get(manifest.get('runtimeVersion','3.35.0'))==manifest['source']['codeSha256'],'Known-old controls require the exact frozen3350/c749 or3351/efb source;3352 cannot omit this case.'
- report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[],'regressionControls':[]}
+ report={'schemaVersion':1,'scope':__doc__,'runnerSha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'runnerCommit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[],'regressionControls':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
   for case in args.cases.split(','):
