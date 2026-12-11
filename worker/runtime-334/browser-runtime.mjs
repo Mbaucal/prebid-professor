@@ -53,7 +53,10 @@ export function createManagedDisplayRuntime(win, config, deps) {
     return !record.dead&&active(record.page)&&records.get(record.id)===record;
   }
   function consentState(){return consent?consent.snapshot().consent:{ready:false,epoch:0,phase:'cmp-loading'};}
-  var metrics=deps.createMetrics(win,{prebid:function(){return false;},code:function(slot){return slot.getSlotElementId();},consentDeadline:function(){return config.cmpTimeoutMs;}});
+  var metrics=deps.createMetrics(win,{prebid:function(){return false;},code:function(slot){return slot.getSlotElementId();},consentDeadline:function(codes){
+    var budgets=[];(codes||[]).forEach(function(code){var unit=units.get(code);if(unit)budgets.push(unit.cmpTimeoutMs||config.cmpTimeoutMs);});
+    return budgets.length?Math.max.apply(null,budgets):config.cmpTimeoutMs;
+  }});
   var marker=deps.createPageMarker(win,{owns:function(slot){return !!slotOwners.get(slot);},countable:function(slot){var record=slotOwners.get(slot);return !!record&&record.initialSent===false;}});
   function schedule(){if(pumpTimer===null){pumpTimer=win.setTimeout(function(){pumpTimer=null;pump();},0);}}
   function changedConsent(){var state=consentState();metrics.consent(state.ready,state.epoch);records.forEach(function(record){record.lastDwellAt=null;});schedule();}
@@ -230,9 +233,12 @@ export function createManagedDisplayRuntime(win, config, deps) {
   function pump(){
     if(failed)return;
     if(!current||!records.size){idle();if(gptReady)clearContext();return;}
-    var state=consentState();metrics.enter(state.ready);metrics.consent(state.ready,state.epoch);
+    var state=consentState();metrics.consent(state.ready,state.epoch);
+    if(!current.ready||!visible()){armTick();return;}
+    var demand=Array.from(records.values()).some(function(record){return valid(record)&&!record.failed&&sizes(record).length&&(record.initialSent||!record.unit.lazy.enabled||geometry(record).near);});
+    if(!demand){armTick();return;}
+    metrics.enter(state.ready);
     if(!state.ready){armConsent();armTick();return;}
-    if(!current.ready){armTick();return;}
     if(!gptReady){requestGpt();return;}
     if(!boot())return;
     listen();

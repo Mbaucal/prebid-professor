@@ -78,7 +78,9 @@ export function managedDisplayConfiguration(input){
     if(!['ATF','BTF'].includes(unit.type)||unit.formats?.some(format=>format!=='banner')||unit.video||unit.native)throw Error('Managed display supports banner DISPLAY positions only.');
     const sizeMap=core.sizeMapsRaw[unit.sizeMapName];
     if(!Array.isArray(sizeMap)||!sizeMap.length)throw Error(`${unit.id} needs a responsive size map.`);
+    const effective=merge(core.adUnitRules?.__DEFAULT__,core.adUnitRules?.[unit.type==='ATF'?'__ATF__':'__BTF__'],core.adUnitRules?.[unit.id]);
     return {id:unit.id,type:unit.type,sizes:structuredClone(unit.sizes),sizeMap:structuredClone(sizeMap),
+      cmpTimeoutMs:finite(effective.cmpTimeout,core.maxCmpTimeout??1500,100,30000,'Position CMP observation budget'),
       refresh:normalizeRefresh(core.adUnitRules??{},unit),lazy:structuredClone(input.lazyRules?.[unit.id]??{enabled:unit.type==='BTF',fetchMarginPx:500,renderMarginPx:200})};
   });
   return {schemaVersion:1,protocol:'managed-display-v1',runtimeVersion:'3.34.0',siteId:core.siteId,gamPath:core.gamPath,
@@ -91,6 +93,7 @@ export function validateManagedDisplayInput(input){
   if(input.options?.enablePrebid===true)throw Error('Managed display 3.34.0 is GAM-only.');
   if(typeof value.gamPath!=='string'||!/^\/[^\u0000-\u0020?#]+\/$/.test(value.gamPath)||value.gamPath.includes('//'))throw Error('A complete GAM path is required.');
   if(!Array.isArray(value.units)||!value.units.length||value.units.length>200)throw Error('Managed display supports 1–200 configured positions.');
+  value.cmpTimeoutMs=finite(value.cmpTimeoutMs,1500,100,30000,'CMP observation budget');
   const seen=new Set();
   for(const unit of value.units){
     if(!record(unit)||validateAdUnitCode(unit.id).length||seen.has(unit.id))throw Error('Managed position IDs must be unique GAM codes.');seen.add(unit.id);
@@ -105,6 +108,7 @@ export function validateManagedDisplayInput(input){
     // Reuse the same validation for hand-built compiler fixtures, not only snapshots.
     unit.refresh=normalizeRefresh({[unit.id]:{refresh:unit.refresh}},unit);
     unit.lazy=normalizeLazy(unit.lazy);
+    unit.cmpTimeoutMs=finite(unit.cmpTimeoutMs,value.cmpTimeoutMs,100,30000,'Position CMP observation budget');
   }
   normalizeKeywordGate(value.keywordGate);
   return value;
