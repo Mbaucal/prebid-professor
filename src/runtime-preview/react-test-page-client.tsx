@@ -150,7 +150,8 @@ function syntheticConsent(initial:CmpMode){
 }
 
 function loadScript(source:string,label:string){return new Promise<void>((resolve,reject)=>{const tag=document.createElement('script');tag.src=source;tag.onload=()=>resolve();tag.onerror=()=>reject(Error(label+' could not load.'));document.head.appendChild(tag);});}
-function readRuntime(){try{const value=win.adRuntime?.inspect();if(!value||typeof value!=='object')return null;return{phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals,waitingMs:value.waitingMs,stalled:value.stalled};}catch{return null;}}
+function runtimeMatches(value:RuntimeState|undefined):value is RuntimeState&{protocol:'managed-display-v1';runtimeVersion:string;siteId:string}{return!!value&&value.protocol==='managed-display-v1'&&value.runtimeVersion===model.runtimeVersion&&value.siteId===model.siteId;}
+function readRuntime(){try{const value=win.adRuntime?.inspect();if(!runtimeMatches(value))return null;return{protocol:value.protocol,runtimeVersion:value.runtimeVersion,siteId:value.siteId,phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals,waitingMs:value.waitingMs,stalled:value.stalled};}catch{return null;}}
 function readPositions(){
  const identified=Array.from(document.querySelectorAll<HTMLElement>('[id]'));let gptIds:string[]=[];
  try{const getter=win.googletag?.pubads;if(typeof getter==='function'){const service=getter() as {getSlots?:()=>{getSlotElementId?:()=>string}[]};gptIds=(service.getSlots?.()||[]).map(slot=>slot.getSlotElementId?.()||'');}}catch{}
@@ -201,7 +202,7 @@ function App(){
     markArchivedPrebidMapping();
    }
    await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
-   if(win.adRuntime?.protocol!=='managed-display-v1')throw Error('The saved runtime does not expose the supported managed integration protocol.');
+   if(win.adRuntime?.protocol!=='managed-display-v1'||!runtimeMatches(win.adRuntime.inspect()))throw Error('The saved runtime API does not match this package version, site and integration protocol.');
    setStarted(true);setMounted(true);setStatus('Started. Business readiness and CMP are independent.');
   }catch(e){showError(e);}finally{setLoading(false);}
  }
