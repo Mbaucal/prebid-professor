@@ -153,7 +153,7 @@ with sync_playwright() as p:
  # A stale version/site label must not qualify the wrong saved runtime or mount
  # React positions. Exercise the actual client/ads bytes under the same CSP.
  context=browser.new_context(viewport={'width':390,'height':900});page=context.new_page();network=[]
- wrong={**MODEL,'runtimeVersion':'0.0.0'}
+ wrong={**MODEL,'deliveryMode':'simulation','runtimeVersion':'0.0.0'}
  bad_html=re.sub(r'(<script type="application/json"data-react-test-model>).*?(</script>)',lambda match:match.group(1)+json.dumps(wrong).replace('<','\\u003c')+match.group(2),HTML,flags=re.S)
  def negative_route(request):
   network.append(request.request.url)
