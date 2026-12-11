@@ -15,6 +15,15 @@ function execute(owner, extra = {}) {
 }
 const owner = snapshot => ({value: Object.freeze({protocol: 'ad-viewability-runtime-1', runtimeVersion: '3.31.0', snapshot})});
 
+test('only full managed diagnostics expose the new native retirement profile and bounded suspension state', () => {
+  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.35.0']) {
+    const output=execute({value:{protocol:'ad-viewability-runtime-1',runtimeVersion,snapshot:()=>({schemaVersion:1,native:{protocol:'ad-viewability-2',prebidVersion:'11.34.0',suspended:true,private:secret}})}});
+    assert.equal(output.report.native?.protocol??null,runtimeVersion==='3.35.0'?'ad-viewability-2':null);
+    if(runtimeVersion==='3.35.0')assert.equal(output.report.native.suspended,true);
+    assert(!JSON.stringify(output).includes(secret));assert.deepEqual(output.effects,[]);
+  }
+});
+
 test('the inherited protocol accepts exact 3.31, 3.32, 3.33 and full 3.35 diagnostics without trusting GAM-only or future versions', () => {
   let calls = 0;
   const snapshot = () => { calls++; return {schemaVersion: 1, enabled: true, phase: 'observing'}; };

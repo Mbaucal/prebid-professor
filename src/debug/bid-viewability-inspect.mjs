@@ -58,7 +58,7 @@ export function inspectBidViewability() {
         const nativeProtocol=own(native, 'protocol');
         if ((nativeProtocol === 'ad-viewability-1' || runtimeVersion === '3.35.0' && nativeProtocol === 'ad-viewability-2') && own(native, 'prebidVersion') === '11.34.0') {
           const projected = {protocol: nativeProtocol, prebidVersion: '11.34.0', counts: {}, events: []};
-          for (const key of ['active', 'stopped', 'gptReady', 'supported', 'firePixels']) projected[key] = bool(own(native, key));
+          for (const key of ['active', 'stopped', 'gptReady', 'supported', 'firePixels', ...(nativeProtocol==='ad-viewability-2'?['suspended']:[])]) projected[key] = bool(own(native, key));
           for (const key of ['retainedBids', 'retainedSlots']) projected[key] = count(own(native, key));
           const counters = own(native, 'counts');
           for (const key of ['bidResponses', 'requests', 'nativeFrames', 'notifyAttempts', 'localEvents', 'callbackDelegations', 'availableCallbackDelegations', 'trackerDelegations', 'deferredBillingDelegations', 'interrupted']) projected.counts[key] = count(own(counters, key));
