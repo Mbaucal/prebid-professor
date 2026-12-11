@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-special.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['sticky-desktop','sticky-mobile','sticky-after-close','takeover-desktop','takeover-mobile','takeover-pending-filled','takeover-pending-empty','interstitial-fallback','outstream-desktop','outstream-mobile','outstream-disabled','outstream-delayed-renderer']
+CASES=['sticky-desktop','sticky-mobile','sticky-after-close','sticky-empty-retry','takeover-desktop','takeover-mobile','takeover-pending-filled','takeover-pending-empty','interstitial-fallback','outstream-desktop','outstream-mobile','outstream-disabled','outstream-delayed-renderer']
 SETUP=r'''(()=>{
 const f=window.fixture={requests:[],events:[],defines:[],bids:[],native:[],played:[],errors:[],serial:0};const refs=new WeakMap();
 window.adsKeywords={route_name:'A'};window.__AD_GEO={version:1,getSnapshot:()=>({version:1,status:'known',country:'RS',source:'cloudflare'}),ready:()=>Promise.resolve(__AD_GEO.getSnapshot())};
@@ -80,6 +80,8 @@ def run(browser,case,program,folder,manifest):
             if case.startswith('takeover-pending-')and'Overlay'in ids:
                 held_gam.append((r,ids));return
             if case=='interstitial-fallback'and'Overlay'in ids:r.fulfill(status=204,body='');return
+            if case=='sticky-empty-retry'and'P1'in ids and sum('P1'in call['ids']for call in row['gam'])==1:
+                r.fulfill(status=204,body='');return
             targets=q.get('prev_scp',[''])[0].split('|')if q.get('prev_scp')else q.get('scp',[''])
             ad_ids={code:parse_qs(targets[index]).get('hb_adid',[None])[0]for index,code in enumerate(ids)if code=='P2'and index<len(targets)}
             size=(800,600)if'Overlay'in ids and width>=1024 else(300,250)
@@ -102,14 +104,28 @@ def run(browser,case,program,folder,manifest):
     context.route('**/*',route);page.add_init_script(SETUP);page.clock.install(time=NOW-timedelta(days=1));page.clock.pause_at(NOW)
     try:
         page.goto(ORIGIN+'/',wait_until='domcontentloaded');until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.googletag?.apiReady')
-        page.evaluate("fixture.mount('A',"+json.dumps(['Billboard','P1','P2']if variant=='outstream-prebid'else['Billboard','P1'])+")")
+        page.evaluate("fixture.mount('A',"+json.dumps(['P1']if case=='sticky-empty-retry'else['Billboard','P1','P2']if variant=='outstream-prebid'else['Billboard','P1'])+")")
         if case.startswith('takeover-pending-'):
             for _ in range(20):
                 if held_gam:break
                 advance(page,100)
         else:advance(page,6000)
         first=page.evaluate('fixture.snapshot()');row['initial']=first
-        if case.startswith('sticky-'):
+        if case=='sticky-empty-retry':
+            initial=[event for event in first['events']if event['type']=='slotRenderEnded'and event['id']=='P1']
+            check(row,'native first Sticky response is empty and has not been replaced',len(initial)==1 and initial[0]['empty']is True and sum('P1'in call['ids']for call in row['gam'])==1)
+            row['emptyPresentation']=page.evaluate("(()=>{const n=document.getElementById('P1'),s=getComputedStyle(n);return {visibility:s.visibility,display:s.display,loaded:n.classList.contains('ad-loaded')};})()")
+            check(row,'empty Sticky remains in its owned hidden presentation before retry',row['emptyPresentation']['visibility']=='hidden'and not row['emptyPresentation']['loaded'])
+            until(page,"fixture.events.some(event=>event.type==='slotRenderEnded'&&event.id==='P1'&&event.empty===false)",90000)
+            advance(page,500)
+            second=page.evaluate('fixture.snapshot()');row['afterRetry']=second
+            first_slot=next(slot for slot in first['slots']if slot['id']=='P1');latest_slot=next(slot for slot in second['slots']if slot['id']=='P1')
+            check(row,'automatic empty retry reaches native GAM without redefining the Sticky slot',sum('P1'in call['ids']for call in row['gam'])>=2 and first_slot==latest_slot and len([slot for slot in second['defines']if slot['id']=='P1'])==1)
+            check(row,'filled retry restores a visible loaded Sticky with one close control',page.evaluate("(()=>{const n=document.getElementById('P1'),s=getComputedStyle(n);return s.position==='fixed'&&s.visibility==='visible'&&n.classList.contains('ad-loaded')&&n.querySelectorAll('#close_sticky_ad').length===1;})()"))
+            check(row,'retry never duplicates generated DOM ids',len(second['ids'])==len(set(second['ids'])))
+            page.evaluate('fixture.unmount()');advance(page,1000);row['afterCleanup']=page.evaluate('fixture.snapshot()')
+            check(row,'retiring the filled retry removes the owned Sticky GPT instance',not any(slot['id']=='P1'for slot in row['afterCleanup']['slots']))
+        elif case.startswith('sticky-'):
             check(row,'configured sticky renders a nonempty native creative',any(e['type']=='slotRenderEnded'and e['id']=='P1'and e['empty']is False for e in first['events']))
             row['stickyState']=page.evaluate("({style:getComputedStyle(document.getElementById('P1')).position,parents:document.getElementById('P1').parentElement.outerHTML.slice(0,6000)})")
             check(row,'sticky renders fixed, visible, loaded with one attached close control',page.evaluate("(()=>{const n=document.getElementById('P1'),s=getComputedStyle(n);return s.position==='fixed'&&s.visibility==='visible'&&n.classList.contains('ad-loaded')&&n.querySelectorAll('#close_sticky_ad').length===1;})()"))

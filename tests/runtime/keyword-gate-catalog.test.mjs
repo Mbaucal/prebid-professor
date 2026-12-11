@@ -27,7 +27,7 @@ test('keyword rule is an explicit new profile with all inherited capabilities an
 });
 
 test('an enlarged catalog plans and reopens exact old/new GAM-only pins without storage or upgrade',async()=>{
-  for(const version of ['3.30.0','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3']){
+  for(const version of ['3.30.0','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4']){
     const runtime=runtimeCatalog.find(row=>row.version===version),snapshot=saved(),before=structuredClone(snapshot),calls=[];
     const bucket={get(){calls.push('get');throw Error('Unexpected storage read');}};
     const plan=await prepareSiteRuntimeSelection(await selection(snapshot,runtime),bucket);

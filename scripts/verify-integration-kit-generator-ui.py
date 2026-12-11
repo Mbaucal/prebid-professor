@@ -23,10 +23,12 @@ with sync_playwright() as pw:
         launch['executable_path'] = os.environ['CHROMIUM_PATH']
     browser = pw.chromium.launch(**launch)
     for width in [1440, 390]:
-        for old,document_only in [(False,False),(True,False),(False,True)]:
-            scenario='document-only' if document_only else str(old)
-            proc = subprocess.Popen(['node', 'scripts/integration-kit-generator-ui-fixture.mjs'] + (['--old'] if old else ['--document-only'] if document_only else []), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        for old,document_version in [(False,None),(True,None),(False,'3.35.3'),(False,'3.35.4')]:
+            document_only=document_version is not None
+            scenario='document-only-'+document_version if document_only else str(old)
+            proc = subprocess.Popen(['node', 'scripts/integration-kit-generator-ui-fixture.mjs'] + (['--old'] if old else ['--document-only','--version',document_version] if document_only else []), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
             fixture = json.loads(proc.stdout.readline())
+            if document_only:assert fixture['runtimeVersion']==document_version
             origin, base = fixture['origin'], fixture['base']
             page = browser.new_page(viewport={'width': width, 'height': 1000}, accept_downloads=True)
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -115,6 +117,7 @@ with sync_playwright() as pw:
                         if document_only:
                             check(f'{width} document-only download has no fabricated React display position', json.loads(archive.read('integration/manifest.json'))['positions'] == [])
                             check(f'{width} document-only download preserves normalized document formats', json.loads(archive.read('config.json'))['managedDisplay']['documentUnits'] == [{'id':'Overlay','format':'takeover'},{'id':'Interstitial','format':'interstitial-fallback'}])
+                            check(f'{width} document-only download retains selected runtime '+document_version, json.loads(archive.read('config.json'))['runtime']['runtimeVersion'] == document_version)
                     check(f'{width} generated choice does not mutate publisher settings', state()['settingsChanged'] is False)
                     screenshot('reopened')
             finally:

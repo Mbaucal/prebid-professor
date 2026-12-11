@@ -263,7 +263,7 @@ def run(browser,folder,manifest,case,program):
  return row
 
 def assert_registered_head(manifest):
- assert manifest.get('runtimeSuffix','335')in ['335','3351','3352','3353'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ assert manifest.get('runtimeSuffix','335')in ['335','3351','3352','3353','3354'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
  script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const m=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime'+process.argv[2]+'.mjs')));console.log(JSON.stringify(await m['runtime'+process.argv[2]+'Source'](root)));"
  actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
@@ -286,7 +286,7 @@ def main():
    assert case in CASES
    if case=='native-gpt-cmp-delay'and args.known_old_controls:
     report['regressionControls'].append({'case':case,'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'sourceSha256':manifest['source']['codeSha256'],'executed':False,'passed':False,'fullAcceptance':False,'reason':'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'});continue
-   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2','3.35.3']:
+   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2','3.35.3','3.35.4']:
     report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
