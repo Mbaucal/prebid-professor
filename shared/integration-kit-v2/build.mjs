@@ -38,11 +38,16 @@ export const adRuntimeLoaderSource = String.raw`export function createAdRuntimeL
       if (registry.schemaVersion !== 1 || !(registry.scripts instanceof Map)) throw new Error('Another ad loader owns this document.');
       var runtimeUrl = address(options.runtimeUrl);
       var gptUrl = address(options.gptUrl || 'https://securepubads.g.doubleclick.net/tag/js/gpt.js');
+      var hasPrebid = options.prebidUrl !== undefined || options.prebidVersion !== undefined;
+      if (hasPrebid && (typeof options.prebidUrl !== 'string' || typeof options.prebidVersion !== 'string' || !/^v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(options.prebidVersion))) throw new TypeError('Provide the pinned Prebid URL and version together.');
+      var prebidUrl = hasPrebid ? address(options.prebidUrl) : null;
+      var prebidVersion = hasPrebid ? options.prebidVersion.replace(/^v/, '') : null;
       var nonce = options.nonce === undefined ? '' : options.nonce;
       if (typeof nonce !== 'string') throw new TypeError('The CSP nonce must be a string.');
       var timeoutMs = options.timeoutMs === undefined ? 15000 : options.timeoutMs;
       if (!Number.isFinite(timeoutMs) || timeoutMs < 100 || timeoutMs > 60000) throw new TypeError('Use a library load deadline between 100 and 60000 milliseconds.');
       if (registry.runtimeUrl && registry.runtimeUrl !== runtimeUrl) throw new Error('One ad runtime URL is allowed per document.');
+      if (registry.prebidConfigured !== undefined && (registry.prebidConfigured !== hasPrebid || registry.prebidUrl !== prebidUrl || registry.prebidVersion !== prebidVersion)) throw new Error('One pinned Prebid URL and version are allowed per document.');
     } catch (error) { return Promise.reject(error); }
     function runtime() {
       var api = win.adRuntime;
@@ -51,6 +56,15 @@ export const adRuntimeLoaderSource = String.raw`export function createAdRuntimeL
       return api;
     }
     function gptReady() { return !!(win.googletag && win.googletag.apiReady); }
+    function prebidReady() {
+      var sdk = win.pbjs;
+      if (!sdk) return false;
+      // A publisher may create the standard queue before its pinned SDK loads.
+      if (sdk.version === undefined && Array.isArray(sdk.que) && sdk.requestBids === undefined && sdk.setConfig === undefined && sdk.onEvent === undefined) return false;
+      if (typeof sdk.version !== 'string' || sdk.version.replace(/^v/, '') !== prebidVersion || typeof sdk.requestBids !== 'function' || typeof sdk.setConfig !== 'function' || typeof sdk.onEvent !== 'function') throw new Error('The existing Prebid SDK does not match the selected package version or API.');
+      if (!registry.scripts.has(prebidUrl) && !Array.prototype.slice.call(doc.scripts || []).some(function(item) { return item.src === prebidUrl; })) throw new Error('The existing Prebid SDK URL cannot be verified against the selected package.');
+      return true;
+    }
     function scriptOnce(url, isReady) {
       if (isReady && isReady()) return Promise.resolve();
       if (registry.scripts.has(url)) return registry.scripts.get(url);
@@ -85,10 +99,16 @@ export const adRuntimeLoaderSource = String.raw`export function createAdRuntimeL
     }
     try {
       var existing = runtime();
-      if (existing) { registry.runtimeUrl = runtimeUrl; return Promise.resolve(existing); }
+      if (hasPrebid && win.pbjs) prebidReady();
+      if (existing) {
+        if (hasPrebid && !prebidReady()) throw new Error('The existing ad runtime is missing its selected Prebid SDK.');
+        registry.runtimeUrl = runtimeUrl; registry.prebidConfigured = hasPrebid; registry.prebidUrl = prebidUrl; registry.prebidVersion = prebidVersion;
+        return Promise.resolve(existing);
+      }
     } catch (error) { return Promise.reject(error); }
     if (registry.runtimePromise) return registry.runtimePromise;
     registry.runtimeUrl = runtimeUrl;
+    registry.prebidConfigured = hasPrebid; registry.prebidUrl = prebidUrl; registry.prebidVersion = prebidVersion;
     function waitForRuntime() {
       return new Promise(function(resolve, reject) {
         var poll = null, deadline = null, settled = false;
@@ -110,7 +130,10 @@ export const adRuntimeLoaderSource = String.raw`export function createAdRuntimeL
         probe();
       });
     }
-    var loading = scriptOnce(gptUrl, gptReady).then(function() { return scriptOnce(runtimeUrl, function() { return !!runtime(); }); }).then(waitForRuntime);
+    var loading = scriptOnce(gptUrl, gptReady).then(function() {
+      if (!hasPrebid) return;
+      return scriptOnce(prebidUrl, prebidReady).then(function() { if (!prebidReady()) throw new Error('The pinned Prebid script did not expose the selected SDK.'); });
+    }).then(function() { return scriptOnce(runtimeUrl, function() { return !!runtime(); }); }).then(waitForRuntime);
     registry.runtimePromise = loading;
     loading.catch(function() {
       if (registry.runtimePromise === loading) { registry.runtimePromise = null; registry.runtimeUrl = null; }
@@ -180,7 +203,7 @@ export interface ManagedDisplayRuntime {
   inspect(): Readonly<Record<string, unknown>>;
 }
 export function describeAdRuntimeStatus(snapshot: unknown, signalsReady: boolean): AdRuntimeStatus;
-export function loadAdRuntime(options: {runtimeUrl: string; nonce?: string; gptUrl?: string; timeoutMs?: number}): Promise<ManagedDisplayRuntime>;
+export function loadAdRuntime(options: {runtimeUrl: string; prebidUrl?: string; prebidVersion?: string; nonce?: string; gptUrl?: string; timeoutMs?: number}): Promise<ManagedDisplayRuntime>;
 `;
 
 const reactProvider = String.raw`'use client';
@@ -191,7 +214,7 @@ import {loadAdRuntime, describeAdRuntimeStatus} from '../shared/ad-runtime-loade
 import type {AdRuntimeStatus, Keywords, ManagedDisplayRuntime, PageHandle, SlotHandle} from '../shared/ad-runtime-loader.js';
 export type {AdRuntimeStatus} from '../shared/ad-runtime-loader.js';
 
-type Lease = {api: ManagedDisplayRuntime; page: PageHandle; pageKey: string; runtimeUrl: string; isActive: () => boolean};
+type Lease = {api: ManagedDisplayRuntime; page: PageHandle; pageKey: string; runtimeUrl: string; prebidUrl?: string; prebidVersion?: string; isActive: () => boolean};
 type RuntimeContext = {lease: Lease | null; reportError: (error: unknown) => void};
 const Context = createContext<RuntimeContext | null>(null);
 const elementOwners = new WeakMap<HTMLElement, object>();
@@ -199,6 +222,8 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 export type AdRuntimeProviderProps = {
   runtimeUrl: string;
+  prebidUrl?: string;
+  prebidVersion?: string;
   pageKey: string;
   keywords: Keywords;
   signalsReady: boolean;
@@ -210,7 +235,7 @@ export type AdRuntimeProviderProps = {
 };
 
 /** One provider above routed content. Business updates do not create a page. */
-export function AdRuntimeProvider({runtimeUrl, pageKey, keywords, signalsReady, nonce, retryKey, onError, onStatus, children}: AdRuntimeProviderProps) {
+export function AdRuntimeProvider({runtimeUrl, prebidUrl, prebidVersion, pageKey, keywords, signalsReady, nonce, retryKey, onError, onStatus, children}: AdRuntimeProviderProps) {
   const [lease, setLease] = useState<Lease | null>(null);
   const current = useRef({keywords, signalsReady, nonce, onError, onStatus});
   // Async callbacks may read committed props only; a concurrent render can abort.
@@ -229,11 +254,11 @@ export function AdRuntimeProvider({runtimeUrl, pageKey, keywords, signalsReady, 
     let owned: Lease | null = null;
     let unsubscribe: (() => void) | null = null;
     reportStatus({phase: 'libraries-loading'});
-    loadAdRuntime({runtimeUrl, nonce: current.current.nonce}).then(api => {
+    loadAdRuntime({runtimeUrl, prebidUrl, prebidVersion, nonce: current.current.nonce}).then(api => {
       if (cancelled) return;
       const page = api.beginPage({key: pageKey, keywords: current.current.keywords, signalsReady: current.current.signalsReady});
       if (cancelled) { api.disposePage(page); return; }
-      owned = {api, page, pageKey, runtimeUrl, isActive: () => !cancelled};
+      owned = {api, page, pageKey, runtimeUrl, prebidUrl, prebidVersion, isActive: () => !cancelled};
       unsubscribe = api.subscribeStatus(status => { if (!cancelled) reportStatus(status); });
       setLease(owned);
     }).catch(error => { if (!cancelled) { reportStatus({phase: 'failed'}); reportError(error); } });
@@ -242,10 +267,10 @@ export function AdRuntimeProvider({runtimeUrl, pageKey, keywords, signalsReady, 
       if (unsubscribe) { try { unsubscribe(); } catch (error) { reportError(error); } }
       if (owned) { try { owned.api.disposePage(owned.page); } catch (error) { reportError(error); } }
     };
-  }, [runtimeUrl, pageKey, retryKey, reportError, reportStatus]);
+  }, [runtimeUrl, prebidUrl, prebidVersion, pageKey, retryKey, reportError, reportStatus]);
 
   // Never expose the previous route's lease during a new route render.
-  const active = lease?.pageKey === pageKey && lease.runtimeUrl === runtimeUrl && lease.isActive() ? lease : null;
+  const active = lease?.pageKey === pageKey && lease.runtimeUrl === runtimeUrl && lease.prebidUrl === prebidUrl && lease.prebidVersion === prebidVersion && lease.isActive() ? lease : null;
   useBrowserLayoutEffect(() => {
     if (!active || !active.isActive()) return;
     try { active.api.setSignals(active.page, {keywords, signalsReady}); } catch (error) { reportError(error); }
@@ -291,7 +316,7 @@ export function AdSlot({id, className, style}: {id: string; className?: string; 
 }
 `;
 
-function reactExample(ids) {
+function reactExample(ids, prebidVersion) {
   return `'use client';
 
 import {useMemo} from 'react';
@@ -307,13 +332,13 @@ export type PublisherAdPolicy = {
 };
 
 /** Connect policy to your existing account/business state; no endpoint is assumed. */
-export function PublisherAds({runtimeUrl, pageKey, policy}: {runtimeUrl: string; pageKey: string; policy: PublisherAdPolicy}) {
+export function PublisherAds({runtimeUrl, ${prebidVersion ? 'prebidUrl, ' : ''}pageKey, policy}: {runtimeUrl: string; ${prebidVersion ? 'prebidUrl: string; ' : ''}pageKey: string; policy: PublisherAdPolicy}) {
   const keywords = useMemo(() => ({
     category: policy.category,
     pageType: policy.pageType,
     ad_mode: policy.mode,
   }), [policy.category, policy.pageType, policy.mode]);
-  return <AdRuntimeProvider runtimeUrl={runtimeUrl} pageKey={pageKey}
+  return <AdRuntimeProvider runtimeUrl={runtimeUrl}${prebidVersion ? ` prebidUrl={prebidUrl} prebidVersion=${literal(prebidVersion)}` : ''} pageKey={pageKey}
     keywords={keywords} signalsReady={policy.loaded}
     onError={error => console.warn('[Ad runtime]', error.message)}
     onStatus={status => { if (status.stalled) console.warn('[Ad runtime]', status.waitingFor + ' is still pending.'); }}>
@@ -395,7 +420,7 @@ export const htmlSignalBridgeSource = String.raw`(function(win) {
   });
 })(window);`;
 
-function htmlExample(ids, siteName, {loaderImport, runtimeUrl, stylesheetUrl}) {
+function htmlExample(ids, siteName, {loaderImport, runtimeUrl, stylesheetUrl, prebidUrl, prebidVersion}) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HTML integration — ${escapeHtml(siteName)}</title>
@@ -410,7 +435,7 @@ const bridge = window[Symbol.for('ad.runtime.html-signals.v2')];
 try {
   if (bridge.started) throw new Error('Use only one HTML ad integration per document.');
   bridge.started = true;
-  const api = await loadAdRuntime({runtimeUrl: new URL(${literal(runtimeUrl)}, import.meta.url).href});
+  const api = await loadAdRuntime({runtimeUrl: new URL(${literal(runtimeUrl)}, import.meta.url).href${prebidUrl ? `, prebidUrl: new URL(${literal(prebidUrl)}, import.meta.url).href, prebidVersion: ${literal(prebidVersion)}` : ''}});
   if (!bridge.closed) {
     const page = api.beginPage({key: 'initial', keywords: bridge.latest.keywords, signalsReady: bridge.latest.signalsReady});
     const slots = [];
@@ -444,12 +469,18 @@ try {
 }
 
 /** The saved setup page and nested HTML kit share this exact driver. */
-export function buildHtmlIntegration({units, siteName, loaderImport = '../shared/ad-runtime-loader.js', runtimeUrl = '../../ads.js', stylesheetUrl = '../../min-height.css'}) {
+function pinnedPrebid(prebidUrl, prebidVersion) {
+  if (prebidUrl === undefined && prebidVersion === undefined) return {};
+  if (typeof prebidUrl !== 'string' || !prebidUrl || prebidUrl.length > 1000 || /[\u0000-\u001f\u007f]/.test(prebidUrl) || typeof prebidVersion !== 'string' || !/^v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(prebidVersion)) throw new TypeError('Provide the pinned Prebid URL and version together.');
+  return {prebidUrl, prebidVersion: prebidVersion.replace(/^v/, '')};
+}
+
+export function buildHtmlIntegration({units, siteName, loaderImport = '../shared/ad-runtime-loader.js', runtimeUrl = '../../ads.js', stylesheetUrl = '../../min-height.css', prebidUrl, prebidVersion}) {
   if (!Array.isArray(units) || units.some(unit => !unit || typeof unit.id !== 'string' || !unit.id)) throw new TypeError('HTML integration requires configured position IDs.');
   const ids = units.map(unit => unit.id);
   if (new Set(ids).size !== ids.length) throw new TypeError('HTML integration requires unique position IDs.');
   for (const value of [loaderImport, runtimeUrl, stylesheetUrl]) if (typeof value !== 'string' || !value || value.length > 1000 || /[\u0000-\u001f\u007f]/.test(value)) throw new TypeError('Use the configured public integration asset paths.');
-  return htmlExample(ids, siteName, {loaderImport, runtimeUrl, stylesheetUrl});
+  return htmlExample(ids, siteName, {loaderImport, runtimeUrl, stylesheetUrl, ...pinnedPrebid(prebidUrl, prebidVersion)});
 }
 
 const reactReadme = `React managed display integration
@@ -457,6 +488,9 @@ const reactReadme = `React managed display integration
 Copy react/ and shared/ together into your application's source tree. React is supplied by the host application; no React copy is loaded by ads.js. Import AdRuntimeProvider and AdSlot from AdRuntime.tsx. Use one provider above routed content, one AdSlot for each configured unique ID, and include the package's min-height.css through your app's CSS workflow.
 
 runtimeUrl is the existing public hosted ads.js URL. Host the compact ads.min.js under that public name as described in the package README. Keep the site's approved CMP before ad libraries. Do not also include implementation.html's script tags, another ad loader or a second provider. The helper loads GPT and the ad runtime once per document, including React StrictMode; component cleanup releases only the matching page/slot handles.
+
+Demand libraries
+For a selected package with Prebid enabled, Example.tsx includes the package's pinned prebidVersion and accepts the matching hosted prebidUrl alongside runtimeUrl. Pass both through AdRuntimeProvider. The helper loads GPT, that exact Prebid SDK, then ads.js; the host must not load another Prebid copy. It verifies the SDK version and required API, and rejects an incompatible existing SDK or changed URL/version. A GAM-only package omits both fields and loads no Prebid SDK. A missing or failed SDK never switches demand or grants permission. The selected package README and manifest define the supported full wrapper features, partner configuration and pinned build; this integration kit does not replace them.
 
 Signals
 Example.tsx accepts the publisher's policy object. loaded=false keeps requests waiting. When the host account/business logic finishes, pass loaded=true and the current mode/category/pageType. This is NOT a sample network endpoint and does not detect a new visitor or count days. The host decides the policy. Do not pass email, account IDs or other personal identifiers as keywords.
@@ -470,14 +504,15 @@ SSR/hydration
 The supplied components are client components and access window/document only in effects or refs. Render the same AdSlot components on the server and client. They intentionally have no DOM ID during server rendering. The active layout effect assigns the configured ID immediately before registration and removes it when disconnected. Reserve server-rendered layout with the included CSS targeting data-ad-position, or with your stable class/style rules; do not manually assign the ID. Do not put scripts into every slot component. StrictMode's development probe mount is disposable; a genuine later remount creates a fresh slot instance.
 
 Scope
-This pilot supports configured ordinary GAM/AdX display positions. Prebid, Sticky, TakeOver, Interstitial, video and new popup inventory are not enabled by these examples. Existing aq_page_request=first is at most once per document; a React route is not automatically a new counted page or a new A/B assignment. No paid page counter is included.
+The selected runtime package defines its supported demand, formats and controls. These examples register configured in-page display positions; they do not enable features that the selected runtime does not support. Follow the package instructions for special formats and popup inventory. Existing aq_page_request=first is at most once per document; a React route is not automatically a new counted page or a new A/B assignment. No paid page counter is included.
 
 Verify on authorized staging with synthetic/test inventory: initial load, pending status/CMP, promo-to-normal, A-B-A navigation, same-ID remount, StrictMode and quick route changes. Confirm current targeting in the actual GAM request. The package does not create GAM entities or edit the publisher application.
 `;
 
 /** Pure deterministic files. Runtime bytes and publisher settings are not modified. */
-export function buildIntegrationKit({format, units, siteName}) {
+export function buildIntegrationKit({format, units, siteName, prebidUrl, prebidVersion}) {
   format = normalizeIntegrationKitFormat(format);
+  const prebid = pinnedPrebid(prebidUrl, prebidVersion);
   if (!Array.isArray(units) || units.some(unit => !unit || typeof unit.id !== 'string' || !unit.id)) throw new TypeError('Integration examples require configured position IDs.');
   const ids = units.map(unit => unit.id);
   if (new Set(ids).size !== ids.length) throw new TypeError('Integration examples require unique position IDs.');
@@ -485,13 +520,13 @@ export function buildIntegrationKit({format, units, siteName}) {
   const add = (name, value) => { files[name] = encode.encode(value); };
   add('integration/shared/ad-runtime-loader.js', adRuntimeLoaderSource);
   add('integration/shared/ad-runtime-loader.d.ts', loaderTypes);
-  if (format === 'html' || format === 'both') add('integration/html/index.html', buildHtmlIntegration({units, siteName}));
+  if (format === 'html' || format === 'both') add('integration/html/index.html', buildHtmlIntegration({units, siteName, ...prebid}));
   if (format === 'react' || format === 'both') {
     add('integration/react/AdRuntime.tsx', reactProvider);
-    add('integration/react/Example.tsx', reactExample(ids));
+    add('integration/react/Example.tsx', reactExample(ids, prebid.prebidVersion));
     add('integration/react/README.txt', reactReadme);
   }
   add('integration/README.txt', `Managed display integration kit — ${String(siteName)}\n\nFormat: ${format}\nConfigured positions: ${ids.join(', ')}\n\nChoose ONE installation method per document. HTML and React use the same managed display runtime; do not load both examples together. The library helper does not create or change consent. Upload the approved compact script under your existing public ads.js URL. Static hosting and subsequent script management keep the existing workflow.\n\nThe HTML example installs updatePublisherAdSignals({keywords,signalsReady}) synchronously in its head before loading libraries, starts with signalsReady=false, and retains the latest valid full signal snapshot received during loading. It registers only configured elements present on that page. getPublisherAdStatus() and ad-runtime-status / ad-runtime-error DOM events expose bounded diagnostics; waiting never changes consent or the business policy. Connect this to the actual CMS decision, for example {keywords:{category:'Naslovna',pageType:'home',ad_mode:'promo'},signalsReady:true} AFTER the publisher knows its policy. These key names/values are examples, not fixed Member fields. Never mark readiness merely because a timer elapsed. In React, connect the same decision through Example.tsx's policy props.\n\nOn browser back/forward-cache restore, the same document and handles are retained. The runtime parks during pagehide and checks consent again when it resumes; the HTML driver does not destroy a persisted page. An ordinary page exit disposes the owned handles. Restore does not reset aq_page_request or reselect an A/B variant. The host must still provide any changed business signals.\n\nThe root implementation.html is the saved package preview/setup page. Use the selected integration files for production application wiring; do not combine its script tags with the React provider. No publisher code, live GAM inventory or saved configuration is changed by generating this kit.\n`);
-  add('integration/manifest.json', JSON.stringify({schemaVersion: 1, protocol: 'managed-display-v1', format, positions: ids, files: Object.keys(files).sort()}, null, 2) + '\n');
+  add('integration/manifest.json', JSON.stringify({schemaVersion: 1, protocol: 'managed-display-v1', format, positions: ids, ...(prebid.prebidUrl ? {prebid} : {}), files: Object.keys(files).sort()}, null, 2) + '\n');
   return files;
 }

@@ -7,6 +7,8 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {buildIntegrationKit} from '../shared/integration-kit-v2/build.mjs';
 import {buildIntegrationKit as oldKit} from '../shared/integration-kit/build.mjs';
+import {AB_LOADER_CONFIG_SCHEMA,AB_LOADER_VERSION,renderAbLoader} from '../worker/experiments/ab-loader-1.5.0.mjs';
+import abRegistry from '../worker/experiments/ab-loader-registry.json' with {type:'json'};
 const root=resolve(import.meta.dirname,'..'),out=resolve(root,'.generated/integration-kit-v2-browser');
 const require=createRequire(import.meta.url),React=require('react'),server=require('react-dom/server');
 const sha=value=>createHash('sha256').update(value).digest('hex');
@@ -64,8 +66,24 @@ for(const [name,generator]of[['before',oldKit],['after',buildIntegrationKit]]){
  let outsideError=null;try{server.renderToString(React.createElement(AdSlot,{id:'P1'}));}catch(error){outsideError=error.message;}
  if(name==='after'){assert(!markup.includes('id="P1"'));assert(markup.includes('data-ad-position="P1"'));assert.match(outsideError,/inside AdRuntimeProvider/);}
  const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport"content="width=device-width,initial-scale=1"><style>body{font:16px sans-serif;margin:24px}.wrapperAd{min-height:250px;width:300px;max-width:100%;border:1px dashed #888}</style></head><body><div id="app">'+markup+'</div><script>'+controlledApi+'</script><script src="./bundle.js"></script></body></html>';
- await writeFile(resolve(folder,'index.html'),html);manifests.push({name,sourceHashes:hashes,ssrSha256:sha(markup),bundleSha256:sha(bundle.outputFiles[0].contents),outsideError});
+ await writeFile(resolve(folder,'index.html'),html);
+ if(name==='after'){
+  await writeFile(resolve(folder,'async.html'),html.replace('<script>'+controlledApi+'</script>',''));
+  await writeFile(resolve(folder,'controlled-api.js'),controlledApi);
+ }
+ manifests.push({name,sourceHashes:hashes,ssrSha256:sha(markup),bundleSha256:sha(bundle.outputFiles[0].contents),outsideError});
 }
 const react=JSON.parse(await readFile(resolve(root,'node_modules/react/package.json'),'utf8'));
-await writeFile(resolve(out,'manifest.json'),JSON.stringify({scope:'Actual generated adapters and locked React SSR/hydration/StrictMode/Activity/startTransition; controlled ad API, not native GPT qualification.',react:react.version,fixtures:manifests},null,2)+'\n');
+// Exercise actual neutral A/B outer-script ordering in a browser. The selected
+// arm exposes the controlled contract only; no native ad request is simulated.
+const ab=resolve(out,'ab');await mkdir(ab,{recursive:true});
+const variant="if(!window.__AD_RUNTIME_STARTED){window.__AD_RUNTIME_STARTED={siteId:'kit-browser',version:'fixture'};"+controlledApi+"window.__AB_ORDER.push('variant-api');}";
+const side=letter=>({release:'release-'+letter,name:letter,runtimeVersion:'3.35.0',path:'r/release-'+letter+'/ads.js',sha256:sha(variant),integrity:'sha384-'+createHash('sha384').update(variant).digest('base64')});
+const outer=renderAbLoader({schema:AB_LOADER_CONFIG_SCHEMA,id:'abx-'+'d'.repeat(64),site:'kit-browser',testId:'kit_ready',name:'API readiness ordering',trafficBPercent:100,arms:{A:side('a'),B:side('b')},loader:{version:AB_LOADER_VERSION,sha256:abRegistry[AB_LOADER_VERSION].sha256}});
+const gpt=String.raw`(()=>{const target={};const service={setTargeting(k,v){target[k]=[String(v)];return this;},clearTargeting(k){delete target[k];return this;},getTargeting(k){return target[k]||[];},getSlots(){return[];},refresh(){}};window.googletag={apiReady:true,cmd:{push(fn){fn();}},pubads(){return service;},display(){},setConfig(){}};window.__AB_ORDER.push('gpt-ready');})();`;
+const abHtml='<!doctype html><html><head><meta charset="utf-8"></head><body><h1>A/B API readiness fixture</h1><script>window.__AB_ORDER=[];document.addEventListener("load",event=>{if(event.target.src?.endsWith("/ads.js")&&!event.target.src.includes("/r/"))window.__AB_ORDER.push("outer-load");},true);</script><script type="module">import{loadAdRuntime}from"./loader.js";window.__AB_LOAD=Promise.all([loadAdRuntime({runtimeUrl:"./ads.js",gptUrl:"./gpt.js",timeoutMs:2000}),loadAdRuntime({runtimeUrl:"./ads.js",gptUrl:"./gpt.js",timeoutMs:2000})]).then(apis=>{window.__AB_ORDER.push("api-resolved");window.__AB_RESULT={same:apis[0]===apis[1],protocol:apis[0].protocol};}).catch(error=>window.__AB_ERROR=error.message);</script></body></html>';
+const sdkOptions='runtimeUrl:"./ads.js",prebidUrl:"./prebid.js",prebidVersion:"11.34.0",gptUrl:"./gpt.js",timeoutMs:2000';
+const abFiles={'index.html':abHtml,'prebid.html':abHtml.replaceAll('runtimeUrl:"./ads.js",gptUrl:"./gpt.js",timeoutMs:2000',sdkOptions),'loader.js':new TextDecoder().decode(buildIntegrationKit({format:'html',units:[{id:'P1'}],siteName:'Browser ordering'})['integration/shared/ad-runtime-loader.js']),'ads.js':outer,'gpt.js':gpt,'prebid.js':'window.pbjs={version:"11.34.0",requestBids(){},setConfig(){},onEvent(){}};window.__AB_ORDER.push("prebid-ready");','r/release-a/ads.js':variant,'r/release-b/ads.js':variant};
+for(const[name,source]of Object.entries(abFiles)){const file=resolve(ab,name);await mkdir(dirname(file),{recursive:true});await writeFile(file,source);}
+await writeFile(resolve(out,'manifest.json'),JSON.stringify({scope:'Actual generated adapters and locked React SSR/hydration/StrictMode/Activity/startTransition; controlled ad API, not native GPT qualification.',react:react.version,fixtures:manifests,ab:{loaderVersion:AB_LOADER_VERSION,hashes:Object.fromEntries(Object.entries(abFiles).map(([name,value])=>[name,sha(value)]))}},null,2)+'\n');
 console.log(JSON.stringify({out,react:react.version,fixtures:manifests.length}));

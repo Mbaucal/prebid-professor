@@ -176,6 +176,58 @@ test('concurrent provider loads share one GPT script, one runtime script and CSP
   await assert.rejects(load({runtimeUrl: '/different.js'}), /One ad runtime URL/);
 });
 
+const prebidApi = (version='11.34.0') => ({version,requestBids(){},setConfig(){},onEvent(){}});
+const prebidOptions = {runtimeUrl:'/ads.js',prebidUrl:'/prebid.js',prebidVersion:'11.34.0'};
+
+test('Prebid-enabled loading is pinned once and ordered GPT then SDK then ad runtime',async()=>{
+  const b=browser(),load=loader.createAdRuntimeLoader(b.win);b.win.pbjs={que:[]};
+  const first=load({...prebidOptions,nonce:'sdk-nonce'}),second=load(prebidOptions);assert.equal(first,second);
+  assert.equal(b.scripts.length,1);b.win.googletag={apiReady:true};b.scripts[0].emit('load');await flush();
+  assert.equal(b.scripts.length,2);assert.equal(b.scripts[1].src,'https://publisher.invalid/prebid.js');assert.equal(b.scripts[1].nonce,'sdk-nonce');
+  b.win.pbjs=prebidApi('v11.34.0');b.scripts[1].emit('load');await flush();
+  assert.equal(b.scripts.length,3);assert.equal(b.scripts[2].src,'https://publisher.invalid/ads.js');
+  const ready=api();b.win.adRuntime=ready;b.scripts[2].emit('load');assert.equal(await first,ready);assert.equal(await second,ready);assert.equal(b.timers.size,0);
+  assert.equal(await load(prebidOptions),ready);assert.equal(b.scripts.length,3);
+  await assert.rejects(load({...prebidOptions,prebidUrl:'/other-prebid.js'}),/One pinned Prebid/);
+  await assert.rejects(load({...prebidOptions,prebidVersion:'11.35.0'}),/One pinned Prebid/);
+  await assert.rejects(load({runtimeUrl:'/ads.js'}),/One pinned Prebid/);
+});
+
+test('a failed or incompatible pinned SDK cannot start ads.js or fall back to GAM-only',async()=>{
+  for(const result of ['error','version','api','missing']){
+    const b=browser(),load=loader.createAdRuntimeLoader(b.win),waiting=load(prebidOptions);
+    b.win.googletag={apiReady:true};b.scripts[0].emit('load');await flush();
+    if(result==='error')b.scripts[1].emit('error');
+    else{if(result==='version')b.win.pbjs=prebidApi('10.10.0');if(result==='api')b.win.pbjs={version:'11.34.0'};b.scripts[1].emit('load');}
+    await assert.rejects(waiting,/could not be loaded|does not match|did not expose/);
+    assert(!b.scripts.some(script=>script.src==='https://publisher.invalid/ads.js'));assert.equal(b.win.adRuntime,undefined);assert.equal(b.timers.size,0);
+    await assert.rejects(load({runtimeUrl:'/ads.js'}),/One pinned Prebid/);
+  }
+});
+
+test('existing SDK requires exact version, required API and matching script URL ownership',async()=>{
+  for(const [sdk,scriptUrl,allowed]of [[prebidApi(),'/prebid.js',true],[prebidApi(),'/external.js',false],[prebidApi('10.10.0'),'/prebid.js',false],[{version:'11.34.0'},'/prebid.js',false]]){
+    const b=browser(),load=loader.createAdRuntimeLoader(b.win);b.win.pbjs=sdk;b.win.adRuntime=api();
+    const script=b.doc.createElement('script');script.src='https://publisher.invalid'+scriptUrl;b.doc.head.appendChild(script);
+    if(allowed)assert.equal(await load(prebidOptions),b.win.adRuntime);
+    else await assert.rejects(load(prebidOptions),/does not match|URL cannot be verified/);
+    assert.equal(b.scripts.length,1);
+  }
+  const b=browser(),load=loader.createAdRuntimeLoader(b.win);
+  for(const options of [{prebidUrl:'/prebid.js'},{prebidVersion:'11.34.0'},{prebidUrl:'/prebid.js',prebidVersion:'anything'}])await assert.rejects(load({runtimeUrl:'/ads.js',...options}),/URL and version together/);
+  assert.equal(b.scripts.length,0);
+});
+
+test('generated SDK examples use only the supplied package path and pinned version',()=>{
+  const files=buildIntegrationKit({...sample,format:'both',prebidUrl:'../../prebid.js',prebidVersion:'v11.34.0'});
+  const html=text(files['integration/html/index.html']),example=text(files['integration/react/Example.tsx']);
+  assert(html.includes('prebidUrl: new URL("../../prebid.js", import.meta.url).href, prebidVersion: "11.34.0"'));
+  assert(example.includes('prebidUrl: string'));assert(example.includes('prebidUrl={prebidUrl} prebidVersion="11.34.0"'));
+  assert.deepEqual(JSON.parse(text(files['integration/manifest.json'])).prebid,{prebidUrl:'../../prebid.js',prebidVersion:'11.34.0'});
+  assert(!text(buildIntegrationKit({...sample,format:'html'})['integration/html/index.html']).includes('prebidUrl:'));
+  assert.throws(()=>buildIntegrationKit({...sample,prebidVersion:'11.34.0'}),/URL and version together/);
+});
+
 test('failed library load is bounded, removes only its own tag and can retry without duplicating ready GPT', async () => {
   const b = browser(), load = loader.createAdRuntimeLoader(b.win);
   const first = load({runtimeUrl: '/ads.js'});
@@ -211,7 +263,7 @@ test('relative runtime URL remains anchored to the initial document across SPA U
 
 test('generated React provider and example pass strict TypeScript against the locked real React declarations', () => {
   const directory = resolve('.generated/integration-kit-v2-typecheck');
-  const files = buildIntegrationKit({...sample, format: 'react'});
+  const files = buildIntegrationKit({...sample, format: 'react', prebidUrl:'../../prebid.js',prebidVersion:'11.34.0'});
   for (const [name, bytes] of Object.entries(files)) { const path = resolve(directory, name); mkdirSync(dirname(path), {recursive: true}); writeFileSync(path, bytes); }
   const config = {compilerOptions: {strict: true, noEmit: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', jsx: 'react-jsx', skipLibCheck: false,
     lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: ['react'], typeRoots: [resolve('tools/node_modules/@types')], baseUrl: resolve('.'),
