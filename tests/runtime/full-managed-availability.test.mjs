@@ -7,6 +7,7 @@ import {build} from 'esbuild';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 import {approvedViewabilityBuilds} from '../../shared/bid-viewability/approved-builds.mjs';
+import {approvedManagedViewabilityBuilds} from '../../shared/bid-viewability/managed-approved-builds.mjs';
 import {adminAuditStore} from '../support/admin-audit-store.mjs';
 import {bidViewabilityAvailability as oldViewability} from '../../worker/runtime-333/controls-availability.mjs';
 import {dynamicFloorsAvailability as oldDynamic} from '../../worker/runtime-333/dynamic-availability.mjs';
@@ -15,10 +16,12 @@ import {bidViewabilityAvailability,dynamicFloorsAvailability} from '../../worker
 const compiled=await build({stdin:{contents:`export {getRuntimeControls,updateRuntimeControls} from './worker/runtime-controls.ts';
 export {withAuthenticatedActor} from './worker/http.ts';`,resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,platform:'node',format:'esm'});
 const api=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
-const approved=approvedViewabilityBuilds[0],bytes=new Uint8Array(await readFile(approved.artifact));
+const legacy=approvedViewabilityBuilds[0],legacyBytes=new Uint8Array(await readFile(legacy.artifact));
+const managed=approvedManagedViewabilityBuilds[0],managedBytes=new Uint8Array(await readFile(managed.artifact));
 const stores=[];test.afterEach(()=>{while(stores.length)stores.pop().close();});
 const key='publishers/audit-site/prebid-builds/audit-prebid/prebid.js';
 function store(version='3.35.0'){
+  const approved=version==='3.35.0'?managed:legacy,bytes=version==='3.35.0'?managedBytes:legacyBytes;
   const runtime=runtimeCatalog.find(row=>row.id==='ad-runtime-'+version&&row.version===version);assert(runtime,'Register the exact '+version+' profile first.');
   const f=adminAuditStore({modules:[...approved.modules],version:approved.version,config:{enablePrebid:true,runtimeControls:{
     sticky:{bottomAdUnitId:'',topAdUnitId:null,allowClosePortal:false},floors:{enabled:true,currency:'EUR',hardFloor:.04,bidderFloors:{},rules:{}},
@@ -33,7 +36,7 @@ function store(version='3.35.0'){
   f.env.BUILDS.get=async value=>{reads++;return get(value);};f.env.DB.withSession=bookmark=>{assert.equal(bookmark,'first-primary');primary++;return session(bookmark);};
   const request=body=>api.withAuthenticatedActor(new Request('https://controls.fixture.invalid/api/publishers/audit-site/runtime-controls',{
     method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),'operator@fixture.invalid');
-  return {...f,runtime,reads:()=>reads,primary:()=>primary,read:()=>api.getRuntimeControls(f.env,'audit-site'),save:body=>api.updateRuntimeControls(request(body),f.env,'audit-site')};
+  return {...f,runtime,bytes,reads:()=>reads,primary:()=>primary,read:()=>api.getRuntimeControls(f.env,'audit-site'),save:body=>api.updateRuntimeControls(request(body),f.env,'audit-site')};
 }
 async function payload(f){const response=await f.read();assert.equal(response.status,200);return response.json();}
 async function refused(f,field,pattern){
@@ -61,7 +64,7 @@ for(const field of ['bidViewability','dynamicFloors']){
   test('3.35 '+field+' refuses stale pin, wrong file and equal-length byte tampering without writes',async()=>{
     for(const change of [f=>{const config=f.readConfig();config.builtinRuntimeSelection.runtime.runtimeSha256='0'.repeat(64);f.writeConfig(config);},
       f=>{f.sqlite.prepare("UPDATE prebid_builds SET file_key='publishers/other/prebid-builds/audit-prebid/prebid.js'").run();},
-      f=>{const altered=bytes.slice();altered[altered.length-1]^=1;f.objects.set(key,altered);}]){
+      f=>{const altered=f.bytes.slice();altered[altered.length-1]^=1;f.objects.set(key,altered);}]){
       const f=store();change(f);await refused(f,field,/3\.35\.0|file path|file changed|checksum|reviewed/);
     }
   });
@@ -88,4 +91,15 @@ test('every older or future pair keeps exactly the immutable historical dispatch
     assert.deepEqual(await bidViewabilityAvailability(env,'audit-site',saved),await oldViewability(env,'audit-site',saved));
     assert.deepEqual(await dynamicFloorsAvailability(env,'audit-site',saved),await oldDynamic(env,'audit-site',saved));
   }
+});
+
+
+test('full managed feedback refuses the valid historical native profile without changing settings',async()=>{
+  const f=store(),config=f.readConfig();
+  config.builtinRuntimeSelection.prebid={id:'audit-prebid',version:legacy.version,sha256:legacy.sha256,byteSize:legacyBytes.byteLength,modules:[...legacy.modules]};
+  f.writeConfig(config);f.objects.set(key,legacyBytes.slice());f.metadata.set(key,{sha256:legacy.sha256});
+  f.sqlite.prepare('UPDATE prebid_builds SET version=?,modules_json=?').run(legacy.version,JSON.stringify(legacy.modules));
+  const value=await payload(f);assert.equal(value.bidViewabilityAvailability.eligible,false);
+  await refused(f,'bidViewability',/managed.*build|per-slot retirement|page restoration/i);
+  assert.equal(f.log.puts.length,0);
 });
