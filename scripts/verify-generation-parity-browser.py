@@ -19,6 +19,8 @@ The country script the Worker serves (/geo/v1/client.js, byte-identical to the
 unbundled route) runs too: its country request gets a synthetic RS answer, and
 __AD_GEO.ready() must resolve to it with no uncaught error.
 """
+import argparse
+import ast
 import hashlib
 import json
 import os
@@ -30,7 +32,73 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
-output = Path(sys.argv[1] if len(sys.argv) > 1 else root / '.generated/generation-parity')
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
+parser.add_argument('--qualify-full', action='store_true')
+for suffix in ['3350', '3351']:
+    tail = '' if suffix == '3350' else '-3351'
+    parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
+    parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
+args = parser.parse_args()
+output = args.output
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351'}
+NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
+
+def required_cases(path):
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'CASES' for target in node.targets):
+            return set(ast.literal_eval(node.value))
+    raise AssertionError('No explicit case inventory: ' + str(path))
+
+def require_case_matrix(receipt, names):
+    expected = {(name, program) for name in names for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert rows and all(row['passed'] is True for row in rows), 'Native/special case failed or absent'
+    assert len(rows) == len(expected) and {(row['case'], row['program']) for row in rows} == expected, 'Incomplete or duplicated readable/minified native matrix'
+
+def qualify_full_handoffs():
+    report = json.loads((output / 'browser-results.json').read_text())
+    assert report['passed'] is True and report['legacyMockPassed'] is True
+    handoffs = report['handedOff']
+    assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
+    registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
+    receipts = []
+    for version, suffix in FULL_MANAGED_VERSIONS.items():
+        rows = [row for row in handoffs if row['runtimeVersion'] == version]
+        assert rows, 'Missing compiled/direct full runtime variants: ' + version
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        digest = release['codeSha256']
+        assert all(row['runtimeSha256'] == digest and row['identicalToDirect'] is True for row in rows)
+        native_path, special_path = getattr(args, 'native_' + suffix), getattr(args, 'special_' + suffix)
+        native, special = json.loads(native_path.read_text()), json.loads(special_path.read_text())
+        assert native['passed'] is True and native['registered'] is True and native['networkPassThrough'] == 0
+        assert native.get('runtimeVersion', native['registration']['descriptor']['version']) == version
+        assert native['registration']['descriptor']['id'] == 'ad-runtime-' + version and native['registration']['descriptor']['version'] == version
+        assert native['candidateSource']['codeSha256'] == native['registration']['descriptor']['codeSha256'] == native['registration']['release']['codeSha256'] == native['registeredAfter']['codeSha256'] == digest
+        assert native['prebidSha256'] == NATIVE_SHA256
+        native_cases = required_cases(root / 'scripts/verify-managed-monetization-qa.py')
+        omitted = native.get('notApplicableCases', [])
+        if version == '3.35.0':
+            assert digest == 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c'
+            assert omitted == [{'case': 'promo-operation-cleanup', 'reason': 'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'}]
+            native_cases.remove('promo-operation-cleanup')
+        else:
+            assert omitted == []
+        require_case_matrix(native, native_cases)
+        assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
+        assert special['qualification'] == 'registered-runtime' and special['version'] == version
+        assert special['registeredSourceSha256'] == special['source']['codeSha256'] == digest
+        assert special['prebidBuild']['sha256'] == NATIVE_SHA256
+        require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
+        receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']), 'qualified': True})
+    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
+    report['fullyQualified'] = True
+    (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
+    print(json.dumps(report['fullQualification'], indent=1))
+
+if args.qualify_full:
+    qualify_full_handoffs()
+    raise SystemExit(0)
 manifest = json.loads((output / 'manifest.json').read_text())
 mock = (root / 'tests/runtime/mock-ad-libraries.js').read_text()
 now = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
@@ -196,7 +264,7 @@ def check(entry, errors, initial, final, slots):
     return problems
 
 
-results, failures = [], []
+results, failures, handed_off = [], [], []
 started = time.time()
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
@@ -219,6 +287,12 @@ with sync_playwright() as pw:
         directory = output / entry['dir']
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
+        if entry['version'] in FULL_MANAGED_VERSIONS:
+            execution = entry['managedExecution']
+            assert execution['profile'] == 'full' and re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
+            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'], 'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': entry['identical'], 'programs': ['ads.js', 'ads.min.js'], 'execution': 'not-executed-in-legacy-mock', 'passed': None, 'reason': 'Execution is handed off to matching registered native monetization and document-format matrices; this row proves compiled/direct byte parity only.'})
+            print('HANDOFF', entry['dir'], 'compiled/direct bytes only; native qualification pending')
+            continue
         body, slots = containers((directory / 'implementation.html').read_text())
         if entry.get('managedDisplayCase'):
             body='<style>'+(directory/'min-height.css').read_text()+'</style>'+body
@@ -308,9 +382,9 @@ with sync_playwright() as pw:
     version = browser.version
     browser.close()
 
-report = {'scope': 'Chromium %s, repository GPT/Prebid mock, TCF stub with all purposes granted, external requests aborted, virtual clock' % version,
+report = {'scope': 'Legacy and GAM-only programs: Chromium %s, repository GPT/Prebid mock, granted TCF stub, external requests aborted, virtual clock. Full managed programs are separately handed off, not executed here.' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': sum(len(row['programs']) for row in results), 'seconds': round(time.time() - started, 1),
-          'abortedRequests': sorted(set(outbound)), 'results': results, 'failures': failures, 'passed': not failures}
+          'abortedRequests': sorted(set(outbound)), 'results': results, 'handedOff': handed_off, 'failures': failures, 'legacyMockPassed': not failures, 'fullyQualified': not failures and not handed_off, 'passed': not failures}
 (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
 print(json.dumps({'programs': report['programs'], 'failures': len(failures), 'seconds': report['seconds']}))
 if not manifest['served']:

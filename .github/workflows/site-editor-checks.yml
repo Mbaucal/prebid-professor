@@ -70,6 +70,13 @@ jobs:
           python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa --out .generated/managed-monetization-qa/report.json
           node scripts/prepare-managed-special-formats-qa.mjs --mode registered --out .generated/managed-special-formats
           python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats --out .generated/managed-special-formats/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3351 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3351
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3351
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3351 --out .generated/managed-monetization-qa-3351/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3351 --out .generated/managed-special-formats-3351
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3351 --out .generated/managed-special-formats-3351/report.json
+      - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
+        run: python scripts/verify-generation-parity-browser.py --qualify-full
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -87,6 +94,10 @@ jobs:
             .generated/managed-monetization-qa/report.json
             .generated/managed-special-formats/manifest.json
             .generated/managed-special-formats/report.json
+            .generated/managed-monetization-qa-3351/manifest.json
+            .generated/managed-monetization-qa-3351/report.json
+            .generated/managed-special-formats-3351/manifest.json
+            .generated/managed-special-formats-3351/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -149,7 +160,7 @@ jobs:
       - name: Verify opt-in key-value demand and refresh controls with immutable package routing
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
       - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs tests/runtime/runtime3351-cleanup.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
         run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
@@ -193,6 +204,8 @@ jobs:
           python scripts/verify-react-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs --full
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.1
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3351 python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
