@@ -37,6 +37,10 @@ export function createManagedDisplayRuntime(win, config, deps) {
       result[key]=out;
     });return result;
   }
+  function sameKeywords(left,right){
+    var keys=Object.keys(left),other=Object.keys(right);if(keys.length!==other.length)return false;
+    return keys.every(function(key){return own.call(right,key)&&left[key].length===right[key].length&&left[key].every(function(value,index){return value===right[key][index];});});
+  }
   function active(page){return !!page&&page===current&&!page.dead;}
   function connected(record){
     try{return record.element&&record.element.ownerDocument===doc&&record.element.id===record.id&&doc.getElementById(record.id)===record.element&&doc.documentElement.contains(record.element);}catch(_){return false;}
@@ -266,6 +270,7 @@ export function createManagedDisplayRuntime(win, config, deps) {
   function setSignals(handle,options){
     var page=pages.get(handle);if(!active(page))return false;if(!plain(options))throw new TypeError('Signal options are required.');
     var next=keywords(valueOf(options,'keywords',{})),ready=valueOf(options,'signalsReady',false);if(typeof ready!=='boolean')throw new TypeError('signalsReady must be boolean.');
+    if(page.ready===ready&&sameKeywords(page.keywords,next))return true;
     page.keywords=next;page.ready=ready;page.revision++;contextDirty=true;
     records.forEach(function(record){record.lastDwellAt=null;record.failed=false;});schedule();return true;
   }
