@@ -1,6 +1,7 @@
 import { validateAdUnitCode } from '../../shared/gam/ad-unit-code.mjs';
 import { readPackage } from './releases.mjs';
 import { testPageScript } from '../../.generated/test-page-client.mjs';
+import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from './react-test-page.mjs';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,10 +43,12 @@ export function packageTestModel(files, siteId, releaseId) {
   const sticky = [config.options?.sticky?.bottomAdUnitId, config.options?.sticky?.topAdUnitId].filter(Boolean);
   const lazyRules = config.lazyRules || {};
   const lazyFor = unit => ({enabled:unit.type === 'BTF', ...lazyRules.__DEFAULT__, ...lazyRules[unit.type === 'ATF' ? '__ATF__' : '__BTF__'], ...lazyRules[unit.id]});
-  const managedDisplay = config.runtime?.runtimeId === 'ad-runtime-3.34.0' && config.runtime?.runtimeVersion === '3.34.0';
+  const managedDisplay = ['3.34.0','3.34.1'].some(version=>config.runtime?.runtimeId==='ad-runtime-'+version&&config.runtime?.runtimeVersion===version);
+  const reactPreview=savedReactPreview(files,managedDisplay);
   return {
     siteId, releaseId, runtimeVersion: config.runtime?.runtimeVersion || 'Unknown',
     ...(managedDisplay ? {managedDisplay:true} : {}),
+    ...(reactPreview ? {reactPreview} : {}),
     adUnitPath, units: normal.map(u => ({id:u.id, type:u.type, sizes:u.sizes || [], sizeMapName:u.sizeMapName, sticky:sticky.includes(u.id), lazy:managedDisplay ? config.managedDisplay?.units?.find(unit=>unit.id===u.id)?.lazy || lazyFor(u) : lazyFor(u)})),
     maps: config.core.sizeMapsRaw, overlay, prebidVersion: config.prebidBuild?.version || null,
     assets: {ads:base64(files['ads.min.js']), css:base64(files['min-height.css']), stickyCss:files['sticky.css'] ? base64(files['sticky.css']) : null, prebid:files['prebid.js'] ? base64(files['prebid.js']) : null},
@@ -63,7 +66,7 @@ footer,code{overflow-wrap:anywhere}.statuses [hidden]{display:none}
 [data-slot-card] .wrapperAd{outline:1px dashed #8ba8a2;background:repeating-linear-gradient(135deg,#f1f8f5,#f1f8f5 10px,#e8f1ee 10px,#e8f1ee 20px);margin-inline:auto}.sticky-state{margin:16px 0}.sticky-state p{margin:8px 0}.sticky-state code{font-size:12px}
 </style></head><body>
 <header><small style="color:#b5d7d0">TESSERA / ${escape(model.siteId)} / TEST PAGE</small><h1>Check your saved ad positions</h1><p>Original saved package · script ${escape(model.runtimeVersion)} · ${model.prebidVersion ? 'Prebid ' + escape(model.prebidVersion) : 'GAM / AdX only'}</p></header>
-<main><section class="metrics"><div class="metric"><span class="muted">DIVs present</span><strong data-metric="dom">—</strong></div><div class="metric"><span class="muted">GPT slots registered</span><strong data-metric="gpt">—</strong></div><div class="metric"><span class="muted">Active at this width</span><strong data-metric="active">—</strong></div><div class="metric"><span class="muted">Positions requested</span><strong data-metric="requests">—</strong></div></section>
+<main>${model.reactPreview?'<nav class="panel actions" aria-label="Test page view"><strong>HTML test</strong><a href="?view=react">Open React test</a></nav>':''}<section class="metrics"><div class="metric"><span class="muted">DIVs present</span><strong data-metric="dom">—</strong></div><div class="metric"><span class="muted">GPT slots registered</span><strong data-metric="gpt">—</strong></div><div class="metric"><span class="muted">Active at this width</span><strong data-metric="active">—</strong></div><div class="metric"><span class="muted">Positions requested</span><strong data-metric="requests">—</strong></div></section>
 <section class="panel"><div class="statuses"><span class="pill" data-asset="ads">ads.js: not started</span><span class="pill" data-asset="gpt">GPT: not started</span>${model.prebidVersion ? '<span class="pill" data-asset="prebid">Prebid: not started</span>' : ''}<span class="pill" data-viewport></span><span class="pill" data-consent hidden></span></div><div class="actions"><button class="primary" data-action="start">Start test</button><button data-action="console" disabled>Google Publisher Console</button><button data-action="scan" disabled>Scroll through positions</button><button data-action="copy">Copy report</button><button data-action="restart">Restart test</button></div><p data-summary role="status">Ready to test the selected package.</p><p class="muted" data-consent-detail role="status" aria-live="polite" hidden></p><p class="muted">Start test loads the saved script${model.prebidVersion ? ' and its original Prebid file' : ''} and Google GPT. This can send real ad requests. Empty responses are OK for this check. Lazy positions wait until you scroll near them; a disabled size-map breakpoint is not a missing slot.</p><p class="muted">This isolated test has no publisher CMP or publisher storage context. It does not confirm consent, demand or the layout on the real website. Your saved settings and published channels stay unchanged.</p><textarea data-report hidden readonly aria-label="Report to copy"></textarea></section>
 ${model.managedDisplay ? `<section class="panel" data-managed-controls><h2>Managed display test signals</h2><p>This package waits for the publisher's business signals before requesting ads. Enter test keywords as a JSON object, then explicitly declare them ready. Applying replaces the complete keyword object; it does not grant CMP consent or force a refresh.</p><p class="muted">These values can be sent to GAM if an actual CMP decision allows a request. Use only authorized test inventory and non-personal values. This isolated page has no publisher CMP: confirm final delivery and React navigation on publisher staging.</p><label for="test-keywords">Test keywords (JSON)</label><textarea id="test-keywords" data-managed-keywords spellcheck="false" disabled>{}</textarea><div class="actions"><label><input type="checkbox" data-managed-ready disabled> Business signals are ready</label><button data-action="signals" disabled>Apply test signals</button></div><p data-managed-feedback role="status" aria-live="polite">Start the test to initialize the managed API. Business readiness defaults to off.</p><pre data-managed-state aria-label="Managed runtime resources">Not started</pre></section>` : ''}
 <section class="panel"><h2>All ${model.units.length} in-page positions</h2><div class="table-scroll"><table><thead><tr><th>Position</th><th>DIV</th><th>GPT</th><th>Sizes at this width</th><th>Requests</th><th>Last response</th></tr></thead><tbody data-rows></tbody></table></div><p class="muted" data-extras></p>${model.overlay ? `<p class="muted">TakeOver ${escape(model.overlay)} is created by the runtime. It has no handoff DIV and is shown separately when GPT registers it.</p>` : ''}</section>
@@ -79,9 +82,13 @@ export async function packageTestPageResponse(request, env, site, releaseId, opt
   try {
     check(request.method === 'GET', 'Method not allowed.', 405);
     const query = new URL(request.url).searchParams;
-    check([...query].every(([key,value]) => ['google_console','google_force_console','googfc'].includes(key) && ['', '1'].includes(value) && query.getAll(key).length === 1), 'Unknown test-page option.', 400);
+    const allowed={google_console:['','1'],google_force_console:['','1'],googfc:['','1'],view:['html','react'],delivery:['simulation','gam'],hydrate:['0','1']};
+    check([...query].every(([key,value])=>Object.hasOwn(allowed,key)&&allowed[key].includes(value)&&query.getAll(key).length===1),'Unknown test-page option.',400);
+    const react=query.get('view')==='react';
+    check(react||(!query.has('delivery')&&!query.has('hydrate')),'React options require the React test view.',400);
     const saved = await readPackage(env, site, releaseId, options);
-    return new Response(renderPackageTestPage(packageTestModel(saved.files, site, releaseId)), { headers:testPageHeaders });
+    const model=packageTestModel(saved.files,site,releaseId),delivery=query.get('delivery')||'simulation';
+    return new Response(react?renderReactPackageTestPage(model,delivery):renderPackageTestPage(model),{headers:react&&delivery==='simulation'?{...testPageHeaders,'content-security-policy':reactSimulationCsp}:testPageHeaders});
   } catch (error) {
     return new Response(JSON.stringify({error:error.message}), {status:error.status || 422, headers:{'content-type':'application/json','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
   }
