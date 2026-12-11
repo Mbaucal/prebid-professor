@@ -15,6 +15,7 @@ import { refreshSummary } from './refresh-summary.mjs';
 import { assertPinnedRuntime } from '../runtime/version-pin.mjs';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
 import {assertManagedPackagePin} from '../managed-display-package.mjs';
+import {packageFileName} from '../../shared/integration-kit/path.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const ID=/^builtin-release-[a-f0-9]{64}$/;
@@ -29,7 +30,7 @@ const payload=row=>({id:row.id,version:row.version,status:row.status,notes:row.n
 export async function packageState(env,site,{testOnly=false}={}){
  const saved=await snapshot(env,site),revision=await digest(saved);let error=null,selected=null,refused=false;
  try{selected=await readPinnedSiteRuntime({siteId:site,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);}
- catch(e){error=e.message;refused=e?.code==='unsupported_configuration'&&knownConfigurationError(e);}
+ catch(e){error=e.message;const pin=JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime;refused=(e?.code==='unsupported_configuration'&&knownConfigurationError(e))||isManagedIntegrationRuntime(pin);}
  // A configuration error does not erase a valid saved script choice. Display
  // only a catalog-verified pin; readiness still requires the complete check.
  let displayPin=selected?.pin??null;
@@ -210,9 +211,9 @@ export async function changePackageChannel(env,site,id,actor,action,body,{testOn
 export async function channelRevision(env,site){const r=await db(env).prepare('SELECT id,status,published_at FROM releases WHERE publisher_id=? ORDER BY id').bind(site).all();return sha256(encode.encode(JSON.stringify(r.results)));}
 /** Resolve a channel to one immutable package; no sequential file-copy window. */
 export async function builtInCdn(request,env){
- const u=new URL(request.url),m=u.pathname.match(/^\/cdn\/([a-z0-9][a-z0-9-]{0,97})\/(?:releases\/(builtin-release-[a-f0-9]{64})|(current|staging))\/([a-zA-Z][a-zA-Z0-9.-]*)$/);
+ const u=new URL(request.url),m=u.pathname.match(/^\/cdn\/([a-z0-9][a-z0-9-]{0,97})\/(?:releases\/(builtin-release-[a-f0-9]{64})|(current|staging))\/(.+)$/);
  if(!m||!['GET','HEAD'].includes(request.method))return null;
- const [,site,version,channel,name]=m;let id=version;
+ const [,site,version,channel,rawName]=m,name=packageFileName(rawName);if(name===null)return null;let id=version;
  if(channel){let rows;try{rows=await db(env).prepare('SELECT id FROM releases WHERE publisher_id=? AND status=? LIMIT 2').bind(site,channel==='current'?'production':'staging').all();}catch{return null;}if(!rows.results.some(r=>ID.test(r.id)))return null;check(rows.results.length===1,'Channel is ambiguous.');id=rows.results[0].id;}
  // Registered immutable draft URLs are workflow sources; channel URLs still require a published channel.
  const p=await readPackage(env,site,id,{requestedFile:name});check(p.files[name],'File not found.',404);

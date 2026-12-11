@@ -1,6 +1,8 @@
 import { unzipSync } from 'fflate';
 import { describeCandidate } from '../runtime/draft-release-store.mjs';
 import { sha256, parsePrebidHeader } from '../runtime/prebid-artifact-check-v2.mjs';
+import {managedPackageFileNames} from '../managed-display-package.mjs';
+import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mjs';
 
 export const DEPLOY_ORIGIN = 'https://prebid-professor-test.mbaucal.workers.dev';
 export const DEPLOY_REPO = 'Mbaucal/prebid-professor';
@@ -47,11 +49,23 @@ export async function verifyDeliveryZip(bytes, expected) {
   let total = 0, count = 0;
   // describeCandidate below decides whether the runtime requires deals-plan.json (MBA-333).
   const allowed = new Set(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json']);
+  const boundedNames=new Set([...allowed,...expectedIntegrationKitFiles('both')]);
   const names = new Set();
-  const files = unzipSync(bytes, {filter(entry) {
-    requireThat(allowed.has(entry.name) && !names.has(entry.name), 'Unexpected or duplicate ZIP entry.');
+  // Inspect only the bounded manifest first. A new managed pin can admit its
+  // exact kit inventory; historical profiles retain their original flat list.
+  const metadata = unzipSync(bytes, {filter(entry) {
+    requireThat(boundedNames.has(entry.name) && !names.has(entry.name), 'Unexpected or duplicate ZIP entry.');
     names.add(entry.name); total += entry.originalSize; count++;
-    requireThat(count <= allowed.size && entry.originalSize > 0 && entry.originalSize <= 8*1024*1024 && total <= 12*1024*1024, 'Expanded ZIP exceeds delivery limits.');
+    requireThat(count <= boundedNames.size && entry.originalSize > 0 && entry.originalSize <= 8*1024*1024 && total <= 12*1024*1024, 'Expanded ZIP exceeds delivery limits.');
+    return entry.name==='manifest.json';
+  }});
+  requireThat(metadata['manifest.json'] instanceof Uint8Array,'Delivery manifest is missing.');
+  const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(metadata['manifest.json']));
+  const managed=managedPackageFileNames(manifest.runtime,manifest.integrationKitFormat);
+  if(managed)requireThat(same([...names].sort(),managed),'Managed package file inventory differs from its exact profile.');
+  else requireThat(names.size<=allowed.size&&[...names].every(name=>allowed.has(name)),'Unexpected or duplicate ZIP entry.');
+  const files = unzipSync(bytes, {filter(entry) {
+    requireThat(names.has(entry.name),'Unexpected ZIP entry.');
     return true;
   }});
   const result = await describeCandidate(expected.siteId, {files});

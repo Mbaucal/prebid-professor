@@ -141,6 +141,30 @@ def wait_native_gpt(page):
     raise AssertionError('Pinned native GPT did not reach its public apiReady milestone')
 
 
+def advance_observed_cmp_wait(page, milliseconds):
+    # Registration only queues the serving pump. Start this deadline probe at
+    # the observable owned CMP wait, not at registration or SDK setup. Measure
+    # elapsed performance time (the metrics' own clock) because an auto-running
+    # Playwright clock can otherwise advance less than the requested run_for.
+    state = None
+    for _ in range(100):
+        state = page.evaluate('({pending:adRuntime.inspect().resources.pendingConsentCallbacks,at:performance.now()})')
+        if state['pending'] == 1:
+            break
+        page.clock.run_for(10)
+        page.wait_for_timeout(2)
+    else:
+        raise AssertionError('Eligible owned demand never entered its CMP wait')
+    start, end = state['at'], state['at']
+    for _ in range(20):
+        if end - start >= milliseconds:
+            break
+        advance(page, min(500, milliseconds - (end - start)))
+        end = page.evaluate('performance.now()')
+    assert milliseconds <= end - start < milliseconds + 300, 'Observed CMP deadline probe escaped its bounded interval'
+    return {'startedAtMs': start, 'endedAtMs': end, 'observedMs': end - start}
+
+
 def decode_gam(request):
     query = parse_qs(urlsplit(request.url).query)
     if request.method == 'POST' and request.post_data:
@@ -346,7 +370,9 @@ def run(browser, fixture, gpt, program, case, width=1440):
             require(result, 'actual fixture has P1 budget1000 and lazy P2/global budget5000',
                     budgets == {'P1': 1000, 'P2': 5000} and fixture_config['cmpTimeoutMs'] == 5000)
             page.evaluate("__phase='first-slot-cmp-pending';__begin('A');__register('A','P1','first');__register('A','P2','later',3000)")
-            advance(page, 1200)
+            observed = advance_observed_cmp_wait(page, 1200)
+            require(result, 'actual observed CMP wait is1200–1500ms, below unrelated5000ms budget',
+                    1200 <= observed['observedMs'] < 1500)
             require(result, 'crossing P1 consent deadline does not grant permission', not result['gamWire'])
             page.evaluate("__phase='first-slot-cmp-decided';__setConsent(true)")
             advance(page, 2000)
@@ -355,6 +381,7 @@ def run(browser, fixture, gpt, program, case, width=1440):
             require(result, 'consent wait uses actual P1 budget rather than unrelated lazy/global budget',
                     all(item.get('aq_consent_wait') == ['timeout'] for item in fields(result['gamWire'])))
             result['consentBudgets'] = {'units': budgets, 'global': fixture_config['cmpTimeoutMs']}
+            result['observedCmpWait'] = observed
 
         elif case == 'business-wait-not-cmp':
             page.evaluate("__phase='business-status-pending';__begin('A',false);__register('A')")

@@ -4,12 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {unzipSync} from 'fflate';
+import {createHash} from 'node:crypto';
 import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD,TEST_SECRET} from '../support/test-workspace-store.mjs';
 import {applyBidderAccountSchema} from '../support/bidder-account-schema.mjs';
 import {memoryR2} from '../support/memory-r2.mjs';
 import {siteRuntimeSettings,changeSiteRuntime} from '../../worker/site-runtime/service.mjs';
 import {generatePackage,packageResponse,packageAssetResponse,readPackage,packageDownload} from '../../worker/site-runtime/releases.mjs';
 import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mjs';
+import {verifyPackage} from '../../scripts/pages-release-verification.mjs';
 
 const SITE='managed-kit-site',decode=bytes=>new TextDecoder().decode(bytes);
 async function fixture(t){
@@ -50,6 +52,9 @@ test('real MAIN Generate keeps chosen kit format and exact saved ZIP bytes witho
   assert.equal(response.status,201,await response.clone().text());
   const {release}=await response.json(),saved=await readPackage(f.env,SITE,release.id);
   states.push(saved);
+  const verified=await verifyPackage(saved.files,{site_id:SITE,release_id:release.id,release_version:release.id});
+  assert.equal(verified.releaseId,release.id);
+  assert.equal(verified.files.length,Object.keys(saved.files).length,'Pages verifies the complete saved format.');
   assert.deepEqual(saved.manifest.runtime,pin);
   assert.equal(saved.manifest.integrationKitFormat,format);
   const config=JSON.parse(decode(saved.files['config.json']));
@@ -85,6 +90,31 @@ test('real MAIN Generate keeps chosen kit format and exact saved ZIP bytes witho
  }
  assert.deepEqual((await readPackage(f.env,SITE,old.release.id)).files,oldPackage.files,'Earlier saved package remains exact.');
  assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers WHERE id=?').get(SITE).current_release_id,null);
+});
+
+test('Pages refuses rehashed managed runtime substitution and incomplete profiles',async t=>{
+ const f=await fixture(t);await f.select('3.34.0');
+ const {release}=await generatePackage(f.env,SITE,'tester',{notes:'Pages boundary',revision:(await siteRuntimeSettings(f.env,SITE)).revision,integrationKitFormat:'both'});
+ const saved=await readPackage(f.env,SITE,release.id);
+ const expected={site_id:SITE,release_id:release.id,release_version:release.id};
+ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const encode=value=>new TextEncoder().encode(JSON.stringify(value));
+ const rewrite=edit=>{
+  const files=Object.fromEntries(Object.entries(saved.files).map(([name,bytes])=>[name,bytes.slice()]));
+  const manifest=JSON.parse(decode(files['manifest.json']));
+  edit(files,manifest);
+  manifest.configHash=digest(files['config.json']);
+  manifest.files=Object.fromEntries(Object.entries(files).filter(([name])=>name!=='manifest.json').map(([name,bytes])=>[name,{size:bytes.byteLength,sha256:digest(bytes)}]));
+  files['manifest.json']=encode(manifest);return files;
+ };
+ const forged=rewrite(files=>{
+  const config=JSON.parse(decode(files['config.json']));
+  config.runtime.runtimeSha256='0'.repeat(64);files['config.json']=encode(config);
+ });
+ await assert.rejects(verifyPackage(forged,expected),/runtime pins differ/);
+ const incomplete=rewrite(files=>{delete files['gam-reporting.json'];});
+ await assert.rejects(verifyPackage(incomplete,expected),/inventory differs/);
+ assert.deepEqual((await readPackage(f.env,SITE,release.id)).files,saved.files,'Rejected offline inputs never alter the saved package.');
 });
 
 test('actual authenticated TEST file routes serve exact raw/encoded kit names and reject unsafe paths',async t=>{

@@ -12,6 +12,23 @@ export function readTestPageConsent(runtime, {started, ads, prebid}) {
   } catch { return state; }
 }
 
+// NEW334 diagnostics copy only bounded public state, never arbitrary keywords or CMP data.
+export function readManagedTestPageState(runtime, model) {
+  try {
+    if (runtime?.protocol !== 'managed-display-v1' || typeof runtime.inspect !== 'function') return null;
+    const state = runtime.inspect();
+    const phases = ['failed','idle','signals-pending','cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision','decision-ready','gpt-pending','ready'];
+    if (state?.protocol !== runtime.protocol || state.runtimeVersion !== model.runtimeVersion || state.siteId !== model.siteId || !phases.includes(state.phase) || !Number.isSafeInteger(state.pageEpoch) || state.pageEpoch < 0) return null;
+    const resources = {};
+    for (const key of ['activePages','activeSlots','activeTimers','observedElements','pendingGptCallbacks','pendingConsentCallbacks']) {
+      const value = state.resources?.[key];
+      if (!Number.isSafeInteger(value) || value < 0 || value > 1000000) return null;
+      resources[key] = value;
+    }
+    return {phase:state.phase,pageEpoch:state.pageEpoch,resources};
+  } catch { return null; }
+}
+
 // Bundled as a complete browser program, then embedded as data in the Worker.
 export function testPageClient() {
   'use strict';
@@ -23,6 +40,7 @@ export function testPageClient() {
   const ids = new Set(model.units.map(u => u.id));
   let started = false, scanning = false, scanToken = 0, readyAt = 0;
   let consoleSnapshot = null;
+  let managed = null, departed = false, startEpoch = 0, renderTimer = null;
   const stickyViews = new Map();
   function record(message) {
     message = String(message).slice(0,600);
@@ -49,6 +67,7 @@ export function testPageClient() {
       testedAt:new Date().toISOString(), siteId:model.siteId, releaseId:model.releaseId, runtimeVersion:model.runtimeVersion,
       prebidVersion:model.prebidVersion, assets:{...assets}, viewport:{width:innerWidth,height:innerHeight}, gptReady:!!window.googletag?.apiReady,
       consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:assets.prebid}),
+      ...(model.managedDisplay ? {managed:readManagedTestPageState(window.adRuntime,model)} : {}),
       consoleSnapshot, cssPreviews:[...stickyViews].filter(([,view]) => view.preview).map(([id]) => id),
       units:model.units.map(unit => {
         const nodes = dom.get(unit.id) || [], found = slots.get(unit.id) || [], path = found[0]?.getAdUnitPath() || null;
@@ -141,6 +160,18 @@ export function testPageClient() {
       : consent.phase === 'user-decision' ? ['Waiting for user decision','The CMP is waiting for a choice. Ad requests remain paused until a decision is available.']
       : consent.phase === 'cmp-missing' ? ['Waiting for publisher consent','This isolated page does not load the publisher CMP. Test this package on the publisher website to check consent.']
       : ['Waiting for publisher consent','The CMP has not supplied a complete decision and scope. Ad requests remain paused.'];
+    if (model.managedDisplay) {
+      const phase = s.managed?.phase;
+      const copy = assets.ads === 'failed' || phase === 'failed' ? ['Managed setup failed','Check the recorded errors and restart. No business readiness or consent is inferred.']
+        : !s.managed || !managed ? ['Initializing managed display','Waiting for the saved managed API and position registration.']
+        : phase === 'signals-pending' ? ['Waiting for business signals','Business signals are not ready. Enter the test JSON and apply readiness explicitly. CMP permission is checked separately.']
+        : ['cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision'].includes(phase) ? ['Waiting for publisher consent','Business signals are ready, but no complete CMP decision is available. This isolated page has no publisher CMP; verify delivery on publisher staging.']
+        : phase === 'idle' ? ['Managed page inactive','This test page no longer owns an active managed page. Restart to initialize a fresh document.']
+        : phase === 'gpt-pending' ? ['Waiting for GPT','The managed page is waiting for Google GPT.']
+        : ['Managed display ready','Business signals and a CMP decision are available. A decision can include rejection; this does not prove consent acceptance, delivery or demand.'];
+      consentCopy[0] = copy[0]; consentCopy[1] = copy[1];
+      one('[data-managed-state]').textContent = s.managed ? JSON.stringify(s.managed,null,2) : started ? 'Waiting for the matching managed API.' : 'Not started';
+    }
     consentTag.hidden = consentDetail.hidden = !started;
     consentTag.textContent = consentCopy[0]; consentTag.className = 'pill' + (waitingConsent ? ' wait' : '');
     // Avoid re-announcing identical status on each one-second observation tick.
@@ -180,6 +211,7 @@ export function testPageClient() {
       : !s.gptReady ? 'Loading the saved scripts and Google GPT…'
       : dom === s.units.length && gpt === s.units.length ? 'All ' + gpt + ' positions are present and registered. ' + active.length + ' active at this width. Empty ads are OK.'
       : 'Registered ' + gpt + ' / ' + s.units.length + ' positions. ' + (Date.now() - readyAt > 12000 ? 'Check waiting rows and recorded errors.' : 'Waiting for initialization…');
+    if (model.managedDisplay && started && !Object.values(assets).includes('failed')) one('[data-summary]').textContent = consentCopy[0] + '. ' + (s.managed ? s.managed.resources.activeSlots + ' managed positions registered.' : 'Loading the saved managed API.');
   }
   window.googletag = window.googletag || {cmd:[]};
   googletag.cmd.push(() => {
@@ -200,13 +232,59 @@ export function testPageClient() {
   }
   action('start').addEventListener('click',async () => {
     if(started) return; started = true; action('start').disabled = true; action('start').textContent = 'Test started';
+    const token = ++startEpoch;
     try {
       if(model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       await script('data:application/javascript;base64,' + model.assets.ads,'ads');
+      if (departed || token !== startEpoch) return;
+      if (model.managedDisplay) {
+        const api = window.adRuntime, state = readManagedTestPageState(api,model);
+        if (!state || ['beginPage','registerSlot','setSignals','disposeSlot','disposePage'].some(key => typeof api[key] !== 'function')) throw Error('The saved script did not expose the matching managed display API.');
+        const page = api.beginPage({key:'test-page',keywords:{},signalsReady:false});
+        const lease = {api,page,slots:[],pageEpoch:null}; managed = lease;
+        try {
+          for (const unit of model.units) {
+            if (departed || managed !== lease || token !== startEpoch) throw Error('The test page was replaced during initialization.');
+            const slot = api.registerSlot(page,{id:unit.id,element:document.getElementById(unit.id)});
+            if (!slot) throw Error('A managed position could not be registered.');
+            lease.slots.push(slot);
+          }
+          lease.pageEpoch = readManagedTestPageState(api,model)?.pageEpoch;
+          if (!Number.isSafeInteger(lease.pageEpoch)) throw Error('Managed page diagnostics are unavailable.');
+        } catch (error) { lease.slots.forEach(slot => api.disposeSlot(slot)); api.disposePage(page); managed = null; throw error; }
+        one('[data-managed-keywords]').disabled = one('[data-managed-ready]').disabled = action('signals').disabled = false;
+        one('[data-managed-feedback]').textContent = 'Managed positions initialized. Business signals remain not ready; CMP permission is separate.';
+      }
       await script('https://securepubads.g.doubleclick.net/tag/js/gpt.js','gpt',true);
-    } catch (e) { record(e.message); }
+    } catch (e) { if(model.managedDisplay)assets.ads='failed'; record(e.message); }
     render();
   });
+  if (model.managedDisplay) {
+    action('signals').addEventListener('click',() => {
+      const feedback = one('[data-managed-feedback]');
+      try {
+        const lease = managed, state = lease && readManagedTestPageState(lease.api,model);
+        if (departed || !lease || lease.api !== window.adRuntime || !state || state.pageEpoch !== lease.pageEpoch || state.phase === 'idle') throw Error('This test no longer owns the managed page. Restart before applying signals.');
+        const source = one('[data-managed-keywords]').value;
+        if (source.length > 16000) throw Error('Use at most 16,000 characters of test JSON.');
+        let keywords; try { keywords=JSON.parse(source); } catch { throw Error('Enter valid JSON, for example {"category":"home","ad_mode":"promo"}.'); }
+        if (!keywords || typeof keywords !== 'object' || Array.isArray(keywords)) throw Error('Test keywords must be a JSON object.');
+        const ready = one('[data-managed-ready]').checked;
+        if (!lease.api.setSignals(lease.page,{keywords,signalsReady:ready})) throw Error('The managed page is stale. Restart before applying signals.');
+        feedback.textContent = ready ? 'Test signals applied and declared ready. CMP permission remains independent; applying does not force a refresh.' : 'Test signals applied; business readiness is off. New requests wait. Existing responses are not erased.';
+        feedback.setAttribute('role','status');
+      } catch (error) { feedback.textContent = error.message; feedback.setAttribute('role','alert'); }
+      render();
+    });
+    window.addEventListener('pagehide',event => {
+      if(event.persisted)return;
+      departed=true;startEpoch++;
+      if(renderTimer!==null)clearInterval(renderTimer);
+      const lease=managed;managed=null;
+      if(lease){lease.slots.forEach(slot=>lease.api.disposeSlot(slot));lease.api.disposePage(lease.page);}
+      one('[data-managed-keywords]').disabled=one('[data-managed-ready]').disabled=action('signals').disabled=true;
+    });
+  }
   action('console').addEventListener('click',() => openConsole());
   function stop() { scanning = false; scanToken++; action('stop').hidden = true; render(); }
   action('scan').addEventListener('click',async () => {
@@ -230,5 +308,5 @@ export function testPageClient() {
   });
   const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'data:text/css;base64,' + model.assets.css;
   css.onerror = () => record('Saved placeholder CSS could not load.'); document.head.appendChild(css);
-  window.addEventListener('resize',() => { for(const view of stickyViews.values()) closePreview(view); render(); }); render(); setInterval(render,1000);
+  window.addEventListener('resize',() => { for(const view of stickyViews.values()) closePreview(view); render(); }); render(); renderTimer=setInterval(render,1000);
 }
