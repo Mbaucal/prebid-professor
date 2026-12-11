@@ -55,8 +55,9 @@ export function inspectBidViewability() {
         report.phase = choice(own(snapshot, 'phase'), ['waiting', 'disabled', 'module-unavailable', 'observing', 'stopped']);
         report.events = list(own(snapshot, 'events'), value => event(value, false));
         const native = own(snapshot, 'native');
-        if (own(native, 'protocol') === 'ad-viewability-1' && own(native, 'prebidVersion') === '11.34.0') {
-          const projected = {protocol: 'ad-viewability-1', prebidVersion: '11.34.0', counts: {}, events: []};
+        const nativeProtocol=own(native, 'protocol');
+        if ((nativeProtocol === 'ad-viewability-1' || runtimeVersion === '3.35.0' && nativeProtocol === 'ad-viewability-2') && own(native, 'prebidVersion') === '11.34.0') {
+          const projected = {protocol: nativeProtocol, prebidVersion: '11.34.0', counts: {}, events: []};
           for (const key of ['active', 'stopped', 'gptReady', 'supported', 'firePixels']) projected[key] = bool(own(native, key));
           for (const key of ['retainedBids', 'retainedSlots']) projected[key] = count(own(native, key));
           const counters = own(native, 'counts');

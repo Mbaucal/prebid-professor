@@ -4,7 +4,7 @@ import {sha256} from '../runtime/prebid-artifact-check-v2.mjs';
 import {previewInput} from '../runtime-335/snapshot.mjs';
 import {prebidRequirements} from '../runtime-335/prebid-requirements.mjs';
 import {normalizeBidViewability} from '../../shared/bid-viewability/settings.mjs';
-import {inspectViewabilityBuild} from '../../shared/bid-viewability/build-proof.mjs';
+import {inspectManagedViewabilityBuild as inspectViewabilityBuild} from '../../shared/bid-viewability/managed-build-proof.mjs';
 
 /** Server-owned fresh snapshot and checked pin only; never writes settings or stored artifacts. */
 export async function inspectViewabilitySite(snapshot, bytes, {runtime, prebidPin}) {
