@@ -8,6 +8,8 @@ import {createBidder} from '../../worker/bidders.ts';
 import {updateRuntimeIntegrations} from '../../worker/runtime-integrations.ts';
 import {generateReleaseWithRuntimeControls} from '../../worker/runtime-controls-release.ts';
 import {assertCompilerStrings,assertSchainCompatibility,assertSnapshotCompilerCompatibility} from '../../worker/compiler-input-compatibility.mjs';
+import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {bidCacheSite} from './bid-cache323-site.mjs';
 const request=body=>new Request('https://test.invalid/api/settings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
 const fixtures=[];const setup=options=>{const f=adminAuditStore(options);fixtures.push(f);return f;};test.afterEach(()=>{while(fixtures.length)fixtures.pop().close();});
 const configSnapshot=config=>({config:{config_json:JSON.stringify(config)},bidders:[],overrides:[],rules:[]});
@@ -45,4 +47,44 @@ test('already saved problematic values stop legacy Generate before artifact writ
  if(kind==='schain')c.runtimeControls.schain={enabled:true,nodes:[{asi:'seller.invalid',sid:'s$&t',hp:1}]};f.writeConfig(c);
  const response=await generateReleaseWithRuntimeControls(request({}),f.env,'audit-site');assert.equal(response.status,422,kind+':'+await response.clone().text());assert.equal(f.log.puts.length,0);assert.equal(f.sqlite.prepare("SELECT count(*) n FROM releases WHERE publisher_id='audit-site'").get().n,0);
  }
+});
+
+
+const fullGate={enabled:true,key:'access_mode',values:['preview'],pauseRefresh:true};
+const exactRuntime=version=>{const runtime=runtimeCatalog.find(value=>value.id==='ad-runtime-'+version&&value.version===version);assert(runtime,'Register the exact '+version+' preflight profile.');return runtime;};
+test('exact GAM-only managed preflight accepts its own keyword policy and preserves its scope',()=>{
+  for(const version of ['3.34.0','3.34.1']){
+    const saved=bidCacheSite({cache:{enabled:false,maxBidAgeSeconds:60}}),config=JSON.parse(saved.config.config_json);config.enablePrebid=false;config.runtimeControls.keywordGate=fullGate;saved.config.config_json=JSON.stringify(config);
+    const before=structuredClone(saved),runtime=exactRuntime(version);
+    assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,runtime));
+    assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,{...runtime,id:undefined,version:undefined,runtimeId:runtime.id,runtimeVersion:runtime.version}));
+    assert.deepEqual(saved,before);
+    config.enablePrebid=true;saved.config.config_json=JSON.stringify(config);
+    assert.throws(()=>assertSnapshotCompilerCompatibility(saved,runtime),new RegExp('Managed display '+version.replaceAll('.','\\.')+' supports GAM/AdX only'));
+  }
+});
+test('exact full managed preflight uses its own enabled keyword and dynamic floor guards',()=>{
+  for(const version of ['3.35.0','3.35.1','3.35.2']){
+    const runtime=exactRuntime(version),saved=configSnapshot({enablePrebid:false,runtimeControls:{keywordGate:fullGate}}),before=structuredClone(saved);
+    assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,runtime));
+    assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,{...runtime,id:undefined,version:undefined,runtimeId:runtime.id,runtimeVersion:runtime.version}));
+    assert.deepEqual(saved,before);
+    const config={enablePrebid:true,runtimeControls:{keywordGate:fullGate,floors:{enabled:true,currency:'EUR'},dynamicFloors:{enabled:true,endpoint:'https://floor-model.example.invalid/model.json'}}};
+    assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(configSnapshot(config),runtime));
+    config.enablePrebid=false;assert.throws(()=>assertSnapshotCompilerCompatibility(configSnapshot(config),runtime),/Dynamic floors require Prebid/);
+  }
+});
+test('managed preflight does not infer support from a mismatched pair, future version or capability alone',()=>{
+  const runtime=exactRuntime('3.35.2'),saved=configSnapshot({enablePrebid:false,runtimeControls:{keywordGate:fullGate}});
+  for(const candidate of [{...runtime,id:'ad-runtime-3.35.1'}, {...runtime,version:'3.35.3'}, {...runtime,id:'other'}, {...runtime,id:'ad-runtime-3.35.3',version:'3.35.3'}])
+    assert.throws(()=>assertSnapshotCompilerCompatibility(saved,candidate),/Key-value Prebid control requires the explicitly selected 3\.33\.0/);
+  assert.throws(()=>assertSnapshotCompilerCompatibility(saved,{...runtime,capabilities:runtime.capabilities.filter(value=>value!=='keyword-prebid-gate')}),/explicitly selected 3\.35\.2/);
+});
+test('full managed preflight retains generic saved-value protections after its versioned guards',()=>{
+  const runtime=exactRuntime('3.35.2'),base={enablePrebid:true,runtimeControls:{keywordGate:fullGate}};
+  const badSync={...base,userSync:{userIds:[{name:'id5Id',params:{partner:'1355'}}]}};
+  assert.throws(()=>assertSnapshotCompilerCompatibility(configSnapshot(badSync),runtime),/ID5 params.partner must be a positive integer/);
+  const unicode={...base,userSync:{example:'left\u2028right'}};assert.throws(()=>assertSnapshotCompilerCompatibility(configSnapshot(unicode),runtime),/Unicode line separator/);
+  const saved=configSnapshot(base);saved.rules=[{rule_key:'P1',rule_json:JSON.stringify({timeout:45000})}];
+  assert.throws(()=>assertSnapshotCompilerCompatibility(saved,runtime),/between 100 and 30000/);
 });

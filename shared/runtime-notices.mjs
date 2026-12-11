@@ -5,11 +5,18 @@
 // saved pins and generated packages are unchanged. Match by version and
 // source checksum so a notice never moves to another build.
 export const runtimeNotices = Object.freeze([Object.freeze({
+  version: '3.35.1',
+  runtimeSha256: 'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c',
+  optionSuffix: ' · Limited',
+  warning: 'If GPT is still waiting for its own CMP callback after the wrapper is ready, the same slot can be submitted repeatedly before GPT acknowledges its first request. Choose the corrected full managed version for new integrations.',
+  alternative: Object.freeze({version: '3.35.2', offers: 'the same full engine with queued GPT requests kept pending until acknowledgement'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
   version: '3.35.0',
   runtimeSha256: 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c',
   optionSuffix: ' · Earlier full React',
-  warning: 'With a matching promo rule and refresh allowed, completed Prebid bypass operations can remain in memory. Cancellation during an asynchronous readiness wait can leave the slot pending. Choose the corrected full managed version for new integrations.',
-  alternative: Object.freeze({version: '3.35.1', offers: 'the same full engine with completed and cancelled operations retired correctly'}),
+  warning: 'With a matching promo rule and refresh allowed, completed Prebid bypass operations can remain in memory. Cancellation during an asynchronous readiness wait can leave the slot pending. The same slot can also be submitted repeatedly while GPT waits for its own CMP callback. Choose the corrected full managed version for new integrations.',
+  alternative: Object.freeze({version: '3.35.2', offers: 'the same full engine with completed and cancelled operations retired and queued GPT requests kept pending until acknowledgement'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.34.0',
