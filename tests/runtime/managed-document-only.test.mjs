@@ -18,8 +18,9 @@ const SITE='test-site',decode=bytes=>new TextDecoder().decode(bytes),stores=[],c
 test.after(()=>{for(const store of stores)store.close();});
 const documentUnits=[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}];
 
-async function actualPackages(prebid){
-  if(cached.has(prebid))return cached.get(prebid);
+async function actualPackages(prebid,version='3.35.2'){
+  const key=version+'/'+prebid;
+  if(cached.has(key))return cached.get(key);
   const pending=(async()=>{
     const f=workspaceStore();stores.push(f);
     f.sqlite.exec((await readFile('migrations/0001_initial.sql','utf8')).split('INSERT OR IGNORE INTO publishers')[0]);applyBidderAccountSchema(f.sqlite);
@@ -39,7 +40,7 @@ async function actualPackages(prebid){
       await r2.bucket.put(path,bytes,{onlyIf:new Headers({'If-None-Match':'*'}),httpMetadata:{cacheControl:'private, no-store'},customMetadata:{sha256,version:sdk.version}});
       f.sqlite.prepare('INSERT INTO prebid_builds(id,publisher_id,version,file_key,modules_json,status) VALUES(?,?,?,?,?,?)').run('document-sdk',SITE,sdk.version,path,JSON.stringify(sdk.modules),'current');
     }
-    let settings=await siteRuntimeSettings(f.env,SITE);const selected=settings.runtimes.find(value=>value.version==='3.35.2');assert(selected,'Register the exact full managed runtime first.');
+    let settings=await siteRuntimeSettings(f.env,SITE);const selected=settings.runtimes.find(value=>value.version===version);assert(selected,'Register the exact full managed runtime first.');
     await changeSiteRuntime(f.env,SITE,'qa@example.invalid',{action:'version',revision:settings.revision,runtime:selected.pin,allowPreview:true});
     const before=f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get(SITE).config_json,packages=[];
     for(const format of ['html','react','both']){
@@ -59,10 +60,10 @@ async function actualPackages(prebid){
       assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers WHERE id=?').get(SITE).current_release_id,null);
     }
     return packages;
-  })();cached.set(prebid,pending);return pending;
+  })();cached.set(key,pending);return pending;
 }
 
-for(const prebid of [false,true])test('actual MAIN document-only '+(prebid?'checked Prebid':'GAM')+' packages save and reopen all integration formats',async()=>{await actualPackages(prebid);});
+for(const version of ['3.35.2','3.35.3'])for(const prebid of [false,true])test('actual MAIN '+version+' document-only '+(prebid?'checked Prebid':'GAM')+' packages save and reopen all integration formats',async()=>{await actualPackages(prebid,version);});
 
 test('empty display inventory needs exact normalized nonempty document metadata',async()=>{
   const pkg=(await actualPackages(false))[0],config=JSON.parse(decode(pkg.files['config.json'])),kit=JSON.parse(decode(pkg.files['integration/manifest.json']));
