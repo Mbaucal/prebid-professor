@@ -1,0 +1,46 @@
+# Full managed special-format independent QA
+
+Prepare an explicitly selected unregistered compiler source in a new, empty
+evidence directory. The preparer records the entire canonical source closure,
+working-tree status, and readable/minified fixture byte hashes. It uses genuine
+saved-configuration snapshot adapters and the production styling/minification
+pipeline. It never registers a runtime or modifies publisher settings.
+
+```sh
+node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/special-fixtures
+python scripts/verify-managed-special-formats-qa.py --fixtures /tmp/special-fixtures --out /tmp/special-report.json
+```
+
+The runner verifies **12 distinct scenarios × 2 byte programs = 24 browser
+executions**. `--case` can be repeated for a bounded reproduction. It exercises
+desktop/mobile Sticky, close then route replacement, document TakeOver,
+Interstitial no-fill fallback, delayed document responses during unknown business
+signals, responsive Outstream, a disabled size-map breakpoint, and a delayed
+renderer after immediate route replacement.
+
+Native GPT and native Prebid 11.34.0 are unmodified and SHA-pinned. Every HTTP
+request is locally fulfilled or aborted; there are no live publisher, GAM or SSP
+requests. Synthetic HTTP200 creatives really render in native GPT iframes. Native
+Prebid really parses synthetic OpenRTB/VAST and its actual `renderAd` path selects
+the video renderer. A local BlueBillywig bootstrap stand-in observes that dispatch;
+this does **not** qualify the real vendor player's layout, playback, measurement,
+or advertising demand. The report keeps `vendorPlayerQualified` and
+`productionReady` false.
+
+Document formats and presentation leases have separate checks: the native
+Interstitial guard is document-owned; a page transition may retire an old
+TakeOver presentation, and no old response may display while current business
+signals are unknown. A deferred empty response must resume its single fallback
+only after business readiness returns. Native Outstream results must contain
+the selected map dimensions, cannot auto-refresh, and a late retired renderer
+cannot consume the new route's element or VAST.
+
+Native GPT uses its own DOM element IDs for TakeOver and Interstitial. Wire
+receipts retain those raw IDs and map them to native `getAdUnitPath()` values
+before selecting synthetic response dimensions. A destroyed empty TakeOver is
+valid; a second request or replacement definition is not.
+
+Evidence directories are immutable. Preserve initial harness failures separately
+from actual product reproductions, and rerun after the final registered source
+pin before claiming release acceptance. Browser product previews and this native
+format qualification have different scopes; neither proves live revenue.
