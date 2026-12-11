@@ -193,12 +193,15 @@ try {
       overlay: {demand: demand === 'prebid' ? 'site' : 'gam', desktopMinWidth: 1024, desktopSeconds: 10, mobileSeconds: 5, countdown: true, frequencyMinutes}}});
   }
   const saved = site => readPreviewSnapshot(db, site, {includePrebid: true});
-  // Unbundled equivalent of build() in worker/site-runtime/releases.mjs and siteRuntimeBundle in service.mjs.
-  async function directSiteRuntime(site, buildTimestamp, integrationKitFormat) {
+  // Generate normalizes the chosen kit format in an isolated generation snapshot.
+  // Candidate downloads compile the saved snapshot itself. Their normalized
+  // public configuration can match while the provenance configHash must differ.
+  async function directSiteRuntime(site, buildTimestamp, integrationKitFormat, {route = 'saved-package'} = {}) {
+    assert(['saved-package', 'candidate-bundle'].includes(route), 'Choose the exact direct-generation route.');
     const snapshot = await saved(site);
     const selected = await readPinnedSiteRuntime({siteId: site, snapshot, catalog: runtimeCatalog}, bucket);
     let generationSnapshot = selected.snapshot;
-    if (MANAGED_VERSIONS.some(version => selected.pin.runtimeId === 'ad-runtime-' + version && selected.pin.runtimeVersion === version)) {
+    if (route === 'saved-package' && MANAGED_VERSIONS.some(version => selected.pin.runtimeId === 'ad-runtime-' + version && selected.pin.runtimeVersion === version)) {
       generationSnapshot = structuredClone(selected.snapshot);
       const config = JSON.parse(generationSnapshot.config.config_json);
       config.runtimeControls = {...config.runtimeControls, integrationKitFormat: integrationKitFormat ?? 'both'};
@@ -346,7 +349,7 @@ try {
         const response = await call(settingsPath(site), {action: 'bundle', revision: state.revision, acknowledge: true});
         if (response.status !== 200) throw Error(`Candidate ${response.status}: ${(await response.json()).error}`);
         const bundled = await zipFiles(response);
-        await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp));
+        await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp, undefined, {route: 'candidate-bundle'}));
       } catch (error) { failed(entry, error); }
     }
     // Every serialization in the Worker since the last report (startup included in the first).
