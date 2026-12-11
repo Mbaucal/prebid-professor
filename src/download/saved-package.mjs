@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import {expectedIntegrationKitFiles,isManagedIntegrationRuntime} from '../../shared/integration-kit/build.mjs';
+import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../../shared/integration-kit/profiles.mjs';
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={}) {
  const main=siteId!==null;
@@ -14,9 +14,9 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
   if(typeof descriptor.integrationKitFormat!=='string'||descriptor.runtime.schemaVersion!==1||descriptor.runtime.configSchemaVersion!==1||!/^[a-f0-9]{64}$/.test(descriptor.runtime.runtimeSha256))throw Error('Invalid managed package identity.');
   integrationFiles=expectedIntegrationKitFiles(descriptor.integrationKitFormat);
  }
- if(!descriptor||descriptor.releaseId!==id||descriptor.siteId!==(main?siteId:'test-site')||!Array.isArray(descriptor.files)||descriptor.files.length<9||descriptor.files.length>(managed?18:12))throw Error('Invalid package inventory.');
+ if(!descriptor||descriptor.releaseId!==id||descriptor.siteId!==(main?siteId:'test-site')||!Array.isArray(descriptor.files)||descriptor.files.length<9||descriptor.files.length>(managed?managedPackageInventory(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12))throw Error('Invalid package inventory.');
  if(managed){
-  const expected=['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css','gam-reporting.json',...integrationFiles].sort();
+  const expected=managedPackageInventory(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)});
   if(JSON.stringify(descriptor.files.map(entry=>entry.name).sort())!==JSON.stringify(expected))throw Error('Managed package file set differs.');
  }
  let total=0;
@@ -36,9 +36,12 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  if(managed){
   const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['manifest.json'][0]));
   const config=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['config.json'][0]));
-  if(JSON.stringify(manifest.runtime)!==JSON.stringify(descriptor.runtime)||JSON.stringify(config.runtime)!==JSON.stringify(descriptor.runtime)||manifest.integrationKitFormat!==descriptor.integrationKitFormat||config.integrationKitFormat!==descriptor.integrationKitFormat||manifest.prebidBuild!==null||config.options?.enablePrebid!==false||Object.hasOwn(files,'prebid.js')||Object.hasOwn(files,'deals-plan.json'))throw Error('Managed package identity differs.');
+  if(JSON.stringify(manifest.runtime)!==JSON.stringify(descriptor.runtime)||JSON.stringify(config.runtime)!==JSON.stringify(descriptor.runtime)||manifest.integrationKitFormat!==descriptor.integrationKitFormat||config.integrationKitFormat!==descriptor.integrationKitFormat||JSON.stringify(manifest.prebidBuild)!==JSON.stringify(config.prebidBuild)||Object.hasOwn(files,'prebid.js')!==Boolean(manifest.prebidBuild)||config.options?.enablePrebid!==Boolean(manifest.prebidBuild)||Object.hasOwn(files,'deals-plan.json')!==(integrationRuntimeProfile(descriptor.runtime).demand==='full')||(integrationRuntimeProfile(descriptor.runtime).demand==='gam'&&manifest.prebidBuild!==null))throw Error('Managed package identity differs.');
   const kit=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['integration/manifest.json'][0]));
   if(kit.schemaVersion!==1||kit.protocol!=='managed-display-v1'||kit.format!==descriptor.integrationKitFormat||JSON.stringify(kit.files)!==JSON.stringify(integrationFiles.filter(name=>name!=='integration/manifest.json')))throw Error('Managed integration inventory differs.');
+  const ids=config.managedDisplay?.units?.map(unit=>unit.id);
+  if(!Array.isArray(ids)||(!ids.length&&!hasManagedDocumentOnlyInventory(config,integrationRuntimeProfile(descriptor.runtime)))||!ids.every(id=>typeof id==='string')||new Set(ids).size!==ids.length||JSON.stringify(kit.positions)!==JSON.stringify(ids))throw Error('Managed integration positions differ.');
+  if(manifest.prebidBuild){const pb=descriptor.files.find(entry=>entry.name==='prebid.js');if(pb?.sha256!==manifest.prebidBuild.sha256||pb?.byteSize!==manifest.prebidBuild.byteSize)throw Error('Managed Prebid checksum differs.');}
   if(!main&&(manifest.kind!=='builtin-runtime-candidate'||manifest.completeRelease!==false))throw Error('Managed candidate identity differs.');
  }
  if(main){

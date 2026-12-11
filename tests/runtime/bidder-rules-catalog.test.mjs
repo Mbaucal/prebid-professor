@@ -11,7 +11,7 @@ const policy=()=>({schemaVersion:1,enabled:true,rules:[{id:'rs',name:'RS only',b
 test('every older bundled runtime rejects enabled rules with an actionable version choice',()=>{
   assert(current?.capabilities.includes('bidder-rules'));
   const snapshot=configure(fixture(),c=>{c.runtimeControls.bidderRules=policy();});
-  for(const descriptor of runtimeCatalog.filter(row=>!row.capabilities.includes('bidder-rules')))assert.throws(()=>previewInput(snapshot,descriptor,TS),error=>descriptor.id==='ad-runtime-3.34.0'?error.message==='Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.':error.message.includes(`cannot apply enabled bidder rules. Select ${scriptVersionText(['bidder-rules'])} in Script setup and save, or turn off bidder rules.`));
+  for(const descriptor of runtimeCatalog.filter(row=>!row.capabilities.includes('bidder-rules')))assert.throws(()=>previewInput(snapshot,descriptor,TS),error=>['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)?error.message===`Managed display ${descriptor.version} supports GAM/AdX only. Turn Prebid off explicitly before generating.`:error.message.includes(`cannot apply enabled bidder rules. Select ${scriptVersionText(['bidder-rules'])} in Script setup and save, or turn off bidder rules.`));
   assert.deepEqual(previewInput(snapshot,current,TS).bidderRules,policy());
   assert.equal(descriptorForPin(pinRuntime(current)).version,'3.22.0');
 });

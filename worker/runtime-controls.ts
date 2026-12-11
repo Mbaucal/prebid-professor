@@ -1,9 +1,8 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
 import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
-import { bidViewabilityAvailability } from './runtime-333/controls-availability.mjs';
+import { bidViewabilityAvailability, dynamicFloorsAvailability } from './site-runtime/full-managed-availability.mjs';
 import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
-import { dynamicFloorsAvailability } from './runtime-333/dynamic-availability.mjs';
 import { normalizeKeywordGate, readSavedKeywordGate } from '../shared/keyword-gate/settings.mjs';
 import { keywordGateAvailability } from '../shared/keyword-gate/availability.mjs';
 

@@ -2,6 +2,11 @@ import { requireBidderAccounts } from './site-runtime/bidder-account-settings.mj
 import {requireAdaptiveTimeoutRuntime} from '../shared/auction-timeout/settings.mjs';
 import {requireDynamicFloorsRuntime,requireKeywordGateRuntime} from './runtime-333/settings-guard.mjs';
 import {previewInput as managedDisplayInput} from './runtime-334/snapshot.mjs';
+import {previewInput as correctedManagedDisplayInput} from './runtime-3341/snapshot.mjs';
+import * as full335Guards from './runtime-335/settings-guard.mjs';
+import * as full3351Guards from './runtime-3351/settings-guard.mjs';
+import * as full3352Guards from './runtime-3352/settings-guard.mjs';
+import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -32,18 +37,29 @@ export function assertSchainCompatibility(schain, runtime) {
 }
 
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
-  if ((runtime?.id ?? runtime?.runtimeId) === 'ad-runtime-3.34.0'
-      && (runtime?.version ?? runtime?.runtimeVersion) === '3.34.0'
-      && runtime?.capabilities?.includes('managed-display')) {
-    managedDisplayInput(snapshot, runtime, '20000101_000000');
+  const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
+  const descriptor={...runtime,id,version};
+  const managedInput=id==='ad-runtime-3.34.0'&&version==='3.34.0'?managedDisplayInput
+    :id==='ad-runtime-3.34.1'&&version==='3.34.1'?correctedManagedDisplayInput:null;
+  if (managedInput && runtime?.capabilities?.includes('managed-display')) {
+    managedInput(snapshot, descriptor, '20000101_000000');
     return;
   }
+  const fullGuards=id==='ad-runtime-3.35.0'&&version==='3.35.0'?full335Guards
+    :id==='ad-runtime-3.35.1'&&version==='3.35.1'?full3351Guards
+    :id==='ad-runtime-3.35.2'&&version==='3.35.2'?full3352Guards
+    :id==='ad-runtime-3.35.3'&&version==='3.35.3'?full3353Guards:null;
   assertSizeMapCompatibility(snapshot, runtime);
   requireBidderAccounts(snapshot, runtime);
   const config = JSON.parse(snapshot.config.config_json);
   requireAdaptiveTimeoutRuntime(config,runtime);
-  requireDynamicFloorsRuntime(config,runtime);
-  requireKeywordGateRuntime(config,runtime);
+  if(fullGuards){
+    fullGuards.requireDynamicFloorsRuntime(config,descriptor);
+    fullGuards.requireKeywordGateRuntime(config,descriptor);
+  }else{
+    requireDynamicFloorsRuntime(config,runtime);
+    requireKeywordGateRuntime(config,runtime);
+  }
   for (const row of snapshot.bidders ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder ${row.bidder}.params`);
   for (const row of snapshot.overrides ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder override ${row.bidder}/${row.scope_key}.params`);
   assertCompilerStrings(config.userSync, 'User IDs');

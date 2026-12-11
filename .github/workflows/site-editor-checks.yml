@@ -12,13 +12,18 @@ on:
         required: true
         type: string
 
+# Helper imports must preserve the clean source required by registered qualification.
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
 permissions:
   contents: read
 jobs:
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Direct/compiled comparison alone takes ~8 minutes; retain all native baselines.
+    timeout-minutes: 60
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -27,6 +32,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Verify exact event and MAIN revision
         env:
           CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
@@ -56,6 +62,44 @@ jobs:
           node scripts/prepare-react-integration-fixtures.mjs --out .generated/managed-react
           node scripts/prepare-managed-display-native-fixtures.mjs --out .generated/managed-native --react-fixture .generated/managed-react
           python scripts/verify-managed-display-native.py --fixtures .generated/managed-native --out .generated/managed-native/report.json
+      - name: Independent React lifecycle audit with registered corrected sources and filled native GPT
+        run: |
+          node scripts/prepare-managed-adversarial-fixtures.mjs --version 3.34.1 --kit shared/integration-kit-v2/build.mjs --out .generated/managed-adversarial
+          python scripts/verify-managed-adversarial.py --fixtures .generated/managed-adversarial --mode fixed --out .generated/managed-adversarial/report.json
+          node scripts/prepare-integration-kit-v2-browser.mjs
+          python scripts/verify-integration-kit-v2-browser.py
+      - name: Full React native monetization, A/B and retained special formats
+        run: |
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3350 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa
+          python scripts/verify-managed-monetization-qa.py --known-old-controls --fixtures .generated/managed-monetization-qa --out .generated/managed-monetization-qa/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3350 --out .generated/managed-special-formats
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats --out .generated/managed-special-formats/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3351 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3351
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3351
+          python scripts/verify-managed-monetization-qa.py --known-old-controls --fixtures .generated/managed-monetization-qa-3351 --out .generated/managed-monetization-qa-3351/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3351 --out .generated/managed-special-formats-3351
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3351 --out .generated/managed-special-formats-3351/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3352 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3352
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3352
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3352 --out .generated/managed-special-formats-3352
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3352 --out .generated/managed-special-formats-3352/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3353 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3353
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3353
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3353 --out .generated/managed-special-formats-3353
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3353 --out .generated/managed-special-formats-3353/report.json
+      - name: Document-only native GPT and actual React without display slot components
+        run: |
+          node scripts/prepare-managed-special-formats-qa.mjs --suite document-only --version 3353 --mode registered --out .generated/managed-document-only-3353
+          python scripts/verify-managed-document-only-qa.py --fixtures .generated/managed-document-only-3353 --out .generated/managed-document-only-3353/report.json
+      - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
+        run: |
+          python tests/runtime/gpt-queue-receipt.test.py
+          python scripts/verify-generation-parity-browser.py --qualify-full
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -66,11 +110,35 @@ jobs:
             .generated/generation-parity/browser-results.json
             .generated/managed-native/manifest.json
             .generated/managed-native/report.json
+            .generated/managed-adversarial/manifest.json
+            .generated/managed-adversarial/report.json
+            .generated/integration-kit-v2-browser/browser-results.json
+            .generated/managed-monetization-qa/manifest.json
+            .generated/managed-monetization-qa/report.json
+            .generated/managed-special-formats/manifest.json
+            .generated/managed-special-formats/report.json
+            .generated/managed-monetization-qa-3351/manifest.json
+            .generated/managed-monetization-qa-3351/report.json
+            .generated/managed-special-formats-3351/manifest.json
+            .generated/managed-special-formats-3351/report.json
+            .generated/managed-monetization-qa-3352/manifest.json
+            .generated/managed-monetization-qa-3352/report.json
+            .generated/managed-monetization-qa-3352/gpt-queue.json
+            .generated/managed-special-formats-3352/manifest.json
+            .generated/managed-special-formats-3352/report.json
+            .generated/managed-monetization-qa-3353/manifest.json
+            .generated/managed-monetization-qa-3353/report.json
+            .generated/managed-monetization-qa-3353/gpt-queue.json
+            .generated/managed-special-formats-3353/manifest.json
+            .generated/managed-special-formats-3353/report.json
+            .generated/managed-document-only-3353/manifest.json
+            .generated/managed-document-only-3353/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
     runs-on: ubuntu-24.04 # Playwright 1.55 browser dependencies are pinned to this supported OS.
-    timeout-minutes: 20
+    # Keep all historical UI flows plus the full current React context matrix.
+    timeout-minutes: 40
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -128,7 +196,7 @@ jobs:
       - name: Verify opt-in key-value demand and refresh controls with immutable package routing
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
       - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs tests/runtime/runtime3351-cleanup.test.mjs tests/runtime/runtime3352-submission.test.mjs tests/runtime/runtime3353-services.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
         run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
@@ -168,6 +236,22 @@ jobs:
           python scripts/verify-integration-kit-generator-ui.py
           node scripts/prepare-managed-test-page-fixture.mjs
           python scripts/verify-managed-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs
+          python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.0
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.1
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3351 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.2
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3352 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --sticky --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-sticky-3353 REACT_PREVIEW_CASES='[[390,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam REACT_PREVIEW_CASES='[[1440,false]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
@@ -219,6 +303,7 @@ jobs:
             .generated/dynamic399-controls-evidence/**
             .generated/integration-kit-generator-ui/**
             .generated/managed-test-page-evidence/**
+            .generated/react-test-page-evidence*/**
             .generated/dynamic399-debug-evidence/**
             .generated/dynamic-floors-ab-ui/**
             .generated/viewability401-controls-evidence/**
@@ -340,6 +425,19 @@ jobs:
           python tests/runtime/viewability401-native-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/native
           python tests/runtime/viewability401-real-gpt-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/real-gpt
           python tests/runtime/viewability401-dom-browser.py --out .generated/viewability401-qa/dom
+      - name: Reproduce managed native lifecycle feedback and audit native TCF/activity policy
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node scripts/build-prebid-viewability-managed.mjs --modules vendor/prebid/ad-viewability-managed-11.34.0-2/prebid-config.json --out .generated/viewability-managed-native-build --upstream .generated/viewability401-native-build/upstream --build-date 2026-12-11 --audit-module tests/runtime/viewability401Qa.js
+          cmp vendor/prebid/ad-viewability-managed-11.34.0-2/prebid.js .generated/viewability-managed-native-build/production/prebid.js
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const manifest=JSON.parse(await readFile('.generated/viewability-managed-native-build/production/manifest.json','utf8'));
+          assert.equal(manifest.buildSha256,'46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88');
+          await writeFile('.generated/viewability-managed-native-build/reproduction.json',JSON.stringify({passed:true,sha256:manifest.buildSha256,byteSize:manifest.byteSize,sameCheckedInstallation:true,auditModuleExcluded:true},null,2)+'\n');
+          JS
+          python tests/runtime/viewability401-policy-browser.py --prebid .generated/viewability-managed-native-build/audit/prebid.js --manifest .generated/viewability-managed-native-build/audit/manifest.json --out .generated/viewability-managed-qa/policy
       - name: Exact generated readable and minified 3.31 programs with shipped uncounted loader
         if: matrix.prebid == '11.34.0'
         run: |
@@ -384,6 +482,11 @@ jobs:
             .generated/viewability401-native-build/production/manifest.json
             .generated/viewability401-native-build/audit/manifest.json
             .generated/viewability401-qa/**
+            .generated/viewability-managed-native-build/production/manifest.json
+            .generated/viewability-managed-native-build/audit/manifest.json
+            .generated/viewability-managed-native-build/comparison.json
+            .generated/viewability-managed-native-build/reproduction.json
+            .generated/viewability-managed-qa/policy/**
             .generated/runtime331-browser-on/manifest.json
             .generated/runtime331-browser-on/*results.json
             .generated/runtime331-browser-on/failure-traces/*.json

@@ -37,10 +37,10 @@ test('manual opt-in preserves unrelated controls and records the authenticated o
 test('old, absent and changed runtime pins refuse new activation, with explicit OFF recovery', async () => {
   for (const runtime of [fixtureOldRuntime, null]) {
     const f = store({runtime}), body = (await payload(f)).controls; body.keywordGate = rule();
-    await refused(f, body, /script 3.33.0/);
+    await refused(f, body, /^Choose and save a supported script with key-value controls before enabling this rule\.$/);
   }
   const f = store(), config = f.readConfig(); config.builtinRuntimeSelection.runtime.runtimeSha256 = 'e'.repeat(64); f.writeConfig(config);
-  const body = (await payload(f)).controls; body.keywordGate = rule(); await refused(f, body, /script 3.33.0/);
+  const body = (await payload(f)).controls; body.keywordGate = rule(); await refused(f, body, /^Choose and save a supported script with key-value controls before enabling this rule\.$/);
 });
 
 test('GAM-only config and malformed incoming rule refuse activation without writes', async () => {
@@ -82,7 +82,7 @@ test('saved incompatible ON can be viewed, retained on unrelated save, and disab
 test('an edited matching value or refresh policy rechecks compatibility even while already enabled', async () => {
   for (const change of [body => {body.keywordGate.values = ['changed'];}, body => {body.keywordGate.pauseRefresh = false;}]) {
     const f = store({keywordGate: rule(), runtime: fixtureOldRuntime}), body = (await payload(f)).controls;
-    change(body); await refused(f, body, /script 3.33.0/);
+    change(body); await refused(f, body, /^Choose and save a supported script with key-value controls before enabling this rule\.$/);
   }
 });
 

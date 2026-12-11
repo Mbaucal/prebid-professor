@@ -117,6 +117,8 @@ const reviewedToString = {
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
+  // CSS attribute escaping: charCodeAt returns a number; this formats its hexadecimal code point.
+  'worker/runtime-3341/styles.mjs': {'char.charCodeAt(0).toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input
   // (string or bytes; xmlData.toString without a call is a presence test). The
   // string is an entry of its list of property names it refuses to set.
@@ -560,7 +562,7 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(descriptor.id==='ad-runtime-3.34.0'&&frequency!==null)continue; // Managed display explicitly rejects TakeOver; its ordinary program is exercised below.
+      if(['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)&&frequency!==null)continue; // Managed display explicitly rejects TakeOver; its ordinary program is exercised below.
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;

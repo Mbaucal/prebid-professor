@@ -289,7 +289,7 @@ test('versions come from release capabilities: the smallest step and the newest,
   // Synthetic releases: a suffixed build is never offered, an older release may be the smallest step, and the names
   // stay two however many releases qualify.
   const r=(version,channel,capabilities,codeSha256=version)=>({id:'tessera-'+version,version,channel,capabilities,codeSha256});
-  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],runtimeNotices[0].runtimeSha256)];
+  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],runtimeNotices.find(notice=>notice.version==='3.22.0').runtimeSha256)];
   assert.equal(scriptVersionText(['a'],history),'4.2.0 (Preview) or 4.3.0');
   assert.equal(scriptVersionText(['x'],history),'4.0.0');
   assert.equal(scriptVersionText(['a','b','c','d'],history),'');
@@ -331,7 +331,7 @@ test('with no named version the guidance says whether a version with a runtime n
   const none=scriptGuidance({accounts:[],rules:true,cache:true},r3212,upTo('3.23.0'));
   assert.equal(none,'Script 3.21.2 cannot apply enabled bidder rules. No available script version applies bidder rules and bid caching together. Your saved settings and previous packages are unchanged.');
   // One option: no 'together', and the pronoun follows the number.
-  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:runtimeNotices[0].runtimeSha256}];
+  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:runtimeNotices.find(notice=>notice.version==='3.22.0').runtimeSha256}];
   const one=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},accounts322);
   assert.equal(one,'Script 4.0.2 cannot apply bidder accounts (a1). No corrected script version is offered that applies bidder accounts. Versions with a runtime notice in Script setup still apply it. Your saved settings and previous packages are unchanged.');
   const oneNone=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},[]);

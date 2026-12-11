@@ -3,18 +3,23 @@ import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
 import {buildIntegrationKit} from '../shared/integration-kit/build.mjs';
+import {buildIntegrationKit as buildV2} from '../shared/integration-kit-v2/build.mjs';
 
-const old=process.argv.includes('--old');
+const old=process.argv.includes('--old'),documentOnly=process.argv.includes('--document-only');
+if(old&&documentOnly)throw Error('Choose a legacy or document-only fixture.');
 const origin='https://integration-generator.fixture.invalid',base='/fixture/releases';
-const runtime={schemaVersion:1,runtimeId:old?'ad-runtime-3.33.0':'ad-runtime-3.34.0',runtimeVersion:old?'3.33.0':'3.34.0',runtimeSha256:'a'.repeat(64),configSchemaVersion:1,capabilities:['config-preview','gam-request-reporting']};
+const version=old?'3.33.0':documentOnly?'3.35.3':'3.34.0';
+const runtime={schemaVersion:1,runtimeId:'ad-runtime-'+version,runtimeVersion:version,runtimeSha256:'a'.repeat(64),configSchemaVersion:1,capabilities:['config-preview','gam-request-reporting']};
 const releases=[],packages=new Map(),posts=[];
 const encode=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 function generate(body){
  const format=old?undefined:body.integrationKitFormat;
  const files=Object.fromEntries(['README.txt','ads.js','ads.min.js','div-export.csv','implementation.html','min-height.css','sticky.css','gam-reporting.json'].map(name=>[name,encode('synthetic '+name)]));
- if(!old)Object.assign(files,buildIntegrationKit({format,units:[{id:'P1'}],siteName:'Synthetic UI publisher'}));
- files['config.json']=encode({schemaVersion:1,siteId:'test-site',runtime,prebidBuild:null,options:{enablePrebid:false},...(!old?{integrationKitFormat:format}:{})});
+ const units=documentOnly?[]:[{id:'P1'}];
+ if(!old)Object.assign(files,(documentOnly?buildV2:buildIntegrationKit)({format,units,siteName:'Synthetic UI publisher'}));
+ if(documentOnly)files['deals-plan.json']=encode({});
+ files['config.json']=encode({schemaVersion:1,siteId:'test-site',runtime,prebidBuild:null,options:{enablePrebid:false,...(documentOnly?{takeOver:{enabled:true,adUnitCode:'Overlay'}}:{})},...(!old?{integrationKitFormat:format,managedDisplay:{units,...(documentOnly?{documentUnits:[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}]}:{})}}:{}),...(documentOnly?{adPosition:{code:'Overlay'}}:{})});
  const manifest={schemaVersion:1,kind:'builtin-runtime-candidate',completeRelease:false,siteId:'test-site',runtime,prebidBuild:null,...(!old?{integrationKitFormat:format}:{}),files:{}};
  for(const[name,bytes]of Object.entries(files))manifest.files[name]={sha256:hash(bytes),byteSize:bytes.length};
  files['manifest.json']=encode(manifest);

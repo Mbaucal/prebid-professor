@@ -175,7 +175,7 @@ test('invalid format and older script refuse before any package upload or config
  const f=await fixture(t);
  await f.select('3.33.0');
  const before=f.config(),puts=f.r2.log.puts.length;
- await assert.rejects(generatePackage(f.env,SITE,'tester',{notes:'Not supported',revision:(await siteRuntimeSettings(f.env,SITE)).revision,integrationKitFormat:'react'}),/3\.34\.0/);
+ await assert.rejects(generatePackage(f.env,SITE,'tester',{notes:'Not supported',revision:(await siteRuntimeSettings(f.env,SITE)).revision,integrationKitFormat:'react'}),/integration kits require/);
  assert.equal(f.config(),before);assert.equal(f.r2.log.puts.length,puts);
  await f.select('3.34.0');
  const current=f.config();
@@ -185,4 +185,33 @@ test('invalid format and older script refuse before any package upload or config
   assert.equal(f.config(),current);assert.equal(f.r2.log.puts.length,puts);
  }
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM releases').get().total,0);
+});
+
+test('MAIN reads reject a registered managed-runtime substitution before serving any saved asset',async t=>{
+ const f=await fixture(t);await f.select('3.34.0');
+ const {release}=await generatePackage(f.env,SITE,'tester',{notes:'Managed identity boundary',revision:(await siteRuntimeSettings(f.env,SITE)).revision,integrationKitFormat:'both'});
+ const original=await readPackage(f.env,SITE,release.id);
+ const next=(await siteRuntimeSettings(f.env,SITE)).runtimes.find(row=>row.version==='3.34.1');
+ assert(next,'The reviewed successor must be registered for the mixed-pin regression.');
+ const key=`publishers/${SITE}/releases/${release.id}/manifest.json`,object=f.r2.objects.get(key);
+ const bytes=object.bytes.slice(),metadata={...object.customMetadata},manifest=JSON.parse(decode(bytes));
+ // Model storage corruption with valid outer checksums, not a browser upload:
+ // replace only the outer pin by another registered profile. Keep the original
+ // saved config, its DB-bound hash, kit metadata and all actual script bytes.
+ manifest.runtime=next.pin;object.bytes=new TextEncoder().encode(JSON.stringify(manifest));
+ object.customMetadata={...object.customMetadata,sha256:createHash('sha256').update(object.bytes).digest('hex')};
+ const puts=f.r2.log.puts.length;
+ try{
+  const results=await Promise.allSettled([
+   readPackage(f.env,SITE,release.id),
+   packageDownload(f.env,SITE,release.id),
+   packageAssetResponse(new Request('https://admin.invalid/ads.js'),f.env,SITE,release.id,'ads.js'),
+  ]);
+  assert.equal(results[0].status,'rejected','Full MAIN reopen must cross-check the saved config pin.');
+  assert.equal(results[1].status,'rejected','Server ZIP must refuse the same mixed identity.');
+  assert.equal(results[2].status,'fulfilled');
+  assert(results[2].value.status>=400,'Raw asset reads must refuse before returning any script bytes.');
+  assert.equal(f.r2.log.puts.length,puts,'A rejected read cannot repair or rewrite storage.');
+ }finally{object.bytes=bytes;object.customMetadata=metadata;}
+ assert.deepEqual((await readPackage(f.env,SITE,release.id)).files,original.files,'Compatible historical bytes remain readable unchanged.');
 });

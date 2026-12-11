@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {validateManagedDisplayConfig} from '../../worker/runtime-3341/configuration.mjs';
+import {configurationErrorMessage} from '../../worker/runtime/configuration-error.mjs';
+
+test('actual corrected GAM pilot diagnostics survive public sanitization',()=>{
+  for(const config of [{enablePrebid:true},{enablePrebid:false,runtimeControls:{sticky:{bottomAdUnitId:'P1'}}},
+    {enablePrebid:false,runtimeControls:{bidViewability:{enabled:true}}}]){
+    let thrown;try{validateManagedDisplayConfig(config);}catch(error){thrown=error;}
+    assert(thrown instanceof Error);assert.equal(configurationErrorMessage(thrown),thrown.message);
+    assert.match(thrown.message,/^Managed display 3\.34\.1 /);
+  }
+});
+test('managed diagnostics keep exact versions and do not reveal arbitrary or unsafe errors',()=>{
+  const generic=configurationErrorMessage(Error('Unknown storage failure'));
+  const supported='Managed display 3.34.1 supports GAM/AdX only. Turn Prebid off explicitly before generating.';
+  for(const error of [supported.replace('3.34.1','3.34.2'),supported.replace('3.34.1','3.35.0'),supported+' private-value',
+    supported+'\nprivate-value','Managed display 3.34.1 unexpected database value'])assert.equal(configurationErrorMessage(Error(error)),generic);
+});
