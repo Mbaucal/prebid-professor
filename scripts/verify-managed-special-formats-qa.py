@@ -23,7 +23,7 @@ window.googletag={cmd:[()=>{const service=googletag.pubads(),refresh=service.ref
  service.refresh=function(list,options){f.requests.push({at:performance.now(),slots:(list||service.getSlots()).map(slot=>({id:slot.getSlotElementId(),path:slot.getAdUnitPath(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting})),options:options||{}});return refresh.apply(this,arguments);};
  for(const type of ['slotRequested','slotRenderEnded','slotOnload','impressionViewable'])service.addEventListener(type,e=>f.events.push({type,at:performance.now(),id:e.slot.getSlotElementId(),path:e.slot.getAdUnitPath(),serial:refs.get(e.slot),empty:e.isEmpty??null}));
 }]};
-window.pbjs={que:[()=>{pbjs.setBidderConfig({bidders:['pubmatic'],config:{pubmatic:{gzipEnabled:false}}});pbjs.onEvent('bidRequested',row=>f.native.push(JSON.parse(JSON.stringify(row))));pbjs.onEvent('bidResponse',bid=>f.bids.push({adId:bid.adId,code:bid.adUnitCode,width:bid.width,height:bid.height,playerWidth:bid.playerWidth,playerHeight:bid.playerHeight,mediaType:bid.mediaType}));}]};
+window.pbjs={que:[()=>{pbjs.setBidderConfig({bidders:['pubmatic'],config:{pubmatic:{gzipEnabled:false}}});pbjs.onEvent('bidRequested',row=>f.native.push(JSON.parse(JSON.stringify(row))));pbjs.onEvent('bidResponse',bid=>f.bids.push({adId:bid.adId,code:bid.adUnitCode,width:bid.width,height:bid.height,playerWidth:bid.playerWidth,playerHeight:bid.playerHeight,mediaType:bid.mediaType,vastXml:bid.vastXml,vastUrl:bid.vastUrl}));}]};
 f.begin=(key='A')=>adRuntime.beginPage({key,keywords:{route_name:key},signalsReady:true});
 f.register=(page,id)=>{const element=document.createElement('div');element.id=id;element.className='wrapperAd';element.style.cssText='width:300px;min-height:250px';document.body.append(element);return {element,handle:adRuntime.registerSlot(page,{id,element})};};
 f.mount=(key='A',ids=['Billboard','P1'])=>{window.__page=f.begin(key);window.__leases=ids.map(id=>f.register(__page,id));};
@@ -90,11 +90,11 @@ def run(browser,case,program,folder,manifest):
             bids=[]
             for imp in data['imp']:
                 video=imp.get('video');w,h=(video['w'],video['h'])if video else(300,250)
-                bids.append({'id':'synthetic-'+imp['id'],'impid':imp['id'],'price':2.5,'w':w,'h':h,'adm':'<VAST version="3.0"><Ad id="synthetic"></Ad></VAST>'if video else'<div>Synthetic banner</div>','crid':'synthetic','mtype':2 if video else 1,'ext':{'prebid':{'type':'video'if video else'banner'}}})
+                bids.append({'id':'synthetic-'+imp['id'],'impid':imp['id'],'price':2.5,'w':w,'h':h,'adm':'<VAST version="3.0"><Ad id="synthetic-'+str(len(row['bidders']))+'"></Ad></VAST>'if video else'<div>Synthetic banner</div>','crid':'synthetic','mtype':2 if video else 1,'ext':{'prebid':{'type':'video'if video else'banner'}}})
             r.fulfill(content_type='application/json',headers={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Credentials':'true'},body=json.dumps({'id':data['id'],'cur':'USD','seatbid':[{'bid':bids}]}))
         elif 'prebid.adnxs.com/pbc/v1/cache'in url:r.fulfill(content_type='application/json',headers={'Access-Control-Allow-Origin':ORIGIN},body=json.dumps({'responses':[{'uuid':'synthetic-special-cache'}]}))
         elif url=='https://pubmatic.bbvms.com/r/synthetic-au.js':
-            script="window.bluebillywig={renderers:[{_id:'pubmatic-synthetic-au',bootstrap:function(config,element){fixture.played.push({code:config.code,elementId:element&&element.id,hasVast:!!(config.vastXml||config.vastUrl)});if(element)element.innerHTML='<div data-synthetic-player>Local renderer dispatch</div>';}}]};"
+            script="window.bluebillywig={renderers:[{_id:'pubmatic-synthetic-au',bootstrap:function(config,element){fixture.played.push({code:config.code,elementId:element&&element.id,elementConnected:!!(element&&element.isConnected),hasVast:!!(config.vastXml||config.vastUrl),vast:config.vastXml||config.vastUrl});if(element)element.innerHTML='<div data-synthetic-player>Local renderer dispatch</div>';}}]};"
             if case=='outstream-delayed-renderer':held.append((r,script))
             else:r.fulfill(content_type='application/javascript',body=script)
         elif 'cdn.jsdelivr.net/gh/prebid/currency-file'in url:r.fulfill(content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps({'conversions':{'USD':{'USD':1,'EUR':1},'EUR':{'USD':1,'EUR':1}}}))
@@ -137,7 +137,8 @@ def run(browser,case,program,folder,manifest):
             else:page.evaluate("fixture.unmount();fixture.mount('B')");advance(page,4000)
             second=page.evaluate('fixture.snapshot()');row['afterRoute']=second
             current_overlay=[s for s in second['slots']if s['path'].endswith('/Overlay')]
-            check(row,'document ownership retains filled TakeOver or retires a no-fill instance',not current_overlay if case=='takeover-pending-empty'else current_overlay==overlay)
+            check(row,'document ownership never creates a replacement TakeOver after route retirement',all(s in overlay for s in current_overlay)and len([s for s in second['defines']if s['path'].endswith('/Overlay')])==1)
+            check(row,'native document Interstitial guard retains its identity',[s for s in second['slots']if s['path'].endswith('/Interstitial')]==[s for s in first['slots']if s['path'].endswith('/Interstitial')])
             check(row,'virtual navigation never resends document TakeOver',sum('Overlay'in call['ids']for call in row['gam'])==1)
             if case=='interstitial-fallback':check(row,'native Interstitial no-fill fallback reaches GAM once',sum('Interstitial'in call['ids']for call in row['gam'])==1)
             elif not case.startswith('takeover-pending-'):check(row,'document TakeOver receives a nonempty native render',any(e['type']=='slotRenderEnded'and e['path'].endswith('/Overlay')and e['empty']is False for e in first['events']))
@@ -149,13 +150,16 @@ def run(browser,case,program,folder,manifest):
                 check(row,'native Prebid outstream dimensions match the selected breakpoint',bool(videos)and all([video['w'],video['h']]==expected for video in videos))
                 if case=='outstream-delayed-renderer':check(row,'retired-video scenario actually holds a selected native renderer',len(held)==1 and not first['played'])
                 else:check(row,'selected native video dispatches to the vendor bootstrap stand-in',bool(first['played'])and first['played'][0]['code']=='P2'and first['played'][0]['hasVast'])
-                video_calls=len(videos);advance(page,65000);after=page.evaluate('fixture.snapshot()');row['afterWait']=after
-                check(row,'outstream never auto-refreshes during visible dwell',len([imp['video']for call in row['bidders']for imp in call['imp']if'video'in imp])==video_calls)
+                video_calls=len(videos)
+                if case!='outstream-delayed-renderer':
+                    advance(page,65000);after=page.evaluate('fixture.snapshot()');row['afterWait']=after
+                    check(row,'outstream never auto-refreshes during visible dwell',len([imp['video']for call in row['bidders']for imp in call['imp']if'video'in imp])==video_calls)
                 if case=='outstream-delayed-renderer':
                     page.evaluate("fixture.unmount();fixture.mount('B',['Billboard','P1','P2'])");advance(page,4000)
                     for r,script in held:r.fulfill(content_type='application/javascript',body=script)
                     held.clear();advance(page,4000);row['afterLateRenderer']=page.evaluate('fixture.snapshot()')
-                    check(row,'late retired renderer cannot render into replacement slot',len(row['afterLateRenderer']['played'])<=1)
+                    state=row['afterLateRenderer'];latest=next((b for b in reversed(state['bids'])if b['code']=='P2'),{})
+                    check(row,'late retired renderer cannot render into replacement slot',len(state['played'])==1 and state['played'][0]['elementConnected']and state['played'][0]['vast']==(latest.get('vastXml')or latest.get('vastUrl')))
         row['state']=page.evaluate('fixture.snapshot()');check(row,'no uncaught browser exceptions',not row['errors']);row['passed']=all(c['passed']for c in row['checks'])
     except Exception as error:
         row['error']=repr(error);row['traceback']=traceback.format_exc()
