@@ -24,7 +24,7 @@ export function createAdLifecycle(win, config, engine) {
   function publish(){if(!listeners.size||statusTimer!==null)return;statusTimer=win.setTimeout(function(){statusTimer=null;var state=inspect();Array.from(listeners).forEach(function(listener){if(listeners.has(listener))try{listener(state);}catch(_){}});},0);}
   function subscribeStatus(listener){if(typeof listener!=='function')throw new TypeError('A status callback is required.');if(listeners.size>=50&&!listeners.has(listener))throw new TypeError('Too many status listeners.');listeners.add(listener);inspect();publish();return function(){listeners.delete(listener);if(!listeners.size&&statusTimer!==null){win.clearTimeout(statusTimer);statusTimer=null;}};}
   function schedule(delay){if(timer!==null||!current)return;timer=win.setTimeout(function(){timer=null;pump();},delay==null?0:delay);}
-  function context(){return !!current&&current.ready;}
+  function context(){return !!current&&current.ready&&!suspended&&!doc.hidden&&doc.visibilityState!=='hidden'&&engine.consent().ready;}
   function capture(codes){var page=current,revision=page&&page.revision,leases=(codes||[]).map(function(code){var record=records.get(code)||documentSlots.get(code);return {code:code,record:record,slot:record&&record.slot};});return {page:page,revision:revision,leases:leases};}
   function valid(token){return !!token&&!suspended&&!doc.hidden&&doc.visibilityState!=='hidden'&&active(token.page)&&token.page.ready&&token.page.revision===token.revision&&token.leases.every(function(lease){return alive(lease.record)&&lease.record.slot===lease.slot;});}
   function slotAlive(slot){var record=bySlot.get(slot);return !!record&&alive(record)&&record.slot===slot&&record.page.ready;}
@@ -61,9 +61,10 @@ export function createAdLifecycle(win, config, engine) {
   function pump(){
     if(!current||failed)return;if(suspended||doc.hidden||doc.visibilityState==='hidden'){records.forEach(function(record){record.lastDwell=null;});publish();schedule(250);return;}if(!wire()){if(!failed)schedule(50);return;}
     var consent=engine.consent();if(!current.ready||!consent.ready){records.forEach(function(record){record.lastDwell=null;});publish();schedule(250);return;}
-    var pending=Array.from(records.values()).filter(function(record){return alive(record)&&!record.slot;});
+    var pending=Array.from(records.values()).filter(function(record){return alive(record)&&!record.slot&&engine.sizes(record.id);});
     if(pending.length&&!defining){defining=true;engine.define(pending.map(function(record){return record.element;}),function(){defining=false;schedule();});}
     if(!documentStarted){documentStarted=true;if(engine.documentStart)engine.documentStart();}
+    if(engine.documentResume)engine.documentResume();
     var initial=[],prefetched=[],automatic=[],at=Date.now();
     records.forEach(function(record){
       if(!alive(record)||!record.slot||record.pending||record.failedUntil>at||!engine.sizes(record.id))return;
@@ -117,7 +118,9 @@ export function createAdLifecycle(win, config, engine) {
   var api=Object.freeze({protocol:'managed-display-v1',beginPage:beginPage,setSignals:setSignals,registerSlot:registerSlot,disposeSlot:disposeSlot,disposePage:disposePage,inspect:inspect,subscribeStatus:subscribeStatus});
   Object.defineProperty(win,'adRuntime',{value:api,writable:false,configurable:false});
   note('installed');return {api:api,capture:capture,valid:valid,alive:slotAlive,context:context,defined:defined,
-    nativeOptions:function(token,options){var change=!!token&&active(token.page)&&!token.page.correlatorSent;if(token&&active(token.page))token.page.correlatorSent=true;return Object.assign({},options||{},{changeCorrelator:change});},
+    nativeOptions:function(token,options){var change=!!token&&active(token.page)&&!token.page.correlatorSent;if(token&&active(token.page))token.page.correlatorSent=true;if(token)token.leases.forEach(function(lease){if(lease.record&&lease.record.scope==='document')lease.record.presentationLease=token;});return Object.assign({},options||{},{changeCorrelator:change});},
+    presentable:function(slot){var record=bySlot.get(slot);return !!record&&alive(record)&&record.scope==='document'&&valid(record.presentationLease);},
+    forgetDocumentSlot:function(slot){var record=bySlot.get(slot);if(!record||record.scope!=='document')return false;record.dead=true;bySlot.delete(slot);if(documentSlots.get(record.id)===record)documentSlots.delete(record.id);return true;},
     adoptDocumentSlot:function(slot,id){if(!slot||!context())return false;var record={id:id,scope:'document',page:current,slot:slot,dead:false};documentSlots.set(id,record);bySlot.set(slot,record);return true;},
     refreshCode:function(id){
       var record=records.get(id),special=engine.special?engine.special(id):null;if(!alive(record)||!special||!special.sticky||special.closed||!record.empty){schedule();return false;}

@@ -303,7 +303,12 @@ export const sourceFiles=[
   "worker/runtime-335/readme.mjs",
   "scripts/prepare-runtime335.mjs",
   "shared/integration-kit-v2/build.mjs",
-  "shared/integration-kit-v2/build.d.mts"
+  "shared/integration-kit-v2/build.d.mts",
+  "shared/bid-viewability/managed-build-proof.mjs",
+  "shared/bid-viewability/managed-build-proof.d.mts",
+  "shared/bid-viewability/managed-approved-builds.mjs",
+  "worker/native-viewability-managed/native-engine.mjs",
+  "worker/native-viewability-managed/native-module.mjs"
 ];
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
