@@ -92,13 +92,32 @@ jobs:
           python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/gpt-queue.json --mode fixed --require-registered
           node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3353 --out .generated/managed-special-formats-3353
           python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3353 --out .generated/managed-special-formats-3353/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3354 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3354
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3354
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3354 --out .generated/managed-monetization-qa-3354/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3354 --out .generated/managed-monetization-qa-3354/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3354 --out .generated/managed-special-formats-3354
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3354 --out .generated/managed-special-formats-3354/report.json
       - name: Document-only native GPT and actual React without display slot components
         run: |
           node scripts/prepare-managed-special-formats-qa.mjs --suite document-only --version 3353 --mode registered --out .generated/managed-document-only-3353
           python scripts/verify-managed-document-only-qa.py --fixtures .generated/managed-document-only-3353 --out .generated/managed-document-only-3353/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --suite document-only --version 3354 --mode registered --out .generated/managed-document-only-3354
+          python scripts/verify-managed-document-only-qa.py --fixtures .generated/managed-document-only-3354 --out .generated/managed-document-only-3354/report.json
+      - name: Reproduce the frozen audit baseline and qualify hidden layout, CMP timing and actual React status
+        run: |
+          node scripts/prepare-managed-visibility-status-qa.mjs --mode registered --version 3353 --out .generated/managed-audit-3353
+          python scripts/verify-managed-visibility-consent-qa.py --fixtures .generated/managed-audit-3353 --out .generated/managed-audit-3353/audit.json --mode baseline
+          node scripts/prepare-managed-status-react-qa.mjs --fixtures .generated/managed-audit-3353
+          python scripts/verify-managed-status-react-qa.py --fixtures .generated/managed-audit-3353 --out .generated/managed-audit-3353/status.json --mode baseline
+          node scripts/prepare-managed-visibility-status-qa.mjs --mode registered --version 3354 --out .generated/managed-audit-3354
+          python scripts/verify-managed-visibility-consent-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/audit.json --mode fixed
+          node scripts/prepare-managed-status-react-qa.mjs --fixtures .generated/managed-audit-3354
+          python scripts/verify-managed-status-react-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/status.json --mode fixed
       - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
         run: |
           python tests/runtime/gpt-queue-receipt.test.py
+          python tests/runtime/managed-audit-receipt.test.py
           python scripts/verify-generation-parity-browser.py --qualify-full
       - name: Keep only the synthetic generation report
         if: always()
@@ -133,6 +152,21 @@ jobs:
             .generated/managed-special-formats-3353/report.json
             .generated/managed-document-only-3353/manifest.json
             .generated/managed-document-only-3353/report.json
+            .generated/managed-monetization-qa-3354/manifest.json
+            .generated/managed-monetization-qa-3354/report.json
+            .generated/managed-monetization-qa-3354/gpt-queue.json
+            .generated/managed-special-formats-3354/manifest.json
+            .generated/managed-special-formats-3354/report.json
+            .generated/managed-document-only-3354/manifest.json
+            .generated/managed-document-only-3354/report.json
+            .generated/managed-audit-3353/manifest.json
+            .generated/managed-audit-3353/audit.json
+            .generated/managed-audit-3353/status.json
+            .generated/managed-audit-3353/status-react/manifest.json
+            .generated/managed-audit-3354/manifest.json
+            .generated/managed-audit-3354/audit.json
+            .generated/managed-audit-3354/status.json
+            .generated/managed-audit-3354/status-react/manifest.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -196,7 +230,7 @@ jobs:
       - name: Verify opt-in key-value demand and refresh controls with immutable package routing
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
       - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs tests/runtime/runtime3351-cleanup.test.mjs tests/runtime/runtime3352-submission.test.mjs tests/runtime/runtime3353-services.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs tests/runtime/runtime3351-cleanup.test.mjs tests/runtime/runtime3352-submission.test.mjs tests/runtime/runtime3353-services.test.mjs tests/runtime/runtime3354-audit.test.mjs
       - name: Verify console diagnostics and transparent read-only observation
         run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
@@ -252,6 +286,15 @@ jobs:
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam REACT_PREVIEW_CASES='[[1440,false]]' python scripts/verify-react-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.3
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --sticky --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-sticky-3354 REACT_PREVIEW_CASES='[[390,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam REACT_PREVIEW_CASES='[[1440,false]]' python scripts/verify-react-test-page.py
+          python scripts/verify-react-test-page-audit.py --fixtures .generated/react-test-page-evidence-full-3354-gam --out .generated/react-test-page-evidence-full-3354-gam/audit-report.json
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py

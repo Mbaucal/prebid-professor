@@ -35,16 +35,19 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
-for suffix in ['3350', '3351', '3352', '3353']:
+for suffix in ['3350', '3351', '3352', '3353', '3354']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
     parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
-for suffix in ['3352', '3353']:
+for suffix in ['3352', '3353', '3354']:
     parser.add_argument('--queue-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa-' + suffix + '/gpt-queue.json'))
-parser.add_argument('--document-3353', type=Path, default=root / '.generated/managed-document-only-3353/report.json')
+for suffix in ['3353', '3354']:
+    parser.add_argument('--document-' + suffix, type=Path, default=root / ('.generated/managed-document-only-' + suffix + '/report.json'))
+    parser.add_argument('--audit-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/audit.json'))
+    parser.add_argument('--status-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/status.json'))
 args = parser.parse_args()
 output = args.output
-FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353'}
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354'}
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
@@ -112,7 +115,7 @@ def require_document_only_native(path, version, release):
     fixture_bytes = (path.parent / 'manifest.json').read_bytes()
     fixture = json.loads(fixture_bytes)
     digest = release['codeSha256']
-    assert version == '3.35.3'
+    assert version in ['3.35.3', '3.35.4']
     assert receipt['kind'] == 'independent-managed-document-only-qa'
     assert receipt['mode'] == 'fixed'
     assert receipt['passed'] is True and receipt['registered'] is True
@@ -176,6 +179,87 @@ def require_document_only_native(path, version, release):
     assert receipt['assertions'] == sum(len(row['checks']) for row in rows)
     return {'receipt': str(path), 'scenarios': len(names), 'executions': len(rows), 'assertions': receipt['assertions'], 'manifestSha256': receipt['fixtureManifestSha256']}
 
+def require_managed_audit(path, version, release, status=False):
+    """Known failures are executed controls, never successful old acceptance."""
+    receipt = json.loads(path.read_text())
+    fixture_bytes = (path.parent / 'manifest.json').read_bytes()
+    fixture = json.loads(fixture_bytes)
+    digest, baseline = release['codeSha256'], version == '3.35.3'
+    runner = root / ('scripts/verify-managed-status-react-qa.py' if status else 'scripts/verify-managed-visibility-consent-qa.py')
+    kind = 'independent-managed-status-react-qa' if status else 'independent-managed-visibility-consent-qa'
+    assert version in ['3.35.3', '3.35.4']
+    assert receipt['kind'] == kind and receipt.get('version', receipt.get('runtimeVersion')) == version
+    assert receipt['registered'] is True and receipt['productionReady'] is False and receipt['networkPassThrough'] == 0
+    assert fixture['registered'] is True and fixture['candidateDirty'] is False
+    assert fixture['runtimeVersion'] == version and fixture['productionReady'] is False
+    assert receipt['source'] == fixture['source'] and receipt['source']['codeSha256'] == digest
+    components = fixture['source']['components']
+    assert components and len({row['path'] for row in components}) == len(components)
+    assert hashlib.sha256(json.dumps(components, separators=(',', ':')).encode()).hexdigest() == digest
+    assert receipt['registration'] == fixture['registration']
+    assert receipt['registration']['release'] == release
+    descriptor = receipt['registration']['descriptor']
+    assert descriptor['id'] == release['id'] == 'ad-runtime-' + version
+    assert descriptor['version'] == version and descriptor['codeSha256'] == digest
+    assert receipt['baseManifestSha256'] == hashlib.sha256(fixture_bytes).hexdigest()
+    assert receipt['fixtureFiles'] == fixture['files']
+    for name, file_digest in fixture['files'].items():
+        assert hashlib.sha256((path.parent / name).read_bytes()).hexdigest() == file_digest
+    assert fixture['files']['prebid.js'] == NATIVE_SHA256
+    assert fixture['nativeBuild']['buildSha256'] == NATIVE_SHA256
+    assert receipt['gpt'] == fixture['gpt'] == json.loads((root / 'vendor/gpt/m202611120201/manifest.json').read_text())
+    assert receipt['runnerSha256'] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    if status:
+        assets_bytes = (path.parent / 'status-react/manifest.json').read_bytes()
+        assets = json.loads(assets_bytes)
+        assert receipt['assetsManifestSha256'] == hashlib.sha256(assets_bytes).hexdigest()
+        assert receipt['reactAssets'] == assets and assets['baseManifestSha256'] == receipt['baseManifestSha256']
+        assert assets['sourceSha256'] == digest and assets['registered'] is True
+        assert assets['usesActualReact'] is True and assets['strictMode'] is True
+        lock_bytes = (root / 'package-lock.json').read_bytes()
+        assert assets['lockfileSha256'] == hashlib.sha256(lock_bytes).hexdigest()
+        assert assets['react'] == json.loads(lock_bytes)['packages']['node_modules/react']['version']
+        kit = next(row for row in components if row['path'] == 'shared/integration-kit-v2/build.mjs')
+        assert assets['kitSourceSha256'] == kit['sha256']
+        assert assets['files'][assets['bundlePath']] == assets['bundleSha256']
+        for name, file_digest in assets['files'].items():
+            assert hashlib.sha256((path.parent / 'status-react' / name).read_bytes()).hexdigest() == file_digest
+        assert assets['kitFiles'] and all(assets['files'][name] == value for name, value in assets['kitFiles'].items())
+    else:
+        assert receipt['nativeBuild'] == fixture['nativeBuild']
+        assert receipt['tcfFixtureSourceSha256'] == hashlib.sha256((root / 'scripts/verify-managed-adversarial.py').read_bytes()).hexdigest()
+    names = required_cases(runner)
+    expected_count = 8 if status else 32
+    assert len(names) * 2 == expected_count, 'Keep the complete audited case inventory'
+    expected = {(name, program) for name in names for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert len(rows) == receipt['executions'] == receipt['expectedExecutions'] == expected_count
+    assert {(row['case'], row['program']) for row in rows} == expected
+    assert receipt['programs'] == 2
+    assert receipt['assertions'] == sum(len(row['checks']) for row in rows) and receipt['assertions'] > 0
+    constants = {}
+    for node in ast.parse(runner.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in ['OLD_FAILURES', 'KNOWN_FAILURES'] for target in node.targets):
+            constants = ast.literal_eval(node.value)
+    assert constants, 'Keep the independently executed historical regression controls'
+    assert receipt['mode'] == ('baseline' if baseline else 'fixed')
+    assert receipt['baselineAccepted'] is baseline and receipt['correctedAcceptance'] is (not baseline)
+    assert receipt['passed'] is (not baseline)
+    if baseline:
+        assert digest == '90c0dc17699210254fa3b779b6191263ab9361615ab5e543c6417c7d8e6754e9'
+    for row in rows:
+        assert row['checks'] and not row.get('error') and not row.get('errors') and row['networkPassThrough'] == 0
+        assert all(type(check['passed']) is bool for check in row['checks'])
+        failed = {check['label'] for check in row['checks'] if not check['passed']}
+        assert row['passed'] is (not bool(failed))
+        expected_failures = constants.get(row['case'], set()) if baseline else set()
+        assert failed == expected_failures, 'Unexpected regression or an unexecuted known control'
+        assert row['expectedOutcome'] == ('known-regression' if expected_failures else 'control-pass')
+        assert row['observedOutcome'] == ('reproduced-known-regression' if expected_failures else 'pass')
+    return {'receipt': str(path), 'version': version, 'sourceSha256': digest,
+            'executions': len(rows), 'assertions': receipt['assertions'],
+            'baselineAccepted': baseline, 'correctedAcceptance': not baseline}
+
 def qualify_full_handoffs():
     report = json.loads((output / 'browser-results.json').read_text())
     assert report['passed'] is True and report['legacyMockPassed'] is True
@@ -209,7 +293,7 @@ def qualify_full_handoffs():
                                  'reason': 'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'}]
             native_cases.remove(NATIVE_CMP_DELAY_CASE)
         else:
-            assert version in ['3.35.2', '3.35.3'] and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
+            assert version in ['3.35.2', '3.35.3', '3.35.4'] and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
         omitted = native.get('notApplicableCases', [])
         if version == '3.35.0':
             assert digest == 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c'
@@ -218,7 +302,7 @@ def qualify_full_handoffs():
         else:
             assert omitted == []
         require_case_matrix(native, native_cases)
-        if version in ['3.35.2', '3.35.3']:
+        if version in ['3.35.2', '3.35.3', '3.35.4']:
             require_native_cmp_delay(native)
             queue = require_native_queue(getattr(args, 'queue_' + suffix), version, digest)
         assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
@@ -227,22 +311,25 @@ def qualify_full_handoffs():
         special_native = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc' if version == '3.35.0' else NATIVE_SHA256
         assert special['prebidBuild']['sha256'] == special_native
         require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
-        document = require_document_only_native(args.document_3353, version, release) if version == '3.35.3' else None
+        document = require_document_only_native(getattr(args, 'document_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
         document_controls = []
         if version == '3.35.2':
             assert digest == '52f29d105a6c565b87fff341c5213734f3b67d004e0269920cd66e566bf12e6b'
             document_controls = [{'runtimeVersion': version, 'sourceSha256': digest, 'executed': False, 'passed': False, 'fullAcceptance': False,
                                   'reason': 'Known document-only GPT services startup defect in the frozen3.35.2 runtime. Ordinary and queued-CMP baselines remain independently executed; document-only acceptance requires3.35.3.'}]
-        qualified = version == '3.35.3' and native['fullAcceptance'] is True and document is not None
+        audit = require_managed_audit(getattr(args, 'audit_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
+        status = require_managed_audit(getattr(args, 'status_' + suffix), version, release, status=True) if version in ['3.35.3', '3.35.4'] else None
+        qualified = version == '3.35.4' and native['fullAcceptance'] is True and document is not None and audit['correctedAcceptance'] and status['correctedAcceptance']
         receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']),
-                         'queuedNativeAcceptance': queue if version in ['3.35.2', '3.35.3'] else None,
+                         'queuedNativeAcceptance': queue if version in ['3.35.2', '3.35.3', '3.35.4'] else None,
                          'documentOnlyNativeAcceptance': document, 'documentOnlyRegressionControls': document_controls,
-                         'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls), 'regressionControls': controls,
+                         'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
+                         'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
                          'qualified': qualified, 'fullAcceptance': qualified})
     report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
     report['fullyQualified'] = all(row['qualified'] for row in receipts)
     report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts if row['qualified']]
-    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.3']
+    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4']
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
     print(json.dumps(report['fullQualification'], indent=1))
 
