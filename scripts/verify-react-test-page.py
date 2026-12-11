@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parent.parent
-OUT=ROOT/'.generated/react-test-page-evidence'
+OUT=ROOT/os.environ.get('REACT_PREVIEW_EVIDENCE','.generated/react-test-page-evidence')
 HEADERS=json.loads((OUT/'headers.json').read_text())
 HTML=(OUT/'page.html').read_text()
 URL='https://saved-preview.example.invalid/test'
@@ -42,7 +42,7 @@ with sync_playwright() as p:
   signals(page,'{bad')
   expect(page.locator('[data-react-errors]')).to_contain_text('JSON')
   assert report(page)['requests']==[]
-  page.screenshot(path=str(OUT/f'json-error-{width}-{hydrate}.png'),full_page=True)
+  page.locator('details').first.screenshot(path=str(OUT/f'json-error-{width}-{hydrate}.png'))
   signals(page)
   try:page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='user-decision'",timeout=5000)
   except Exception:
@@ -79,7 +79,8 @@ with sync_playwright() as p:
    assert current['totals']['registered']-current['totals']['disposed']==2
    page.get_by_label('Keep hidden routes with React Activity',exact=True).uncheck()
   expect(page.locator('[data-react-phase]')).to_have_text('ready')
-  page.screenshot(path=str(OUT/f'ready-{width}-{hydrate}.png'),full_page=True)
+  page.locator('[data-react-preview-containers]').screenshot(path=str(OUT/f'containers-{width}-{hydrate}.png'))
+  page.screenshot(path=str(OUT/f'ready-{width}-{hydrate}.png'),full_page=False)
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
   runtime=report(page)['runtime']
   # Deliberately invalid JSON is the only expected recoverable operator error.
