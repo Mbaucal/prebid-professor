@@ -20,8 +20,10 @@ NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 CASES = ['pending-cmp', 'pending-signals', 'promo-initial', 'refresh-pause-resume',
          'route-transitions', 'same-id-stale-dispose', 'queued-gpt', 'setter-reentry',
          'late-old-callback', 'lazy-dispose', 'invalid-duplicate-id', 'cleanup-100',
-         'document-marker']
+         'document-marker', 'foreign-gpt-services', 'two-slot-dispose-reentry']
 MOBILE_CASES = ['promo-initial', 'route-transitions', 'lazy-dispose']
+REACT_CASE = 'react-strict-mode'
+HTML_CASE = 'html-kit-signals'
 GPT_PINS = {
     'gpt.js': '191a966badfa74f0064003bc3949bc949396ebc8c774474286cc1038cb2ac8fb',
     'pubads_impl.js': '9668d31c0c7eea2594ca5c81dba40fe7834299412308a56ccbd6ec499f687c10',
@@ -31,7 +33,7 @@ SETUP = r'''
 (()=>{
  window.__phase='boot';window.__dispatch=[];window.__definitions=[];window.__destroyed=[];
  window.__listeners=[];window.__unexpectedPrebid=0;window.__pages={};window.__leases={};
- window.__observerRecords=[];window.__reentry=null;let nativeSerial=0,nodeSerial=0;
+ window.__observerRecords=[];window.__reentry=null;window.__destroyReentry=null;window.__destroyObserved=[];let nativeSerial=0,nodeSerial=0;
  const nativeIds=new WeakMap(),deadSlots=new WeakSet();window.__lateWrites=[];
  window.pbjs={que:[],requestBids(){__unexpectedPrebid++;throw Error('Managed GAM-only called Prebid');}};
  const NativeIO=window.IntersectionObserver;
@@ -74,6 +76,8 @@ SETUP = r'''
   };
   googletag.destroySlots=function(list){
    for(const slot of list||service.getSlots()){deadSlots.add(slot);__destroyed.push({id:slot.getSlotElementId(),serial:nativeIds.get(slot)});}
+   const callback=window.__destroyReentry;
+   if(callback){window.__destroyReentry=null;__destroyObserved.push(__observerRecords.reduce((sum,item)=>sum+item.qaTargets.size,0));callback();}
    return destroy.apply(this,arguments);
   };
   const refresh=service.refresh;
@@ -100,7 +104,7 @@ SETUP = r'''
  window.__dispose=(label,remove=true)=>{const lease=__leases[label];if(!lease)return;adRuntime.disposeSlot(lease.handle);if(remove)lease.node.remove();};
  window.__disposePage=name=>{adRuntime.disposePage(__pages[name]);};
  window.__signal=(name,ready,mode='regular',extra={})=>adRuntime.setSignals(__pages[name],{keywords:{...__keywords(name,mode),...extra},signalsReady:ready});
- window.__stats=()=>({inspect:adRuntime.inspect(),dispatch:__dispatch,definitions:__definitions,destroyed:__destroyed,lateWrites:__lateWrites,
+ window.__stats=()=>({inspect:adRuntime.inspect(),dispatch:__dispatch,definitions:__definitions,destroyed:__destroyed,destroyObserved:__destroyObserved,lateWrites:__lateWrites,
   liveGpt:googletag.pubadsReady?googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:nativeIds.get(slot),values:values(slot),
    sizes:slot.getSizes(innerWidth,innerHeight).map(size=>typeof size==='string'?size:[size.getWidth(),size.getHeight()])})):[],
   observed:__observerRecords.reduce((sum,item)=>sum+item.qaTargets.size,0),cmpListeners:__cmpListenerCount(),unexpectedPrebid:__unexpectedPrebid});
@@ -122,6 +126,18 @@ def advance(page, milliseconds):
         page.clock.run_for(step)
         milliseconds -= step
         page.wait_for_timeout(3)
+
+
+def wait_native_gpt(page):
+    # The SDK is an asynchronously parsed real network resource even though its
+    # bytes are fulfilled locally. Its readiness is independent of our virtual
+    # ad timers. Fence that external setup milestone rather than racing it.
+    for _ in range(150):
+        if page.evaluate('window.googletag?.apiReady===true&&typeof googletag.getConfig==="function"&&typeof googletag.pubads==="function"'):
+            return
+        page.clock.run_for(100)
+        page.wait_for_timeout(10)
+    raise AssertionError('Pinned native GPT did not reach its public apiReady milestone')
 
 
 def decode_gam(request):
@@ -167,12 +183,35 @@ def run(browser, fixture, gpt, program, case, width=1440):
         request, url = route.request, route.request.url
         result['network'].append(url)
         if url == ORIGIN + '/fixture':
-            route.fulfill(content_type='text/html', body='<!doctype html><html><head>'
-                '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">'
-                '<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>'
-                '<script defer src="/ads.js"></script></head><body style="margin:0"></body></html>')
+            if case == REACT_CASE:
+                route.fulfill(content_type='text/html', body='<!doctype html><html><head>'
+                    '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">'
+                    '<style>#P1{min-height:250px}</style><script defer src="/react-kit.js"></script>'
+                    '</head><body style="margin:0"><div id="app"></div></body></html>')
+            elif case == 'foreign-gpt-services':
+                route.fulfill(content_type='text/html', body='<!doctype html><html><head>'
+                    '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">'
+                    '<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>'
+                    '</head><body style="margin:0"></body></html>')
+            else:
+                route.fulfill(content_type='text/html', body='<!doctype html><html><head>'
+                    '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">'
+                    '<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>'
+                    '<script defer src="/ads.js"></script></head><body style="margin:0"></body></html>')
         elif url == ORIGIN + '/ads.js':
             route.fulfill(content_type='application/javascript', body=read(program))
+        elif url == ORIGIN + '/min-height.css':
+            route.fulfill(content_type='text/css', body=read('min-height.css'))
+        elif manifest.get('htmlFixture') and url.startswith(ORIGIN + '/integration/'):
+            relative = urlsplit(url).path.lstrip('/')
+            record = manifest['htmlFixture']['resources'].get(relative)
+            if record:
+                route.fulfill(content_type='text/html' if relative.endswith('.html') else 'application/javascript', body=read(record['path']))
+            else:
+                result['blocked'].append(url)
+                route.abort()
+        elif url == ORIGIN + '/react-kit.js' and manifest.get('reactFixture'):
+            route.fulfill(content_type='application/javascript', body=read(manifest['reactFixture']['bundle']))
         elif url in gpt:
             if case == 'queued-gpt' and url.endswith('/gpt.js'):
                 pending_gpt.append((route, gpt[url]))
@@ -190,14 +229,109 @@ def run(browser, fixture, gpt, program, case, width=1440):
 
     page.route('**/*', route)
     page.add_init_script(SETUP)
+    if case == REACT_CASE:
+        page.add_init_script('window.__REACT_KIT_OPTIONS='+json.dumps({'runtimeUrl': ORIGIN + '/ads.js',
+            'positionId': 'P1', 'signalKey': 'control_mode', 'initialReady': False, 'initialMode': 'promo', 'pageKey': 'A'})+';')
     page.clock.install(time=NOW)
     try:
-        page.goto(ORIGIN + '/fixture', wait_until='domcontentloaded')
+        page.goto(ORIGIN + ('/integration/html/index.html' if case == HTML_CASE else '/fixture'), wait_until='domcontentloaded')
+        if case == 'foreign-gpt-services':
+            wait_native_gpt(page)
+            result['foreignBeforeEnable'] = page.evaluate('({pubadsReady:googletag.pubadsReady,config:googletag.getConfig("disableInitialLoad"),slots:googletag.pubads().getSlots().length})')
+            page.evaluate('googletag.enableServices()')
+            result['foreignAfterEnable'] = page.evaluate('({pubadsReady:googletag.pubadsReady,config:googletag.getConfig("disableInitialLoad"),slots:googletag.pubads().getSlots().length})')
+            page.add_script_tag(url=ORIGIN + '/ads.js')
         page.wait_for_function('window.adRuntime&&adRuntime.protocol==="managed-display-v1"')
+        if case != 'queued-gpt':
+            wait_native_gpt(page)
         if case not in ['pending-cmp', 'cleanup-100']:
             page.evaluate('__setConsent(true)')
 
-        if case == 'pending-cmp':
+        if case == HTML_CASE:
+            page.wait_for_function('typeof window.updatePublisherAdSignals==="function"')
+            advance(page, 3000)
+            require(result, 'actual generated HTML installer defaults to waiting for publisher signals', not result['gamWire'])
+            accepted = page.evaluate("updatePublisherAdSignals({keywords:{control_mode:'promo',category:'HTML'},signalsReady:true})")
+            require(result, 'actual generated HTML signal driver accepts current signals', accepted is True)
+            advance(page, 2500)
+            require(result, 'actual generated HTML module sends one native promo request', len(result['gamWire']) == 1)
+            require(result, 'actual HTML driver replaces the GAM context with exact supplied signals',
+                    all(item.get('control_mode') == ['promo'] and item.get('category') == ['HTML'] for item in fields(result['gamWire'])))
+            page.evaluate("updatePublisherAdSignals({keywords:{control_mode:'regular',category:'HTML'},signalsReady:true});window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
+            advance(page, 35000)
+            require(result, 'synthetic persisted pagehide parks requests without destroying the HTML lease',
+                    len(result['gamWire']) == 1 and len(page.evaluate('__stats().liveGpt')) == 1)
+            page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+            advance(page, 500)
+            require(result, 'synthetic pageshow does not count frozen time as refresh dwell', len(result['gamWire']) == 1)
+            advance(page, 35000)
+            require(result, 'HTML lease resumes a natural GAM request after synthetic restore', len(result['gamWire']) >= 2)
+            require(result, 'actual HTML installer loads GPT and runtime only once',
+                    result['network'].count('https://securepubads.g.doubleclick.net/tag/js/gpt.js') == 1
+                    and result['network'].count(ORIGIN + '/ads.js') == 1)
+            count = len(result['gamWire'])
+            page.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))")
+            advance(page, 35000)
+            state = page.evaluate('__stats()')
+            require(result, 'actual HTML nonpersisted cleanup disposes all owned native resources',
+                    all(state['inspect']['resources'][key] == 0 for key in ['activePages', 'activeSlots', 'activeTimers', 'observedElements'])
+                    and not state['liveGpt'] and state['observed'] == 0)
+            require(result, 'HTML cleanup leaves no delayed request', len(result['gamWire']) == count)
+            result['syntheticPageTransitionEvents'] = True
+            result['physicalBFCacheQualified'] = False
+            result['htmlIdentity'] = manifest['htmlFixture']
+
+        elif case == 'foreign-gpt-services':
+            require(result, 'foreign GPT services were enabled with zero existing slots', result['foreignAfterEnable']['slots'] == 0)
+            require(result, 'foreign GPT has no wrapper ownership flag', page.evaluate('window.__ADS_GPT_SERVICES_ENABLED===undefined'))
+            page.evaluate("__begin('A');__register('A')")
+            advance(page, 2500)
+            state = page.evaluate('__stats()')
+            result['foreignAfterManagedAttempt'] = page.evaluate('({pubadsReady:googletag.pubadsReady,config:googletag.getConfig("disableInitialLoad"),slots:googletag.pubads().getSlots().length})')
+            require(result, 'already-enabled foreign GPT fails closed before any GAM request', not result['gamWire'])
+            require(result, 'unsafe foreign initial-load ownership is diagnosed', state['inspect']['phase'] == 'failed' and state['inspect']['totals']['errors'] > 0)
+
+        elif case == REACT_CASE:
+            page.wait_for_function('window.__REACT_KIT_TEST&&__REACT_KIT_TEST.getState')
+            advance(page, 3000)
+            require(result, 'actual React kit keeps unknown publisher signals pending', not result['gamWire'])
+            page.evaluate('__REACT_KIT_TEST.setReady(true)')
+            advance(page, 2500)
+            require(result, 'actual StrictMode kit sends one initial request when signals become ready', len(result['gamWire']) == 1)
+            require(result, 'actual generated kit supplies the exact current promo targeting',
+                    all(item.get('control_mode') == ['promo'] and item.get('route_name') == ['A'] for item in fields(result['gamWire'])))
+            page.evaluate("__REACT_KIT_TEST.remount({ready:true,mode:'promo',pageKey:'A2'})")
+            advance(page, 2500)
+            require(result, 'StrictMode provider remount with already-ready GPT sends one fresh request', len(result['gamWire']) == 2)
+            page.evaluate('__REACT_KIT_TEST.showSlot(false)')
+            advance(page, 1000)
+            require(result, 'actual React slot cleanup removes its native GPT slot', not page.evaluate('__stats().liveGpt'))
+            page.evaluate('__REACT_KIT_TEST.showSlot(true)')
+            advance(page, 2500)
+            require(result, 'StrictMode slot remount with ready provider sends only one fresh request', len(result['gamWire']) == 3)
+            page.evaluate("__REACT_KIT_TEST.rapidNavigate(['B','A2'])")
+            advance(page, 2500)
+            require(result, 'same-stack B A navigation never dispatches the intermediate stale page',
+                    len(result['gamWire']) == 4 and fields(result['gamWire'])[-1].get('route_name') == ['A2'])
+            require(result, 'actual React kit reports no stale-lease or duplicate-ID error', page.evaluate('__REACT_KIT_TEST.errors.length') == 0)
+            for name in ['B', 'A2']:
+                page.evaluate('__REACT_KIT_TEST.navigate('+json.dumps(name)+')')
+                advance(page, 2500)
+                require(result, 'actual React navigation targets current '+name, fields(result['gamWire'])[-1].get('route_name') == [name])
+            require(result, 'all actual React mounts use one GPT and one runtime script',
+                    result['network'].count('https://securepubads.g.doubleclick.net/tag/js/gpt.js') == 1
+                    and result['network'].count(ORIGIN + '/ads.js') == 1)
+            before = len(result['gamWire'])
+            page.evaluate('__REACT_KIT_TEST.unmount()')
+            advance(page, 35000)
+            state = page.evaluate('__stats()')
+            require(result, 'actual React root unmount releases all active owned resources',
+                    all(state['inspect']['resources'][key] == 0 for key in ['activePages', 'activeSlots', 'activeTimers', 'observedElements'])
+                    and not state['liveGpt'] and state['observed'] == 0)
+            require(result, 'actual React teardown leaves no delayed ad request', len(result['gamWire']) == before)
+            result['reactIdentity'] = manifest['reactFixture']['identity']
+
+        elif case == 'pending-cmp':
             page.evaluate("__phase='cmp-pending';__begin('A');__register('A')")
             advance(page, 10000)
             require(result, 'unknown CMP beyond configured deadline sends no GAM request', not result['gamWire'])
@@ -206,13 +340,16 @@ def run(browser, fixture, gpt, program, case, width=1440):
             require(result, 'actual CMP decision releases one initial request', len(result['gamWire']) == 1)
 
         elif case == 'pending-signals':
-            page.evaluate("__phase='signal-pending';__begin('A',false);__register('A')")
+            page.evaluate("__phase='signal-pending';__pages.A=adRuntime.beginPage({key:'A',keywords:__keywords('A')});__register('A')")
             advance(page, 5000)
             require(result, 'signalsReady false sends no request despite ready CMP', not result['gamWire'])
             require(result, 'current signal update is accepted', page.evaluate("__signal('A',true,'promo')") is True)
             advance(page, 2000)
             require(result, 'ready signal releases exactly one request', len(result['gamWire']) == 1)
             require(result, 'first wire carries current promo signal', all(item.get('control_mode') == ['promo'] for item in fields(result['gamWire'])))
+            page.evaluate("adRuntime.setSignals(__pages.A,{keywords:__keywords('A','regular')})")
+            advance(page, 35000)
+            require(result, 'omitted signalsReady on replacement returns to pending safely', len(result['gamWire']) == 1)
 
         elif case == 'promo-initial':
             page.evaluate("__phase='promo';__begin('A',true,'promo');__register('A')")
@@ -256,6 +393,36 @@ def run(browser, fixture, gpt, program, case, width=1440):
                 latest = fields(result['gamWire'])[-1]
                 require(result, 'full keyword replacement removes an absent previous route key', 'route_name' not in latest and latest.get('category') == ['Replacement'])
 
+        elif case == 'two-slot-dispose-reentry':
+            page.evaluate("__begin('A');__register('A','P1','old1');__register('A','P2','old2')")
+            advance(page, 2500)
+            old = page.evaluate('__stats()')
+            require(result, 'two ordinary native slots and IO targets are initially active', len(old['liveGpt']) == old['observed'] == 2)
+            page.evaluate("""()=>{
+              window.__destroyReentry=()=>{
+                __phase='B';__begin('B');
+                for(const [id,oldLabel,newLabel] of [['P1','old1','new1'],['P2','old2','new2']]){
+                  const node=__leases[oldLabel].node;
+                  __leases[newLabel]={node,page:__pages.B,handle:adRuntime.registerSlot(__pages.B,{id,element:node})};
+                }
+              };
+              __disposePage('A');
+            }""")
+            advance(page, 2500)
+            state = page.evaluate('__stats()')
+            require(result, 'all old IO targets are retired before the first reentrant native destroy', state['destroyObserved'] == [0])
+            require(result, 'old second-slot cleanup preserves both replacement IO leases on the same DOM',
+                    state['observed'] == state['inspect']['resources']['observedElements'] == 2)
+            require(result, 'both replacement native slots survive the outer old-page cleanup',
+                    sorted(row['id'] for row in state['liveGpt']) == ['P1', 'P2']
+                    and not {row['serial'] for row in old['liveGpt']} & {row['serial'] for row in state['liveGpt']})
+            require(result, 'both replacement slots reach native GAM with current page context',
+                    len([item for item in fields(result['gamWire']) if item.get('route_name') == ['B']]) == 2)
+            page.evaluate("__dispose('old1',false);__dispose('old2',false);__disposePage('A')")
+            advance(page, 1000)
+            require(result, 'stale handles cannot later unobserve or destroy either new lease',
+                    page.evaluate('__stats().observed===2&&__stats().liveGpt.length===2'))
+
         elif case == 'same-id-stale-dispose':
             page.evaluate("__begin('A');__register('A','P1','old')")
             advance(page, 2000)
@@ -274,6 +441,7 @@ def run(browser, fixture, gpt, program, case, width=1440):
             require(result, 'one shared SDK bootstrap queue stays bounded', page.evaluate('googletag.cmd.length') <= 2)
             require(result, 'real pinned GPT load is held for the queued case', len(pending_gpt) == 1)
             pending_gpt.pop()[0].fulfill(content_type='application/javascript', body=gpt['https://securepubads.g.doubleclick.net/tag/js/gpt.js'])
+            wait_native_gpt(page)
             advance(page, 2500)
             require(result, 'SDK readiness releases only the current page', len(result['gamWire']) == 1 and all(item.get('route_name') == ['B'] for item in fields(result['gamWire'])))
 
@@ -402,8 +570,9 @@ def main():
         print(json.dumps({'validated': True, 'programs': 2, 'gptFiles': len(gpt), 'qualification': fixture[0]['qualification']}))
         return
     from playwright.sync_api import sync_playwright
-    cases = args.cases.split(',') if args.cases else CASES
-    assert cases and all(case in CASES for case in cases), 'Unknown native case'
+    available = CASES + ([HTML_CASE] if fixture[0].get('htmlFixture') else []) + ([REACT_CASE] if fixture[0].get('reactFixture') else [])
+    cases = args.cases.split(',') if args.cases else available
+    assert cases and all(case in available for case in cases), 'Unknown or unavailable native case'
     programs = [args.program] if args.program else ['ads.js', 'ads.min.js']
     rows = []
     with sync_playwright() as pw:
@@ -425,7 +594,9 @@ def main():
               'programs': fixture[0]['packages'], 'browser': version, 'cases': rows,
               'assertions': sum(len(row['checks']) for row in rows), 'networkPassThrough': 0, 'productionReady': False,
               'focused': bool(args.cases or args.program or args.desktop_only),
-              'scope': 'Pinned real native GPT; exact generated managed GAM-only programs; local synthetic GAM204. No live publisher, revenue, real campaign selection, React kit or native Prebid qualification.'}
+              'reactKitQualified': bool(fixture[0].get('reactFixture') and REACT_CASE in cases),
+              'htmlKitQualified': bool(fixture[0].get('htmlFixture') and HTML_CASE in cases), 'physicalBFCacheQualified': False,
+              'scope': 'Pinned real native GPT; exact generated managed GAM-only programs; local synthetic GAM204. Actual generated HTML module/signal driver and optional locked development React/StrictMode kit. PageTransitionEvents are synthetic, not physical BFCache acceptance. No live publisher, revenue, real campaign selection or native Prebid qualification.'}
     output = args.out or args.fixtures / 'report.json'
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + '\n')
