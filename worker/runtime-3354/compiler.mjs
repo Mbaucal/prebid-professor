@@ -13,7 +13,7 @@ const viewSource=String.raw`function view(record){
     var absent={pct:0,distance:Infinity,requestable:false};
     if(doc.visibilityState==='hidden'||doc.hidden)return absent;
     var node=record.element,special=engine.special?engine.special(record.id):null;
-    var prefill=!!(special&&special.sticky&&!special.closed&&!record.rendered);
+    var prefill=!!(special&&special.sticky&&!special.closed&&(!record.rendered||record.empty)),presentationHidden=false;
     for(var parent=node;parent&&parent.nodeType===1;parent=parent.parentElement){
       var style=win.getComputedStyle?win.getComputedStyle(parent):null;
       if(parent.hidden===true||style&&(style.display==='none'||style.contentVisibility==='hidden'))return absent;
@@ -21,6 +21,7 @@ const viewSource=String.raw`function view(record){
         // The wrapper's Sticky stylesheet intentionally hides the unfilled
         // presentation. Publisher-hidden ancestors and inline hiding still win.
         if(parent!==node||!prefill||node.style&&(node.style.visibility==='hidden'||node.style.visibility==='collapse'))return absent;
+        presentationHidden=true;
       }
     }
     if(typeof node.getClientRects==='function'&&!node.getClientRects().length)return absent;
@@ -29,7 +30,7 @@ const viewSource=String.raw`function view(record){
     var distance=Math.max(0,rect.top-height,-rect.bottom);
     if(!rect.height)return {pct:0,distance:distance,requestable:true};
     var visible=Math.max(0,Math.min(rect.right,width)-Math.max(rect.left,0))*Math.max(0,Math.min(rect.bottom,height)-Math.max(rect.top,0));
-    return {pct:prefill?0:visible/(rect.width*rect.height)*100,distance:distance,requestable:true};
+    return {pct:presentationHidden?0:visible/(rect.width*rect.height)*100,distance:distance,requestable:true};
   }`;
 const geometrySource=String.raw`function eligibleDemand(record){
     if(!alive(record)||!view(record).requestable||!engine.sizes(record.id))return false;
