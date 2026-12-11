@@ -7,9 +7,9 @@ export const approvedManagedViewabilityBuilds = Object.freeze([Object.freeze({
     "bfcache-resume"
   ]),
   "sourceCommit": "195e0c6069928ed906bde550cb4e4183d1dc8474",
-  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "integrationSourceCommit": "2e54a712161703614ece2c4a087634ff64f6fb83",
   "version": "11.34.0",
-  "sha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
+  "sha256": "85afc5946220c9b7275e86e7a1f96e065a541ae78fdcfcfff87a89d6418dfb2f",
   "modules": Object.freeze([
     "adViewability",
     "adfBidAdapter",
