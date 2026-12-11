@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-backfill','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
@@ -32,7 +32,7 @@ SETUP=r'''(()=>{
   pb.onEvent('bidViewable',bid=>f.viewable.push({phase:f.phase,adId:bid.adId,code:bid.adUnitCode}));
  }]};
  const refs=new WeakMap();window.googletag={cmd:[()=>{
-  const p=googletag.pubads(),refresh=p.refresh,define=googletag.defineSlot;
+  const p=googletag.pubads(),refresh=p.refresh,define=googletag.defineSlot;f.foreignRefresh=slot=>refresh.call(p,[slot],{changeCorrelator:false});
   googletag.defineSlot=function(){const slot=define.apply(this,arguments);if(slot)refs.set(slot,++f.serial);return slot;};
   p.refresh=function(list,options){f.requests.push({phase:f.phase,options:JSON.parse(JSON.stringify(options||{})),slots:(list||p.getSlots()).map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});return refresh.apply(this,arguments);};
   for(const type of ['slotRequested','slotRenderEnded','impressionViewable'])p.addEventListener(type,event=>f.events.push({type,phase:f.phase,id:event.slot.getSlotElementId(),serial:refs.get(event.slot),empty:event.isEmpty??null}));
@@ -102,7 +102,7 @@ def run(browser,folder,manifest,case,program):
    gam=decode(request);gam['phase']=page.evaluate('fixture.phase');row['gam'].append(gam)
    ids=list(gam['slots']);ad_id={code:values.get('hb_adid',[None])[0]for code,values in gam['slots'].items()}
    body=filled_response(ids,ad_id if case.startswith('feedback-')or case=='late-valid-native-render'else None)
-   if case=='late-valid-native-render':held_gam.append((r,body))
+   if case=='late-valid-native-render'or case=='feedback-parked-foreign-request'and len(row['gam'])>1:held_gam.append((r,body))
    else:r.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=body)
   elif url.startswith(ORIGIN+'/track/'):
    row['trackers'].append({'url':url,'phase':page.evaluate('fixture.phase')});r.fulfill(content_type='application/javascript'if url.endswith('.js')else'image/gif',body=''if url.endswith('.js')else b'GIF89a\x01\x00\x01\x00\x00\x00\x00\x3b')
@@ -123,7 +123,7 @@ def run(browser,folder,manifest,case,program):
    for pending,source in held_variant:pending.fulfill(content_type='application/javascript',body=source)
    held_variant.clear()
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
-  if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case in ['feedback-late-view','feedback-bfcache-unviewed'])
+  if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case in ['feedback-late-view','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-backfill'])
   if case in ['feedback-sibling','completed-cache-slot-boundary']:page.evaluate('(late)=>{window.__sibling=fixture.register(__page,"P2",late?1400:null)}',case=='feedback-sibling')
   if case=='react-ab-readiness':
    until(page,'fixture.requests.length===1');advance(page,1500);check(row,'latest committed React route owns the first native ad request',row['gam'][0]['page'].get('route_name')==['B']);check(row,'A/B assignment survives managed publisher context',row['gam'][0]['page'].get('Variant')==['B']and row['gam'][0]['page'].get('VersionId')==['managed_native_335'])
@@ -197,6 +197,10 @@ def run(browser,folder,manifest,case,program):
    elif case=='feedback-bfcache-unviewed':
     advance(page,2000);before=page.evaluate('fixture.snapshot()');check(row,'native creative remains unviewed before suspension',bool(before['rendered'])and not before['viewable']);page.evaluate('dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}))');advance(page,30000);page.evaluate('dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));__slot.element.style.marginTop="0px";dispatchEvent(new Event("scroll"))');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['beforeParking']=before;row['afterRestoring']=after
     check(row,'retained valid native proof emits its first feedback after persisted lifecycle resume',len(after['viewable'])==1);row['qualification']='Controlled persisted lifecycle with unchanged live DOM; physical BFCache is not asserted.'
+   elif case in ['feedback-parked-foreign-request','feedback-parked-backfill']:
+    advance(page,2000);before=page.evaluate('fixture.snapshot()');check(row,'native creative remains unviewed before foreign request while parked',bool(before['rendered'])and not before['viewable']);page.evaluate('fixture.phase="parked";dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));fixture.foreignRefresh(googletag.pubads().getSlots()[0])');advance(page,1000);page.evaluate('fixture.phase="restored";dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));__slot.element.style.marginTop="0px";dispatchEvent(new Event("scroll"))');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['beforeParking']=before;row['afterRestoring']=after
+    check(row,'a genuine native slotRequested event occurs while tracking is suspended',any(event['type']=='slotRequested'and event['phase']=='parked'for event in after['events']));check(row,'an unknown native request while parked never reuses old feedback admission',not after['viewable'])
+    row['qualification']='Deliberate uncoordinated native refresh, fully intercepted; protects the optional feedback boundary, not a supported publisher ownership pattern.'
    elif case=='late-valid-native-render':
     advance(page,130000);before=page.evaluate('fixture.snapshot()');row['beforeLateRender']=before;check(row,'native event history can expire while a targeted bid is still valid',before['nativeEvents']==0 and before['nativePool']>0 and not before['rendered'])
     for pending,body in held_gam:pending.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=body)
