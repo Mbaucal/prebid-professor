@@ -134,7 +134,7 @@ with sync_playwright() as playwright:
                 elif mode == 'old-on':
                     expect(toggle).to_be_checked()
                     expect(toggle).to_be_enabled()
-                    expect(card.get_by_role('status')).to_contain_text('Choose and save script 3.33.0')
+                    expect(card.get_by_role('status')).to_contain_text('Choose and save a supported script with key-value controls before enabling this rule.')
                     save.click()
                     expect(page.get_by_role('status').filter(has_text='Runtime controls saved. Review')).to_be_visible()
                     check(f'{width} unrelated save omits untouched incompatible rule', 'keywordGate' not in puts[-1])

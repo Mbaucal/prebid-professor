@@ -16,6 +16,11 @@ const MANAGED_DISPLAY_DIAGNOSTICS = new Set([
   'Choose HTML, React or Both for the integration kit.',
   ...['bidCache','bidViewability','dynamicFloors','bidderRules','contextualSignals','interstitialRules'].map(key=>`Managed display 3.34.0 does not support active ${key} settings.`),
 ]);
+// The corrected GAM pilot retains these exact diagnostics; no future version
+// or arbitrary message prefix gains permission to cross the HTTP boundary.
+for(const message of [...MANAGED_DISPLAY_DIAGNOSTICS])if(message.startsWith('Managed display 3.34.0 ')){
+  MANAGED_DISPLAY_DIAGNOSTICS.add(message.replace('Managed display 3.34.0 ','Managed display 3.34.1 '));
+}
 const DYNAMIC_FLOOR_DIAGNOSTICS = new Set([
   'Dynamic floors require the explicitly selected 3.32.0 runtime.',
   'Dynamic floors require Prebid to be enabled.',
