@@ -341,7 +341,7 @@
       "viewport-height-size-maps"
     ],
     "date": "2026-12-11",
-    "title": "Ad runtime 3.34.0 \u2014 managed GAM display pilot for HTML and React",
+    "title": "Ad runtime 3.34.0 — managed GAM display pilot for HTML and React",
     "sourceManifest": "scripts/prepare-runtime334.mjs",
     "sourceCommit": "ee6959f23c034f8985d727ca85a9c1536cd369eb",
     "changes": [
@@ -394,7 +394,7 @@
       "keyword-prebid-gate"
     ],
     "date": "2026-12-10",
-    "title": "Ad runtime 3.33.0 \u2014 optional Prebid and refresh control by publisher key-value",
+    "title": "Ad runtime 3.33.0 — optional Prebid and refresh control by publisher key-value",
     "sourceManifest": "scripts/prepare-runtime333.mjs",
     "sourceCommit": "11dcee04d5c04b5bd7ddbf75afcc388b66fe9043",
     "changes": [
@@ -446,7 +446,7 @@
       "dynamic-price-floors"
     ],
     "date": "2026-12-09",
-    "title": "Ad runtime 3.32.0 \u2014 optional versioned dynamic price floors",
+    "title": "Ad runtime 3.32.0 — optional versioned dynamic price floors",
     "sourceManifest": "scripts/prepare-runtime332.mjs",
     "sourceCommit": "b6e53279a67a8bcf096093a21cdb28b481f32ee9",
     "changes": [
@@ -497,7 +497,7 @@
       "bid-viewability"
     ],
     "date": "2026-12-09",
-    "title": "Ad runtime 3.31.0 \u2014 optional verified bid viewability feedback",
+    "title": "Ad runtime 3.31.0 — optional verified bid viewability feedback",
     "sourceManifest": "scripts/prepare-runtime331.mjs",
     "sourceCommit": "ac8c400eeb6a224a35e19de71a25c36f0b62da07",
     "changes": [
@@ -547,7 +547,7 @@
       "neutral-publisher-output"
     ],
     "date": "2026-12-07",
-    "title": "Ad runtime 3.30.0 \u2014 neutral public output and UUID auctions",
+    "title": "Ad runtime 3.30.0 — neutral public output and UUID auctions",
     "sourceManifest": "scripts/prepare-runtime330.mjs",
     "sourceCommit": "be1492d627b5954ab220c9a29c16689fdd4d59b4",
     "changes": [
@@ -596,7 +596,7 @@
       "prebid-placement-signals"
     ],
     "date": "2026-12-07",
-    "title": "Tessera 3.29.0 \u2014 OpenX placement identity and consistent auction IDs",
+    "title": "Tessera 3.29.0 — OpenX placement identity and consistent auction IDs",
     "sourceManifest": "scripts/prepare-runtime329.mjs",
     "sourceCommit": "744b2580f9dceecf0010e492247d722af6e4bd61",
     "changes": [
@@ -644,7 +644,7 @@
       "gam-page-request-marker"
     ],
     "date": "2026-12-06",
-    "title": "Tessera 3.28.0 \u2014 bounded bid-origin proof and stable cache diagnostics",
+    "title": "Tessera 3.28.0 — bounded bid-origin proof and stable cache diagnostics",
     "sourceManifest": "scripts/prepare-runtime328.mjs",
     "sourceCommit": "e2389cec424cd6193bbb19ea522e2cd710e1b862",
     "changes": [
@@ -693,7 +693,7 @@
       "gam-page-request-marker"
     ],
     "date": "2026-12-02",
-    "title": "Tessera 3.27.0 \u2014 marked initial display request attempts",
+    "title": "Tessera 3.27.0 — marked initial display request attempts",
     "sourceManifest": "scripts/prepare-runtime327.mjs",
     "sourceCommit": "9aef6bf83bd46ceee02686abbfca9589d4b035d0",
     "changes": [
@@ -741,7 +741,7 @@
       "adaptive-auction-timeout"
     ],
     "date": "2026-11-20",
-    "title": "Tessera 3.26.0 \u2014 optional local adaptive auction timeout",
+    "title": "Tessera 3.26.0 — optional local adaptive auction timeout",
     "sourceManifest": "scripts/prepare-runtime326.mjs",
     "sourceCommit": "26ed80004a24b35f52d210db22062e15c76fce86",
     "changes": [
@@ -788,7 +788,7 @@
       "gam-request-timing"
     ],
     "date": "2026-11-18",
-    "title": "Tessera 3.25.1 \u2014 reliable cache history and targeting retries",
+    "title": "Tessera 3.25.1 — reliable cache history and targeting retries",
     "sourceManifest": "scripts/prepare-runtime3251.mjs",
     "sourceCommit": "447594b77bfccfaf00ec3fd708797b2d6d3139d8",
     "changes": [
@@ -835,7 +835,7 @@
       "gam-request-timing"
     ],
     "date": "2026-11-17",
-    "title": "Tessera 3.25.0 \u2014 GAM bid origin and document timing",
+    "title": "Tessera 3.25.0 — GAM bid origin and document timing",
     "sourceManifest": "scripts/prepare-runtime325.mjs",
     "sourceCommit": "32385ebf2c35287b9fed92e12bfacb46f4416f30",
     "changes": [
@@ -880,7 +880,7 @@
       "bid-cache"
     ],
     "date": "2026-11-16",
-    "title": "Tessera 3.24.0 \u2014 combined bidder accounts, rules and bid caching",
+    "title": "Tessera 3.24.0 — combined bidder accounts, rules and bid caching",
     "sourceManifest": "scripts/prepare-runtime324.mjs",
     "sourceCommit": "5bb9e47c62ea1e8c95b15b42f818d5cdf15cf274",
     "changes": [
@@ -922,15 +922,15 @@
       "bid-cache"
     ],
     "date": "2026-11-15",
-    "title": "Tessera 3.23.0 \u2014 Prebid bid caching for every site",
+    "title": "Tessera 3.23.0 — Prebid bid caching for every site",
     "sourceManifest": "scripts/prepare-runtime323.mjs",
     "sourceCommit": "8ca446c09451efd5bc593bca1ba209fc20b9b363",
     "changes": [
-      "Bid caching now works on every site that selects 3.23.0, not only in the Tanjug scripts: the site setting and a maximum bid age from 1 to 300 seconds in Config \u2192 Demand \u2192 Prebid, and an optional on or off per position in Config \u2192 Ad units \u2192 Bid cache. It applies to enabled ATF and BTF Banner positions. TakeOver, its Interstitial fallback, Outstream, video and native always use fresh bids only and are never dropped.",
+      "Bid caching now works on every site that selects 3.23.0, not only in the Tanjug scripts: the site setting and a maximum bid age from 1 to 300 seconds in Config → Demand → Prebid, and an optional on or off per position in Config → Ad units → Bid cache. It applies to enabled ATF and BTF Banner positions. TakeOver, its Interstitial fallback, Outstream, video and native always use fresh bids only and are never dropped.",
       "Every refresh still runs a new Prebid auction. A Banner bid that was received earlier on the page for the same position but never sent to Google Ad Manager can compete again in that auction, and the highest bid wins. Send-all-bids and deal keys work as before: a bidder with a fresh deal bid keeps that deal, and none of its earlier bids competes in that auction. A bid sent to Google Ad Manager once, as the winner or as a bidder or deal key, is never sent again.",
       "An earlier bid is reused only if its size is one the position can show at the current screen size, it is younger than both the maximum bid age and the bidder's time-to-live minus one second, and it came from an auction with the same TCF decision and the same consent data that Prebid sent to bidders. A TCF change drops every earlier bid. Prebid's GPP module is off, and US privacy reaches Prebid only with its module, so a GPP or US privacy change alone does not stop reuse. Earlier bids live only in page memory.",
       "If the loaded Prebid.js lacks the bid cache settings, does not apply the filter, or another script already set a bid cache filter, the page uses fresh bids only and keeps serving ads. window.__tesseraBidCache.snapshot() shows whether bid caching is active, why not, and how many cached and fresh bids won. It shows no bid contents, ad IDs or consent strings.",
-      "Saved position settings that a package cannot apply (TakeOver, Outstream, Draft, disabled or removed positions) are recorded as warnings in the package manifest and README and listed as Not applied in Config \u2192 Demand \u2192 Prebid; they stay saved. config.json records the bid cache decision, and the package README describes it for that package.",
+      "Saved position settings that a package cannot apply (TakeOver, Outstream, Draft, disabled or removed positions) are recorded as warnings in the package manifest and README and listed as Not applied in Config → Demand → Prebid; they stay saved. config.json records the bid cache decision, and the package README describes it for that package.",
       "Without saved bid caching, or with Prebid off, the generated script is identical to 3.21.2; only its version label differs. Older versions refuse saved bid cache settings that would reuse bids, and Generate says how to continue: select 3.23.0, or turn those settings off. Previous release sources, selected versions and saved packages remain unchanged. Select and save 3.23.0 explicitly to use bid caching."
     ]
   },
@@ -968,7 +968,7 @@
       "bidder-schain"
     ],
     "date": "2026-11-16",
-    "title": "Tessera 3.22.2 \u2014 one initial lazy auction",
+    "title": "Tessera 3.22.2 — one initial lazy auction",
     "sourceManifest": "scripts/prepare-runtime3222.mjs",
     "sourceCommit": "16d502360746eaa4e7b944c16e7f8c902c660b04",
     "changes": [
@@ -1011,7 +1011,7 @@
       "bidder-schain"
     ],
     "date": "2026-11-15",
-    "title": "Tessera 3.22.1 \u2014 audited bidder rules and separate bidder accounts",
+    "title": "Tessera 3.22.1 — audited bidder rules and separate bidder accounts",
     "sourceManifest": "scripts/prepare-runtime3221.mjs",
     "sourceCommit": "fdc7940320d301b1acf86bd21e4613b03a47a614",
     "changes": [
@@ -1051,7 +1051,7 @@
       "contextual-signals"
     ],
     "date": "2026-11-13",
-    "title": "Tessera 3.21.2 \u2014 TakeOver interval no longer delays the page boot",
+    "title": "Tessera 3.21.2 — TakeOver interval no longer delays the page boot",
     "sourceManifest": "scripts/prepare-runtime3212.mjs",
     "sourceCommit": "bde330bb19221f8798bedb4e8be56ece57e5aa6f",
     "changes": [
@@ -1094,7 +1094,7 @@
       "contextual-signals"
     ],
     "date": "2026-11-13",
-    "title": "Tessera 3.21.1 \u2014 independent audit corrections",
+    "title": "Tessera 3.21.1 — independent audit corrections",
     "sourceManifest": "scripts/prepare-runtime3211.mjs",
     "sourceCommit": "194ee2987eebe5a1c6e2fe70e5e317e1504c2336",
     "changes": [
@@ -1136,11 +1136,11 @@
       "bidder-rules"
     ],
     "date": "2026-11-12",
-    "title": "Tessera 3.22.0 \u2014 bidder rules by country, position and viewport",
+    "title": "Tessera 3.22.0 — bidder rules by country, position and viewport",
     "sourceManifest": "scripts/prepare-runtime322.mjs",
     "sourceCommit": "df482cf6ead78780684ea2ab7dcfd095bdbff7a5",
     "changes": [
-      "Optional exact bidder and alias rules by country, ad position and viewport layout. Selected-position rules override a bidder\u2019s all-position rule; unknown country follows an explicit Allow or Skip choice.",
+      "Optional exact bidder and alias rules by country, ad position and viewport layout. Selected-position rules override a bidder’s all-position rule; unknown country follows an explicit Allow or Skip choice.",
       "Rules filter the final native Prebid request after responsive format resolution. Empty bidder lists retain the existing consent-gated GAM fallback without waiting for GEO or forcing another auction.",
       "Eligibility composes with an existing native cache filter without changing cache enablement. Current-auction targeting checks, SChain, contextual signals and deal parameters remain in place.",
       "The editor previews unsaved decisions, and __AD_BIDDER_RULES exposes bounded local request evidence. Existing script versions and packages remain unchanged; select 3.22.0 explicitly."
@@ -1177,7 +1177,7 @@
       "contextual-signals"
     ],
     "date": "2026-11-11",
-    "title": "Tessera 3.21.0 \u2014 explicit contextual IAB signals",
+    "title": "Tessera 3.21.0 — explicit contextual IAB signals",
     "sourceManifest": "scripts/prepare-runtime321.mjs",
     "sourceCommit": "45d468bc8c73173a132da95f61fc1adc29b149a3",
     "changes": [
@@ -1217,7 +1217,7 @@
       "gam-code-compatibility"
     ],
     "date": "2026-11-10",
-    "title": "Tessera 3.20.1 \u2014 viewport maps with exact GAM codes",
+    "title": "Tessera 3.20.1 — viewport maps with exact GAM codes",
     "sourceManifest": "scripts/prepare-runtime3201.mjs",
     "sourceCommit": "590de87ad5734fb2b7f83e3de159d22d427ffbdb",
     "changes": [
@@ -1256,7 +1256,7 @@
       "viewport-height-size-maps"
     ],
     "date": "2026-11-09",
-    "title": "Tessera 3.20.0 \u2014 consistent viewport maps and clearer validation",
+    "title": "Tessera 3.20.0 — consistent viewport maps and clearer validation",
     "sourceManifest": "scripts/prepare-runtime320.mjs",
     "sourceCommit": "0da8624fa8e1fe360a3f5edb69a06d752ea4a61d",
     "changes": [
@@ -1296,7 +1296,7 @@
       "gam-code-compatibility"
     ],
     "date": "2026-11-09",
-    "title": "Tessera 3.19.1 \u2014 exact GAM ad unit codes",
+    "title": "Tessera 3.19.1 — exact GAM ad unit codes",
     "sourceManifest": "scripts/prepare-runtime3191.mjs",
     "sourceCommit": "8794c0cb097fbc011afe3c65d358f0bbc9041fdd",
     "changes": [
@@ -1333,7 +1333,7 @@
       "interstitial-fallback-rules"
     ],
     "date": "2026-11-09",
-    "title": "Tessera 3.19.0 \u2014 country rules and GAM targeting",
+    "title": "Tessera 3.19.0 — country rules and GAM targeting",
     "sourceManifest": "scripts/prepare-runtime319.mjs",
     "sourceCommit": "b3de0051644b2c8d4d50481f4669c33fa9c70bd3",
     "changes": [
@@ -1367,7 +1367,7 @@
       "country-signal"
     ],
     "date": "2026-11-09",
-    "title": "Tessera 3.18.0 \u2014 background country recognition",
+    "title": "Tessera 3.18.0 — background country recognition",
     "sourceManifest": "scripts/prepare-runtime318.mjs",
     "sourceCommit": "40c55229ecf232674100137d5728bb37b3edf749",
     "changes": [
@@ -1401,7 +1401,7 @@
       "literal-schain"
     ],
     "date": "2026-11-09",
-    "title": "Tessera 3.17.0 \u2014 page key-value rules for Banner and Sticky",
+    "title": "Tessera 3.17.0 — page key-value rules for Banner and Sticky",
     "sourceManifest": "scripts/prepare-runtime317.mjs",
     "sourceCommit": "3fafca5bfcea8155fdc3cf9e424411da9af561fc",
     "changes": [
@@ -1433,7 +1433,7 @@
       "outstream-pilot"
     ],
     "date": "2026-10-26",
-    "title": "Tessera 3.16.2 \u2014 empty Sticky retry, inherited refresh visibility threshold and schedule steps",
+    "title": "Tessera 3.16.2 — empty Sticky retry, inherited refresh visibility threshold and schedule steps",
     "sourceManifest": "scripts/prepare-runtime3162.mjs",
     "sourceCommit": "dbf391e365a8641b6f6e1a011233c51b13adc2c3",
     "changes": [
@@ -1467,7 +1467,7 @@
       "outstream-pilot"
     ],
     "date": "2026-10-24",
-    "title": "Tessera 3.16.1 \u2014 verified refresh and delivery corrections",
+    "title": "Tessera 3.16.1 — verified refresh and delivery corrections",
     "sourceManifest": "scripts/prepare-runtime3161.mjs",
     "sourceCommit": "b8466a6d582f5085fbb8a03f29b88b42af5770e8",
     "changes": [
