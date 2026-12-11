@@ -147,3 +147,8 @@ test('a nonrepeating sequence stops at its configured end without consuming extr
   const h=harness({refresh:true});h.config.units[0].refresh.schedule={mode:'sequence',sequenceSeconds:[1,1],repeatLast:false};h.config.units[0].refresh.maxRefreshes=5;
   start(h);h.advance(6000);assert.equal(h.requests.length,3);assert.deepEqual(h.requests.map(request=>request.slots[0].refresh_count[0]),['0','1','2']);assert.equal(h.api.inspect().resources.activeTimers,0);
 });
+test('equivalent inline React signal objects cannot keep restarting refresh dwell or its timer',()=>{
+  const h=harness({refresh:true}),s=start(h);h.advance();
+  for(let i=0;i<100;i++){assert.equal(h.api.setSignals(s.page,{keywords:{control_mode:'normal',category:'old'},signalsReady:true}),true);h.advance(50);}
+  assert.equal(h.requests.length,3);assert.deepEqual(h.requests.map(request=>request.slots[0].refresh_count[0]),['0','1','2']);assert.equal(h.api.inspect().resources.activePages,1);
+});
