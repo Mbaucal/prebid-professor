@@ -1,0 +1,46 @@
+/** Exact managed lifecycle bytes; legacy native profiles stay in their original allowlist. */
+export const approvedManagedViewabilityBuilds = Object.freeze([Object.freeze({
+  "variant": "ad-viewability-managed-2",
+  "protocol": "ad-viewability-2",
+  "capabilities": Object.freeze([
+    "retire-slots",
+    "bfcache-resume"
+  ]),
+  "sourceCommit": "195e0c6069928ed906bde550cb4e4183d1dc8474",
+  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "version": "11.34.0",
+  "sha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
+  "modules": Object.freeze([
+    "adViewability",
+    "adfBidAdapter",
+    "allowActivities",
+    "connectadBidAdapter",
+    "consentManagementTcf",
+    "contextualSignalsRtdProvider",
+    "criteoBidAdapter",
+    "criteoIdSystem",
+    "currency",
+    "eskimiBidAdapter",
+    "gptPreAuction",
+    "id5IdSystem",
+    "ixBidAdapter",
+    "lotamePanoramaIdSystem",
+    "magniteBidAdapter",
+    "oguryBidAdapter",
+    "openxBidAdapter",
+    "priceFloors",
+    "pubmaticBidAdapter",
+    "richaudienceBidAdapter",
+    "rtbhouseBidAdapter",
+    "rtdModule",
+    "schain",
+    "sharedIdSystem",
+    "smartadserverBidAdapter",
+    "tcfControl",
+    "teadsBidAdapter",
+    "teadsIdSystem",
+    "userId",
+    "videoModule"
+  ]),
+  "artifact": "vendor/prebid/ad-viewability-managed-11.34.0-2/prebid.js"
+})]);
