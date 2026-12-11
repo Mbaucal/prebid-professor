@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
@@ -72,7 +72,7 @@ def filled_response(ids,ad_id=None):
  return '\n'.join(lines)+'\n'
 
 def run(browser,folder,manifest,case,program):
- variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')or case=='late-valid-native-render'else'schedule'if case=='refresh-schedule'else'cache-on'
+ variant='cache-two'if case=='completed-cache-slot-boundary'else'accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')or case=='late-valid-native-render'else'schedule'if case=='refresh-schedule'else'cache-on'
  meta=next(row for row in manifest['packages']if row['variant']==variant and row['program']==program)
  row={'case':case,'program':program,'variant':variant,'checks':[],'wire':[],'gam':[],'model':[],'trackers':[],'blocked':[],'errors':[],'passed':False,'productionReady':False}
  context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block',timezone_id='UTC');page=context.new_page();page.on('pageerror',lambda error:row['errors'].append(str(error)))
@@ -124,7 +124,7 @@ def run(browser,folder,manifest,case,program):
    held_variant.clear()
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
   if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case in ['feedback-late-view','feedback-bfcache-unviewed'])
-  if case=='feedback-sibling':page.evaluate('window.__sibling=fixture.register(__page,"P2",1400)')
+  if case in ['feedback-sibling','completed-cache-slot-boundary']:page.evaluate('(late)=>{window.__sibling=fixture.register(__page,"P2",late?1400:null)}',case=='feedback-sibling')
   if case=='react-ab-readiness':
    until(page,'fixture.requests.length===1');advance(page,1500);check(row,'latest committed React route owns the first native ad request',row['gam'][0]['page'].get('route_name')==['B']);check(row,'A/B assignment survives managed publisher context',row['gam'][0]['page'].get('Variant')==['B']and row['gam'][0]['page'].get('VersionId')==['managed_native_335'])
    page.evaluate('__reactApi.promo(true)');advance(page,32000);check(row,'a React promo update pauses auctions and GAM refresh',len(row['gam'])==1 and len(page.evaluate('fixture.calls'))==1)
@@ -159,6 +159,12 @@ def run(browser,folder,manifest,case,program):
     check(row,'exact saved PubMatic account IDs survive native base and alias requests',any(bid['bidder']=='pubmatic'and str(bid['params'].get('publisherId'))=='20002'and bid['params'].get('adSlot')=='30003@300x250'for bid in state['native'])and any(bid['bidder']=='pm_secondary'and str(bid['params'].get('publisherId'))=='20004'and bid['params'].get('adSlot')=='40005@300x250'for bid in state['native']))
     check(row,'saved OpenX account ID survives the native request',any(wire['bidder']=='openx'and any(str(imp.get('tagid'))=='10001'for imp in wire['body']['imp'])for wire in row['wire']))
     chains=[wire['body'].get('source',{}).get('ext',{}).get('schain')for wire in row['wire']];check(row,'native request preserves distinct inherited/custom supply chains',{chain['nodes'][0]['sid']for chain in chains if chain}=={'site-primary','account-secondary'})
+   elif case=='completed-cache-slot-boundary':
+    before=page.evaluate('fixture.snapshot()');row['beforeRetirement']=before;old_p1=[bid['adId']for bid in before['responses']if bid['code']=='P1'];old_p2=[bid['adId']for bid in before['responses']if bid['code']=='P2'and bid['cpm']==4];check(row,'both completed instances retain an unused native secondary bid',bool(old_p1)and bool(old_p2))
+    page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="replacement";fixture.offers=[1];__slot=fixture.register(__page)');until(page,'fixture.requests.length>=2');advance(page,32000);after=page.evaluate('fixture.snapshot()');row['afterRetirement']=after
+    p1=[gam['slots']['P1']for gam in row['gam'][1:]if'P1'in gam['slots']];p2=[gam['slots']['P2']for gam in row['gam'][1:]if'P2'in gam['slots']];check(row,'completed old P1 bids never cross into the remounted instance',bool(p1)and all(values.get('hb_pb')==['1.00']and values.get('hb_adid',[None])[0]not in old_p1 for values in p1))
+    check(row,'unaffected P2 still selects its eligible cached secondary over a lower fresh bid',any(values.get('hb_pb')==['4.00']and values.get('aq_bid_origin')==['cached']and values.get('hb_adid',[None])[0]in old_p2 for values in p2))
+    check(row,'both positions still run native fresh auctions after the scoped retirement',{'P1','P2'}.issubset({bid['code']for bid in after['native']if bid['phase']=='replacement'}))
    elif case in ['cache-on-competition','cache-off-fresh']:
     page.evaluate('fixture.phase="lower-fresh";fixture.offers=[2]');advance(page,32000);until(page,'fixture.requests.length>=2');page.evaluate('fixture.phase="higher-fresh";fixture.offers=[6]');advance(page,32000);until(page,'fixture.requests.length>=3')
     targets=[next(iter(gam['slots'].values()))for gam in row['gam']];row['primaryTargets']=targets
