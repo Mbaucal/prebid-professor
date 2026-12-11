@@ -4,7 +4,7 @@ Observational call-through wrappers record native calls. No consent, demand,
 render or auction callback is replaced, and no HTTP request passes through.
 Source registration and exact runtime hashes are recorded explicitly; no revenue claim.
 """
-import argparse,gzip,hashlib,json,traceback,subprocess
+import argparse,gzip,hashlib,json,traceback,subprocess,importlib.util
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
@@ -13,14 +13,14 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','promo-operation-cleanup','route-context','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-cache','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','native-gpt-cmp-delay','promo-operation-cleanup','route-context','cache-on-competition','cache-off-fresh','completed-cache-slot-boundary','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-cache','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view','feedback-churn','late-valid-native-render','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
  if(!window.__QA_ROUTE_CONTEXT)window.__AD_GEO={version:1,getSnapshot:()=>({version:1,status:'known',country:'RS',source:'cloudflare'}),ready:()=>Promise.resolve(__AD_GEO.getSnapshot())};
  const listeners=[];let cmpReady=true;
  const tc=()=>cmpReady?{gdprApplies:false,eventStatus:'tcloaded',cmpStatus:'loaded',listenerId:1}:{gdprApplies:true,eventStatus:'cmpuishown',cmpStatus:'loaded',listenerId:1};
- window.__tcfapi=(cmd,ver,cb)=>{if(cmd==='addEventListener'){listeners.push(cb);cb(tc(),true);}else if(cmd==='getTCData')cb(tc(),true);else if(cmd==='ping')cb({cmpLoaded:true,gdprApplies:!cmpReady,cmpStatus:'loaded'},true);else cb(true);};
+ f.cmpCalls=[];window.__tcfapi=(cmd,ver,cb)=>{if(window.__QA_NATIVE_CMP_DELAY){const direct=(new Error().stack||'').split('\n')[2]||'',native=direct.includes('pubads_impl')||direct.includes('gpt.js'),purpose=Object.fromEntries(Array.from({length:24},(_,i)=>[i+1,true])),vendor=Object.fromEntries(Array.from({length:1000},(_,i)=>[i+1,true]));const data={gdprApplies:true,eventStatus:'tcloaded',cmpStatus:'loaded',listenerId:1,tcString:window.__QA_TC_STRING,purpose:{consents:purpose,legitimateInterests:purpose},vendor:{consents:vendor,legitimateInterests:vendor}},call={cmd,native,at:performance.now(),callbackAt:null};f.cmpCalls.push(call);const done=()=>{call.callbackAt=performance.now();if(cmd==='addEventListener'||cmd==='getTCData')cb(data,true);else if(cmd==='ping')cb({cmpLoaded:true,cmpStatus:'loaded',gdprApplies:true},true);else cb(true);};if(native&&cmd!=='ping')setTimeout(done,2000);else done();return;}if(cmd==='addEventListener'){listeners.push(cb);cb(tc(),true);}else if(cmd==='getTCData')cb(tc(),true);else if(cmd==='ping')cb({cmpLoaded:true,gdprApplies:!cmpReady,cmpStatus:'loaded'},true);else cb(true);};
  f.consent=ready=>{cmpReady=ready;for(const cb of listeners)cb(tc(),true);};
  window.pbjs={que:[()=>{
   const pb=pbjs,request=pb.requestBids;
@@ -39,10 +39,13 @@ SETUP=r'''(()=>{
  }]};
  f.begin=(name='A',ready=true)=>adRuntime.beginPage({key:name,keywords:{route_name:name,control_mode:'regular'},signalsReady:ready});
  f.register=(page,id='P1',top=null)=>{const element=document.createElement('div');element.id=id;element.className='wrapperAd';element.style.cssText='width:300px;height:250px';if(top!==null){element.style.position='absolute';element.style.top=top+'px';}document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id,element})};};
- f.snapshot=()=>({phase:f.phase,inspect:window.adRuntime?.inspect(),calls:f.calls,native:f.native,responses:f.responses,rendered:f.rendered,viewable:f.viewable,requests:f.requests,events:f.events,
+ f.snapshot=()=>({phase:f.phase,cmpCalls:f.cmpCalls,inspect:window.adRuntime?.inspect(),calls:f.calls,native:f.native,responses:f.responses,rendered:f.rendered,viewable:f.viewable,requests:f.requests,events:f.events,
   readiness:window.__AD_READINESS?.snapshot?.(),cache:window.__AD_BID_CACHE?.snapshot?.(),floors:window.__AD_FLOORS?.snapshot?.(),feedback:window.__AD_VIEWABILITY?.snapshot?.(),
   nativeEvents:pbjs.getEvents?.().length,nativeSettings:Object.fromEntries(['eventHistoryTTL','minBidCacheTTL','minTargetedBidCacheTTL'].map(key=>[key,pbjs.getConfig(key)??null])),nativePool:pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids?.length,nativeMaxExpiry:Math.max(0,...(pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids||[]).map(bid=>Number(bid.responseTimestamp||0)+Number(bid.ttl||0)*1000)),adUnits:pbjs.adUnits?.map(unit=>unit.code),targeting:pbjs.getAdserverTargeting?.(),nativeSlots:googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});
 })();'''
+
+def granted_tc_string():
+ spec=importlib.util.spec_from_file_location('managed_native_tc_string',ROOT/'scripts/verify-managed-adversarial.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module.tc_string()
 
 def advance(page,ms):
  for _ in range((ms+99)//100):page.clock.run_for(min(ms,100));ms-=min(ms,100);page.wait_for_timeout(3)
@@ -114,7 +117,7 @@ def run(browser,folder,manifest,case,program):
    r.fulfill(content_type='application/json',headers={'access-control-allow-origin':ORIGIN},body=json.dumps(model))
   elif url.startswith('https://cdn.jsdelivr.net/gh/prebid/currency-file@1/latest.json'):r.fulfill(content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps({'conversions':{'EUR':{'EUR':1,'USD':1.2},'USD':{'USD':1,'EUR':1/1.2}}}))
   else:row['blocked'].append(url);r.abort()
- context.route('**/*',route);page.add_init_script('window.__QA_ROUTE_CONTEXT='+json.dumps(case=='route-context')+';');page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
+ context.route('**/*',route);page.add_init_script('window.__QA_ROUTE_CONTEXT='+json.dumps(case=='route-context')+';window.__QA_NATIVE_CMP_DELAY='+json.dumps(case=='native-gpt-cmp-delay')+';window.__QA_TC_STRING='+json.dumps(granted_tc_string())+';');page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
  try:
   page.goto(ORIGIN+'/',wait_until='domcontentloaded')
   if case=='react-ab-readiness':
@@ -128,7 +131,10 @@ def run(browser,folder,manifest,case,program):
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
   if case not in ['react-ab-readiness','route-context']:page.evaluate('({late,promo})=>{window.__page=promo?adRuntime.beginPage({key:"promo",keywords:{route_name:"A",control_mode:"promo"},signalsReady:true}):fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',{'late':case in ['feedback-late-view','feedback-bfcache-unviewed','feedback-parked-foreign-request','feedback-parked-render','feedback-parked-view'],'promo':case=='promo-operation-cleanup'})
   if case in ['feedback-sibling','completed-cache-slot-boundary']:page.evaluate('(late)=>{window.__sibling=fixture.register(__page,"P2",late?1400:null)}',case=='feedback-sibling')
-  if case=='route-context':
+  if case=='native-gpt-cmp-delay':
+   advance(page,1000);early=page.evaluate('fixture.snapshot()');row['whileNativeCmpPending']=early;check(row,'native GPT actually awaits its separate delayed CMP callback',any(call['native']and call['cmd']!='ping'and call['callbackAt']is None for call in early['cmpCalls']));check(row,'one initial native submission remains committed while GPT has not acknowledged it',len(early['requests'])==1 and len(early['calls'])==1 and not row['gam']);advance(page,3000);late=page.evaluate('fixture.snapshot()');row['afterNativeCmp']=late
+   check(row,'one initial auction and submission produce exactly one real GAM request after CMP',len(late['requests'])==1 and len(late['calls'])==1 and len(row['gam'])==1);check(row,'only one native slotRequested acknowledges the initial instance',sum(event['type']=='slotRequested'for event in late['events'])==1);row['firstMarkers']=[values.get('aq_page_request')for gam in row['gam']for values in gam['slots'].values()];check(row,'delayed native initial request retains exactly one document first marker',row['firstMarkers']==[['first']])
+  elif case=='route-context':
    until(page,'window.__AD_GEO?.getSnapshot().status==="known"');page.evaluate('googletag.setConfig({targeting:{foreign_key:["preserved"]}})');contexts=[]
    for width in [1280,390]:
     page.set_viewport_size({'width':width,'height':900})
@@ -257,12 +263,12 @@ def run(browser,folder,manifest,case,program):
  return row
 
 def assert_registered_head(manifest):
- assert manifest.get('runtimeSuffix','335')in ['335','3351'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ assert manifest.get('runtimeSuffix','335')in ['335','3351','3352'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
  script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const m=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime'+process.argv[2]+'.mjs')));console.log(JSON.stringify(await m['runtime'+process.argv[2]+'Source'](root)));"
  actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
 def main():
- parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
+ parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');parser.add_argument('--known-old-controls',action='store_true');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
  assert manifest['kind']in ['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa']and not manifest['productionReady']
  if manifest['registered']:
   assert manifest['registration']['descriptor']['codeSha256']==manifest['source']['codeSha256']==manifest['registration']['release']['codeSha256'];assert manifest['registration']['kitComponents'];assert_registered_head(manifest)
@@ -271,17 +277,21 @@ def main():
  if 'react-ab-readiness'in args.cases.split(','):
   ab=json.loads((folder/'react-ab/manifest.json').read_text());assert ab['sourceSha256']==manifest['source']['codeSha256']
   for path,digest in ab['files'].items():assert hashlib.sha256((folder/'react-ab'/path).read_bytes()).hexdigest()==digest,path
- report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[]}
+ known_controls={'3.35.0':'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c','3.35.1':'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
+ if args.known_old_controls:assert known_controls.get(manifest.get('runtimeVersion','3.35.0'))==manifest['source']['codeSha256'],'Known-old controls require the exact frozen3350/c749 or3351/efb source;3352 cannot omit this case.'
+ report={'schemaVersion':1,'scope':__doc__,'productionReady':False,'registered':manifest['registered'],'registration':manifest.get('registration'),'sourceHead':manifest['candidateCommit'],'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'networkPassThrough':0,'candidateSource':manifest['source'],'prebidSha256':manifest['nativeBuild']['buildSha256'],'gpt':manifest['gpt'],'reactAb':ab,'cases':[],'notApplicableCases':[],'regressionControls':[]}
  with sync_playwright()as p:
   browser=p.chromium.launch(headless=True)
   for case in args.cases.split(','):
    assert case in CASES
-   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')!='3.35.1':
+   if case=='native-gpt-cmp-delay'and args.known_old_controls:
+    report['regressionControls'].append({'case':case,'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'sourceSha256':manifest['source']['codeSha256'],'executed':False,'passed':False,'fullAcceptance':False,'reason':'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'});continue
+   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2']:
     report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
   browser.close()
  if manifest['registered']:report['registeredAfter']=assert_registered_head(manifest)
  for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
- report['passed']=all(row['passed']for row in report['cases']);args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
+ report['passed']=all(row['passed']for row in report['cases']);report['fullAcceptance']=report['passed']and not report['regressionControls']and set(args.cases.split(','))==set(CASES)and set(args.programs.split(','))=={'ads.js','ads.min.js'};args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
 if __name__=='__main__':main()
