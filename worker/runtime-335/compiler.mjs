@@ -44,7 +44,7 @@ export function compileRuntime335(input){
   // floor/cache admission or native request, not merely before final GAM.
   source=changeFunction(source,'createAdReadiness',text=>{
     text=once(text,'  var targets = Object.create(null), sequence = 0, events = [], pendingSlots = new Set();','  var targets = Object.create(null), sequence = 0, events = [], pendingSlots = new Set(), managedOperations=[];');
-    text=once(text,'    codes.forEach(function(code){delete targets[code];});','    var managedLease=_adLifecycle.capture(codes),managedCancelled=false,managedAbort=null;\n    function managedCancel(){managedCancelled=true;if(managedAbort)managedAbort();}\n    function managedValid(){return !managedCancelled&&_adLifecycle.valid(managedLease);}\n    managedOperations.push(managedCancel);\n    if(!managedValid())return;\n    codes.forEach(function(code){delete targets[code];});');
+    text=once(text,'    codes.forEach(function(code){delete targets[code];});','    var managedLease=_adLifecycle.capture(codes),managedCancelled=false,managedAbort=null;\n    function managedCancel(){if(managedCancelled)return;managedCancelled=true;if(managedAbort)managedAbort();if(typeof input.onManagedCancel===\'function\')input.onManagedCancel();}\n    function managedValid(){return !managedCancelled&&_adLifecycle.valid(managedLease);}\n    managedOperations.push(managedCancel);\n    if(!managedValid())return;\n    codes.forEach(function(code){delete targets[code];});');
     text=optional(text,'    whenConsent(function(){\n      var timeoutRecord=', '    whenConsent(function(){\n      if(!managedValid())return;\n      var timeoutRecord=');
     // Optional keyword gate puts its own checks before timeoutRecord.
     if(input.keywordGate?.enabled)text=optional(text,'    whenConsent(function(){\n      if(options.keywordGate&&options.keywordGate.matches())', '    whenConsent(function(){\n      if(!managedValid())return;\n      if(options.keywordGate&&options.keywordGate.matches())');
@@ -56,11 +56,13 @@ export function compileRuntime335(input){
     text=once(text,'  function deliver(service, pending, settings, retried) {\n    whenConsent(function(){','  function deliver(service, pending, settings, retried) {\n    var managedDelivery=_adLifecycle.capture(pending.map(options.code));\n    whenConsent(function(){\n      if(!_adLifecycle.valid(managedDelivery)){pending.forEach(function(slot){pendingSlots.delete(slot);});return;}');
     text=once(text,'        options.rawDispatch(service, active, settings);','        if(!_adLifecycle.valid(managedDelivery))return;\n        options.rawDispatch(service, active, settings);');
     text=once(text,'  return {\n',"  return {\n    managedRetire:function(){var pending=managedOperations;managedOperations=[];pending.forEach(function(cancel){cancel();});targets=Object.create(null);waiters=[];libraryWaiters=[];pendingSlots.clear();if(options.cacheConsent){options.cacheConsent(false,-1);options.cacheConsent(consent.ready,consent.epoch);}},\n");
+    text=once(text,'  function discover() {','  function discover() {\n    poll=null;');
+    text=once(text,'snapshot:function(){return {consent:Object.assign({},consent),events:', 'snapshot:function(){return {resources:{activeTimers:(poll!==null?1:0)+(libraryTimer!==null?1:0)+(libraryDeadline!==null?1:0)+managedOperations.length,cmpTimers:poll!==null?1:0,pendingConsentCallbacks:waiters.length},consent:Object.assign({},consent),events:');
     return text;
   });
   // Catch reentrant keyword/targeting setters immediately at native dispatch.
   source=changeFunction(source,'createGamReporting',text=>{
-    text=once(text,'  function send(original, service, list, options) {','  function send(original, service, list, options) {\n    var managedNativeLease=_adLifecycle.capture((list||[]).map(config.code));\n    var managedOriginal=original;original=function(finalList,finalOptions){if(!_adLifecycle.valid(managedNativeLease))throw Error(\'Managed request retired before native dispatch.\');return managedOriginal.call(this,finalList,finalOptions);};');
+    text=once(text,'  function send(original, service, list, options) {','  function send(original, service, list, options) {\n    var managedNativeLease=_adLifecycle.capture((list||[]).map(config.code));\n    var managedOriginal=original;original=function(finalList,finalOptions){if(!_adLifecycle.valid(managedNativeLease))throw Error(\'Managed request retired before native dispatch.\');return managedOriginal.call(this,finalList,_adLifecycle.nativeOptions(managedNativeLease,finalOptions));};');
     return text;
   });
   // The runtime's event handlers remain useful to diagnostics and special
@@ -78,16 +80,19 @@ export function compileRuntime335(input){
 }
 
 function setup(input){
-  return `\n${createAdLifecycle.toString()}\nvar _adLifecycle=createAdLifecycle(window,${literal({siteId:input.core.siteId,capabilities:['full-demand-engine','managed-display','prebid','bid-cache','managed-signals']})},{
-    unit:getUnitConfigById,consent:function(){return _adReady.snapshot().consent;},sizes:slotHasCurrentViewportSizes,lazyRule:adLazyRule,refreshRule:getAdUnitRefreshRule,
+  return `\n${createAdLifecycle.toString()}\nvar _adManagedKeywordKeys=[];\nvar _adLifecycle=createAdLifecycle(window,${literal({siteId:input.core.siteId,capabilities:['full-demand-engine','managed-display','prebid','bid-cache','managed-signals']})},{
+    hasPrebid:HAS_PREBID,unit:getUnitConfigById,consent:function(){return _adReady.snapshot().consent;},resources:function(){return _adReady.snapshot().resources;},sizes:slotHasCurrentViewportSizes,lazyRule:adLazyRule,refreshRule:getAdUnitRefreshRule,
     pauseRefresh:function(id){var adv=_slotMeta[id]&&_slotMeta[id].advertiserId;return REFRESH_EXCLUDE_IDS.indexOf(id)>=0||AD_OUTSTREAM.disabledRefreshCodes.indexOf(id)>=0||!!(adv&&Array.isArray(GAM_NOREFRESH_ADVERTISER_IDS)&&GAM_NOREFRESH_ADVERTISER_IDS.indexOf(adv)>=0)||${input.keywordGate?.enabled?'_adKeywordGate.pauseRefresh()':'false'};},
     define:function(elements,done){defineAllSlots(elements,done);},defined:function(){},
-    signals:function(values){window.adsKeywords=values;googletag.cmd.push(function(){if(_adLifecycle.context())applyImmediateTargeting();});},
+    signals:function(values){window.adsKeywords=values;var token=_adLifecycle.capture([]);googletag.cmd.push(function(){if(!_adLifecycle.valid(token))return;var target=googletag.pubads(),cleared={};_adManagedKeywordKeys.forEach(function(key){if(!Object.prototype.hasOwnProperty.call(values,key))cleared[key]=null;});if(Object.keys(cleared).length)googletag.setConfig({targeting:cleared});_adManagedKeywordKeys=Object.keys(values);applyImmediateTargeting();});},
     invalidate:function(){if(_adReady&&_adReady.managedRetire)_adReady.managedRetire();${input.bidViewability?.enabled?'if(_adViewability)_adViewability.consentChanged();':''}},
-    retire:function(id,slot){if(window.adSlots[id]===slot){delete window.adSlots[id];delete _slotMeta[id];delete _slotState[id];delete _refreshCounts[id];delete _lastRefreshAt[id];delete _adLastRefreshSentAt[id];delete _adRefreshPending[id];delete _auctionLock[id];delete _adDiscovery.failed[id];}try{if(window.pbjs&&typeof pbjs.removeAdUnit==='function')pbjs.removeAdUnit(id);}catch(_){}},
+    retire:function(id,slot){if(window.adSlots[id]!==slot)return;delete window.adSlots[id];delete _slotMeta[id];delete _slotState[id];delete _refreshCounts[id];delete _lastRefreshAt[id];delete _adLastRefreshSentAt[id];delete _adRefreshPending[id];delete _auctionLock[id];delete _adDiscovery.failed[id];${input.bidViewability?.enabled?'if(_adViewability)_adViewability.managedRetire([slot]);':''}try{if(window.pbjs&&typeof pbjs.removeAdUnit==='function')pbjs.removeAdUnit(id);}catch(_){}},
+    requested:function(id,count){_refreshCounts[id]=count;_adLastRefreshSentAt[id]=Date.now();delete _adRefreshPending[id];},
+    documentStart:function(){${input.overlay?.enabled?'initTakeOver();':''}},
+    prefetch:function(slot,lease,complete){if(!_adLifecycle.valid(lease)){complete(false);return;}var unit=adUnitFromCode(slot.getSlotElementId());if(!unit){complete(false);return;}_adReady.request(window.pbjs,{adUnits:[unit],timeout:getAdUnitTimeoutMs(unit.code),bidsBackHandler:function(){complete(true);},onManagedCancel:function(){complete(false);}});},
     rendered:function(id,event){var st=_slotState[id]||(_slotState[id]={});st.lastRenderEmpty=!!event.isEmpty;st.lastRenderSize=event.size||null;st.hasRenderedNonEmpty=!event.isEmpty;st.lastImpressionViewable=false;try{var info=event.slot.getResponseInformation();if(info)_slotMeta[id]={advertiserId:info.advertiserId,lineItemId:info.lineItemId,campaignId:info.campaignId};}catch(_){}},
     viewable:function(id){var st=_slotState[id]||(_slotState[id]={});st.lastImpressionViewable=true;},
-    request:function(slots,lease,automatic,complete){
+    request:function(slots,lease,automatic,complete,preloaded){
       if(!_adLifecycle.valid(lease)){complete(false);return;}
       var units=slots.map(function(slot){return adUnitFromCode(slot.getSlotElementId());}).filter(Boolean);
       function dispatch(){if(!_adLifecycle.valid(lease)){complete(false);return;}googletag.cmd.push(function(){
@@ -95,8 +100,8 @@ function setup(input){
         if(automatic)slots.forEach(function(slot){var id=slot.getSlotElementId(),rule=getAdUnitRefreshRule(id);_gamReporting.plan(slot,Math.max(rule.minSeconds,rule.minGapSeconds||0));_adRefreshPending[id]=slot;});
         try{_adReady.dispatch(googletag.pubads(),slots);complete(true);}catch(_){complete(false);}
       });}
-      if(!HAS_PREBID||!BIDDERS||!BIDDERS.length||!units.length){dispatch();return;}
-      _adReady.request(window.pbjs,{adUnits:units,timeout:Math.max.apply(null,units.map(function(unit){return getAdUnitTimeoutMs(unit.code);})),bidsBackHandler:dispatch});
+      if(preloaded||!HAS_PREBID||!BIDDERS||!BIDDERS.length||!units.length){dispatch();return;}
+      _adReady.request(window.pbjs,{adUnits:units,timeout:Math.max.apply(null,units.map(function(unit){return getAdUnitTimeoutMs(unit.code);})),bidsBackHandler:dispatch,onManagedCancel:function(){complete(false);}});
     }
   });\nAD_GEO_STATE.initialized=true;adGeoStart();\n`;
 }

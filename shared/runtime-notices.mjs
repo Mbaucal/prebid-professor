@@ -5,6 +5,13 @@
 // saved pins and generated packages are unchanged. Match by version and
 // source checksum so a notice never moves to another build.
 export const runtimeNotices = Object.freeze([Object.freeze({
+  version: '3.34.0',
+  runtimeSha256: 'e8715975f39106d2877826c6c53e3a0bd9df0364fb2a3a2157777d836f921edd',
+  optionSuffix: ' · Earlier React pilot',
+  warning: 'The original managed display pilot can lose early HTML business signals, stop when a configured position is absent, count hidden-tab time toward refresh, or collide with IDs retained by React Activity. Select the corrected managed display version explicitly for a new integration.',
+  alternative: Object.freeze({version: '3.34.1', offers: 'the managed GAM display lifecycle fixes and waiting diagnostics'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
   version: '3.22.0',
   runtimeSha256: '1aa3c8ad0dcc1c94fddf6d50b0a7b3073a524dee4750563277fd5c6d22525268',
   // Keep it short: the narrowest select is Script setup inside Releases at

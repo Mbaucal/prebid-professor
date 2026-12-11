@@ -14,7 +14,7 @@ import { artifactResponseHeaders } from '../artifact-response-headers.ts';
 import { refreshSummary } from './refresh-summary.mjs';
 import { assertPinnedRuntime } from '../runtime/version-pin.mjs';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegrationKitFormat,managedPackageInventory} from '../../shared/integration-kit/profiles.mjs';
-import {assertManagedPackagePin} from '../managed-display-package.mjs';
+import {assertManagedPackagePin,assertManagedIntegrationMetadata} from '../managed-display-package.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
@@ -164,7 +164,11 @@ export async function readPackage(env,site,id,{testOnly=false,requestedFile=null
  const files={'manifest.json':bytes};let total=bytes.length;
  for(const [name,entry] of Object.entries(m.files)){
   check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...integrationFiles].includes(name)&&name!=='manifest.json'&&entry.key===key(site,id,name)&&Number.isSafeInteger(entry.byteSize)&&entry.byteSize>0&&entry.byteSize<=8388608,'Invalid file inventory.');
-  total+=entry.byteSize;check(total<=12582912,'Package exceeds limit.');if(requestedFile&&name!==requestedFile)continue;const object=await env.BUILDS.get(entry.key);check(object&&object.size===entry.byteSize,'Release file is missing.');const data=new Uint8Array(await object.arrayBuffer());check(data.length===entry.byteSize&&await sha256(data)===entry.sha256,'Release checksum differs.');files[name]=data;
+  total+=entry.byteSize;check(total<=12582912,'Package exceeds limit.');if(requestedFile&&name!==requestedFile&&!(integrationFiles.length&&['config.json','integration/manifest.json'].includes(name)))continue;const object=await env.BUILDS.get(entry.key);check(object&&object.size===entry.byteSize,'Release file is missing.');const data=new Uint8Array(await object.arrayBuffer());check(data.length===entry.byteSize&&await sha256(data)===entry.sha256,'Release checksum differs.');files[name]=data;
+ }
+ if(integrationFiles.length){
+  assertManagedIntegrationMetadata(JSON.parse(decode.decode(files['config.json'])),JSON.parse(decode.decode(files['integration/manifest.json'])),m);
+  if(m.prebidBuild)check(m.files['prebid.js']?.sha256===m.prebidBuild.sha256&&m.files['prebid.js']?.byteSize===m.prebidBuild.byteSize,'Managed Prebid artifact pin differs.');
  }
  return {files,release:row,manifest:m};
 }

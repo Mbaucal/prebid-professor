@@ -4,6 +4,7 @@
  */
 import {canonicalSources} from '../../.generated/browser-canonical-source.mjs';
 import {runtimeFunctions} from './functions.mjs';
+import * as managed335 from '../runtime-335/browser-lifecycle.mjs';
 import * as nextBrowser from '../runtime-next/browser-functions.mjs';
 import * as storage3211 from '../runtime-3211/browser-storage.mjs';
 import * as geoCountry from '../../shared/geo-country.mjs';
@@ -28,6 +29,7 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-335/browser-lifecycle.mjs': managed335,
   'worker/runtime-next/browser-functions.mjs': nextBrowser,
   'worker/runtime-3211/browser-storage.mjs': storage3211,
   'shared/geo-country.mjs': geoCountry,
