@@ -1,7 +1,7 @@
 /** Diagnostic driver only: never import from runtime, generator or saved-kit code. */
 const receipts = new WeakSet();
 const mainTestPath = /^\/api\/publishers\/[a-z0-9][a-z0-9-]{0,97}\/builtin-releases\/builtin-release-[a-f0-9]{64}\/test-page$/;
-const isolatedTestPath = /^\/test-api\/site-test-page\/[^/]+$/;
+const isolatedTestPath = /^\/test-api\/site-test-page\/builtin-draft-[a-f0-9]{64}$/;
 
 export function installManualTestConsent(win, explicitlyRequested) {
   if (explicitlyRequested !== true) throw new TypeError('Choose the CMP test override explicitly before starting.');
