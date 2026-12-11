@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {resolve, dirname} from 'node:path';
 import {spawnSync} from 'node:child_process';
+import vm from 'node:vm';
 import {adRuntimeLoaderSource, buildIntegrationKit, isManagedIntegrationRuntime, normalizeIntegrationKitFormat} from '../../shared/integration-kit/build.mjs';
 
 const text = bytes => new TextDecoder().decode(bytes);
@@ -52,6 +53,23 @@ test('examples preserve configured IDs and escape HTML and inline JavaScript bou
   assert.deepEqual(JSON.parse(text(files['integration/manifest.json'])).positions, [id]);
   assert.throws(() => buildIntegrationKit({...sample, units: [{id: 'P1'}, {id: 'P1'}]}), /unique/);
   assert.throws(() => buildIntegrationKit({...sample, units: [{id: ''}]}), /configured/);
+});
+
+test('generated HTML retains persisted BFCache handles and disposes them on an ordinary exit', async () => {
+  const files = buildIntegrationKit({...sample, format: 'html'});
+  const html = text(files['integration/html/index.html']);
+  const code = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
+    .replace(/^import .*;$/m, '').replaceAll('import.meta.url', JSON.stringify('https://publisher.invalid/integration/html/index.html'));
+  const events = new Map(), disposed = [], signals = [];
+  const page = {}, api = {beginPage: () => page, registerSlot: (_, {id}) => ({id}),
+    disposeSlot: slot => disposed.push(slot.id), disposePage: value => { assert.equal(value, page); disposed.push('page'); },
+    setSignals: (value, next) => { assert.equal(value, page); signals.push(next); return true; }};
+  const window = {addEventListener: (name, listener) => events.set(name, listener)};
+  await vm.runInNewContext(`(async()=>{${code}})()`, {window, document: {getElementById: id => ({id})}, URL, loadAdRuntime: async () => api});
+  events.get('pagehide')({persisted: true}); assert.deepEqual(disposed, []);
+  assert.equal(window.updatePublisherAdSignals({keywords: {ad_mode: 'promo'}, signalsReady: true}), true);
+  assert.equal(signals.length, 1);
+  events.get('pagehide')({persisted: false}); assert.deepEqual(disposed, ['Billboard', 'P1', 'page']);
 });
 
 function browser() {
