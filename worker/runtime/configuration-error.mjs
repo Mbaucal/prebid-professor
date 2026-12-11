@@ -3,6 +3,19 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
  * database and storage failures retain the generic public message. Historical
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
+const MANAGED_DISPLAY_DIAGNOSTICS = new Set([
+  'Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.',
+  'Managed display 3.34.0 does not support TakeOver or special ad positions.',
+  'Managed display 3.34.0 supports ordinary in-page display positions, not Sticky.',
+  'Managed display 3.34.0 does not support saved Outstream or video positions.',
+  'Managed display 3.34.0 does not support active conditional or country size-map rules.',
+  'Managed display 3.34.0 does not support adaptive Prebid auction timeouts.',
+  'Managed display 3.34.0 does not support active Prebid Deals.',
+  'Managed display 3.34.0 does not support active OpenRTB placement signals.',
+  'Managed display preserves CMP authority; another consent mode is unsupported.',
+  'Choose HTML, React or Both for the integration kit.',
+  ...['bidCache','bidViewability','dynamicFloors','bidderRules','contextualSignals','interstitialRules'].map(key=>`Managed display 3.34.0 does not support active ${key} settings.`),
+]);
 const DYNAMIC_FLOOR_DIAGNOSTICS = new Set([
   'Dynamic floors require the explicitly selected 3.32.0 runtime.',
   'Dynamic floors require Prebid to be enabled.',
@@ -62,7 +75,7 @@ export function configurationErrorMessage(error) {
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
-  return DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  return MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

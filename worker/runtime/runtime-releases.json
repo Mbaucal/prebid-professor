@@ -1,5 +1,38 @@
 [
   {
+    "id": "ad-runtime-3.34.0",
+    "version": "3.34.0",
+    "codeSha256": "e8715975f39106d2877826c6c53e3a0bd9df0364fb2a3a2157777d836f921edd",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "advanced-refresh",
+      "config-preview",
+      "consent-readiness",
+      "gam-code-compatibility",
+      "gam-page-request-marker",
+      "gam-request-reporting",
+      "gam-request-timing",
+      "gpt-only",
+      "keyword-gam-control",
+      "managed-display",
+      "neutral-publisher-output",
+      "per-unit-lazy",
+      "react-integration-kit",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps"
+    ],
+    "date": "2026-12-11",
+    "title": "Ad runtime 3.34.0 — managed GAM display pilot for HTML and React",
+    "sourceManifest": "scripts/prepare-runtime334.mjs",
+    "sourceCommit": "ee6959f23c034f8985d727ca85a9c1536cd369eb",
+    "changes": [
+      "Adds an explicitly selected managed GAM / AdX display pilot with one instance-bound lifecycle API for HTML and React. The supplied integration is required; swapping an earlier ads.js alone does not initialize positions. Prebid, video, Sticky, TakeOver and active unsupported settings are rejected rather than ignored.",
+      "Waits separately for CMS signals and the approved CMP, isolates replaced page/slot generations, disposes owned GPT slots and observers, and preserves configured sizes, lazy rules and supported refresh schedules. A stale cleanup cannot remove a replacement instance. Configured promo values can pause automatic refresh while retaining initial and lazy GAM requests.",
+      "The generator can include HTML, React or both integration examples. Packages retain exact configured IDs and an explicit format. The document marker and A/B targeting are not reset by virtual navigation; no new page counter or tracking service is added. Existing published runtime records, saved packages and site selections remain unchanged. Preview requires synthetic/native checks and publisher staging acceptance before activation."
+    ]
+  },
+  {
     "id": "ad-runtime-3.33.0",
     "version": "3.33.0",
     "codeSha256": "129043ab756e1167216a285f2c3ef54e38213719898c0f634f527f2d597f3400",

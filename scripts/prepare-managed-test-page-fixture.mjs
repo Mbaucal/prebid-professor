@@ -1,0 +1,12 @@
+import {mkdir,writeFile} from 'node:fs/promises';
+import {descriptor} from '../.generated/runtime-334-manifest.mjs';
+import {pinRuntime} from '../worker/runtime/version-pin.mjs';
+import {buildArtifactCandidate} from '../worker/runtime-334/artifact-candidate.mjs';
+import {packageTestModel,renderPackageTestPage,testPageHeaders} from '../worker/site-runtime/test-page.mjs';
+const snapshot={site:{id:'managed-preview',name:'Managed preview',gam_path:'/12345/preview/'},config:{config_json:JSON.stringify({enablePrebid:false,runtimeControls:{integrationKitFormat:'both',sticky:{bottomAdUnitId:''}}})},units:['Billboard','InText_1'].map((code,index)=>({code,type:index?'BTF':'ATF',enabled:1,size_map_key:'display',media_type:'banner'})),maps:[{name:'display',map_json:JSON.stringify([{viewport:[0,0],sizes:[[300,250]]},{viewport:[1000,0],sizes:[[728,90]]}])}],rules:[],bidders:[],overrides:[]};
+const candidate=await buildArtifactCandidate({snapshot,takeOver:{enabled:false},pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_000000'});
+const model=packageTestModel(candidate.files,snapshot.site.id,'managed-preview-release');
+const out=new URL('../.generated/managed-test-page-evidence/',import.meta.url);await mkdir(out,{recursive:true});
+await writeFile(new URL('page.html',out),renderPackageTestPage(model));await writeFile(new URL('headers.json',out),JSON.stringify(testPageHeaders));
+const legacy=structuredClone(model);delete legacy.managedDisplay;legacy.runtimeVersion='3.33.0';await writeFile(new URL('legacy.html',out),renderPackageTestPage(legacy));
+console.log('Prepared managed diagnostic with exact registered NEW334 compiler output; no ad traffic.');

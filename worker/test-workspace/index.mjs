@@ -27,6 +27,7 @@ import { inspectTestSchema, initializeTestSchema, migrateBidderAccountSchema } f
 import { issueReceipt, verifyReceipt } from './receipt.mjs';
 import { loginPage, workspacePage, workspaceScript } from './page.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
+import {packageFileName} from '../../shared/integration-kit/path.mjs';
 import { tanjugPilotResponse } from './tanjug-pilot.mjs';
 import { deploymentResponse, runnerPath, runnerResponse } from './deployments.mjs';
 import { adsVersionsPreviewResponse } from './ads-versions-preview.mjs';
@@ -142,7 +143,7 @@ async function route(request,env) {
   if(path==='/prebid-settings.js'&&request.method==='GET'&&!url.search)return new Response(prebidScript,{headers:{...headers,'content-type':'application/javascript; charset=utf-8'}});
   if(path==='/test-api/prebid/versions'&&request.method==='GET'&&!url.search)return json(await prebidVersions());
   // No legacy fallback: publish, CMS, Gmail, deletion, arbitrary sites and public CDN routes do not exist.
-  const fileMatch=path.match(/^\/test-api\/releases\/(builtin-draft-[a-f0-9]{64})(\/download|\/index|\/files\/[A-Za-z0-9.-]+)?$/);
+  const fileMatch=path.match(/^\/test-api\/releases\/(builtin-draft-[a-f0-9]{64})(\/download|\/index|\/files\/.+)?$/);
   const known=(request.method==='GET' && ['/test-api/status','/test-api/releases','/test-api/runtime-selection','/test-api/site-settings','/test-api/prebid-settings'].includes(path)) || (request.method==='GET' && fileMatch)
     || (request.method==='POST' && ['/test-api/setup','/test-api/generate','/test-api/save','/test-api/runtime-selection','/test-api/site-settings','/test-api/prebid-settings','/test-api/prebid/upload','/test-api/prebid/plan','/test-api/prebid/plan/save'].includes(path));
   if (!known || url.search) throw new WorkspaceError(404,'This operation is not available in the test workspace.');
@@ -195,7 +196,9 @@ async function route(request,env) {
       return json(index);
     }
     if(fileMatch[2]?.startsWith('/files/')){
-      const file=await readDraftReleaseFile(store(env),{siteId:TEST_SITE,releaseId:fileMatch[1],name:fileMatch[2].slice(7)});
+      const name=packageFileName(fileMatch[2].slice(7),{testOnly:true});
+      if(name===null)throw new WorkspaceError(404,'Saved test file not found.');
+      const file=await readDraftReleaseFile(store(env),{siteId:TEST_SITE,releaseId:fileMatch[1],name});
       if(!file)throw new WorkspaceError(404,'Saved test release not found.');
       return new Response(file.bytes,{headers:{...headers,'content-type':'application/octet-stream','x-tessera-file-sha256':file.entry.sha256}});
     }

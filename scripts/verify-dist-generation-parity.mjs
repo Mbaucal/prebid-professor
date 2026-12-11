@@ -47,6 +47,7 @@ import {prebidRequirements, inspectPrebidArtifact} from '../worker/runtime/prebi
 import {buildArtifactCandidate as buildDefaultCandidate} from '../worker/runtime/artifact-candidate.mjs';
 import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../worker/test-workspace/runtime-catalog.mjs';
 import {takeOverForBuild, defaultTakeOver} from '../worker/test-workspace/takeover-settings.mjs';
+import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -67,6 +68,7 @@ const MODULES = ['adpod', 'adfBidAdapter', 'appnexusBidAdapter', 'consentManagem
 const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${MODULES.join(', ')} */\nwindow.fixtureOnly=true;`);
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
+const MANAGED_VERSION = '3.34.0';
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
 const MAPS = {display: [{viewport: [0, 0], sizes: [[300, 250]]}, {viewport: [768, 0], sizes: [[728, 90], [300, 250]]}],
@@ -79,7 +81,7 @@ assert.equal(runtimeDescriptor.version, reference);
 const REWRITTEN = new Set(['README.txt', 'config.json', 'implementation.html', 'manifest.json']);
 
 let outbound = 0;
-const entries = [], failures = [], served = [], guard = {};
+const entries = [], failures = [], served = [], guard = {}, refusals = [];
 await rm(output, {recursive: true, force: true});
 await mkdir(output, {recursive: true});
 const directory = await mkdtemp(join(tmpdir(), 'tessera-dist-generation-parity-'));
@@ -102,7 +104,7 @@ async function record(entry, bundled, direct, skip = new Set()) {
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
-  for (const name of ['ads.js', 'ads.min.js', 'implementation.html']) {
+  for (const name of ['ads.js', 'ads.min.js', 'implementation.html', ...(entry.managedDisplayCase ? ['min-height.css'] : [])]) {
     assert(bundled[name], `${entry.dir}: ${name} missing from the package`);
     await writeFile(join(output, entry.dir, name), bundled[name]);
     entry.files[name] = sha(bundled[name]);
@@ -179,10 +181,17 @@ try {
   }
   const saved = site => readPreviewSnapshot(db, site, {includePrebid: true});
   // Unbundled equivalent of build() in worker/site-runtime/releases.mjs and siteRuntimeBundle in service.mjs.
-  async function directSiteRuntime(site, buildTimestamp) {
+  async function directSiteRuntime(site, buildTimestamp, integrationKitFormat) {
     const snapshot = await saved(site);
     const selected = await readPinnedSiteRuntime({siteId: site, snapshot, catalog: runtimeCatalog}, bucket);
-    return (await buildArtifactCandidate({snapshot: selected.snapshot, pin: selected.pin, prebid: selected.prebid,
+    let generationSnapshot = selected.snapshot;
+    if (selected.pin.runtimeId === 'ad-runtime-3.34.0' && selected.pin.runtimeVersion === MANAGED_VERSION) {
+      generationSnapshot = structuredClone(selected.snapshot);
+      const config = JSON.parse(generationSnapshot.config.config_json);
+      config.runtimeControls = {...config.runtimeControls, integrationKitFormat: integrationKitFormat ?? 'both'};
+      generationSnapshot.config.config_json = JSON.stringify(config);
+    }
+    return (await buildArtifactCandidate({snapshot: generationSnapshot, pin: selected.pin, prebid: selected.prebid,
       takeOver: takeOverForBuild(snapshot), buildTimestamp, countryTarget: 'main'})).files;
   }
   // Unbundled equivalent of handleArtifactBundle in worker/runtime/artifact-bundle-service.mjs.
@@ -204,17 +213,19 @@ try {
   // Generate (SitePackagesPanel): save a package, then read its files as the dashboard does.
   async function savedPackage(site, entry) {
     try {
+      const before = entry.managedDisplayCase ? await readConfig(site) : null;
       const state = await json(`/api/publishers/${site}/builtin-releases`);
       if (!state.ready) throw Error(`Generate is not ready: ${state.error}`);
-      const generated = await json(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Generation parity', revision: state.revision}, 201);
+      const generated = await json(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Generation parity', revision: state.revision,
+        ...(entry.managedDisplayCase ? {integrationKitFormat: entry.integrationKitFormat} : {})}, 201);
       const bundled = {};
       for (const name of ['manifest.json', 'ads.js', 'ads.min.js', 'implementation.html']) {
-        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${name}`);
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${encodeURIComponent(name)}`);
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
       for (const name of Object.keys(manifestOf(bundled).files)) if (!bundled[name] && !REWRITTEN.has(name)) {
-        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${name}`);
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${encodeURIComponent(name)}`);
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
@@ -235,7 +246,17 @@ try {
         for(const name of ['ads.js','ads.min.js'])assert.equal(new TextDecoder().decode(bundled[name]).includes('__AD_KEYWORD_GATE'),entry.keywordGate.enabled,
           `${name}: optional key-value controller differs from the saved choice`);
       }
-      await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp), REWRITTEN);
+      if (entry.managedDisplayCase) {
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
+        assert.equal(response.status, 200, 'Managed saved config download');
+        const config = await response.json();
+        assert.equal(config.options.enablePrebid, false, 'The managed pilot must remain GAM-only');
+        assert.equal(config.integrationKitFormat, entry.integrationKitFormat, 'The saved format must equal the operator choice');
+        assert.equal(manifestOf(bundled).integrationKitFormat, entry.integrationKitFormat);
+        assert.deepEqual(Object.keys(bundled).filter(name => name.startsWith('integration/')).sort(), expectedIntegrationKitFiles(entry.integrationKitFormat));
+        assert.deepEqual(await readConfig(site), before, 'Choosing an integration kit must not rewrite publisher settings');
+      }
+      await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp, entry.integrationKitFormat), REWRITTEN);
     } catch (error) { failed(entry, error); }
   }
 
@@ -282,6 +303,10 @@ try {
     }
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
+      // This opt-in GAM-only managed program has its own positive format matrix
+      // and explicit Prebid/special-format refusal checks below. All older
+      // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
+      if (runtime.version === MANAGED_VERSION) continue;
       const entry = {config: configName, demand, takeover, path: 'saved-package', version: runtime.version};
       try {
         try { await select(site, runtime, demand === 'prebid'); }
@@ -391,15 +416,65 @@ try {
     const calls=await guardCalls(mf,origin);guard[configName]=describeCalls(calls);
     if(calls.length)failures.push(`${configName}: non-canonical serialization: ${guard[configName].join('; ')}`);
   }
+  // Managed HTML and React examples share one GAM-only runtime. Exercise all
+  // operator format choices through the actual compiled selection/save/download
+  // boundary, comparing every immutable integration file as well as ads bytes.
+  for (const format of ['html', 'react', 'both']) {
+    const site = 'parity-managed-' + format, configName = 'managed-' + format;
+    await createSite(site, 'gam', null);
+    await db.prepare('UPDATE ad_units SET enabled=0 WHERE publisher_id=? AND code=?').bind(site, 'Overlay').run();
+    const config = await readConfig(site);
+    config.runtimeControls.keywordGate = {enabled: true, key: 'ad_mode', values: ['promo'], pauseRefresh: true};
+    await writeConfig(site, config);
+    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === MANAGED_VERSION);
+    assert(runtime?.pin?.capabilities.includes('managed-display'), 'The explicit managed runtime must be selectable');
+    await select(site, runtime, false);
+    await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
+      version: MANAGED_VERSION, managedDisplayCase: true, integrationKitFormat: format});
+    const calls = await guardCalls(mf, origin); guard[configName] = describeCalls(calls);
+    if (calls.length) failures.push(`${configName}: non-canonical serialization: ${guard[configName].join('; ')}`);
+  }
+  // Refusal is a positive requirement: neither compiled Generate nor a direct
+  // compile may silently accept Prebid or a special format in this pilot.
+  {
+    const site = 'parity-managed-refusals';
+    await createSite(site, 'prebid', null); // A real checked fixture build exists; missing SDK is not the refusal.
+    const config = await readConfig(site); config.enablePrebid = false; await writeConfig(site, config);
+    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === MANAGED_VERSION);
+    assert(runtime); await select(site, runtime, false);
+    const baseline = await readConfig(site);
+    for (const [name, mutate, reason] of [
+      ['prebid', value => {value.enablePrebid = true;}, /GAM\/AdX only|GAM-only|Turn Prebid off|does not support Prebid/i],
+      ['sticky', value => {value.runtimeControls.sticky.bottomAdUnitId = 'Billboard';}, /Sticky|ordinary.*display/i],
+      ['takeover', value => {value.runtimeControls.takeOver = {...defaultTakeOver(), enabled: true};}, /TakeOver|special.*position|ordinary.*display/i],
+    ]) {
+      const invalid = structuredClone(baseline); mutate(invalid); await writeConfig(site, invalid);
+      const state = await json(`/api/publishers/${site}/builtin-releases`);
+      const count = () => db.prepare('SELECT COUNT(*) AS count FROM releases WHERE publisher_id=?').bind(site).first();
+      const before = await count(), objects = (await bucket.list({prefix: `publishers/${site}/releases/`})).objects.map(row => row.key).sort();
+      const response = await call(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Must refuse ' + name, revision: state.revision, integrationKitFormat: 'both'});
+      const body = await response.json();
+      assert([409, 422].includes(response.status), `${name}: expected a configuration refusal, got ${response.status}`);
+      assert.match(body.error, reason, `${name}: refusal must identify the unsupported pilot feature`);
+      await assert.rejects(directSiteRuntime(site, '20261211_120000', 'both'), reason, `${name}: the direct compiler must refuse too`);
+      assert.deepEqual(await count(), before, name + ': no release registration');
+      assert.deepEqual((await bucket.list({prefix: `publishers/${site}/releases/`})).objects.map(row => row.key).sort(), objects, name + ': no package uploads');
+      assert.deepEqual(await readConfig(site), invalid, name + ': refusal must not change publisher settings');
+      refusals.push({case: name, runtime: MANAGED_VERSION, compiledStatus: response.status, directRefused: true, writes: 0, passed: true});
+      await writeConfig(site, baseline);
+    }
+    const calls = await guardCalls(mf, origin); guard['managed-refusals'] = describeCalls(calls);
+    if (calls.length) failures.push('managed-refusals: non-canonical serialization: ' + guard['managed-refusals'].join('; '));
+  }
 } finally {
   await mf.dispose();
   await rm(directory, {recursive: true, force: true});
 }
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; compiled production Worker (dist) vs unbundled Node compile; NOT hosted',
   compiledSha256: sha(script), chunks: Object.fromEntries(chunkModules.map(chunk => [chunk.path, sha(chunk.contents)])), outbound,
-  runtimes: runtimeCatalog.map(r => r.version), served, guard, entries, failures, passed: failures.length === 0 && outbound === 0};
+  runtimes: runtimeCatalog.map(r => r.version), served, guard, entries, refusals, failures, passed: failures.length === 0 && outbound === 0};
 await writeFile(join(output, 'manifest.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({entries: entries.length, identical: entries.filter(e => e.identical).length, served: served.filter(e => e.identical).length,
-  guardCalls: Object.values(guard).flat().length, failures: failures.length, outbound}));
+  guardCalls: Object.values(guard).flat().length, refusals: refusals.length, failures: failures.length, outbound}));
 assert.equal(outbound, 0, 'The Worker attempted an outbound request');
 assert.deepEqual(failures, [], `${failures.length} checks failed: output differs from the direct compile, a function was serialized without canonical text, or generation failed`);
