@@ -29,6 +29,7 @@ import {requireSupportedCacheGenerator} from './site-runtime/prebid-cache-settin
 import { scriptLibraryResponse } from './site-runtime/script-library.mjs';
 import { mainAbTestsResponse } from './site-runtime/ab-tests.mjs';
 import { pageCountIntakeResponse } from './experiments/ab-page-count-api.mjs';
+import {packageFileName} from '../shared/integration-kit/path.mjs';
 interface Env extends AuthEnv, ReleaseEnv { ASSETS: Fetcher; GAM_CREDENTIALS_KEY?: string }
 const downstream = baseApp as {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
@@ -79,14 +80,18 @@ export default {
       return gamResponse(request,env,actor.email);
     }
 
-    const packageMatch=url.pathname.match(/^\/api\/publishers\/([a-z0-9][a-z0-9-]{0,97})\/builtin-releases(?:\/(builtin-release-[a-f0-9]{64})\/(index|test-page|files\/([a-zA-Z][a-zA-Z0-9.-]*)))?$/);
+    const packageMatch=url.pathname.match(/^\/api\/publishers\/([a-z0-9][a-z0-9-]{0,97})\/builtin-releases(?:\/(builtin-release-[a-f0-9]{64})\/(index|test-page|files\/(.+)))?$/);
     if(packageMatch){
       const actor=await getAuthenticatedUser(request,env);
       const fail=(error:string,status:number)=>new Response(JSON.stringify({error}),{status,headers:{'content-type':'application/json','cache-control':'private, no-store'}});
       if(!actor)return fail('Authentication required.',401);
       if(!isSameOriginMutation(request)||(request.method==='POST'&&request.headers.get('origin')!==url.origin))return fail('Same-origin request required.',403);
       if(packageMatch[3]==='test-page')return packageTestPageResponse(request,env,packageMatch[1],packageMatch[2]);
-      if(packageMatch[2])return packageAssetResponse(request,env,packageMatch[1],packageMatch[2],packageMatch[4]??null);
+      if(packageMatch[2]){
+        const name=packageMatch[4]===undefined?null:packageFileName(packageMatch[4]);
+        if(packageMatch[4]!==undefined&&name===null)return fail('File not found.',404);
+        return packageAssetResponse(request,env,packageMatch[1],packageMatch[2],name);
+      }
       return packageResponse(request,env,packageMatch[1],actor.email);
     }
     // Channel changes must use the verified package workflow. The shared delete

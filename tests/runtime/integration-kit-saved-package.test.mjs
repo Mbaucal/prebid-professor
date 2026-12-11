@@ -1,0 +1,134 @@
+/** Real generation, SQLite registration, R2 stand-in, reopen and ZIP boundaries. */
+import app from '../../worker/app-builtin-runtime-preview.ts';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {unzipSync} from 'fflate';
+import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD,TEST_SECRET} from '../support/test-workspace-store.mjs';
+import {applyBidderAccountSchema} from '../support/bidder-account-schema.mjs';
+import {memoryR2} from '../support/memory-r2.mjs';
+import {siteRuntimeSettings,changeSiteRuntime} from '../../worker/site-runtime/service.mjs';
+import {generatePackage,packageResponse,packageAssetResponse,readPackage,packageDownload} from '../../worker/site-runtime/releases.mjs';
+import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mjs';
+
+const SITE='managed-kit-site',decode=bytes=>new TextDecoder().decode(bytes);
+async function fixture(t){
+ const f=workspaceStore();t.after(()=>f.close());
+ f.sqlite.exec(readFileSync('migrations/0001_initial.sql','utf8').split('INSERT OR IGNORE INTO publishers')[0]);
+ applyBidderAccountSchema(f.sqlite);
+ const run=(sql,...args)=>f.sqlite.prepare(sql).run(...args);
+ run('INSERT INTO publishers(id,name,domain,gam_path) VALUES(?,?,?,?)',SITE,'Synthetic publisher','publisher.invalid','/999/publisher/');
+ run('INSERT INTO publisher_configs(id,publisher_id,config_json) VALUES(?,?,?)','cfg',SITE,JSON.stringify({enablePrebid:false,runtimeControls:{sticky:{bottomAdUnitId:''},floors:{enabled:false},output:{cleanComments:true}}}));
+ run('INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,?,?,?,?)','p1',SITE,'P1','ATF','banner','display',1,0);
+ run('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)','map',SITE,'display',JSON.stringify([{viewport:[0,0],sizes:[[300,250]]}]));
+ run('INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES(?,?,?,?)','rule',SITE,'__DEFAULT__',JSON.stringify({timeout:1500,refresh:{enabled:false}}));
+ const r2=memoryR2({prefix:`publishers/${SITE}/`});f.env.BUILDS=r2.bucket;
+ const select=async version=>{
+  const state=await siteRuntimeSettings(f.env,SITE),runtime=state.runtimes.find(row=>row.version===version);
+  assert(runtime,`The explicit ${version} runtime must be registered before this integration test.`);
+  await changeSiteRuntime(f.env,SITE,'tester',{action:'version',revision:state.revision,runtime:runtime.pin,allowPreview:true});
+  return runtime.pin;
+ };
+ const config=()=>f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get(SITE).config_json;
+ return {...f,r2,select,config};
+}
+
+test('real MAIN Generate keeps chosen kit format and exact saved ZIP bytes without changing publisher config',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,11,0,0,0)});
+ const f=await fixture(t);
+ await f.select('3.33.0');
+ const old=await generatePackage(f.env,SITE,'tester',{notes:'Prior package',revision:(await siteRuntimeSettings(f.env,SITE)).revision});
+ const oldPackage=await readPackage(f.env,SITE,old.release.id);
+ const pin=await f.select('3.34.0'),before=f.config();
+ Object.assign(f.env,{ADMIN_EMAIL:TEST_EMAIL,ADMIN_PASSWORD:TEST_PASSWORD,SESSION_SECRET:TEST_SECRET,ASSETS:{fetch(){throw Error('No remote asset fallback');}}});
+ const login=await app.fetch(new Request('https://admin.invalid/api/auth/login',{method:'POST',headers:{origin:'https://admin.invalid','content-type':'application/json'},body:JSON.stringify({email:TEST_EMAIL,password:TEST_PASSWORD})}),f.env,{});
+ assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const states=[];
+ for(const format of ['html','react','both']){
+  const revision=(await siteRuntimeSettings(f.env,SITE)).revision;
+  const response=await packageResponse(new Request('https://admin.invalid/api/package',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'generate',revision,notes:`${format} handoff`,integrationKitFormat:format})}),f.env,SITE,'tester');
+  assert.equal(response.status,201,await response.clone().text());
+  const {release}=await response.json(),saved=await readPackage(f.env,SITE,release.id);
+  states.push(saved);
+  assert.deepEqual(saved.manifest.runtime,pin);
+  assert.equal(saved.manifest.integrationKitFormat,format);
+  const config=JSON.parse(decode(saved.files['config.json']));
+  assert.equal(config.integrationKitFormat,format);assert.equal(config.options.enablePrebid,false);
+  assert.deepEqual(Object.keys(saved.files).filter(name=>name.startsWith('integration/')).sort(),expectedIntegrationKitFiles(format));
+  assert.equal(f.config(),before,'A Generate format is not a publisher configuration write.');
+  const index=await packageAssetResponse(new Request('https://admin.invalid/index'),f.env,SITE,release.id,null);
+  assert.equal(index.status,200);
+  const {descriptor}=await index.json();assert.deepEqual(descriptor.runtime,pin);assert.equal(descriptor.integrationKitFormat,format);
+  const fileName='integration/shared/ad-runtime-loader.js';
+  const file=await packageAssetResponse(new Request('https://admin.invalid/files/'+encodeURIComponent(fileName)),f.env,SITE,release.id,fileName);
+  assert.equal(file.status,200);assert.deepEqual(new Uint8Array(await file.arrayBuffer()),saved.files[fileName]);
+  for(const name of [fileName,encodeURIComponent(fileName)]){
+   const route=await app.fetch(new Request(`https://admin.invalid/api/publishers/${SITE}/builtin-releases/${release.id}/files/${name}`,{headers:{cookie}}),f.env,{});
+   assert.equal(route.status,200,name);assert.deepEqual(new Uint8Array(await route.arrayBuffer()),saved.files[fileName]);
+  }
+  const gets=f.r2.log.gets.length;
+  for(const name of ['integration%252Fshared%252Fad-runtime-loader.js','integration%2F..%2FREADME.txt','integration%5Cshared%5Cad-runtime-loader.js','integration%2Funknown.js']){
+   const route=await app.fetch(new Request(`https://admin.invalid/api/publishers/${SITE}/builtin-releases/${release.id}/files/${name}`,{headers:{cookie}}),f.env,{});
+   assert.equal(route.status,404,name);
+  }
+  assert.equal(f.r2.log.gets.length,gets,'Invalid paths are refused before storage reads.');
+  const downloaded=await packageDownload(f.env,SITE,release.id);
+  assert.equal(downloaded.status,200);
+  const zip=unzipSync(new Uint8Array(await downloaded.arrayBuffer()));
+  assert.deepEqual(zip,saved.files);
+  assert.deepEqual((await readPackage(f.env,SITE,release.id)).files,saved.files,'Reopen reads immutable stored bytes.');
+  for(const bytes of Object.values(saved.files))assert.doesNotMatch(decode(bytes),/Tessera/,'No internal product brand in this generated kit.');
+ }
+ for(const value of states.slice(1)){
+  assert.deepEqual(value.files['ads.js'],states[0].files['ads.js'],'Integration format does not alter canonical runtime bytes.');
+  assert.deepEqual(value.files['ads.min.js'],states[0].files['ads.min.js']);
+ }
+ assert.deepEqual((await readPackage(f.env,SITE,old.release.id)).files,oldPackage.files,'Earlier saved package remains exact.');
+ assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers WHERE id=?').get(SITE).current_release_id,null);
+});
+
+test('actual authenticated TEST file routes serve exact raw/encoded kit names and reject unsafe paths',async t=>{
+ const {default:worker}=await import('../../worker/test-workspace/index.mjs');
+ const f=workspaceStore();t.after(()=>f.close());
+ const login=await worker.fetch(new Request(ORIGIN+'/api/auth/login',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:TEST_EMAIL,password:TEST_PASSWORD})}),f.env);
+ assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const setup=await worker.fetch(new Request(ORIGIN+'/test-api/setup',{method:'POST',headers:{cookie,origin:ORIGIN,'content-type':'application/json'},body:JSON.stringify({confirm:'prepare-empty-test-database'})}),f.env);
+ assert.equal(setup.status,200,await setup.clone().text());
+ f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify({enablePrebid:false,runtimeControls:{sticky:{bottomAdUnitId:''},floors:{enabled:false},output:{cleanComments:true}}}),'test-site');
+ f.sqlite.exec("DELETE FROM ad_units; DELETE FROM size_maps; DELETE FROM unit_rules;");
+ f.sqlite.prepare('INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,?,?,?,?)').run('p1','test-site','P1','ATF','banner','display',1,0);
+ f.sqlite.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)').run('display','test-site','display',JSON.stringify([{viewport:[0,0],sizes:[[300,250]]}]));
+ f.sqlite.prepare('INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES(?,?,?,?)').run('default','test-site','__DEFAULT__',JSON.stringify({refresh:{enabled:false},timeout:1500}));
+ let state=await siteRuntimeSettings(f.env,'test-site');const runtime=state.runtimes.find(row=>row.version==='3.34.0');assert(runtime);
+ await changeSiteRuntime(f.env,'test-site','tester',{action:'version',revision:state.revision,runtime:runtime.pin,allowPreview:true});
+ state=await siteRuntimeSettings(f.env,'test-site');
+ const {release}=await generatePackage(f.env,'test-site','tester',{notes:'Both integration paths',revision:state.revision,integrationKitFormat:'both'},{testOnly:true});
+ const saved=await readPackage(f.env,'test-site',release.id,{testOnly:true});
+ const fileName='integration/shared/ad-runtime-loader.js';
+ for(const name of [fileName,encodeURIComponent(fileName)]){
+  const response=await worker.fetch(new Request(`${ORIGIN}/test-api/releases/${release.id}/files/${name}`,{headers:{cookie}}),f.env);
+  assert.equal(response.status,200,name);assert.deepEqual(new Uint8Array(await response.arrayBuffer()),saved.files[fileName]);
+ }
+ const index=await worker.fetch(new Request(`${ORIGIN}/test-api/releases/${release.id}/index`,{headers:{cookie}}),f.env);
+ assert.equal(index.status,200);assert.equal((await index.json()).descriptor.integrationKitFormat,'both');
+ for(const name of ['integration%252Fshared%252Fad-runtime-loader.js','integration%2F..%2FREADME.txt','integration%2Funknown.js']){
+  const response=await worker.fetch(new Request(`${ORIGIN}/test-api/releases/${release.id}/files/${name}`,{headers:{cookie}}),f.env);
+  assert.equal(response.status,404,name);
+ }
+});
+
+test('invalid format and older script refuse before any package upload or configuration write',async t=>{
+ const f=await fixture(t);
+ await f.select('3.33.0');
+ const before=f.config(),puts=f.r2.log.puts.length;
+ await assert.rejects(generatePackage(f.env,SITE,'tester',{notes:'Not supported',revision:(await siteRuntimeSettings(f.env,SITE)).revision,integrationKitFormat:'react'}),/3\.34\.0/);
+ assert.equal(f.config(),before);assert.equal(f.r2.log.puts.length,puts);
+ await f.select('3.34.0');
+ const current=f.config();
+ for(const value of ['React',null,{},'']){
+  const response=await packageResponse(new Request('https://admin.invalid/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'generate',revision:(await siteRuntimeSettings(f.env,SITE)).revision,notes:'Invalid format',integrationKitFormat:value})}),f.env,SITE,'tester');
+  assert.equal(response.status,422,await response.clone().text());
+  assert.equal(f.config(),current);assert.equal(f.r2.log.puts.length,puts);
+ }
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS total FROM releases').get().total,0);
+});
