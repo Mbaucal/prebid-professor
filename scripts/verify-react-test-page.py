@@ -64,6 +64,21 @@ with sync_playwright() as p:
   page.get_by_label('Simulated response',exact=True).select_option('empty')
   page.get_by_role('button',name='Remount current route',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.response==='Synthetic empty response')")
+  if report(page)['provenance']['profile']=='kit-v2':
+   page.get_by_label('Keep hidden routes with React Activity',exact=True).check()
+   for route_name in ['B','A','B','A']:
+    page.get_by_role('button',name='Route '+route_name,exact=True).click()
+    page.wait_for_function("name=>document.querySelector('[data-react-route=\"'+name+'\"] [id=Billboard]')!==null",arg=route_name)
+    assert page.locator('[id=Billboard]').count()==1
+    assert page.locator('[id=InText_1]').count()==1
+   page.get_by_role('button',name='Exercise 100 transitions',exact=True).click()
+   expect(page.locator('[data-react-stress]')).to_contain_text('100 transitions completed',timeout=20000)
+   assert page.locator('[id=Billboard]').count()==1
+   current=report(page)['runtime']
+   assert current['resources']['activeSlots']==2
+   assert current['totals']['registered']-current['totals']['disposed']==2
+   page.get_by_label('Keep hidden routes with React Activity',exact=True).uncheck()
+  expect(page.locator('[data-react-phase]')).to_have_text('ready')
   page.screenshot(path=str(OUT/f'ready-{width}-{hydrate}.png'),full_page=True)
   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
   runtime=report(page)['runtime']
