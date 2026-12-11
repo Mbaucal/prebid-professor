@@ -18,7 +18,7 @@ jobs:
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -81,6 +81,12 @@ jobs:
           python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/gpt-queue.json --mode fixed --require-registered
           node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3352 --out .generated/managed-special-formats-3352
           python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3352 --out .generated/managed-special-formats-3352/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3353 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3353
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3353
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3353 --out .generated/managed-special-formats-3353
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3353 --out .generated/managed-special-formats-3353/report.json
       - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
         run: |
           python tests/runtime/gpt-queue-receipt.test.py
@@ -111,6 +117,11 @@ jobs:
             .generated/managed-monetization-qa-3352/gpt-queue.json
             .generated/managed-special-formats-3352/manifest.json
             .generated/managed-special-formats-3352/report.json
+            .generated/managed-monetization-qa-3353/manifest.json
+            .generated/managed-monetization-qa-3353/report.json
+            .generated/managed-monetization-qa-3353/gpt-queue.json
+            .generated/managed-special-formats-3353/manifest.json
+            .generated/managed-special-formats-3353/report.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
@@ -221,6 +232,8 @@ jobs:
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3351 python scripts/verify-react-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.2
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3352 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353 python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py

@@ -35,14 +35,14 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
-for suffix in ['3350', '3351', '3352']:
+for suffix in ['3350', '3351', '3352', '3353']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
     parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
 parser.add_argument('--queue-3352', type=Path, default=root / '.generated/managed-monetization-qa-3352/gpt-queue.json')
 args = parser.parse_args()
 output = args.output
-FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352'}
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353'}
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
