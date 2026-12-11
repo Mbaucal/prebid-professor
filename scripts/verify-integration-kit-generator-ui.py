@@ -119,7 +119,7 @@ with sync_playwright() as pw:
                     expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('GAM / AdX only and ordinary display positions')
                     expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('Use the supplied integration kit')
                     screenshot('react-gam-setup')
-                    future=next(item for item in options if item['text'].startswith('3.35.5 · '));versions.select_option(future['value'])
+                    future=next(item for item in options if item['text'].split(' · ')[0]=='3.35.5');versions.select_option(future['value'])
                     expect(setup.locator('.script-version-summary')).not_to_contain_text('HTML + React')
                     expect(setup.get_by_role('note').filter(has_text='supplied integration kit')).to_have_count(0)
                     page.get_by_role('button',name='Cancel setup changes',exact=True).click()
