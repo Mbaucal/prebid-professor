@@ -59,7 +59,10 @@ The wrapper does not determine account age or identify new users.
 
 The generated React provider accepts `runtimeUrl`, `pageKey`, `keywords` and
 `signalsReady`; the slot component registers and disposes its own DOM element.
-For example:
+For a Prebid-enabled package, also pass its generated `prebidUrl` and
+`prebidVersion` pair to that same provider. Use the matching values and loading
+example from the saved ZIP, never a build or partner IDs from another site.
+GAM/AdX-only packages omit both Prebid props. The following example is GAM-only:
 
 ```tsx
 const [adPolicy, setAdPolicy] = useState<'pending' | 'promo' | 'normal'>('pending');
@@ -73,6 +76,7 @@ return (
     pageKey={routeKey}
     signalsReady={adPolicy !== 'pending'}
     keywords={{ category: 'Home', pageType: 'home', ad_mode: adPolicy === 'promo' ? 'promo' : 'normal' }}
+    onError={(error) => console.error('Ad runtime', error)}
   >
     <AdSlot id={configuredPositionId} />
   </AdRuntimeProvider>

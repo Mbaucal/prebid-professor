@@ -16,7 +16,7 @@ Keep one provider above the routed content and derive its page key from a real c
 
 ## Sizes, refresh and navigation
 
-Use the saved site's size maps and import the package's `min-height.css` to reserve responsive space before the ad renders. React does not impose a fixed 250 px height or a single creative size. The reserved minimum and allowed creative sizes follow the configured breakpoint; unrelated fixed heights in the host stylesheet can clip a larger allowed creative.
+For ordinary positions, use the saved site's size maps and import the package's `min-height.css` to reserve responsive space before the ad renders. React does not impose a fixed 250 px height or a single creative size. The reserved minimum and allowed creative sizes follow the configured breakpoint; unrelated fixed heights in the host stylesheet can clip a larger allowed creative. Sticky and TakeOver use their own configured presentation.
 
 Initial demand follows the saved lazy-load policy and the readiness conditions above. The usual refresh entry threshold of 50% visibility and minimum interval of 30 seconds are separate refresh settings; they do not mean that the initial request always waits for 50% visibility. Refresh also follows the saved exit threshold, visible dwell policy, caps and campaign exclusions. Time in a hidden browser tab does not advance eligible visible dwell.
 
