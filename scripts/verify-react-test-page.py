@@ -82,7 +82,24 @@ with sync_playwright() as p:
    assert queued_ack_proof['rawCalls']==1,json.dumps(queued_ack_proof)
    assert queued_ack_proof['acknowledgedSlots']==1
    assert queued_ack_proof['observedDelayMs']>=1950,'The SDK request acknowledgment must really be delayed'
+   # Native GPT accepts targeting at raw.refresh, but destruction of that
+   # queued slot cancels its wire request while a replacement owns route B.
+   before_cancel=report(page)['requestStats']['calls']
+   page.get_by_role('button',name='Remount current route',exact=True).click()
+   page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().requestStats.calls>count',arg=before_cancel)
+   retired_queue=next(row['sequence'] for row in report(page)['requests'] if row['sequence']>before_cancel)
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('0')
+   page.get_by_role('button',name='Route B',exact=True).click()
+   page.wait_for_function('sequence=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(row=>row.sequence===sequence&&row.canceledSlots===1)',arg=retired_queue)
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(row=>row.slots[0]?.targeting.route_name?.[0]==='B'&&row.requestedSlots===1&&row.response==='Synthetic creative rendered')")
+   canceled=next(row for row in report(page)['requests'] if row['sequence']==retired_queue)
+   assert canceled['requestedSlots']==0
+   assert canceled['slots'][0]['targeting']['route_name']==['A'],'The raw-call journal must not reread route B targeting'
+   queued_ack_proof['retiredQueueCanceled']=True
+   queued_ack_proof['retiredQueueAcknowledgments']=canceled['requestedSlots']
+   queued_ack_proof['rawTargetingRetained']='A'
+   page.get_by_role('button',name='Route A',exact=True).click()
+   page.wait_for_function("()=>document.querySelector('[data-react-route=\"A\"] [data-simulated-creative]')!==null")
    page.get_by_label('Render only the first configured position',exact=True).uncheck()
    page.wait_for_function('count=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===count',arg=POSITIONS)
   if report(page)['prebidAsset']:
