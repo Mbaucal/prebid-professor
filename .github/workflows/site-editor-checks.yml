@@ -196,7 +196,7 @@ jobs:
       - run: node scripts/check-test-activation.mjs && node scripts/isolated-toolchain.mjs prepare && node scripts/prepare-test-workspace.mjs
       - name: Verify login redirects and publisher HTML isolation
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/auth-redirect.test.mjs tests/runtime/login-rate-limit.test.mjs tests/runtime/test-login-security.test.mjs tests/runtime/test-workspace-schema-guards.test.mjs tests/runtime/release-html-security.test.mjs
-      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/size-map-csv-template.test.mjs tests/runtime/site-test-page.test.mjs
+      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/size-map-csv-template.test.mjs tests/runtime/site-test-page.test.mjs tests/runtime/test-page-consent.test.mjs
       - name: Verify release deletion through the authenticated dashboard route
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/release-deletion-http.test.mjs tests/runtime/stored-draft-legacy-guards.test.mjs
       - name: Preserve audited rule edits, user sync defaults and exact Prebid files
@@ -295,6 +295,14 @@ jobs:
           python scripts/verify-react-test-page-audit.py --fixtures .generated/react-test-page-evidence-full-3354-gam --out .generated/react-test-page-evidence-full-3354-gam/audit-report.json
           node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.4
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
+      - name: Manual test-page CMP override, native GAM requests and unchanged saved runtimes
+        run: |
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam --site=second-publisher --alternate-context
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam-second-publisher-alternate python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.4 --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-manual-gam python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py

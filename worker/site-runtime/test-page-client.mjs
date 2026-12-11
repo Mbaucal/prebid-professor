@@ -1,3 +1,5 @@
+import {installManualTestConsent, manualTestConsentReport} from './test-page-consent.mjs';
+
 // Only copy known diagnostics. Never serialize arbitrary runtime/CMP data.
 export function readTestPageConsent(runtime, {started, ads, prebid}) {
   const prerequisiteFailed = prebid === 'failed';
@@ -41,6 +43,10 @@ export function testPageClient() {
   let started = false, scanning = false, scanToken = 0, readyAt = 0;
   let consoleSnapshot = null;
   let managed = null, departed = false, startEpoch = 0, renderTimer = null;
+  let manualConsentRequested = false, manualConsentReceipt = null;
+  const manualConsentChoice = one('[data-manual-consent]');
+  // Browsers can restore form state across navigation. Each document starts off.
+  manualConsentChoice.checked = false;
   const stickyViews = new Map();
   function record(message) {
     message = String(message).slice(0,600);
@@ -67,6 +73,7 @@ export function testPageClient() {
       testedAt:new Date().toISOString(), siteId:model.siteId, releaseId:model.releaseId, runtimeVersion:model.runtimeVersion,
       prebidVersion:model.prebidVersion, assets:{...assets}, viewport:{width:innerWidth,height:innerHeight}, gptReady:!!window.googletag?.apiReady,
       consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:assets.prebid}),
+      manualTestConsent:manualTestConsentReport(manualConsentRequested,manualConsentReceipt),
       ...(model.managedDisplay ? {managed:readManagedTestPageState(window.adRuntime,model)} : {}),
       consoleSnapshot, cssPreviews:[...stickyViews].filter(([,view]) => view.preview).map(([id]) => id),
       units:model.units.map(unit => {
@@ -151,12 +158,20 @@ export function testPageClient() {
     for (const [key,value] of Object.entries({dom:dom + ' / ' + s.units.length,gpt:gpt + ' / ' + s.units.length,active:active.length + ' / ' + s.units.length,requests:active.filter(u => u.requests).length + ' / ' + active.length})) one('[data-metric="' + key + '"]').textContent = value;
     for (const [key,value] of Object.entries(assets)) { const tag = one('[data-asset="' + key + '"]'); if(tag) { tag.textContent = key + ': ' + value; tag.className = 'pill ' + (value === 'ready' ? 'ok' : value === 'failed' ? 'bad' : 'wait'); } }
     const consent = s.consent, consentTag = one('[data-consent]'), consentDetail = one('[data-consent-detail]');
+    const manualConsent = s.manualTestConsent, manualWarning = one('[data-manual-consent-warning]');
+    manualWarning.hidden = !manualConsent.requested;
+    manualWarning.className = manualConsent.active ? 'manual-consent-warning wait' : 'manual-consent-warning bad';
+    manualWarning.textContent = manualConsent.active
+      ? 'CMP check skipped for this test. The test page supplies a synthetic scope response so saved scripts can request ads. This is not publisher consent and does not verify consent on the publisher website.'
+      : 'The CMP test override could not start. No saved ad scripts were loaded. Check the recorded error and restart.';
     const waitingConsent = consent.status === 'available' && !consent.ready;
     const consentCopy = assets.prebid === 'failed' ? ['Consent diagnostics unavailable','Prebid could not load, so the saved script has not started. Restart the test to try again.']
       : assets.ads === 'failed' ? ['Consent diagnostics unavailable','The saved script could not load. Restart the test to try again.']
       : consent.status === 'loading' ? ['Checking consent status','Waiting for the saved script to load.']
       : consent.status !== 'available' ? ['Consent diagnostics unavailable','This package does not provide a readable consent status. Script loading and slot registration do not verify consent.']
-      : consent.phase === 'decision-ready' ? ['CMP decision ready','A CMP decision is available. This can include rejection; GPT and Prebid still apply that decision. This is not a passed consent test.']
+      : consent.phase === 'decision-ready' ? manualConsent.active
+        ? ['Synthetic CMP test status','The saved script received the test-only scope response. Publisher consent has not been verified. Other saved request conditions still apply.']
+        : ['CMP decision ready','A CMP decision is available. This can include rejection; GPT and Prebid still apply that decision. This is not a passed consent test.']
       : consent.phase === 'user-decision' ? ['Waiting for user decision','The CMP is waiting for a choice. Ad requests remain paused until a decision is available.']
       : consent.phase === 'cmp-missing' ? ['Waiting for publisher consent','This isolated page does not load the publisher CMP. Test this package on the publisher website to check consent.']
       : ['Waiting for publisher consent','The CMP has not supplied a complete decision and scope. Ad requests remain paused.'];
@@ -168,6 +183,7 @@ export function testPageClient() {
         : ['cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision'].includes(phase) ? ['Waiting for publisher consent','Business signals are ready, but no complete CMP decision is available. This isolated page has no publisher CMP; verify delivery on publisher staging.']
         : phase === 'idle' ? ['Managed page inactive','This test page no longer owns an active managed page. Restart to initialize a fresh document.']
         : phase === 'gpt-pending' ? ['Waiting for GPT','The managed page is waiting for Google GPT.']
+        : manualConsent.active ? ['Managed display test ready','Business signals are ready and the synthetic CMP test response is available. Publisher consent, delivery and demand have not been verified.']
         : ['Managed display ready','Business signals and a CMP decision are available. A decision can include rejection; this does not prove consent acceptance, delivery or demand.'];
       consentCopy[0] = copy[0]; consentCopy[1] = copy[1];
       one('[data-managed-state]').textContent = s.managed ? JSON.stringify(s.managed,null,2) : started ? 'Waiting for the matching managed API.' : 'Not started';
@@ -207,11 +223,12 @@ export function testPageClient() {
     const extras = one('[data-extras]'); extras.textContent = s.additionalSlots.length ? 'Runtime-created / additional GPT slots: ' + s.additionalSlots.map(slot => slot.id + ' · ' + slot.path + ' · requests: ' + slot.requests).join('; ') : '';
     one('[data-summary]').textContent = Object.values(assets).includes('failed') ? 'A required script failed to load. Check the errors and your ad blocker, then restart.'
       : !started ? 'Ready. Click Start test to load this saved package.'
+      : manualConsent.requested && !manualConsent.active ? 'The CMP test override could not start. Check the recorded error and restart.'
       : waitingConsent ? 'Ad requests are waiting for a CMP decision. Registered positions do not confirm consent.'
       : !s.gptReady ? 'Loading the saved scripts and Google GPT…'
       : dom === s.units.length && gpt === s.units.length ? 'All ' + gpt + ' positions are present and registered. ' + active.length + ' active at this width. Empty ads are OK.'
       : 'Registered ' + gpt + ' / ' + s.units.length + ' positions. ' + (Date.now() - readyAt > 12000 ? 'Check waiting rows and recorded errors.' : 'Waiting for initialization…');
-    if (model.managedDisplay && started && !Object.values(assets).includes('failed')) one('[data-summary]').textContent = consentCopy[0] + '. ' + (s.managed ? s.managed.resources.activeSlots + ' managed positions registered.' : 'Loading the saved managed API.');
+    if (model.managedDisplay && started && !Object.values(assets).includes('failed') && (!manualConsent.requested || manualConsent.active)) one('[data-summary]').textContent = consentCopy[0] + '. ' + (s.managed ? s.managed.resources.activeSlots + ' managed positions registered.' : 'Loading the saved managed API.');
   }
   window.googletag = window.googletag || {cmd:[]};
   googletag.cmd.push(() => {
@@ -232,8 +249,11 @@ export function testPageClient() {
   }
   action('start').addEventListener('click',async () => {
     if(started) return; started = true; action('start').disabled = true; action('start').textContent = 'Test started';
+    manualConsentRequested = manualConsentChoice.checked === true;
+    manualConsentChoice.disabled = true;
     const token = ++startEpoch;
     try {
+      if (manualConsentRequested) manualConsentReceipt = installManualTestConsent(window,true);
       if(model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       await script('data:application/javascript;base64,' + model.assets.ads,'ads');
       if (departed || token !== startEpoch) return;

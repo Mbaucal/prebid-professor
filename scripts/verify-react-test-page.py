@@ -65,6 +65,159 @@ def document_only(page,width,hydrate,network,errors,browser):
  page.locator('[data-react-preview-containers]').screenshot(path=str(OUT/f'document-only-{width}-{hydrate}.png'))
  return {'fixture':FIXTURE,'width':width,'hydrationSimulation':hydrate,'documentOnly':True,'gptServicesReady':True,'mountedDisplayPositions':0,'passed':True,'browserVersion':browser.version,'runtime':report(page)['runtime'],'externalAdRequests':0,'limits':'Actual saved provider and ads.js with zero AdSlot components. Synthetic GPT services startup only; synthetic SDK declines out-of-page formats. Native TakeOver/Interstitial delivery is not qualified.'}
 
+def verify_manual_gam():
+ # The actual opaque response and pinned native GPT execute. Every HTTP request,
+ # including telemetry and synthetic GAM wire, is fulfilled locally or aborted.
+ import hashlib
+ from urllib.parse import urlsplit,parse_qs
+ manifest=json.loads((ROOT/'vendor/gpt/m202611120201/manifest.json').read_text())
+ native={item['url']:(ROOT/'vendor/gpt/m202611120201'/item['file']).read_bytes() for item in manifest['files']}
+ for item in manifest['files']:assert hashlib.sha256(native[item['url']]).hexdigest()==item['sha256']
+ url='https://saved-preview.example.invalid/api/publishers/'+MODEL['siteId']+'/builtin-releases/builtin-release-'+('a'*64)+'/test-page'
+ evidence=[]
+ with sync_playwright() as p:
+  browser=p.chromium.launch(headless=True,args=['--no-sandbox'],**({'executable_path':os.environ['MANAGED_PREVIEW_CHROMIUM']} if os.environ.get('MANAGED_PREVIEW_CHROMIUM') else {}))
+  def open_case(width,checked=False,failure=None,hydrate=False):
+   context=browser.new_context(viewport={'width':width,'height':900})
+   page=context.new_page();row={'width':width,'checked':checked,'failure':failure,'hydrate':hydrate,'http':[],'wire':[],'blocked':[],'errors':[],'cmpAtGptRequest':[],'networkPassThrough':0}
+   page.on('pageerror',lambda error:row['errors'].append(str(error)))
+   if failure=='existing-cmp':page.add_init_script('window.__tcfapi=()=>{};')
+   if failure in ['saved-prebid','saved-ads']:
+    number=1 if failure=='saved-prebid' or not MODEL['assets'].get('prebid') else 2
+    page.add_init_script('''(()=>{const append=HTMLHeadElement.prototype.appendChild;let dataScripts=0;window.__failedAssetAttempts=0;HTMLHeadElement.prototype.appendChild=function(node){if(node.tagName==='SCRIPT'&&node.src.startsWith('data:application/javascript;base64,')&&++dataScripts==NUMBER){__failedAssetAttempts++;queueMicrotask(()=>node.dispatchEvent(new Event('error')));return node;}return append.call(this,node);};})();'''.replace('NUMBER',str(number)))
+   def route(r):
+    requested=r.request.url;row['http'].append(requested)
+    if requested.split('?')[0]==url:r.fulfill(status=200,headers=HEADERS,body=HTML)
+    elif requested in native:
+     if requested.endswith('/gpt.js'):
+      row['cmpAtGptRequest'].append(page.evaluate('typeof window.__tcfapi'))
+      if failure=='gpt':row['blocked'].append(requested);r.abort();return
+     r.fulfill(content_type='application/javascript',body=native[requested])
+    elif '/gampad/ads?' in requested:
+     query=parse_qs(urlsplit(requested).query)
+     row['wire'].append({'url':requested,'query':query,'method':r.request.method,'postData':r.request.post_data})
+     r.fulfill(status=204,body='',headers={'Access-Control-Allow-Origin':'*'})
+    else:row['blocked'].append(requested);r.abort()
+   context.route('**/*',route)
+   page.goto(url+'?view=react&delivery=gam&skipCmp=1'+('&hydrate=1' if hydrate else ''),wait_until='domcontentloaded')
+   option=page.get_by_label('Skip CMP check for this test',exact=True)
+   expect(option).not_to_be_checked();expect(option).to_be_enabled()
+   if width==390 and failure is None and not hydrate:page.locator('section.panel').nth(1).screenshot(path=str(OUT/f'manual-before-start-{width}-{checked}.png'))
+   assert page.evaluate('window.origin')=='null'
+   assert page.locator('[data-manual-gam-test-page]').count()==1
+   assert report(page)['manualTestConsent']=={'requested':False,'active':False,'mode':'publisher-cmp','synthetic':False,'publisherConsentVerified':False}
+   assert report(page)['runtime'] is None and not row['wire']
+   expect(page.get_by_label('Business signals are ready',exact=True)).not_to_be_checked()
+   if checked:
+    option.check();assert report(page)['manualTestConsent']['requested'] is True
+    assert report(page)['manualTestConsent']['active'] is False
+    if failure!='existing-cmp':assert page.evaluate('typeof window.__tcfapi')=='undefined'
+   # Two same-turn Start events must still make one native asset attempt.
+   page.get_by_role('button',name='Start React test',exact=True).evaluate('(button)=>{button.click();button.click();}')
+   expect(option).to_be_disabled()
+   return context,page,row,option
+  def check_browser_errors(row):
+   # Native archived Prebid storage probes are blocked by the existing opaque
+   # sandbox. Preserve that boundary and record the exact external SDK errors.
+   allowed=["Failed to set the 'cookie' property on 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag.","Failed to read the 'cookie' property from 'Document': The document is sandboxed and lacks the 'allow-same-origin' flag."] if MODEL['assets'].get('prebid') else []
+   row['nativeSandboxErrors']=[message for message in row['errors'] if message in allowed]
+   unexpected=[message for message in row['errors'] if message not in allowed]
+   assert not unexpected,unexpected
+  for width,checked,hydrate in [(1440,False,False),(1440,True,False),(390,True,False),(390,True,True)]:
+   context,page,row,option=open_case(width,checked=checked,hydrate=hydrate)
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='signals-pending'")
+   assert not row['wire'],'Business readiness must remain false after manual Start'
+   expect(page.get_by_role('button',name='Exercise 100 transitions',exact=True)).to_be_disabled()
+   expect(page.get_by_role('button',name='Route B',exact=True)).to_be_enabled()
+   assert row['cmpAtGptRequest']==['function' if checked else 'undefined']
+   # Toggling readiness is still insufficient until the operator applies it.
+   page.get_by_label('Business signals are ready',exact=True).check()
+   page.wait_for_timeout(200)
+   assert report(page)['runtime']['phase']=='signals-pending' and not row['wire']
+   page.get_by_role('button',name='Apply signals',exact=True).click()
+   if checked:
+    page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='ready'")
+    page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.totals?.requests>0")
+    page.wait_for_timeout(400)
+    assert row['wire'],'Pinned GPT must send locally intercepted GAM wire'
+    for request in row['wire']:
+     query=request['query'];parts=query.get('iu_parts',[''])[0].split(',')
+     paths=['/'+('/'.join(parts[int(index)] for index in value.split('/') if index)) for value in query.get('enc_prev_ius',[''])[0].split(',') if value]
+     if not paths:paths=query.get('iu',[])
+     slots=query.get('dids',[''])[0].split('~')
+     sizes=(query.get('prev_iu_szs') or query.get('sz') or [''])[0].split(',')
+     assert paths and len(paths)==len(slots),(paths,slots)
+     assert query.get('gdpr')==['0']
+     for index,slot in enumerate(slots):
+      unit=next(unit for unit in MODEL['units'] if unit['id']==slot)
+      assert paths[index]==MODEL['adUnitPath']+slot,(paths,MODEL['adUnitPath'])
+      mapping=next(value for value in sorted(MODEL['maps'][unit['sizeMapName']],key=lambda value:value['viewport'],reverse=True) if width>=value['viewport'][0] and 900>=value['viewport'][1])
+      expected={'x'.join(map(str,size)) for size in mapping['sizes'] if isinstance(size,list)}
+      assert set(sizes[index].split('|'))==expected,(sizes,expected)
+     request['decodedPaths']=paths;request['decodedSizes']=sizes
+    assert report(page)['manualTestConsent']=={'requested':True,'active':True,'mode':'test-page-only-override','synthetic':True,'publisherConsentVerified':False}
+    expect(page.locator('[data-react-manual-consent-warning]')).to_contain_text('CMP CHECK OFF — TEST ONLY')
+    expect(page.locator('[data-react-status]')).to_contain_text('CMP CHECK OFF — TEST ONLY')
+    assert report(page)['providerStatus']['callbackCount']>0
+    assert page.evaluate('Object.getOwnPropertyDescriptor(window,"__tcfapi").writable') is False
+    page.get_by_role('button',name='Copy React report',exact=True).click()
+    expect(page.locator('[data-react-status]')).to_contain_text('CMP CHECK OFF — TEST ONLY')
+    page.evaluate('scrollTo(0,0)');page.locator('section.panel').nth(1).screenshot(path=str(OUT/f'manual-gam-{width}-{hydrate}.png'))
+   else:
+    page.wait_for_timeout(max(2200,FIXTURE.get('cmpTimeoutMs',1500)+300))
+    assert not row['wire'],'Default-off missing CMP must remain fail closed'
+    assert report(page)['manualTestConsent']['active'] is False
+    assert page.evaluate('typeof window.__tcfapi')=='undefined'
+    assert page.locator('[data-react-manual-consent-warning]').count()==0
+   assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+   assert row['http'].count('https://securepubads.g.doubleclick.net/tag/js/gpt.js')==1
+   row['beforeRestart']=report(page)
+   page.get_by_role('button',name='Restart document',exact=True).click()
+   expect(page.get_by_role('button',name='Start React test',exact=True)).to_be_enabled()
+   expect(page.get_by_label('Skip CMP check for this test',exact=True)).not_to_be_checked()
+   expect(page.get_by_label('Skip CMP check for this test',exact=True)).to_be_enabled()
+   assert report(page)['manualTestConsent']['active'] is False
+   assert report(page)['startAttempted'] is False
+   assert page.evaluate('typeof window.__tcfapi')=='undefined'
+   check_browser_errors(row)
+   assert not report(page)['errors'],report(page)['errors']
+   row['restartClearedOverride']=True;row['passed']=True;evidence.append(row);context.close()
+  failures=['gpt','saved-ads','existing-cmp']+(['saved-prebid'] if MODEL['assets'].get('prebid') else [])
+  for failure in failures:
+   context,page,row,option=open_case(390,checked=True,failure=failure)
+   expect(page.get_by_role('button',name='Restart required',exact=True)).to_be_disabled()
+   expect(page.locator('[data-react-status]')).to_contain_text('Restart this document before another attempt.')
+   assert report(page)['restartRequired'] is True and report(page)['startAttempted'] is True
+   active=failure!='existing-cmp'
+   assert report(page)['manualTestConsent']['active'] is active
+   if active:expect(page.locator('[data-react-manual-consent-warning]')).to_contain_text('Publisher consent is not verified')
+   attempts=row['http'].count('https://securepubads.g.doubleclick.net/tag/js/gpt.js')
+   assert attempts==(0 if failure=='existing-cmp' else 1)
+   page.get_by_role('button',name='Restart required',exact=True).evaluate('(button)=>{button.click();button.click();}')
+   page.wait_for_timeout(100)
+   assert row['http'].count('https://securepubads.g.doubleclick.net/tag/js/gpt.js')==attempts and not row['wire']
+   if failure in ['saved-prebid','saved-ads']:assert page.evaluate('__failedAssetAttempts')==1
+   page.evaluate('scrollTo(0,0)');page.locator('section.panel').nth(1).screenshot(path=str(OUT/f'manual-error-{failure}-390.png'))
+   check_browser_errors(row)
+   row['report']=report(page)
+   page.get_by_role('button',name='Restart document',exact=True).click()
+   expect(page.get_by_role('button',name='Start React test',exact=True)).to_be_enabled()
+   expect(page.get_by_label('Skip CMP check for this test',exact=True)).not_to_be_checked()
+   expect(page.get_by_label('Skip CMP check for this test',exact=True)).to_be_enabled()
+   reset=report(page)
+   assert reset['startAttempted'] is False and reset['restartRequired'] is False
+   assert reset['manualTestConsent']['requested'] is False and reset['manualTestConsent']['active'] is False
+   assert reset['errors']==[]
+   row['restartClearedError']=True;row['passed']=True;evidence.append(row);context.close()
+  browser.close()
+ result={'kind':'manual-react-gam-test-page','fixture':FIXTURE,'siteId':MODEL['siteId'],'gpt':manifest,'networkPassThrough':0,'livePaidTraffic':0,'publisherWrites':0,'cases':evidence,'limits':'Pinned native GPT and original saved adapter/runtime execute in the opaque test response. GAM replies are locally synthetic 204; no publisher CMP consent, campaign delivery or revenue claim. Archived Prebid cookie access errors are recorded when the opaque sandbox blocks its storage probes.'}
+ (OUT/'manual-gam-report.json').write_text(json.dumps(result,indent=2))
+ print(json.dumps({'passed':True,'cases':len(evidence),'siteId':MODEL['siteId'],'networkPassThrough':0,'livePaidTraffic':0,'wireRequests':sum(len(row['wire']) for row in evidence)}))
+
+if FIXTURE.get('deliveryMode')=='gam':
+ verify_manual_gam()
+ raise SystemExit(0)
+
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['MANAGED_PREVIEW_CHROMIUM']} if os.environ.get('MANAGED_PREVIEW_CHROMIUM') else {}))
  for width,hydrate in json.loads(os.environ.get('REACT_PREVIEW_CASES','[[1440,false],[390,false],[1440,true],[390,true]]')):
@@ -79,6 +232,8 @@ with sync_playwright() as p:
   page.goto(URL+('?view=react&hydrate=1' if hydrate else '?view=react'))
   expect(page.get_by_role('button',name='Start React test',exact=True)).to_be_enabled()
   assert report(page)['runtime'] is None
+  assert page.get_by_label('Skip CMP check for this test',exact=True).count()==0
+  assert report(page)['manualTestConsent']['active'] is False
   assert len(network)==1
   page.get_by_role('button',name='Start React test',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='signals-pending'")

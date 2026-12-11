@@ -1,7 +1,11 @@
 """CI browser regression: real compiled package, synthetic GPT, zero live ads."""
+import base64
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs,urlsplit
 from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parent.parent
 out=root/'.generated/test-page-evidence'
@@ -12,11 +16,14 @@ gpt='''(()=>{const pending=window.googletag.cmd.slice();window.__testOptions={al
 googletag.apiReady=true;googletag.openConsole=()=>{window.__consoleOpened=true};
 pending.forEach(fn=>fn());})();'''
 results=[]
+clipboard_fallback="Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Fixture clipboard unavailable');}}})"
 prerequisites_only="--consent-prerequisites-only" in sys.argv
+manual_only="--manual-consent-only" in sys.argv
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True)
- for width in (() if prerequisites_only else (1440,390)):
+ browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['SITE_TEST_PAGE_CHROMIUM']} if os.environ.get('SITE_TEST_PAGE_CHROMIUM') else {}))
+ for width in (() if prerequisites_only or manual_only else (1440,390)):
     context=browser.new_context(viewport={'width':width,'height':900})
+    context.add_init_script(clipboard_fallback)
     context.add_cookies([{'name':'admin-fixture','value':'must-not-be-readable','url':'https://tessera.fixture.invalid'}])
     page=context.new_page();errors=[];external=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
@@ -119,9 +126,10 @@ with sync_playwright() as p:
  consent_gpt=gpt.replace('const pending=','const fixtureCMP=window.__tcfapi;const pending=').replace(
     'googletag.apiReady=true;',
     "if(fixtureCMP)window.__tcfapi=fixtureCMP;else delete window.__tcfapi;googletag.apiReady=true;")
- for width in (1440,390):
+ for width in (() if manual_only else (1440,390)):
   for scenario in (('prebid-error','prebid-timeout') if prerequisites_only else ('missing-late-decision','script-error','gpt-error','prebid-error','prebid-timeout')):
    context=browser.new_context(viewport={'width':width,'height':900})
+   context.add_init_script(clipboard_fallback)
    page=context.new_page();errors=[];external=[];fail_gpt=[scenario=='gpt-error'];consent_evidence={}
    page.on('pageerror',lambda error:errors.append(str(error)))
    def route_consent(r):
@@ -252,6 +260,124 @@ with sync_playwright() as p:
     raise
    finally:
     context.close()
+ if not prerequisites_only:
+  # Unmodified native GPT proves serialized paths/sizes. Every HTTP exchange is
+  # fulfilled locally or aborted; no Google, bidder or publisher writes occur.
+  pin_dir=root/'vendor/gpt/m202611120201'
+  pin=json.loads((pin_dir/'manifest.json').read_text());native_gpt={}
+  for entry in pin['files']:
+   data=(pin_dir/entry['file']).read_bytes()
+   assert hashlib.sha256(data).hexdigest()==entry['sha256']
+   native_gpt[entry['url']]=data
+  def decode_wire(url):
+   q=parse_qs(urlsplit(url).query,keep_blank_values=True)
+   ids=q.get('dids',[''])[0].split('~');parts=q['iu_parts'][0].split(',')
+   paths=['/'+'/'.join(parts[int(index)] for index in value.split('/') if index) for value in q['enc_prev_ius'][0].split(',')]
+   sizes=[sorted(value.split('|')) for value in q['prev_iu_szs'][0].split(',')]
+   assert len(ids)==len(paths)==len(sizes)
+   return {'query':q,'slots':[{'id':id,'path':path,'sizes':size} for id,path,size in zip(ids,paths,sizes)]}
+  for width in (1440,390):
+   for kind,checked in [('legacy',False),('legacy',True),('managed',False),('managed',True),('prebid-error',True)]:
+    managed_case=kind=='managed';failure_case=kind=='prebid-error'
+    fixture=root/'.generated/managed-test-page-evidence/page.html' if managed_case else out/('readiness-prebid.html' if failure_case else 'readiness.html')
+    document_url='https://tessera.fixture.invalid'+('/test-api/site-test-page/builtin-draft-'+'b'*64 if managed_case else '/api/publishers/saved-fixture/builtin-releases/builtin-release-'+'a'*64+'/test-page')
+    context=browser.new_context(viewport={'width':width,'height':900})
+    context.add_init_script(clipboard_fallback)
+    page=context.new_page();errors=[];wire=[];http=[];blocked=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    def route_manual(r):
+     url=r.request.url;http.append(url)
+     if url==document_url:r.fulfill(status=200,headers=headers,body=fixture.read_text())
+     elif url in native_gpt:r.fulfill(status=200,headers={'content-type':'application/javascript','access-control-allow-origin':'*'},body=native_gpt[url])
+     elif '/gampad/ads?' in url:wire.append(decode_wire(url));r.fulfill(status=204,body='')
+     else:blocked.append(url);r.abort('blockedbyclient')
+    context.route('**/*',route_manual)
+    def manual_report():
+     page.locator('[data-action="copy"]').focus();page.keyboard.press('Enter')
+     field=page.locator('[data-report]');expect(field).to_be_visible()
+     return json.loads(field.input_value())
+    def assert_override(report,active,requested):
+     assert report['manualTestConsent']=={'requested':requested,'active':active,'mode':'test-page-only-override' if active else 'publisher-cmp','synthetic':active,'publisherConsentVerified':False}
+    try:
+     page.goto(document_url)
+     model=page.locator('[data-test-model]').evaluate('(node)=>JSON.parse(node.textContent)')
+     choice=page.get_by_role('checkbox',name='Skip CMP check for this test',exact=True)
+     expect(choice).not_to_be_checked();expect(choice).to_be_enabled()
+     expect(page.locator('[data-manual-consent-warning]')).to_be_hidden()
+     assert page.evaluate('origin')=='null' and page.evaluate('typeof __tcfapi')=='undefined'
+     assert len(http)==1 and not wire
+     if checked:
+      choice.focus();page.keyboard.press('Space');expect(choice).to_be_checked()
+     assert_override(manual_report(),False,False)
+     # Observe the handoff before the very first saved dependency is appended.
+     page.evaluate('''failure=>{const append=Element.prototype.appendChild;window.__beforeSavedAssets=[];
+      Element.prototype.appendChild=function(node){if(node.tagName==='SCRIPT'&&node.src.startsWith('data:application/javascript;')){
+       window.__beforeSavedAssets.push(typeof window.__tcfapi==='function');
+       if(failure){queueMicrotask(()=>node.onerror(new Event('error')));return node;}}
+       return append.call(this,node);};}''',failure_case)
+     page.get_by_role('button',name='Start test',exact=True).focus();page.keyboard.press('Enter')
+     expect(choice).to_be_disabled()
+     if failure_case:
+      expect(page.locator('[data-asset="prebid"]')).to_have_text('prebid: failed')
+      expect(page.locator('[data-consent]')).to_have_text('Consent diagnostics unavailable')
+      expect(page.locator('[data-consent-detail]')).to_contain_text('Prebid could not load')
+      report=manual_report();assert_override(report,True,True)
+      assert report['assets']['ads']==report['assets']['gpt']=='not started'
+      assert page.evaluate('__beforeSavedAssets')==[True] and len(http)==1 and not wire
+     else:
+      expect(page.locator('[data-asset="gpt"]')).to_have_text('gpt: ready',timeout=15000)
+      assert all(value==checked for value in page.evaluate('__beforeSavedAssets'))
+      if managed_case:
+       expect(page.locator('[data-consent]')).to_have_text('Waiting for business signals')
+       expect(page.locator('[data-managed-ready]')).not_to_be_checked()
+       assert page.evaluate('adRuntime.inspect().totals.requests')==0 and not wire
+       page.locator('[data-managed-ready]').check()
+       page.get_by_role('button',name='Apply test signals',exact=True).click()
+      if checked:
+       expect(page.locator('[data-consent]')).to_have_text('Managed display test ready' if managed_case else 'Synthetic CMP test status',timeout=15000)
+       active=[]
+       for unit in model['units']:
+        rules=sorted(model['maps'][unit['sizeMapName']],key=lambda row:(row['viewport'][0],row['viewport'][1]),reverse=True)
+        sizes=next((rule['sizes'] for rule in rules if width>=rule['viewport'][0] and 900>=rule['viewport'][1]),[])
+        if not sizes:continue
+        active.append({'id':unit['id'],'path':model['adUnitPath']+unit['id'],'sizes':sorted('x'.join(map(str,size)) for size in sizes)})
+        if not unit['sticky']:page.locator('[id="'+unit['id']+'"]').scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+       expect(page.locator('[data-metric="requests"]')).to_have_text(str(len(active))+' / '+str(len(active)),timeout=15000)
+       observed=[slot for request in wire for slot in request['slots']]
+       assert observed and {slot['id'] for slot in observed}=={slot['id'] for slot in active},(active,wire)
+       assert all(slot in active for slot in observed),(active,wire)
+       report=manual_report();assert_override(report,True,True)
+       assert 'CMP decision ready' not in page.locator('[data-consent]').inner_text()
+      else:
+       expect(page.locator('[data-consent]')).to_have_text('Waiting for publisher consent',timeout=15000)
+       page.clock.install();page.clock.fast_forward(33000)
+       assert not wire and page.evaluate('typeof __tcfapi')=='undefined'
+       report=manual_report();assert_override(report,False,False)
+       if managed_case:assert report['managed']['phase']=='cmp-missing'
+       else:assert report['consent']=={'status':'available','phase':'cmp-missing','ready':False,'epoch':0}
+     warning=page.locator('[data-manual-consent-warning]')
+     if checked:
+      expect(warning).to_be_visible();expect(warning).to_contain_text('not publisher consent')
+      page.locator('[data-action="top"]').focus();page.keyboard.press('Enter')
+     else:expect(warning).to_be_hidden()
+     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     page.screenshot(path=str(out/f'manual-{kind}-{checked}-{width}.png'),full_page=True)
+     result={'kind':kind,'checked':checked,'width':width,'passed':True,'browserVersion':browser.version,'savedAdsSha256':hashlib.sha256(base64.b64decode(model['assets']['ads'])).hexdigest(),'report':report,'wire':wire[:],'httpRequests':http[:],'blockedRequests':blocked[:],'networkPassThrough':0,'liveAdRequests':0,'gptPin':pin}
+     if checked:
+      page.get_by_role('button',name='Restart test',exact=True).focus();page.keyboard.press('Enter')
+      expect(page.get_by_role('button',name='Start test',exact=True)).to_be_enabled()
+      expect(choice).not_to_be_checked();expect(choice).to_be_enabled()
+      expect(warning).to_be_hidden();assert page.evaluate('typeof __tcfapi')=='undefined'
+      assert_override(manual_report(),False,False)
+      result['restartReset']=True
+     assert not errors,errors
+     results.append(result)
+    except Exception:
+     page.screenshot(path=str(out/f'failure-manual-{kind}-{checked}-{width}.png'),full_page=True)
+     print(json.dumps({'kind':kind,'checked':checked,'width':width,'errors':errors,'wire':wire,'summary':page.locator('[data-summary]').inner_text(),'scriptErrors':page.locator('[data-errors]').inner_text()}))
+     raise
+    finally:context.close()
  browser.close()
-(out/('prerequisite-result.json' if prerequisites_only else 'result.json')).write_text(json.dumps(results,indent=2))
-print('PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS saved 3.10 / 3.14 packages; consent and prerequisite errors/recovery, keyboard/report; responsive slots/Sticky; zero live ads')
+(out/('prerequisite-result.json' if prerequisites_only else 'manual-result.json' if manual_only else 'result.json')).write_text(json.dumps(results,indent=2))
+print('PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS isolated HTML tester at 1440/390; manual override, native pinned GAM wire, explicit managed signals and restart/error state; zero live ads')

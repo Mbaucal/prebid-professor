@@ -25,7 +25,7 @@ test('only known saved React profiles offer the React view; original package byt
  const html=renderReactPackageTestPage(model);assert.match(html,/SIMULATION|Simulation is active/);assert.match(html,/data-react-test-model/);assert.match(html,/Original saved package/);
  const data=JSON.parse(html.match(/data-react-test-model>(.*?)<\/script>/s)[1]);assert.equal(data.assets.ads,Buffer.from(files['ads.min.js']).toString('base64'));assert.equal(data.deliveryMode,'simulation');
  assert.equal((html.match(/<script\b/g)||[]).length,4);assert.equal((html.match(/<\/script>/g)||[]).length,4);
- assert.match(html,/Prerender|Loading the React test/);assert.match(renderReactPackageTestPage(model,'gam'),/actual CMP gate allows/);
+ assert.match(html,/Prerender|Loading the React test/);assert.match(renderReactPackageTestPage(model,'gam'),/explicitly skip the CMP check for this test/);
  const changed={...files,'integration/react/AdRuntime.tsx':encode.encode('unknown source')},unknown=packageTestModel(changed,'site-a','release-2');assert.equal(unknown.reactPreview,undefined);assert.doesNotMatch(renderPackageTestPage(unknown),/Open React test/);assert.throws(()=>renderReactPackageTestPage(unknown),error=>error.status===409);
 });
 test('simulation tightens the existing opaque sandbox and never allows network or same-origin access',()=>{
@@ -54,4 +54,15 @@ test('full preview records the archived SDK version, byte size and manifest-boun
  const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Full saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json'])),sdk=encode.encode('/* real bytes supplied by the archive reader, never rewritten */');
  config.runtime={runtimeId:'ad-runtime-3.35.0',runtimeVersion:'3.35.0'};config.prebidBuild={version:'11.34.0',sha256:sha(sdk)};files['config.json']=encode.encode(JSON.stringify(config));files['prebid.js']=sdk;files['manifest.json']=encode.encode(JSON.stringify({files:{'prebid.js':{sha256:sha(sdk),byteSize:sdk.byteLength}}}));
  const model=packageTestModel(files,'site-a','full-saved');assert.deepEqual(model.prebidAsset,{version:'11.34.0',sha256:sha(sdk),byteSize:sdk.byteLength});assert.equal(model.assets.prebid,Buffer.from(sdk).toString('base64'));assert.match(renderReactPackageTestPage(model),/data-react-test-model/);
+});
+
+test('only the manual GAM renderer marks the isolated consent test boundary',()=>{
+ const model=packageTestModel(fixture(),'site-a','release');
+ for(const mode of ['simulation','gam']){
+  const html=renderReactPackageTestPage(model,mode),data=JSON.parse(html.match(/data-react-test-model>(.*?)<\/script>/s)[1]);
+  assert.equal(data.deliveryMode,mode);
+  assert.equal((html.match(/data-manual-gam-test-page/g)||[]).length,mode==='gam'?1:0);
+  assert.doesNotMatch(html,/allow-same-origin/);
+  assert.equal(data.assets.ads,Buffer.from(fixture()['ads.min.js']).toString('base64'),'The original archived ads bytes are unchanged');
+ }
 });

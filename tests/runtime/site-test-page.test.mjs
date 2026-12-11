@@ -36,6 +36,15 @@ test('original Prebid bytes are included only when the archived package requires
   delete files['prebid.js'];assert.throws(()=>packageTestModel(files,'site-a','saved-one'),/dependency/);
   assert.throws(()=>packageTestModel(input(),'another-site','saved-one'),/match this site/);
 });
+test('manual CMP choice is off before Start and is marked only on the isolated HTML document',() => {
+  const html=renderPackageTestPage(packageTestModel(input(true),'site-a','saved-one'));
+  assert.equal((html.match(/<main data-manual-gam-test-page>/g)||[]).length,1);
+  assert.match(html,/<input type="checkbox" data-manual-consent autocomplete="off">/);
+  assert.doesNotMatch(html,/<input[^>]*data-manual-consent[^>]*(?:checked|disabled)/);
+  assert(html.indexOf('Skip CMP check for this test')<html.indexOf('data-action="start"'));
+  assert.match(html,/<p[^>]*data-manual-consent-warning[^>]*hidden><\/p>/);
+  assert.match(html,/This can send real ad requests/);
+});
 test('consent report is a small allowlist, independent of loaded libraries and registered slots',() => {
   const available={started:true,ads:'ready'};
   assert.deepEqual(readTestPageConsent(undefined,available),{status:'unavailable',phase:null,ready:null,epoch:null});
@@ -125,6 +134,7 @@ test('authenticated TEST page reads exact archived bytes without modifying setti
   assert.equal((await worker.fetch(req(path+'?delivery=gam',cookie),f.env)).status,400);
   assert.equal((await worker.fetch(req(path+'?view=react&delivery=external',cookie),f.env)).status,400);
   assert.equal((await worker.fetch(req(path+'?constructor=1',cookie),f.env)).status,400);
+  for (const option of ['skipCmp','manualConsent','testConsent']) assert.equal((await worker.fetch(req(path+'?'+option+'=1',cookie),f.env)).status,400,'CMP test mode is never enabled by URL.');
   assert.equal((await worker.fetch(req(path+'?view=html',cookie),f.env)).status,200);
   assert.equal((await worker.fetch(req(path+'?view=react',cookie),f.env)).status,409,'Historical packages keep HTML; no current React adapter is substituted');
   assert.equal((await worker.fetch(req(path,cookie,{action:'run'}),f.env)).status,405);
