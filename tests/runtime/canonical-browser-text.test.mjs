@@ -117,6 +117,8 @@ const reviewedToString = {
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
+  // CSS attribute escaping: charCodeAt returns a number; this formats its hexadecimal code point.
+  'worker/runtime-3341/styles.mjs': {'char.charCodeAt(0).toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input
   // (string or bytes; xmlData.toString without a call is a presence test). The
   // string is an entry of its list of property names it refuses to set.

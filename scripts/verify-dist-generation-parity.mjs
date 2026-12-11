@@ -69,7 +69,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
-const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0'];
+const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
 const MAPS = {display: [{viewport: [0, 0], sizes: [[300, 250]]}, {viewport: [768, 0], sizes: [[728, 90], [300, 250]]}],
@@ -101,11 +101,23 @@ async function record(entry, bundled, direct, skip = new Set()) {
   const differing = names.filter(name => !bundled[name] || !direct[name] || !Buffer.from(bundled[name]).equals(Buffer.from(direct[name])));
   for (const name of ['ads.js', 'ads.min.js']) if (!names.includes(name)) differing.push(`${name} (missing)`);
   const manifest = manifestOf(bundled);
+  if (MANAGED_VERSIONS.includes(entry.version)) {
+    const config = JSON.parse(new TextDecoder().decode(bundled['config.json'] ?? direct['config.json']));
+    assert.equal(config.managedDisplay?.protocol, 'managed-display-v1', 'Managed parity must execute the package lifecycle contract');
+    entry.managedExecution = {
+      profile: GAM_MANAGED_VERSIONS.includes(entry.version) ? 'gam-only' : 'full',
+      runtimeSha256: manifest.runtime.runtimeSha256,
+      positions: config.managedDisplay.units.map(unit => unit.id),
+      documentUnits: config.managedDisplay.documentUnits ?? [],
+      keywords: {ad_mode: 'promo', category: 'Parity'},
+      keywordGate: config.keywordGate,
+    };
+  }
   if (manifest.runtime.runtimeVersion !== entry.version) differing.push(`manifest.json (runtime ${manifest.runtime.runtimeVersion}, expected ${entry.version})`);
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
-  for (const name of ['ads.js', 'ads.min.js', 'implementation.html', ...(entry.managedDisplayCase ? ['min-height.css'] : [])]) {
+  for (const name of ['ads.js', 'ads.min.js', 'implementation.html', ...(MANAGED_VERSIONS.includes(entry.version) ? ['min-height.css'] : [])]) {
     assert(bundled[name], `${entry.dir}: ${name} missing from the package`);
     await writeFile(join(output, entry.dir, name), bundled[name]);
     entry.files[name] = sha(bundled[name]);

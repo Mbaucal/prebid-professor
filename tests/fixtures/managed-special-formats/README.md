@@ -12,10 +12,10 @@ python scripts/verify-managed-special-formats-qa.py --fixtures /tmp/special-fixt
 ```
 
 Use `--version 3350` (the default) for the frozen 3.35.0 baseline and `--version
-3351` for the separate 3.35.1 patch. The selection binds its own compiler,
+3351` or `--version 3352` for the separate immutable patches. The selection binds its own compiler,
 snapshot adapter, canonical source function, generated descriptor and release
 row. It never reuses a different version after failure. The 3.35.0 native baseline
-keeps SDK profile 1; 3.35.1 uses the approved managed SDK profile 2, SHA `46503f…`.
+keeps SDK profile 1; 3.35.1 and 3.35.2 use the approved managed SDK profile 2, SHA `46503f…`.
 Both SDK byte hashes and the selected profile are recorded.
 
 Final CI must use `--mode registered` after regular canonical preparation. This
