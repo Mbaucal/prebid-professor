@@ -400,3 +400,18 @@ test('retirement remains precise while suspended and a queued GPT install may re
   assert.equal(api.retireSlots([position.slot]),1);assert.equal(api.snapshot().retainedSlots,0);assert(h.observers.every(observer=>observer.target===null));
   api.resume();h.view(position);assert.equal(h.sends.length,0);
 });
+
+test('parked GPT or native invalidations cannot resurrect old proof and never affect an unrelated sibling',()=>{
+  for(const change of ['request','backfill','empty','native-failure']){
+    const h=harness(),api=h.owner(),p1=h.createSlot('P1'),p2=h.createSlot('P2'),a=h.bid('affected','P1'),b=h.bid('sibling','P2');
+    h.response(a);h.response(b);h.request(p1,[a],api,true);h.native(p1,a);h.render(p1);
+    h.request(p2,[b],api,true);h.native(p2,b);h.render(p2);api.suspend();
+    if(change==='request')h.gptEmit('slotRequested',{slot:p1.slot});
+    if(change==='backfill')h.render(p1,{isBackfill:true});
+    if(change==='empty')h.render(p1,{isEmpty:true});
+    if(change==='native-failure')h.nativeEmit('adRenderFailed',{bid:a,adId:a.adId});
+    api.resume();h.view(p1);h.view(p2);
+    assert.deepEqual(h.sends.map(value=>value.adId),['sibling'],change);
+    assert.equal(api.snapshot().stopped,false);
+  }
+});
