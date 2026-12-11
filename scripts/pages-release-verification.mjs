@@ -55,8 +55,8 @@ export function manifestInventory(bytes, expected) {
   const complete = m.kind === 'builtin-runtime-release' && m.completeRelease === true;
   const kitNames=(builtin||complete)?managedIntegrationFiles(m.runtime,m.integrationKitFormat):null;
   requireThat(names.every(n => ALLOWED.includes(n) || ((builtin || complete) && n === DEALS_PLAN)||kitNames?.includes(n)), 'Manifest contains an unsupported file name.');
-  if(kitNames)requireThat(kitNames.every(name=>names.includes(name))&&!names.includes('prebid.js')&&!names.includes(DEALS_PLAN),'Managed integration file inventory is incomplete.');
-  if(kitNames)requireThat(same(names,managedPackageFileNames(m.runtime,m.integrationKitFormat,{includeManifest:false})),'Managed package file inventory differs from its exact profile.');
+  if(kitNames)requireThat(kitNames.every(name=>names.includes(name)),'Managed integration file inventory is incomplete.');
+  if(kitNames)requireThat(same(names,managedPackageFileNames(m.runtime,m.integrationKitFormat,{includeManifest:false,prebidEnabled:Boolean(m.prebidBuild)})),'Managed package file inventory differs from its exact profile.');
   if (!builtin) {
     requireThat(m.releaseId === expected.release_id && m.version === expected.release_version, 'Manifest belongs to another release.');
     requireThat(REQUIRED.filter(n=>!(complete&&m.prebidBuild===null&&n==='prebid.js')).every(n => names.includes(n)), 'Required release files are missing.');
