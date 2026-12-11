@@ -40,7 +40,8 @@ export async function packageState(env,site,{testOnly=false}={}){
   assertPinnedRuntime(pin,descriptor,{configSchemaVersion:1,capabilities:['config-preview']});
   displayPin=pin;
  }catch{}}
- const setup=siteSetupState(saved);if(error&&setup.setupMessage)error=setup.setupMessage;
+ const managedSelected=isManagedIntegrationRuntime(displayPin);
+ const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!managedSelected)error=setup.setupMessage;
  const warnings=selected?refreshSummary(previewInput(selected.snapshot,selected.descriptor,'20000101_000000'),saved.units,selected.pin,saved.rules).warnings:[];
  if(setup.userSyncWarning)warnings.push(setup.userSyncWarning);
  // Generate checks the saved settings against the selected script (an adaptive auction timeout, bidder accounts,
@@ -59,7 +60,7 @@ export async function packageState(env,site,{testOnly=false}={}){
      (a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id))) AS was_production
    FROM releases r WHERE r.publisher_id=? AND r.id NOT LIKE 'builtin-%' AND r.version NOT LIKE 'builtin-%'
    ORDER BY CASE WHEN r.status='production' OR EXISTS(SELECT 1 FROM audit_log a WHERE a.publisher_id=r.publisher_id AND a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id) THEN 0 ELSE 1 END,was_production DESC,r.created_at DESC,r.id DESC LIMIT 50`).bind(site).all();
- return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:cacheBlocked?'demand':error?setup.nextStep:null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
+ return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:cacheBlocked?'demand':error?(managedSelected?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
 }
 async function build(env,site,revision,stamp,testOnly,integrationKitFormat){
  const saved=await snapshot(env,site);check(await digest(saved)===revision,'Settings changed. Reload before generating.');

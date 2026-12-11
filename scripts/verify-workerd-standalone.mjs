@@ -88,6 +88,7 @@ try {
     next.runtimeControls = { ...next.runtimeControls, adPositions: supportsPositions ? { Overlay: {
       demand: 'gam', desktopMinWidth: 1024, desktopSeconds: 10, mobileSeconds: 5, countdown: true, frequencyMinutes: 0,
     } } : {} };
+    if(runtime.pin.runtimeId==='ad-runtime-3.34.0')next.runtimeControls.sticky={bottomAdUnitId:''};
     next.advancedUnitRules = supportsPositions ? { __BTF__: { lazy: { enabled: true, fetchMarginPx: 500, renderMarginPx: 0 } } } : {};
     await db.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").bind(JSON.stringify(next)).run();
     const state = await json('/test-api/runtime-selection');

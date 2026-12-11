@@ -133,6 +133,7 @@ import { buildArtifactCandidate as referenceCandidate } from '../runtime/artifac
 import { buildArtifactCandidate as positionsCandidate } from '../runtime-next/artifact-candidate.mjs';
 import {outstreamSizingReview,outstreamContext} from '../../shared/outstream/settings-v3.mjs';
 import { prepareSiteRuntimeSelection as prepare, readPinnedSiteRuntime as read, RuntimeSelectionError } from '../runtime/site-runtime-selection.mjs';
+import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-settings.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibility.mjs';
@@ -227,8 +228,13 @@ export function readPinnedSiteRuntime(args,bucket){
   // The managed profile has a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
-  if(pin?.runtimeId===managed334.id&&pin?.runtimeVersion===managed334.version)
-    previewInput(args.snapshot,descriptorForPin(pin),'20000101_000000');
+  if(pin?.runtimeId===managed334.id&&pin?.runtimeVersion===managed334.version){
+    let descriptor;
+    try{descriptor=descriptorForPin(pin);}
+    catch{throw new RuntimeSelectionError('runtime_changed','The selected runtime bytes or capabilities changed. Choose an explicit upgrade.',409);}
+    try{previewInput(args.snapshot,descriptor,'20000101_000000');}
+    catch(error){throw new RuntimeSelectionError('unsupported_configuration',configurationErrorMessage(error));}
+  }
   if(config.enablePrebid===true&&((pin?.runtimeId==='tessera-3.23.0'&&pin.runtimeVersion==='3.23.0')||(pin?.runtimeId==='tessera-3.24.0'&&pin.runtimeVersion==='3.24.0')||(pin?.runtimeId==='ad-runtime-3.33.0'&&pin.runtimeVersion==='3.33.0')||(pin?.runtimeId==='ad-runtime-3.32.0'&&pin.runtimeVersion==='3.32.0')||(pin?.runtimeId==='ad-runtime-3.31.0'&&pin.runtimeVersion==='3.31.0')||(pin?.runtimeId==='ad-runtime-3.30.0'&&pin.runtimeVersion==='3.30.0')||(pin?.runtimeId==='tessera-3.29.0'&&pin.runtimeVersion==='3.29.0')||(pin?.runtimeId==='tessera-3.28.0'&&pin.runtimeVersion==='3.28.0')||(pin?.runtimeId==='tessera-3.27.0'&&pin.runtimeVersion==='3.27.0')||(pin?.runtimeId==='tessera-3.26.0'&&pin.runtimeVersion==='3.26.0')||(pin?.runtimeId==='tessera-3.25.1'&&pin.runtimeVersion==='3.25.1')||(pin?.runtimeId==='tessera-3.25.0'&&pin.runtimeVersion==='3.25.0')||(pin?.runtimeId==='tessera-3.22.2'&&pin.runtimeVersion==='3.22.2')||(pin?.runtimeId==='tessera-3.22.1'&&pin.runtimeVersion==='3.22.1')||(pin?.runtimeId==='tessera-3.22.0'&&pin.runtimeVersion==='3.22.0')||(pin?.runtimeId==='tessera-3.21.2'&&pin.runtimeVersion==='3.21.2')||(pin?.runtimeId==='tessera-3.21.1'&&pin.runtimeVersion==='3.21.1')||(pin?.runtimeId==='tessera-3.21.0'&&pin.runtimeVersion==='3.21.0')||(pin?.runtimeId==='tessera-3.20.1'&&pin.runtimeVersion==='3.20.1')||(pin?.runtimeId==='tessera-3.20.0'&&pin.runtimeVersion==='3.20.0')||(pin?.runtimeId==='tessera-3.19.1'&&pin.runtimeVersion==='3.19.1')||(pin?.runtimeId==='tessera-3.19.0'&&pin.runtimeVersion==='3.19.0')||(pin?.runtimeId==='tessera-3.18.0'&&pin.runtimeVersion==='3.18.0')||(pin?.runtimeId==='tessera-3.17.0'&&pin.runtimeVersion==='3.17.0')||(pin?.runtimeId==='tessera-3.16.2'&&pin.runtimeVersion==='3.16.2')||(pin?.runtimeId==='tessera-3.16.1'&&pin.runtimeVersion==='3.16.1')||(pin?.runtimeId==='tessera-revenue-preview-3'&&pin.runtimeVersion==='3.16.0-revenue.preview.3')||(pin?.runtimeId==='tessera-3.16.0'&&pin.runtimeVersion==='3.16.0'))){
     const pending=outstreamSizingReview(config.runtimeControls?.outstream,outstreamContext(args.snapshot));
     if(pending.length)throw new RuntimeSelectionError('outstream_sizes_review_required','Review Outstream sizes in Formats before Generate. '+pending.map(issue=>issue.message).join(' '));

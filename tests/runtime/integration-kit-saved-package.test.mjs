@@ -12,6 +12,9 @@ import {siteRuntimeSettings,changeSiteRuntime} from '../../worker/site-runtime/s
 import {generatePackage,packageResponse,packageAssetResponse,readPackage,packageDownload} from '../../worker/site-runtime/releases.mjs';
 import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mjs';
 import {verifyPackage} from '../../scripts/pages-release-verification.mjs';
+import {packageState} from '../../worker/site-runtime/releases.mjs';
+import {readPreviewSnapshot} from '../../worker/runtime/builtin-preview-service.mjs';
+import {runtimeCatalog,readPinnedSiteRuntime} from '../../worker/test-workspace/runtime-catalog.mjs';
 
 const SITE='managed-kit-site',decode=bytes=>new TextDecoder().decode(bytes);
 async function fixture(t){
@@ -115,6 +118,27 @@ test('Pages refuses rehashed managed runtime substitution and incomplete profile
  const incomplete=rewrite(files=>{delete files['gam-reporting.json'];});
  await assert.rejects(verifyPackage(incomplete,expected),/inventory differs/);
  assert.deepEqual((await readPackage(f.env,SITE,release.id)).files,saved.files,'Rejected offline inputs never alter the saved package.');
+});
+
+test('managed selection and invalid saved settings retain an actionable typed refusal',async t=>{
+ const f=await fixture(t),config=JSON.parse(f.config());config.runtimeControls.sticky.bottomAdUnitId='P1';
+ f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify(config),SITE);
+ const before=f.config();
+ await assert.rejects(f.select('3.34.0'),{code:'unsupported_configuration',status:422,message:'Managed display 3.34.0 supports ordinary in-page display positions, not Sticky.'});
+ assert.equal(f.config(),before);assert.equal(f.r2.log.puts.length,0);
+ config.runtimeControls.sticky.bottomAdUnitId='';
+ f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify(config),SITE);
+ await f.select('3.34.0');
+ const saved=JSON.parse(f.config());saved.enablePrebid=true;
+ f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify(saved),SITE);
+ const snapshot=await readPreviewSnapshot(f.env.DB.withSession('first-primary'),SITE,{includePrebid:true});
+ const message='Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.';
+ assert.throws(()=>readPinnedSiteRuntime({siteId:SITE,snapshot,catalog:runtimeCatalog},f.env.BUILDS),{code:'unsupported_configuration',status:422,message});
+ assert.equal((await siteRuntimeSettings(f.env,SITE)).validationIssue,message);
+ assert.equal((await packageState(f.env,SITE)).error,message);
+ const corrupted=JSON.parse(snapshot.config.config_json);corrupted.builtinRuntimeSelection.runtime.runtimeSha256='0'.repeat(64);
+ snapshot.config.config_json=JSON.stringify(corrupted);
+ assert.throws(()=>readPinnedSiteRuntime({siteId:SITE,snapshot,catalog:runtimeCatalog},f.env.BUILDS),{code:'runtime_changed',status:409,message:'The selected runtime bytes or capabilities changed. Choose an explicit upgrade.'});
 });
 
 test('actual authenticated TEST file routes serve exact raw/encoded kit names and reject unsafe paths',async t=>{
