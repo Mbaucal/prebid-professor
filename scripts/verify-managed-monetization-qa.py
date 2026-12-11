@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parent.parent
 ORIGIN='https://managed-monetization.example.invalid'
 NOW=datetime(2026,12,11,12,tzinfo=timezone.utc)
-CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','refresh-schedule','react-ab-readiness','native-retention']
+CASES=['saved-accounts','cache-on-competition','cache-off-fresh','stale-page-response','stale-slot-response','stale-signals-response','promo-during-auction','consent-during-auction','manual-floors','dynamic-floors','feedback-retirement','feedback-pixels-on','feedback-late-view','feedback-sibling','feedback-bfcache','feedback-churn','refresh-schedule','react-ab-readiness','native-retention']
 SETUP=r'''(()=>{
  const f=window.fixture={phase:'initial',offers:[5,4],calls:[],native:[],responses:[],rendered:[],viewable:[],requests:[],events:[],serial:0};
  window.adsKeywords={control_mode:'regular',route_name:'A'};
@@ -27,7 +27,7 @@ SETUP=r'''(()=>{
   pb.requestBids=function(input){f.calls.push({phase:f.phase,auctionId:input.auctionId,adUnits:JSON.parse(JSON.stringify(input.adUnits||[]))});return request.apply(this,arguments);};
   pb.setBidderConfig({bidders:['pubmatic','pm_secondary'],config:{pubmatic:{gzipEnabled:false}}});
   pb.onEvent('bidRequested',row=>{for(const bid of row.bids||[])f.native.push({phase:f.phase,auctionId:row.auctionId,bidder:row.bidderCode,id:bid.bidId,code:bid.adUnitCode,params:JSON.parse(JSON.stringify(bid.params)),quote:bid.getFloor?.({currency:'EUR',mediaType:'banner',size:[300,250]}),ortb2:JSON.parse(JSON.stringify(row.ortb2||{}))});});
-  pb.onEvent('bidResponse',bid=>f.responses.push({phase:f.phase,adId:bid.adId,auctionId:bid.auctionId,bidder:bid.bidderCode,code:bid.adUnitCode,cpm:bid.cpm,originalCpm:bid.originalCpm,currency:bid.currency,status:bid.status}));
+  pb.onEvent('bidResponse',bid=>f.responses.push({phase:f.phase,adId:bid.adId,auctionId:bid.auctionId,bidder:bid.bidderCode,code:bid.adUnitCode,cpm:bid.cpm,originalCpm:bid.originalCpm,currency:bid.currency,ttl:bid.ttl,responseTimestamp:bid.responseTimestamp,status:bid.status}));
   pb.onEvent('adRenderSucceeded',event=>f.rendered.push({phase:f.phase,adId:event.adId,code:event.bid?.adUnitCode,hasDocument:!!event.doc}));
   pb.onEvent('bidViewable',bid=>f.viewable.push({phase:f.phase,adId:bid.adId,code:bid.adUnitCode}));
  }]};
@@ -38,10 +38,10 @@ SETUP=r'''(()=>{
   for(const type of ['slotRequested','slotRenderEnded','impressionViewable'])p.addEventListener(type,event=>f.events.push({type,phase:f.phase,id:event.slot.getSlotElementId(),serial:refs.get(event.slot),empty:event.isEmpty??null}));
  }]};
  f.begin=(name='A',ready=true)=>adRuntime.beginPage({key:name,keywords:{route_name:name,control_mode:'regular'},signalsReady:ready});
- f.register=page=>{const element=document.createElement('div');element.id='P1';element.className='wrapperAd';element.style.cssText='width:300px;height:250px';document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id:'P1',element})};};
+ f.register=(page,id='P1',top=null)=>{const element=document.createElement('div');element.id=id;element.className='wrapperAd';element.style.cssText='width:300px;height:250px';if(top!==null){element.style.position='absolute';element.style.top=top+'px';}document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id,element})};};
  f.snapshot=()=>({phase:f.phase,inspect:window.adRuntime?.inspect(),calls:f.calls,native:f.native,responses:f.responses,rendered:f.rendered,viewable:f.viewable,requests:f.requests,events:f.events,
   readiness:window.__AD_READINESS?.snapshot?.(),cache:window.__AD_BID_CACHE?.snapshot?.(),floors:window.__AD_FLOORS?.snapshot?.(),feedback:window.__AD_VIEWABILITY?.snapshot?.(),
-  nativeEvents:pbjs.getEvents?.().length,nativeSettings:Object.fromEntries(['eventHistoryTTL','minBidCacheTTL','minTargetedBidCacheTTL'].map(key=>[key,pbjs.getConfig(key)??null])),nativePool:pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids?.length,adUnits:pbjs.adUnits?.map(unit=>unit.code),targeting:pbjs.getAdserverTargeting?.(),nativeSlots:googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});
+  nativeEvents:pbjs.getEvents?.().length,nativeSettings:Object.fromEntries(['eventHistoryTTL','minBidCacheTTL','minTargetedBidCacheTTL'].map(key=>[key,pbjs.getConfig(key)??null])),nativePool:pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids?.length,nativeMaxExpiry:Math.max(0,...(pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids||[]).map(bid=>Number(bid.responseTimestamp||0)+Number(bid.ttl||0)*1000)),adUnits:pbjs.adUnits?.map(unit=>unit.code),targeting:pbjs.getAdserverTargeting?.(),nativeSlots:googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});
 })();'''
 
 def advance(page,ms):
@@ -66,12 +66,13 @@ def filled_response(ids,ad_id=None):
  for code in ids:
   meta=[None]*34;meta[5]=250;meta[6]=300;meta[7]=False;meta[33]='synthetic-'+code
   creative='<html><body style="margin:0;width:300px;height:250px;background:#afa">Synthetic local creative</body></html>'
-  if ad_id:creative='<html><body style="margin:0"><script>parent.pbjs.renderAd(document,'+json.dumps(ad_id)+');</script></body></html>'
+  chosen=ad_id.get(code)if isinstance(ad_id,dict)else ad_id
+  if chosen:creative='<html><body style="margin:0"><script>parent.pbjs.renderAd(document,'+json.dumps(chosen)+');</script></body></html>'
   lines += [json.dumps({'/12345/managed-monetization/'+code:meta},separators=(',',':')),creative.replace('\\','\\\\').replace('\n','\\n')]
  return '\n'.join(lines)+'\n'
 
 def run(browser,folder,manifest,case,program):
- variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback'if case.startswith('feedback-')else'schedule'if case=='refresh-schedule'else'cache-on'
+ variant='accounts'if case=='saved-accounts'else'cache-off'if case=='cache-off-fresh'else'manual'if case=='manual-floors'else'dynamic'if case=='dynamic-floors'else'feedback-pixels'if case=='feedback-pixels-on'else'feedback-two'if case=='feedback-sibling'else'feedback'if case.startswith('feedback-')else'schedule'if case=='refresh-schedule'else'cache-on'
  meta=next(row for row in manifest['packages']if row['variant']==variant and row['program']==program)
  row={'case':case,'program':program,'variant':variant,'checks':[],'wire':[],'gam':[],'model':[],'trackers':[],'blocked':[],'errors':[],'passed':False,'productionReady':False}
  context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block',timezone_id='UTC');page=context.new_page();page.on('pageerror',lambda error:row['errors'].append(str(error)))
@@ -99,7 +100,7 @@ def run(browser,folder,manifest,case,program):
    else:response(r,body,bidder,prices)
   elif '/gampad/ads?'in url:
    gam=decode(request);gam['phase']=page.evaluate('fixture.phase');row['gam'].append(gam)
-   ids=list(gam['slots']);ad_id=next((values.get('hb_adid',[None])[0]for values in gam['slots'].values()if values.get('hb_adid')),None)
+   ids=list(gam['slots']);ad_id={code:values.get('hb_adid',[None])[0]for code,values in gam['slots'].items()}
    r.fulfill(status=200,content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=filled_response(ids,ad_id if case.startswith('feedback-')else None))
   elif url.startswith(ORIGIN+'/track/'):
    row['trackers'].append({'url':url,'phase':page.evaluate('fixture.phase')});r.fulfill(content_type='application/javascript'if url.endswith('.js')else'image/gif',body=''if url.endswith('.js')else b'GIF89a\x01\x00\x01\x00\x00\x00\x00\x3b')
@@ -121,6 +122,7 @@ def run(browser,folder,manifest,case,program):
    held_variant.clear()
   until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.pbjs?.version==="v11.34.0"&&window.googletag?.apiReady')
   if case!='react-ab-readiness':page.evaluate('(late)=>{window.__page=fixture.begin();window.__slot=fixture.register(__page);if(late)__slot.element.style.marginTop="1400px";}',case=='feedback-late-view')
+  if case=='feedback-sibling':page.evaluate('window.__sibling=fixture.register(__page,"P2",1400)')
   if case=='react-ab-readiness':
    until(page,'fixture.requests.length===1');advance(page,1500);check(row,'latest committed React route owns the first native ad request',row['gam'][0]['page'].get('route_name')==['B']);check(row,'A/B assignment survives managed publisher context',row['gam'][0]['page'].get('Variant')==['B']and row['gam'][0]['page'].get('VersionId')==['managed_native_335'])
    page.evaluate('__reactApi.promo(true)');advance(page,32000);check(row,'a React promo update pauses auctions and GAM refresh',len(row['gam'])==1 and len(page.evaluate('fixture.calls'))==1)
@@ -152,6 +154,7 @@ def run(browser,folder,manifest,case,program):
    until(page,'fixture.requests.length>=1');advance(page,1500)
    if case=='saved-accounts':
     state=page.evaluate('fixture.snapshot()');check(row,'saved base and alias bidder codes survive the actual native auction',{bid['bidder']for bid in state['native']}=={'openx','pubmatic','pm_secondary'})
+    check(row,'exact saved PubMatic account IDs survive native base and alias requests',any(bid['bidder']=='pubmatic'and str(bid['params'].get('publisherId'))=='20002'and bid['params'].get('adSlot')=='30003@300x250'for bid in state['native'])and any(bid['bidder']=='pm_secondary'and str(bid['params'].get('publisherId'))=='20004'and bid['params'].get('adSlot')=='40005@300x250'for bid in state['native']))
     check(row,'saved OpenX account ID survives the native request',any(wire['bidder']=='openx'and any(str(imp.get('tagid'))=='10001'for imp in wire['body']['imp'])for wire in row['wire']))
     chains=[wire['body'].get('source',{}).get('ext',{}).get('schain')for wire in row['wire']];check(row,'native request preserves distinct inherited/custom supply chains',{chain['nodes'][0]['sid']for chain in chains if chain}=={'site-primary','account-secondary'})
    elif case in ['cache-on-competition','cache-off-fresh']:
@@ -175,14 +178,28 @@ def run(browser,folder,manifest,case,program):
     advance(page,1500);before=page.evaluate('fixture.snapshot()');old_id=before['rendered'][0]['adId'];check(row,'offscreen native creative has not yet been declared viewable',not before['viewable']);row['beforeRetirement']=before
     page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="replacement";fixture.offers=[1];__slot=fixture.register(__page)');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['afterRetirement']=after
     check(row,'old unviewed bid cannot emit feedback after same-ID replacement',len(after['viewable'])==1 and after['viewable'][0]['adId']!=old_id);check(row,'old unviewed slot cannot emit late pixels',not row['trackers'])
+   elif case=='feedback-sibling':
+    advance(page,2000);before=page.evaluate('fixture.snapshot()');row['beforeRetirement']=before;check(row,'sibling has rendered but remains naturally unviewed',any(bid['code']=='P2'for bid in before['rendered'])and not any(bid['code']=='P2'for bid in before['viewable']))
+    page.evaluate('adRuntime.disposeSlot(__slot.handle);__slot.element.remove();__sibling.element.style.top="0px";dispatchEvent(new Event("scroll"))');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['afterRetirement']=after
+    check(row,'retiring P1 preserves the unviewed P2 native feedback admission',sum(bid['code']=='P2'for bid in after['viewable'])==1);check(row,'only live sibling GPT slot remains',len(after['nativeSlots'])==1 and after['nativeSlots'][0]['id']=='P2')
+   elif case=='feedback-bfcache':
+    advance(page,2000);before=page.evaluate('fixture.snapshot()');check(row,'first native feedback succeeds before parking',len(before['viewable'])==1);page.evaluate('dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}))');advance(page,30000);page.evaluate('dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));adRuntime.disposeSlot(__slot.handle);__slot.element.remove();fixture.phase="restored";fixture.offers=[1];__slot=fixture.register(__page)');advance(page,3500);after=page.evaluate('fixture.snapshot()');row['beforeParking']=before;row['afterRestoring']=after
+    check(row,'native viewability remains available for a fresh instance after persisted lifecycle resume',len(after['viewable'])==2);check(row,'restoring never repeats the old bid feedback',len({bid['adId']for bid in after['viewable']})==2)
+    row['qualification']='Controlled persisted lifecycle events with native SDKs; physical browser BFCache restoration is not asserted.'
+   elif case=='feedback-churn':
+    for index in range(70):
+     target=page.evaluate('fixture.rendered.length')+1;page.evaluate('(i)=>{adRuntime.disposePage(__page);__slot.element.remove();fixture.phase="churn-"+i;fixture.offers=[1];__page=fixture.begin("churn-"+i);__slot=fixture.register(__page);}',index);until(page,'fixture.rendered.length>='+str(target))
+    page.evaluate('adRuntime.disposePage(__page);__slot.element.remove()');advance(page,1000);after=page.evaluate('fixture.snapshot()');row['retention']=after;native=after['feedback'].get('native',{})
+    check(row,'more than native sixty-four-slot capacity genuine renders remain supported across retirement',len(after['rendered'])>=70 and after['feedback']['available']is True);check(row,'retired native feedback slots and owned GPT positions do not accumulate',native.get('retainedSlots')==0 and not after['nativeSlots'])
    elif case=='refresh-schedule':
     advance(page,32000);until(page,'fixture.requests.length>=2');check(row,'first scheduled refresh occurs after thirty seconds',len(row['gam'])==2)
     advance(page,35000);check(row,'next scheduled interval remains sixty seconds rather than resetting to first',len(row['gam'])==2)
     advance(page,27000);check(row,'second scheduled refresh is served after the longer interval',len(row['gam'])==3)
    elif case=='native-retention':
     for index in range(60):page.evaluate('(i)=>{adRuntime.disposePage(__page);__slot.element.remove();fixture.phase="page-"+i;fixture.offers=[1];__page=fixture.begin("page-"+i);__slot=fixture.register(__page);}',index);advance(page,300)
-    page.evaluate('adRuntime.disposePage(__page);__slot.element.remove()');advance(page,310000);row['nativeRetentionPolicy']='unchanged native page-lifetime history; this check only qualifies wrapper resource retirement';after=page.evaluate('fixture.snapshot()');row['retention']=after
+    page.evaluate('adRuntime.disposePage(__page);__slot.element.remove()');advance(page,310000);row['nativeRetention310s']=page.evaluate('fixture.snapshot()');remaining=page.evaluate('Math.max(0,fixture.snapshot().nativeMaxExpiry-Date.now()+5000)');advance(page,int(remaining));row['nativeRetentionPolicy']='Exact configured native history/bid TTLs measured; valid bids retained through original expiry; no heap-wide bound claimed';after=page.evaluate('fixture.snapshot()');row['retention']=after
     check(row,'page churn ends without a live lease, unit or GPT slot',after['inspect']['resources']['activePages']==0 and after['inspect']['resources']['activeSlots']==0 and not after['nativeSlots']and not after['adUnits'])
+    if after['nativeSettings']=={'eventHistoryTTL':120,'minBidCacheTTL':0,'minTargetedBidCacheTTL':0}:check(row,'native bid and event collections clear only after their configured and actual original expiry',after['nativeEvents']==0 and after['nativePool']==0)
   row['snapshot']=page.evaluate('fixture.snapshot()');check(row,'no browser execution errors',not row['errors']);row['passed']=True
  except Exception as error:
   row['failure']=str(error);row['traceback']=traceback.format_exc()

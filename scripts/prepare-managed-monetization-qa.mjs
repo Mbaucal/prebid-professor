@@ -20,7 +20,7 @@ assert.equal(prebid.version,'11.34.0');assert.equal(nativeBuild.sourceCommit,'19
 assert.deepEqual(prebid.modules,nativeBuild.modules);assert(!prebid.modules.includes('viewability401Qa'));
 const before=await runtime335Source(candidate),descriptor={...parent,id:'ad-runtime-3.35.0',version:'3.35.0',channel:'preview',codeSha256:before.codeSha256};
 
-const variants=[{name:'cache-on'},{name:'cache-off',cache:false},{name:'accounts',aliases:true},{name:'manual',manual:true},{name:'dynamic',dynamic:true},{name:'feedback',feedback:true},{name:'feedback-pixels',feedback:true,pixels:true},{name:'schedule',schedule:{mode:'firstThenFixed',firstSeconds:30,nextSeconds:60}}];
+const variants=[{name:'cache-on'},{name:'cache-off',cache:false},{name:'accounts',aliases:true},{name:'manual',manual:true},{name:'dynamic',dynamic:true},{name:'feedback',feedback:true},{name:'feedback-pixels',feedback:true,pixels:true},{name:'feedback-two',feedback:true,ids:['P1','P2']},{name:'schedule',schedule:{mode:'firstThenFixed',firstSeconds:30,nextSeconds:60}}];
 const files={},packages=[];async function put(path,bytes){await mkdir(dirname(resolve(out,path)),{recursive:true});await writeFile(resolve(out,path),bytes,{flag:'wx'});files[path]=sha(bytes);}
 for(const variant of variants){
  const snapshot=managedMonetizationSite(variant),input=previewInput(snapshot,descriptor,'20261211_120000'),requirements=prebidRequirements(input,JSON.parse(snapshot.config.config_json),prebid.version);assert.deepEqual(requirements.issues,[]);assert(requirements.modules.every(module=>prebid.modules.includes(module)));
