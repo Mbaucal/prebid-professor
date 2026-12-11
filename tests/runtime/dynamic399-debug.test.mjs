@@ -18,15 +18,15 @@ function execute(owner) {
 test('dynamic floor diagnostics accept exact 3.32, 3.33 and full 3.35 but reject GAM-only and unsupported versions before snapshot reads', () => {
   let calls = 0;
   const snapshot = () => {calls++; return {enabled: true, configured: true, phase: 'ready', source: 'dynamic', modelVersion: 'model-1', events: []};};
-  for (const runtimeVersion of ['3.32.0', '3.33.0', '3.34.0', '3.34.1', '3.35.0', '3.33.1', '3.33.0-preview', '3.31.0']) {
+  for (const runtimeVersion of ['3.32.0', '3.33.0', '3.34.0', '3.34.1', '3.35.0', '3.35.1', '3.35.2', '3.33.1', '3.33.0-preview', '3.31.0']) {
     const output = execute({value: {protocol: 'ad-dynamic-floors-1', runtimeVersion, snapshot}});
-    const supported = ['3.32.0', '3.33.0', '3.35.0'].includes(runtimeVersion);
+    const supported = ['3.32.0', '3.33.0', '3.35.0', '3.35.1'].includes(runtimeVersion);
     assert.equal(output.report?.enabled, supported ? true : undefined);
     assert.equal(output.printed.length, supported ? 1 : 0);
     if (supported) assert.equal(output.report.modelVersion, 'model-1');
     assert.deepEqual(output.effects, []);
   }
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
 });
 
 test('new supported runtime still requires the exact owned protocol and refuses property accessors', () => {

@@ -5,7 +5,7 @@ import {dynamicFloorsAvailability as fullDynamic} from './full-managed-dynamic-a
 
 function fullProfile(config){
   const pin=config?.builtinRuntimeSelection?.runtime;
-  return pin?.runtimeId==='ad-runtime-3.35.0'&&pin.runtimeVersion==='3.35.0';
+  return ['3.35.0','3.35.1'].some(version=>pin?.runtimeId==='ad-runtime-'+version&&pin.runtimeVersion===version);
 }
 
 // The versioned runtime source owns behavior; this mutable adapter only lets
