@@ -42,7 +42,7 @@ for(const variant of variants){
  let generated;
  if(artifactBuilder){
   const bytes=sdk.buffer.slice(sdk.byteOffset,sdk.byteOffset+sdk.byteLength),build={id:'native',publisher_id:snapshot.site.id,status:'current',version:prebid.version,file_key:`publishers/${snapshot.site.id}/prebid-builds/native/prebid.js`,modules_json:JSON.stringify(prebid.modules)};
-  const report=await inspectPrebid({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return{size:bytes.byteLength,customMetadata:{sha256:sha(sdk),version:prebid.version},async arrayBuffer(){return bytes;}};}});assert.equal(report.status,'checked',JSON.stringify(report));
+  const report=requirements.required?await inspectPrebid({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return{size:bytes.byteLength,customMetadata:{sha256:sha(sdk),version:prebid.version},async arrayBuffer(){return bytes;}};}}):null;if(requirements.required)assert.equal(report.status,'checked',JSON.stringify(report));
   const artifact=await artifactBuilder({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_120000',prebid:requirements.required?{bytes,report}:null});
   generated={adsJs:artifact.files['ads.js'],adsMinJs:artifact.files['ads.min.js']};await put(variant.name+'/artifact-manifest.json',artifact.files['manifest.json']);await put(variant.name+'/artifact-config.json',artifact.files['config.json']);
  }else{const source=compileRuntime335(input);generated=await finalizeJavaScript(source.adsJs,{cleanComments:true});}
