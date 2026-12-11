@@ -2,6 +2,7 @@ import {zipSync} from 'fflate';
 import {parse} from 'acorn';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 import {describeCandidate} from '../runtime/draft-release-store.mjs';
+import {assertManagedIntegrationContents} from '../managed-display-package.mjs';
 import {expectedIntegrationKitFiles} from '../../shared/integration-kit/profiles.mjs';
 import {PAGES_HEADERS} from '../../shared/pages/headers.mjs';
 import * as legacyLoader from './ab-loader-1.0.1.mjs';
@@ -119,6 +120,9 @@ async function savedVersion(pkg,side){
     const names=Object.keys(files).filter(n=>n!=='manifest.json').sort();
     if(manifest.kind!=='builtin-runtime-release'||manifest.releaseId!==id||!record(manifest.files)||!same(names,Object.keys(manifest.files).sort()))refuse('package-unverified',unverified,'packages');
     for(const name of names)if(!(files[name] instanceof Uint8Array)||await sha256(files[name])!==manifest.files[name]?.sha256)refuse('package-unverified',unverified,'packages');
+    if(manifest.runtime.runtimeId==='ad-runtime-3.35.0'&&manifest.runtime.runtimeVersion==='3.35.0'){
+      try{assertManagedIntegrationContents(files,config,manifest);}catch{refuse('package-unverified',unverified,'packages');}
+    }
   }
   const note=pkg.release.note??pkg.release.notes;
   return {side,id,siteId:manifest.siteId,name:typeof note==='string'&&note.trim()?note.trim():'Generated package',
@@ -139,7 +143,8 @@ async function compatibilityChecks(site,A,B,loaderVersion){
   if(fullManaged(A)!==fullManaged(B))refuse('integration-protocol-differs','Choose two full managed versions for a React/HTML lifecycle test, or two compatible earlier scripts. The two integration protocols cannot share one installation.','integration');
   if(fullManaged(A)){
     if(A.config.integrationKitFormat!==B.config.integrationKitFormat||!same(A.config.managedDisplay?.units?.map(unit=>unit.id),B.config.managedDisplay?.units?.map(unit=>unit.id)))refuse('integration-layout-differs','Generate both managed versions with the same integration format and configured positions before preparing the A/B package.','integration');
-    for(const path of expectedIntegrationKitFiles(A.config.integrationKitFormat))if(!(A.files[path] instanceof Uint8Array)||!(B.files[path] instanceof Uint8Array)||await sha256(A.files[path])!==await sha256(B.files[path]))refuse('integration-kit-differs','The saved integration examples differ. Generate both managed versions with the same integration settings.','integration');
+    if(!['html','react','both'].includes(A.config.integrationKitFormat))refuse('integration-kit-differs','Generate both managed versions with a saved HTML or React integration format.','integration');
+    for(const path of [...expectedIntegrationKitFiles(A.config.integrationKitFormat),'implementation.html','min-height.css','sticky.css'])if(!(A.files[path] instanceof Uint8Array)||!(B.files[path] instanceof Uint8Array)||await sha256(A.files[path])!==await sha256(B.files[path]))refuse('integration-kit-differs','The saved integration examples differ. Generate both managed versions with the same integration settings.','integration');
     checks.push({check:'integration',result:'same-managed-lifecycle'});
   }
   if(loaderVersion==='1.3.0')refuse('original-sources-required','This loader is only for the reviewed original scripts.','sources');
