@@ -9,7 +9,7 @@ import {digest} from '../runtime/preview-snapshot.mjs';
 import {previewInput} from './snapshot.mjs';
 import {inspectPrebidArtifact,prebidFailureMessage} from '../runtime/prebid-artifact-check-v2.mjs';
 import {prebidRequirements} from './prebid-requirements.mjs';
-import {inspectViewabilityBuild} from '../../shared/bid-viewability/build-proof.mjs';
+import {inspectManagedViewabilityBuild as inspectViewabilityBuild} from '../../shared/bid-viewability/managed-build-proof.mjs';
 import {RuntimeSelectionError} from '../runtime/site-runtime-selection.mjs';
 export {RuntimeSelectionError};
 import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibility.mjs';

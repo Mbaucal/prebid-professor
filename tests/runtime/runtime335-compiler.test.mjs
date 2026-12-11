@@ -39,5 +39,5 @@ test('source authority is one literal array retaining every immutable parent inp
   const tree=parse(await import('node:fs/promises').then(fs=>fs.readFile(new URL('../../scripts/prepare-runtime335.mjs',import.meta.url),'utf8')),{ecmaVersion:'latest',sourceType:'module'});
   const rows=tree.body.filter(node=>node.type==='ExportNamedDeclaration'&&node.declaration?.declarations?.some(item=>item.id.name==='sourceFiles'));
   assert.equal(rows.length,1);assert.equal(rows[0].declaration.declarations[0].init.type,'ArrayExpression');
-  const source=await runtime335Source(new URL('../..',import.meta.url).pathname);assert.equal(source.components.length,298);assert.match(source.codeSha256,/^[a-f0-9]{64}$/);
+  const source=await runtime335Source(new URL('../..',import.meta.url).pathname);assert.equal(source.components.length,303);assert.match(source.codeSha256,/^[a-f0-9]{64}$/);
 });

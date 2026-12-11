@@ -14,7 +14,7 @@ import { assertPinnedRuntime } from '../runtime/version-pin.mjs';
 import { sha256 } from '../runtime/prebid-artifact-check-v2.mjs';
 import { prebidRequirements } from './prebid-requirements.mjs';
 import {normalizeBidViewability} from '../../shared/bid-viewability/settings.mjs';
-import {inspectViewabilityBuild} from '../../shared/bid-viewability/build-proof.mjs';
+import {inspectManagedViewabilityBuild as inspectViewabilityBuild} from '../../shared/bid-viewability/managed-build-proof.mjs';
 import {requireBidViewabilityRuntime,requireDynamicFloorsRuntime,requireKeywordGateRuntime} from './settings-guard.mjs';
 import {keywordGateReadme} from './readme.mjs';
 import { finalizeJavaScript } from '../runtime/artifact-minifier.mjs';
