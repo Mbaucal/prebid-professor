@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {buildIntegrationKit} from '../../shared/integration-kit/build.mjs';
+import {reactTestClients} from '../../.generated/react-test-page-clients.mjs';
+import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from '../../worker/site-runtime/react-test-page.mjs';
+import {packageTestModel,renderPackageTestPage,testPageHeaders} from '../../worker/site-runtime/test-page.mjs';
+const encode=new TextEncoder(),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+function fixture(){return{...buildIntegrationKit({format:'react',units:[{id:'P1'}],siteName:'Original saved site'}),'config.json':encode.encode(JSON.stringify({siteId:'site-a',runtime:{runtimeId:'ad-runtime-3.34.0',runtimeVersion:'3.34.0'},core:{gamPath:'/123/site-a/',explicitUnits:[{id:'P1',type:'ATF',sizes:[[300,250]],sizeMapName:'display'}],sizeMapsRaw:{display:[{viewport:[0,0],sizes:[[300,250]]}]}},prebidBuild:null})),'ads.min.js':encode.encode('/* Original saved ads */'),'min-height.css':encode.encode('#P1{min-height:250px}')};}
+test('React preview uses an exact archived adapter, loader and public-types source profile',()=>{
+ const files=fixture(),preview=savedReactPreview(files,true);assert.equal(preview.profile,'kit-v1');
+ for(const source of Object.values(preview.sources))assert.equal(source.sha256,sha(files[source.name]));
+ for(const source of Object.values(preview.sources)){
+  const changed={...files,[source.name]:encode.encode(new TextDecoder().decode(files[source.name])+'\n/* modified archive */')};
+  assert.equal(savedReactPreview(changed,true),null,'Never replace changed '+source.name+' with current helper');
+  const missing={...files};delete missing[source.name];assert.equal(savedReactPreview(missing,true),null);
+ }
+ assert.equal(savedReactPreview(files,false),null,'A matching helper does not make a historical runtime managed');
+ const profile=reactTestClients.profiles.find(p=>p.id===preview.profile);
+ for(const asset of [profile.adapter,reactTestClients.driver,reactTestClients.vendor])assert.equal(asset.sha256,sha(Buffer.from(asset.base64,'base64')));
+});
+test('only known saved React profiles offer the React view; original package bytes and HTML remain intact',()=>{
+ const files=fixture(),model=packageTestModel(files,'site-a','release-1');assert.equal(model.reactPreview.profile,'kit-v1');assert.match(renderPackageTestPage(model),/Open React test/);
+ const html=renderReactPackageTestPage(model);assert.match(html,/SIMULATION|Simulation is active/);assert.match(html,/data-react-test-model/);assert.match(html,/Original saved package/);
+ const data=JSON.parse(html.match(/data-react-test-model>(.*?)<\/script>/s)[1]);assert.equal(data.assets.ads,Buffer.from(files['ads.min.js']).toString('base64'));assert.equal(data.deliveryMode,'simulation');
+ assert.equal((html.match(/<script\b/g)||[]).length,4);assert.equal((html.match(/<\/script>/g)||[]).length,4);
+ assert.match(html,/Prerender|Loading the React test/);assert.match(renderReactPackageTestPage(model,'gam'),/actual CMP gate allows/);
+ const changed={...files,'integration/react/AdRuntime.tsx':encode.encode('unknown source')},unknown=packageTestModel(changed,'site-a','release-2');assert.equal(unknown.reactPreview,undefined);assert.doesNotMatch(renderPackageTestPage(unknown),/Open React test/);assert.throws(()=>renderReactPackageTestPage(unknown),error=>error.status===409);
+});
+test('simulation tightens the existing opaque sandbox and never allows network or same-origin access',()=>{
+ assert.match(reactSimulationCsp,/connect-src 'none'/);assert.match(reactSimulationCsp,/script-src 'unsafe-inline' data: blob:/);assert.doesNotMatch(reactSimulationCsp,/https:|allow-same-origin|allow-top-navigation|unsafe-eval/);
+ assert.match(testPageHeaders['content-security-policy'],/connect-src https:/,'Manual HTML/GAM policy remains unchanged');
+ const model=packageTestModel(fixture(),'site-a','release');model.releaseId='</script><script>alert(1)</script>';const html=renderReactPackageTestPage(model);assert.doesNotMatch(html,/<script>alert/);assert.match(html,/\\u003c\/script>/);
+});
