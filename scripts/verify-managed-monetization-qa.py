@@ -4,7 +4,7 @@ Observational call-through wrappers record native calls. No consent, demand,
 render or auction callback is replaced, and no HTTP request passes through.
 This is an unregistered candidate qualification, never a revenue claim.
 """
-import argparse,gzip,hashlib,json,traceback
+import argparse,gzip,hashlib,json,traceback,subprocess
 from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from urllib.parse import urlsplit,parse_qs
@@ -250,11 +250,16 @@ def run(browser,folder,manifest,case,program):
   context.close()
  return row
 
+def assert_registered_head(manifest):
+ root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const{runtime335Source}=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime335.mjs')));console.log(JSON.stringify(await runtime335Source(root)));"
+ actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root)],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
+
 def main():
  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--fixtures',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--cases',default=','.join(CASES));parser.add_argument('--programs',default='ads.js,ads.min.js');args=parser.parse_args();folder=args.fixtures.resolve();manifest=json.loads((folder/'manifest.json').read_text())
  assert manifest['kind']in ['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa']and not manifest['productionReady']
  if manifest['registered']:
-  assert manifest['registration']['descriptor']['codeSha256']==manifest['source']['codeSha256']==manifest['registration']['release']['codeSha256'];assert manifest['registration']['kitComponents']
+  assert manifest['registration']['descriptor']['codeSha256']==manifest['source']['codeSha256']==manifest['registration']['release']['codeSha256'];assert manifest['registration']['kitComponents'];assert_registered_head(manifest)
  for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
  ab=None
  if 'react-ab-readiness'in args.cases.split(','):
@@ -268,5 +273,7 @@ def main():
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)
   browser.close()
+ if manifest['registered']:report['registeredAfter']=assert_registered_head(manifest)
+ for path,digest in manifest['files'].items():assert hashlib.sha256((folder/path).read_bytes()).hexdigest()==digest,path
  report['passed']=all(row['passed']for row in report['cases']);args.out.parent.mkdir(parents=True,exist_ok=True);args.out.write_text(json.dumps(report,indent=2));raise SystemExit(0 if report['passed']else 1)
 if __name__=='__main__':main()
