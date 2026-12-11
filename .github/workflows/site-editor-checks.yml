@@ -366,6 +366,19 @@ jobs:
           python tests/runtime/viewability401-native-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/native
           python tests/runtime/viewability401-real-gpt-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/real-gpt
           python tests/runtime/viewability401-dom-browser.py --out .generated/viewability401-qa/dom
+      - name: Reproduce managed native lifecycle feedback and audit native TCF/activity policy
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node scripts/build-prebid-viewability-managed.mjs --modules vendor/prebid/ad-viewability-managed-11.34.0-2/prebid-config.json --out .generated/viewability-managed-native-build --upstream .generated/viewability401-native-build/upstream --build-date 2026-12-11 --audit-module tests/runtime/viewability401Qa.js
+          cmp vendor/prebid/ad-viewability-managed-11.34.0-2/prebid.js .generated/viewability-managed-native-build/production/prebid.js
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const manifest=JSON.parse(await readFile('.generated/viewability-managed-native-build/production/manifest.json','utf8'));
+          assert.equal(manifest.buildSha256,'46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88');
+          await writeFile('.generated/viewability-managed-native-build/reproduction.json',JSON.stringify({passed:true,sha256:manifest.buildSha256,byteSize:manifest.byteSize,sameCheckedInstallation:true,auditModuleExcluded:true},null,2)+'\n');
+          JS
+          python tests/runtime/viewability401-policy-browser.py --prebid .generated/viewability-managed-native-build/audit/prebid.js --manifest .generated/viewability-managed-native-build/audit/manifest.json --out .generated/viewability-managed-qa/policy
       - name: Exact generated readable and minified 3.31 programs with shipped uncounted loader
         if: matrix.prebid == '11.34.0'
         run: |
@@ -410,6 +423,11 @@ jobs:
             .generated/viewability401-native-build/production/manifest.json
             .generated/viewability401-native-build/audit/manifest.json
             .generated/viewability401-qa/**
+            .generated/viewability-managed-native-build/production/manifest.json
+            .generated/viewability-managed-native-build/audit/manifest.json
+            .generated/viewability-managed-native-build/comparison.json
+            .generated/viewability-managed-native-build/reproduction.json
+            .generated/viewability-managed-qa/policy/**
             .generated/runtime331-browser-on/manifest.json
             .generated/runtime331-browser-on/*results.json
             .generated/runtime331-browser-on/failure-traces/*.json
