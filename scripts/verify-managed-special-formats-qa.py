@@ -3,7 +3,7 @@
 All HTTP is synthetic/intercepted. A local BlueBillywig bootstrap stand-in proves
 renderer dispatch and dimensions, not real vendor-player layout or paid delivery.
 """
-import argparse,gzip,hashlib,json,traceback
+import argparse,gzip,hashlib,json,time,traceback
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from urllib.parse import parse_qs,urlsplit
@@ -41,6 +41,21 @@ def until(page,predicate,limit=12000):
     raise AssertionError('Missing milestone: '+predicate)
 def check(row,label,condition):
     row['checks'].append({'label':label,'passed':bool(condition)})
+def empty_sticky_observation(page):
+    # Fake timer advancement does not advance Chromium's CSS compositor clock.
+    # Keep virtual time paused before retry, and sample native state + CSS in one
+    # browser task after the existing 350 ms visibility transition can settle.
+    def sample():
+        return page.evaluate("""(()=>{const n=document.getElementById('P1'),s=getComputedStyle(n);return {
+          state:fixture.snapshot(),virtualTime:performance.now(),
+          presentation:{visibility:s.visibility,display:s.display,loaded:n.classList.contains('ad-loaded'),opacity:Number(s.opacity)},
+          animations:n.getAnimations().map(a=>({property:a.transitionProperty,state:a.playState,currentTime:a.currentTime,duration:a.effect.getTiming().duration}))
+        };})()""")
+    started=time.monotonic();before=sample();observed=before
+    while not (observed['presentation']['visibility']=='hidden' and not observed['presentation']['loaded'] and observed['presentation']['opacity']==0) and time.monotonic()-started<2:
+        page.wait_for_timeout(16)
+        observed=sample()
+    return observed,{'before':{key:value for key,value in before.items()if key!='state'},'after':{key:value for key,value in observed.items()if key!='state'},'elapsedRealMs':round((time.monotonic()-started)*1000,2),'nativeStateUnchanged':all(before['state'][key]==observed['state'][key]for key in ['requests','events','slots','defines'])}
 def decode(request):
     q=parse_qs(urlsplit(request.url).query)
     if request.method=='POST'and request.post_data:q.update(parse_qs(request.post_data))
@@ -110,12 +125,17 @@ def run(browser,case,program,folder,manifest):
                 if held_gam:break
                 advance(page,100)
         else:advance(page,6000)
-        first=page.evaluate('fixture.snapshot()');row['initial']=first
+        if case=='sticky-empty-retry':
+            wire_before=len(row['gam']);observation,row['emptyStyleWait']=empty_sticky_observation(page)
+            first=observation['state'];row['emptyPresentation']=observation['presentation']
+            check(row,'CSS settlement keeps virtual time, native events, wire count and the original Sticky instance unchanged',row['emptyStyleWait']['before']['virtualTime']==row['emptyStyleWait']['after']['virtualTime']and row['emptyStyleWait']['nativeStateUnchanged']and len(row['gam'])==wire_before)
+        else:first=page.evaluate('fixture.snapshot()')
+        row['initial']=first
         if case=='sticky-empty-retry':
             initial=[event for event in first['events']if event['type']=='slotRenderEnded'and event['id']=='P1']
             check(row,'native first Sticky response is empty and has not been replaced',len(initial)==1 and initial[0]['empty']is True and sum('P1'in call['ids']for call in row['gam'])==1)
-            row['emptyPresentation']=page.evaluate("(()=>{const n=document.getElementById('P1'),s=getComputedStyle(n);return {visibility:s.visibility,display:s.display,loaded:n.classList.contains('ad-loaded')};})()")
             check(row,'empty Sticky remains in its owned hidden presentation before retry',row['emptyPresentation']['visibility']=='hidden'and not row['emptyPresentation']['loaded'])
+            check(row,'empty Sticky finishes its opacity transition before retry',row['emptyPresentation']['opacity']==0)
             until(page,"fixture.events.some(event=>event.type==='slotRenderEnded'&&event.id==='P1'&&event.empty===false)",90000)
             advance(page,500)
             second=page.evaluate('fixture.snapshot()');row['afterRetry']=second
