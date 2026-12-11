@@ -42,7 +42,7 @@ function harness({cmp='ready',gpt=true,lazy=false,refresh=false,multi=false}={})
 function start(h,keywords={category:'old',control_mode:'normal'},ready=true){const page=h.api.beginPage({key:'local-page',keywords,signalsReady:ready});const node=h.element();const slot=h.api.registerSlot(page,{id:'P.1',element:node});return {page,node,slot};}
 
 test('explicit signal readiness and CMP are independent, and timeout never permits delivery',()=>{
-  const h=harness({cmp:'pending'}),s=start(h,{},false);h.advance(12000);assert.equal(h.requests.length,0);assert.equal(h.api.inspect().resources.pendingConsentCallbacks,1);
+  const h=harness({cmp:'pending'}),s=start(h,{},false);h.advance(12000);assert.equal(h.requests.length,0);assert.equal(h.api.inspect().resources.pendingConsentCallbacks,0);
   h.emitCmp();h.advance();assert.equal(h.requests.length,0);
   h.api.setSignals(s.page,{keywords:{control_mode:'promo'},signalsReady:true});h.advance();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].page.control_mode,['promo']);assert.equal(h.requests[0].slots[0].aq_page_request[0],'first');
 });
@@ -151,4 +151,17 @@ test('equivalent inline React signal objects cannot keep restarting refresh dwel
   const h=harness({refresh:true}),s=start(h);h.advance();
   for(let i=0;i<100;i++){assert.equal(h.api.setSignals(s.page,{keywords:{control_mode:'normal',category:'old'},signalsReady:true}),true);h.advance(50);}
   assert.equal(h.requests.length,3);assert.deepEqual(h.requests.map(request=>request.slots[0].refresh_count[0]),['0','1','2']);assert.equal(h.api.inspect().resources.activePages,1);
+});
+test('first-dispatch CMP reporting uses the requested position budget, not a larger unrelated lazy position',()=>{
+  const h=harness({cmp:'pending',multi:true});h.config.cmpTimeoutMs=5000;h.config.units[0].cmpTimeoutMs=1000;h.config.units[1].cmpTimeoutMs=5000;h.config.units[1].lazy.enabled=true;
+  const s=start(h),second=h.element('P.2',2000);h.api.registerSlot(s.page,{id:'P.2',element:second});h.advance(1200);assert.equal(h.requests.length,0);
+  h.emitCmp();h.advance();assert.equal(h.requests.length,1);assert.deepEqual(h.requests[0].ids,['P.1']);assert.equal(h.requests[0].page.aq_consent_wait[0],'timeout');
+});
+test('business-signal waiting does not become CMP waiting when the CMP resolves before signals are ready',()=>{
+  const h=harness({cmp:'pending'}),s=start(h,{},false);h.advance(1200);h.emitCmp();h.advance(3000);assert.equal(h.requests.length,0);
+  h.api.setSignals(s.page,{keywords:{control_mode:'normal'},signalsReady:true});h.advance();assert.equal(h.requests.length,1);assert.equal(h.requests[0].page.aq_consent_wait[0],'lt_500');assert.equal(h.requests[0].page.aq_first_request[0],'3000_plus');
+});
+test('an offscreen-only lazy page enters the observable CMP gate only when owned demand becomes eligible',()=>{
+  const h=harness({cmp:'pending',lazy:true}),s=start(h);s.node.getBoundingClientRect=()=>({left:0,right:300,top:2000,bottom:2250,width:300,height:250});h.advance(1200);h.emitCmp();h.advance(3000);assert.equal(h.requests.length,0);
+  s.node.getBoundingClientRect=()=>({left:0,right:300,top:0,bottom:250,width:300,height:250});h.doc.emit('scroll',{});h.advance();assert.equal(h.requests.length,1);assert.equal(h.requests[0].page.aq_consent_wait[0],'lt_500');
 });
