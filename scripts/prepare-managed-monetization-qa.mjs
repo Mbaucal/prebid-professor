@@ -35,7 +35,7 @@ if(mode==='registered'){
  registration={descriptor,release,kitComponents,nativeProof:nativeProof.proof,sourceHead:headBefore};
 }
 
-const variants=[{name:'cache-on'},{name:'cache-off',cache:false},{name:'accounts',aliases:true},{name:'cache-two',ids:['P1','P2']},{name:'manual',manual:true},{name:'dynamic',dynamic:true},{name:'feedback',feedback:true},{name:'feedback-pixels',feedback:true,pixels:true},{name:'feedback-two',feedback:true,ids:['P1','P2']},{name:'schedule',schedule:{mode:'firstThenFixed',firstSeconds:30,nextSeconds:60}}];
+const variants=[{name:'cache-on'},{name:'route-context',enablePrebid:false,routeRules:true},{name:'cache-off',cache:false},{name:'accounts',aliases:true},{name:'cache-two',ids:['P1','P2']},{name:'manual',manual:true},{name:'dynamic',dynamic:true},{name:'feedback',feedback:true},{name:'feedback-pixels',feedback:true,pixels:true},{name:'feedback-two',feedback:true,ids:['P1','P2']},{name:'schedule',schedule:{mode:'firstThenFixed',firstSeconds:30,nextSeconds:60}}];
 const files={},packages=[];async function put(path,bytes){await mkdir(dirname(resolve(out,path)),{recursive:true});await writeFile(resolve(out,path),bytes,{flag:'wx'});files[path]=sha(bytes);}
 for(const variant of variants){
  const snapshot=managedMonetizationSite(variant),input=previewInput(snapshot,descriptor,'20261211_120000'),requirements=prebidRequirements(input,JSON.parse(snapshot.config.config_json),prebid.version);assert.deepEqual(requirements.issues,[]);assert(requirements.modules.every(module=>prebid.modules.includes(module)));
@@ -43,7 +43,7 @@ for(const variant of variants){
  if(artifactBuilder){
   const bytes=sdk.buffer.slice(sdk.byteOffset,sdk.byteOffset+sdk.byteLength),build={id:'native',publisher_id:snapshot.site.id,status:'current',version:prebid.version,file_key:`publishers/${snapshot.site.id}/prebid-builds/native/prebid.js`,modules_json:JSON.stringify(prebid.modules)};
   const report=await inspectPrebid({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return{size:bytes.byteLength,customMetadata:{sha256:sha(sdk),version:prebid.version},async arrayBuffer(){return bytes;}};}});assert.equal(report.status,'checked',JSON.stringify(report));
-  const artifact=await artifactBuilder({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_120000',prebid:{bytes,report}});
+  const artifact=await artifactBuilder({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261211_120000',prebid:requirements.required?{bytes,report}:null});
   generated={adsJs:artifact.files['ads.js'],adsMinJs:artifact.files['ads.min.js']};await put(variant.name+'/artifact-manifest.json',artifact.files['manifest.json']);await put(variant.name+'/artifact-config.json',artifact.files['config.json']);
  }else{const source=compileRuntime335(input);generated=await finalizeJavaScript(source.adsJs,{cleanComments:true});}
  for(const program of ['ads.js','ads.min.js']){const path=variant.name+'/'+program;await put(path,generated[program==='ads.js'?'adsJs':'adsMinJs']);packages.push({variant:variant.name,program,path,sha256:files[path]});}
