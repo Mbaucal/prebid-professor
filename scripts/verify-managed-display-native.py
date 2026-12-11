@@ -20,7 +20,8 @@ NOW = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)
 CASES = ['pending-cmp', 'pending-signals', 'promo-initial', 'refresh-pause-resume',
          'route-transitions', 'same-id-stale-dispose', 'queued-gpt', 'setter-reentry',
          'late-old-callback', 'lazy-dispose', 'invalid-duplicate-id', 'cleanup-100',
-         'document-marker', 'foreign-gpt-services', 'two-slot-dispose-reentry']
+         'document-marker', 'foreign-gpt-services', 'two-slot-dispose-reentry', 'equivalent-signals',
+         'slot-consent-deadline', 'business-wait-not-cmp']
 MOBILE_CASES = ['promo-initial', 'route-transitions', 'lazy-dispose']
 REACT_CASE = 'react-strict-mode'
 HTML_CASE = 'html-kit-signals'
@@ -244,7 +245,7 @@ def run(browser, fixture, gpt, program, case, width=1440):
         page.wait_for_function('window.adRuntime&&adRuntime.protocol==="managed-display-v1"')
         if case != 'queued-gpt':
             wait_native_gpt(page)
-        if case not in ['pending-cmp', 'cleanup-100']:
+        if case not in ['pending-cmp', 'cleanup-100', 'slot-consent-deadline', 'business-wait-not-cmp']:
             page.evaluate('__setConsent(true)')
 
         if case == HTML_CASE:
@@ -339,6 +340,37 @@ def run(browser, fixture, gpt, program, case, width=1440):
             advance(page, 2000)
             require(result, 'actual CMP decision releases one initial request', len(result['gamWire']) == 1)
 
+        elif case == 'slot-consent-deadline':
+            fixture_config = json.loads(read('config.json'))['managedDisplay']
+            budgets = {unit['id']: unit.get('cmpTimeoutMs') for unit in fixture_config['units']}
+            require(result, 'actual fixture has P1 budget1000 and lazy P2/global budget5000',
+                    budgets == {'P1': 1000, 'P2': 5000} and fixture_config['cmpTimeoutMs'] == 5000)
+            page.evaluate("__phase='first-slot-cmp-pending';__begin('A');__register('A','P1','first');__register('A','P2','later',3000)")
+            advance(page, 1200)
+            require(result, 'crossing P1 consent deadline does not grant permission', not result['gamWire'])
+            page.evaluate("__phase='first-slot-cmp-decided';__setConsent(true)")
+            advance(page, 2000)
+            require(result, 'real CMP decision releases only the eligible P1 request',
+                    len(result['gamWire']) == 1 and list(result['gamWire'][0]['slots']) == ['P1'])
+            require(result, 'consent wait uses actual P1 budget rather than unrelated lazy/global budget',
+                    all(item.get('aq_consent_wait') == ['timeout'] for item in fields(result['gamWire'])))
+            result['consentBudgets'] = {'units': budgets, 'global': fixture_config['cmpTimeoutMs']}
+
+        elif case == 'business-wait-not-cmp':
+            page.evaluate("__phase='business-status-pending';__begin('A',false);__register('A')")
+            advance(page, 1200)
+            require(result, 'startup CMP delay while business status is unknown creates no ad demand', not result['gamWire'])
+            page.evaluate('__setConsent(true)')
+            advance(page, 3000)
+            require(result, 'known CMP permission still waits for publisher business readiness', not result['gamWire'])
+            require(result, 'resolved business status is accepted', page.evaluate("__signal('A',true,'regular')") is True)
+            advance(page, 2000)
+            require(result, 'business readiness releases one initial GAM request', len(result['gamWire']) == 1)
+            require(result, 'business-status delay is excluded from CMP wait',
+                    all(item.get('aq_consent_wait') == ['lt_500'] for item in fields(result['gamWire'])))
+            require(result, 'overall first-request timing still includes the business-status delay',
+                    all(item.get('aq_first_request') == ['3000_plus'] for item in fields(result['gamWire'])))
+
         elif case == 'pending-signals':
             page.evaluate("__phase='signal-pending';__pages.A=adRuntime.beginPage({key:'A',keywords:__keywords('A')});__register('A')")
             advance(page, 5000)
@@ -359,6 +391,38 @@ def run(browser, fixture, gpt, program, case, width=1440):
             state = page.evaluate('__stats()')
             require(result, 'responsive native size matches desktop or mobile map',
                     len(state['liveGpt']) == 1 and state['liveGpt'][0]['sizes'] == [[728, 90] if width >= 1024 else [300, 250]])
+
+        elif case == 'equivalent-signals':
+            page.evaluate("""()=>{
+              __phase='equivalent-signals';__begin('A');__register('A');
+              window.__equivalentUpdates=0;window.__equivalentRejected=0;
+              const timer=setInterval(()=>{
+                const keywords=__equivalentUpdates%2
+                  ?{control_mode:['regular','regular'],category:['A'],route_name:'A'}
+                  :{category:'A',route_name:['A'],control_mode:'regular'};
+                if(adRuntime.setSignals(__pages.A,{keywords,signalsReady:true})!==true)__equivalentRejected++;
+                if(++__equivalentUpdates===100)clearInterval(timer);
+              },50);
+            }""")
+            advance(page, 5000)
+            require(result, '100 fresh normalized-equivalent objects are accepted',
+                    page.evaluate('__equivalentUpdates===100&&__equivalentRejected===0'))
+            dispatches = page.evaluate('__dispatch')
+            require(result, 'equivalent updates never delay or duplicate the initial native request', len(dispatches) == 1)
+            initial_at = dispatches[0]['at']
+            advance(page, max(0, initial_at + 31000 - page.evaluate('Date.now()')))
+            require(result, 'equivalent React-style signal objects preserve the first refresh deadline',
+                    len(page.evaluate('__dispatch')) == 2)
+            advance(page, max(0, initial_at + 61000 - page.evaluate('Date.now()')))
+            dispatches = page.evaluate('__dispatch')
+            require(result, 'equivalent objects preserve the second natural refresh deadline', len(dispatches) == 3)
+            require(result, 'native refresh counters remain initial0 then1 then2',
+                    [slot['values'].get('refresh_count') for row in dispatches for slot in row['slots']] == [['0'], ['1'], ['2']])
+            require(result, 'all three real GAM requests carry the same complete current context',
+                    len(result['gamWire']) == 3 and all(item.get('route_name') == ['A']
+                        and item.get('category') == ['A'] and item.get('control_mode') == ['regular']
+                        for item in fields(result['gamWire'])))
+            result['equivalentUpdates'] = 100
 
         elif case == 'refresh-pause-resume':
             page.evaluate("__phase='promo';__begin('A',true,'promo');__register('A')")

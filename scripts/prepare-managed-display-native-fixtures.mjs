@@ -20,14 +20,14 @@ export function managedDisplayNativeInput(){
   return {
     core:{generatorProfileId:'ad-runtime-3.34.0'},options:{enablePrebid:false},
     managedDisplay:{schemaVersion:1,protocol:'managed-display-v1',runtimeVersion:'3.34.0',
-      siteId:'managed-native-qa',gamPath:'/12345/managed-pilot/',cmpTimeoutMs:1000,
+      siteId:'managed-native-qa',gamPath:'/12345/managed-pilot/',cmpTimeoutMs:5000,
       keywordGate:{enabled:true,key:'control_mode',values:['promo'],pauseRefresh:true},
       units:[
-        {id:'P1',type:'ATF',sizes:[[728,90],[300,250]],
+        {id:'P1',type:'ATF',cmpTimeoutMs:1000,sizes:[[728,90],[300,250]],
           sizeMap:[{viewport:[1024,0],sizes:[[728,90]]},{viewport:[0,0],sizes:[[300,250]]}],
           refresh:refresh(),
           lazy:{enabled:false,fetchMarginPx:100,renderMarginPx:0}},
-        {id:'P2',type:'BTF',sizes:[[300,250]],sizeMap:[{viewport:[0,0],sizes:[[300,250]]}],
+        {id:'P2',type:'BTF',cmpTimeoutMs:5000,sizes:[[300,250]],sizeMap:[{viewport:[0,0],sizes:[[300,250]]}],
           refresh:refresh(),
           lazy:{enabled:true,fetchMarginPx:100,renderMarginPx:0}}
       ]}
