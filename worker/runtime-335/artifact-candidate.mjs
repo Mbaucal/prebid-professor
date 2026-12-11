@@ -118,12 +118,7 @@ ${htmlUnits}
   const csv = (v) => `"${String(v).replace(/"/g, '""')}"`;
   files['div-export.csv'] = text.encode(['ad_unit,type,html', ...units.map((u) => [u.id, u.type,
     `<div id="${escapeHtml(u.id)}" class="wrapperAd${u.type === 'BTF' ? ' lazyAd' : ''}"></div>`].map(csv).join(','))].join('\n') + '\n');
-  
-  
-  
-  
-  
-  if(input.dynamicFloors.enabled)
+
   const manifest = {
     schemaVersion: 1, kind: 'builtin-runtime-candidate', completeRelease: false,
     siteId: snapshot.site.id, buildTimestamp, configHash: await digest(snapshot),
@@ -133,28 +128,7 @@ ${htmlUnits}
     warnings: [...generated.warnings, 'Package creation, staging and publication are separate explicit actions.'],
     files: {},
   };
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+
   files['README.txt']=text.encode(managedFullReadme(input,prebidPin,pin));
   const integrationUnits=input.managedDisplay.units.map(unit=>({id:unit.id}));
   Object.assign(files,buildIntegrationKit({format:input.integrationKitFormat,units:integrationUnits,siteName:snapshot.site.name,...(prebidPin?{prebidUrl:'../../prebid.js',prebidVersion:prebidPin.version}:{})}));
