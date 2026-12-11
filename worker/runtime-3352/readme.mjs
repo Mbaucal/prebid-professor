@@ -1,0 +1,3 @@
+export * from '../runtime-3351/readme.mjs';
+import {managedFullReadme as parentReadme} from '../runtime-3351/readme.mjs';
+export function managedFullReadme(input,prebid,pin){return parentReadme(input,prebid,pin).replace('Ad runtime 3.35.1','Ad runtime 3.35.2')+'\n3.35.2 native submission ownership\nA submitted attempt remains owned until its exact GPT slotRequested event or explicit cancellation/failure. Waiting for GPT’s own CMP consumer cannot create repeated initial or refresh attempts. Changed signals retire an accepted but unacknowledged native instance before a replacement can serve.\n';}
