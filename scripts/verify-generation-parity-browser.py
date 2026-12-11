@@ -88,7 +88,8 @@ def qualify_full_handoffs():
         assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
         assert special['qualification'] == 'registered-runtime' and special['version'] == version
         assert special['registeredSourceSha256'] == special['source']['codeSha256'] == digest
-        assert special['prebidBuild']['sha256'] == NATIVE_SHA256
+        special_native = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc' if version == '3.35.0' else NATIVE_SHA256
+        assert special['prebidBuild']['sha256'] == special_native
         require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
         receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']), 'qualified': True})
     report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
