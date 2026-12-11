@@ -112,7 +112,7 @@ with sync_playwright() as p:
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
   queued_ack_proof=None
-  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
    page.get_by_label('Render only the first configured position',exact=True).check()
    page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')

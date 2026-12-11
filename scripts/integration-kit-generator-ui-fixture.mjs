@@ -7,8 +7,10 @@ import {buildIntegrationKit as buildV2} from '../shared/integration-kit-v2/build
 
 const old=process.argv.includes('--old'),documentOnly=process.argv.includes('--document-only');
 if(old&&documentOnly)throw Error('Choose a legacy or document-only fixture.');
+const versionIndex=process.argv.indexOf('--version'),documentVersion=versionIndex<0?'3.35.4':process.argv[versionIndex+1];
+if(versionIndex!==process.argv.lastIndexOf('--version')||versionIndex>=0&&!documentOnly||!['3.35.3','3.35.4'].includes(documentVersion))throw Error('Use a document-only --version 3.35.3 or 3.35.4.');
 const origin='https://integration-generator.fixture.invalid',base='/fixture/releases';
-const version=old?'3.33.0':documentOnly?'3.35.3':'3.34.0';
+const version=old?'3.33.0':documentOnly?documentVersion:'3.34.0';
 const runtime={schemaVersion:1,runtimeId:'ad-runtime-'+version,runtimeVersion:version,runtimeSha256:'a'.repeat(64),configSchemaVersion:1,capabilities:['config-preview','gam-request-reporting']};
 const releases=[],packages=new Map(),posts=[];
 const encode=value=>new TextEncoder().encode(typeof value==='string'?value:JSON.stringify(value));
@@ -33,7 +35,7 @@ function generate(body){
 }
 const state=()=>({site:{id:'test-site',name:'Synthetic UI publisher'},runtime,enablePrebid:false,revision:'fixture-revision',channelRevision:'fixture-channel',ready:true,error:null,nextStep:null,testOnly:true,releases,earlierReleases:[]});
 const bundle=await build({stdin:{contents:`import{createRoot}from'react-dom/client';import SitePackagesPanel from'./src/components/SitePackagesPanel';import'./src/dashboard-styles';createRoot(document.getElementById('root')).render(<main style={{maxWidth:1100,margin:'0 auto'}}><SitePackagesPanel publisherId="test-site" endpoint="${base}"/></main>);`,loader:'tsx',resolveDir:process.cwd()},bundle:true,write:false,outdir:'.generated/integration-kit-generator-ui/fixture',jsx:'automatic',format:'iife',minify:true,define:{'process.env.NODE_ENV':'"production"'}});
-console.log(JSON.stringify({ready:true,origin,base,old,scope:'Actual production-minified Generate component; explicitly synthetic API responses and package bytes. No real publisher, ads or external requests.'}));
+console.log(JSON.stringify({ready:true,origin,base,old,documentOnly,runtimeVersion:version,scope:'Actual production-minified Generate component; explicitly synthetic API responses and package bytes. No real publisher, ads or external requests.'}));
 for await(const line of createInterface({input:process.stdin})){
  try{
   const input=JSON.parse(line);let response;
