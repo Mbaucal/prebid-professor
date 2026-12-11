@@ -21,7 +21,7 @@ CASES=['html-early-signals','html-partial-inventory','hidden-tab-dwell','react-a
  'react-ssr-hydration','react-transition','native-late-response','initial-sra',
  'gpt-auto-refresh-owner','eu-tcf','missing-cmp','business-pending-observable','lazy-fetch-margin']
 CASES+=['sra-31-boundary','page-correlator','cmp-timeout-resume','promo-refresh-pause','foreign-enabled',
- 'native-filled-viewability','native-filled-late-response']
+ 'native-filled-viewability','native-filled-late-response','react-activity-filled']
 HIGH=['html-early-signals','html-partial-inventory','hidden-tab-dwell','react-activity']
 
 SETUP=r'''(()=>{
@@ -118,7 +118,7 @@ def run_case(browser,case,program,folder,manifest,mode):
     gpt={entry['url']:(ROOT/'vendor/gpt/m202611120201'/entry['file']).read_bytes()for entry in manifest['gpt']['files']}
     for entry in manifest['gpt']['files']:assert hashlib.sha256(gpt[entry['url']]).hexdigest()==entry['sha256']
     variant='lazy-'+program if case=='lazy-fetch-margin' else 'boundary-'+program if case=='sra-31-boundary'else'viewable-'+program if case.startswith('native-filled-')else program
-    filled=case.startswith('native-filled-')
+    filled=case.startswith('native-filled-')or case=='react-activity-filled'
     def gam_fulfill(r,slot_ids):
         if filled:r.fulfill(status=200,content_type='text/plain; charset=utf-8',body=filled_response(slot_ids),headers={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Credentials':'true'})
         else:r.fulfill(status=204,body='')
@@ -152,7 +152,7 @@ def run_case(browser,case,program,folder,manifest,mode):
         else:result['blocked'].append(url);r.abort()
     context.route('**/*',route)
     cmp='missing'if case=='missing-cmp'else'eu'if case=='eu-tcf'else'pending'if case=='cmp-timeout-resume'else'outside'
-    page.add_init_script('window.__ADV_FOREIGN_ENABLED='+json.dumps(case=='foreign-enabled')+';window.__ADV_CMP_MODE='+json.dumps(cmp)+';window.__ADV_TC_STRING='+json.dumps(tc_string())+';window.__ADV_OPTIONS='+json.dumps({'activity':case=='react-activity','hydrate':case=='react-ssr-hydration','ready':case!='business-pending-observable'})+';')
+    page.add_init_script('window.__ADV_FOREIGN_ENABLED='+json.dumps(case=='foreign-enabled')+';window.__ADV_CMP_MODE='+json.dumps(cmp)+';window.__ADV_TC_STRING='+json.dumps(tc_string())+';window.__ADV_OPTIONS='+json.dumps({'activity':case in ['react-activity','react-activity-filled'],'hydrate':case=='react-ssr-hydration','ready':case!='business-pending-observable'})+';')
     page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
     try:
         page.goto(ORIGIN+document_path,wait_until='domcontentloaded')
@@ -181,6 +181,9 @@ def run_case(browser,case,program,folder,manifest,mode):
                 check(result,'A to B to A obtains three clean requests',initial==1 and after_b==2 and len(result['wire'])==3)
                 check(result,'only the active slot owns a DOM ID',page.evaluate('document.querySelectorAll("[id=P1]").length')==1)
                 check(result,'no generated adapter or hydration errors',not page.evaluate('__adv.errors'))
+                if filled:
+                    events=page.evaluate('__stats().events')
+                    check(result,'each mounted React route obtains a real nonempty native render and viewability',len({row['serial']for row in events if row['type']=='slotRenderEnded'and row['empty']is False})==3 and len({row['serial']for row in events if row['type']=='impressionViewable'})==3)
                 page.evaluate('__adv.unmount()');advance(page,1000)
                 check(result,'React unmount leaves no live GPT slots',not page.evaluate('__stats().slots'))
                 check(result,'React unmount releases page, positions and observers',page.evaluate('(()=>{const r=adRuntime.inspect().resources;return r.activePages===0&&r.activeSlots===0&&r.observedElements===0;})()'))
