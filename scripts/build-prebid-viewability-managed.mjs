@@ -124,7 +124,7 @@ try {
       await writeFile(resolve(folder,`renderer-${renderer}.js`),source,{flag:'wx'});
     }
     const manifest={schemaVersion:1,kind:variant.audit?'ad-prebid-audit-fixture':'ad-prebid-build-candidate',
-      protocol:'ad-viewability-2',variant:'ad-viewability-managed-2',capabilities:['retire-slots','bfcache-suspend-resume'],prebidVersion:pin.version,sourceRepository:'https://github.com/prebid/Prebid.js',
+      protocol:'ad-viewability-2',variant:'ad-viewability-managed-2',capabilities:['retire-slots','bfcache-resume'],prebidVersion:pin.version,sourceRepository:'https://github.com/prebid/Prebid.js',
       sourceCommit:pin.commit,upstreamLockSha256:pin.lockSha256,integrationSourceCommit,canonicalSources,
       modules:variant.modules,moduleSelection:{kind:'explicit-complete-profile',inputSha256:sha(moduleInput)},
       moduleContentSha256:sha(moduleSource),lifecycleSourceSha256:sha(AD_VIEWABILITY_LIFECYCLE_SOURCE),contextualModuleSha256,
