@@ -6,7 +6,7 @@ import {expectedIntegrationKitFiles as v2} from '../../shared/integration-kit-v2
 
 const pin = version => ({runtimeId: `ad-runtime-${version}`, runtimeVersion: version});
 test('only exact integration identities select a profile', () => {
-  for (const version of ['3.34.0', '3.34.1', '3.35.0', '3.35.1', '3.35.2']) assert.equal(integrationRuntimeProfile(pin(version)).version, version);
+  for (const version of ['3.34.0', '3.34.1', '3.35.0', '3.35.1', '3.35.2', '3.35.3']) assert.equal(integrationRuntimeProfile(pin(version)).version, version);
   for (const value of [null, {}, pin('3.36.0'), {runtimeId: 'ad-runtime-3.34.0', runtimeVersion: '3.35.0'}, {capabilities: ['managed-display']}]) assert.equal(integrationRuntimeProfile(value), null);
 });
 test('mutable storage inventory matches both frozen kit builders for every format', () => {
@@ -22,7 +22,7 @@ test('mutable storage inventory matches both frozen kit builders for every forma
   }
 });
 test('full managed demand has exact GAM and Prebid inventories without widening legacy limits', () => {
-  for (const version of ['3.35.0','3.35.1','3.35.2']) for (const format of ['html', 'react', 'both']) {
+  for (const version of ['3.35.0','3.35.1','3.35.2','3.35.3']) for (const format of ['html', 'react', 'both']) {
     const gam = managedPackageInventory(pin(version), format);
     const pb = managedPackageInventory(pin(version), format, {prebidEnabled: true});
     assert(gam.includes('deals-plan.json')); assert(!gam.includes('prebid.js'));
