@@ -74,7 +74,7 @@ await put('ssr-markup.html',serverRender.render());
 const compilerRoot=resolve(dirname(compilerPath),'../..');let descriptor=null,sourceComponents=[];
 try{({descriptor,sourceComponents}=await import(pathToFileURL(resolve(compilerRoot,`.generated/runtime-${suffix}-manifest.mjs`))));}catch{}
 let qualification='unregistered-candidate',sourceCommit=null;
-const history=JSON.parse(await readFile(resolve(root,'worker/runtime/runtime-releases.json'),'utf8'));
+const history=JSON.parse(await readFile(resolve(compilerRoot,'worker/runtime/runtime-releases.json'),'utf8'));
 const row=history.find(row=>row.id===descriptor?.id&&row.version===version&&row.codeSha256===descriptor?.codeSha256);
 const compilerSha256=sha(await readFile(compilerPath)),kitSha256=sha(await readFile(kitPath));
 const kitComponent=sourceComponents.find(component=>component.path===`shared/integration-kit${version==='3.34.1'?'-v2':''}/build.mjs`);
