@@ -407,10 +407,11 @@ export function createAdViewabilityEngine(deps) {
     return sameConsent(cycle.consent) && equalTuple(bid, candidate.record.identity) && drainProof(row, candidate.proof) && liveProof(row, candidate.proof);
   }
   function viewed(event) {
-    if (!owner || stopped || suspended) return;
+    if (!owner || stopped) return;
     const slot = eventSlot(event, viewedEvents), row = slot && bySlot.get(slot), cycle = row && row.cycle;
     if (!row || !cycle || row.blocked || cycle.viewed || !currentSlot(slot)) return;
     cycle.viewed = true; // Natural GPT viewability is consumed even for direct/AdX/denied demand.
+    if (suspended) { clearCandidate(cycle); log('viewed-while-suspended', row); return; }
     const candidate = cycle.candidate;
     if (!cycle.rendered || cycle.empty || cycle.backfill !== false || !candidate) { clearCandidate(cycle); return; }
     const bid = weakValue(candidate.record.bid);
