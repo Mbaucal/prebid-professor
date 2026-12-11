@@ -97,5 +97,5 @@ for (const position of ['P1','m.box_1','__proto__']) test(`two-account package p
  assert(source.includes('__AD_BIDDER_ACCOUNTS'));
  assert(source.includes('request: _adBidderRules.request'));
  assert.deepEqual(snapshot,before);
- for(const old of runtimeCatalog.filter(r=>!r.capabilities.includes('bidder-accounts')))assert.throws(()=>previewInput(snapshot,old,TS),error=>old.id==='ad-runtime-3.34.0'?error.message==='Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.':error.message.includes(`cannot apply bidder accounts (adf_ag). Select ${scriptVersionText(['bidder-accounts'])} in Script setup and save.`));
+ for(const old of runtimeCatalog.filter(r=>!r.capabilities.includes('bidder-accounts')))assert.throws(()=>previewInput(snapshot,old,TS),error=>['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(old.id)?error.message===`Managed display ${old.version} supports GAM/AdX only. Turn Prebid off explicitly before generating.`:error.message.includes(`cannot apply bidder accounts (adf_ag). Select ${scriptVersionText(['bidder-accounts'])} in Script setup and save.`));
 });

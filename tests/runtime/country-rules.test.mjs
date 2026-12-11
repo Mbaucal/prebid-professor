@@ -17,7 +17,7 @@ test('country rules normalize reserved ISO values, retain page rules and never n
  for(const value of ['ZZ','Serbia','RS,DE']){rule.conditionalMappings[0].conditions[0].value=value;s.rules[1].rule_json=JSON.stringify(rule);assert.throws(()=>previewInput(s,descriptor,stamp),/two-letter/);}
 });
 test('old versions cannot silently ignore active country/fallback rules; disabled rules remain harmless',()=>{
- const s=countryRulesFixture();for(const old of runtimeCatalog.filter(d=>!d.capabilities.includes('country-rules')))assert.throws(()=>catalogInput(s,old,stamp),old.id==='ad-runtime-3.34.0'?{message:'Managed display 3.34.0 does not support active conditional or country size-map rules.'}:/Country.*3.19.0/);
+ const s=countryRulesFixture();for(const old of runtimeCatalog.filter(d=>!d.capabilities.includes('country-rules')))assert.throws(()=>catalogInput(s,old,stamp),['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(old.id)?{message:`Managed display ${old.version} does not support active conditional or country size-map rules.`}:/Country.*3.19.0/);
  const old=runtimeCatalog.find(d=>d.version==='3.18.0');s.rules=s.rules.map(r=>{const rule=JSON.parse(r.rule_json);rule.conditionalMappings?.forEach(m=>m.enabled=false);return {...r,rule_json:JSON.stringify(rule)};});
  assert.doesNotThrow(()=>catalogInput(s,old,stamp));
  s.rules.push({rule_key:'__INTERSTITIAL__',rule_json:JSON.stringify({conditionalMappings:[onlySerbia()]})});assert.throws(()=>catalogInput(s,old,stamp),/3.19.0/);
