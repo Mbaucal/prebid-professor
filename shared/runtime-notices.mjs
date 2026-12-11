@@ -5,6 +5,13 @@
 // saved pins and generated packages are unchanged. Match by version and
 // source checksum so a notice never moves to another build.
 export const runtimeNotices = Object.freeze([Object.freeze({
+  version: '3.35.0',
+  runtimeSha256: 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c',
+  optionSuffix: ' · Earlier full React',
+  warning: 'With a matching promo rule and refresh allowed, completed Prebid bypass operations can remain in memory. Cancellation during an asynchronous readiness wait can leave the slot pending. Choose the corrected full managed version for new integrations.',
+  alternative: Object.freeze({version: '3.35.1', offers: 'the same full engine with completed and cancelled operations retired correctly'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
   version: '3.34.0',
   runtimeSha256: 'e8715975f39106d2877826c6c53e3a0bd9df0364fb2a3a2157777d836f921edd',
   optionSuffix: ' · Earlier React pilot',
