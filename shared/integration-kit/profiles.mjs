@@ -1,4 +1,5 @@
 /** Mutable application policy. Frozen generators keep their own immutable kit builders. */
+import {validateAdUnitCode} from '../gam/ad-unit-code.mjs';
 const profiles = Object.freeze([
   Object.freeze({id: 'ad-runtime-3.34.0', version: '3.34.0', kitVersion: 1, demand: 'gam'}),
   Object.freeze({id: 'ad-runtime-3.34.1', version: '3.34.1', kitVersion: 2, demand: 'gam'}),
@@ -18,6 +19,18 @@ export function integrationRuntimeProfile(pin) {
   return profiles.find(profile => profile.id === pin?.runtimeId && profile.version === pin?.runtimeVersion) ?? null;
 }
 export function isManagedIntegrationRuntime(pin) { return integrationRuntimeProfile(pin) !== null; }
+/** Empty display handoffs need the exact saved document-owned format inventory. */
+export function hasManagedDocumentOnlyInventory(config, profile) {
+  if (profile?.demand !== 'full') return false;
+  const rows=config?.managedDisplay?.documentUnits,expected=[],code=config?.adPosition?.code;
+  if (!Array.isArray(rows) || !rows.length) return false;
+  if (code !== undefined && code !== null) {
+    if (validateAdUnitCode(code).length || config.options?.takeOver?.enabled !== true || config.options.takeOver.adUnitCode !== code) return false;
+    expected.push({id:code,format:'takeover'});
+  }
+  if (config.options?.takeOver?.enabled === true) expected.push({id:'Interstitial',format:'interstitial-fallback'});
+  return expected.length > 0 && new Set(expected.map(row=>row.id)).size === expected.length && JSON.stringify(rows) === JSON.stringify(expected);
+}
 export function expectedIntegrationKitFiles(value) {
   const format = normalizeIntegrationKitFormat(value);
   return ['integration/README.txt', 'integration/manifest.json',

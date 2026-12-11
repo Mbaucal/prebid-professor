@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory} from '../../shared/integration-kit/profiles.mjs';
+import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../../shared/integration-kit/profiles.mjs';
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={}) {
  const main=siteId!==null;
@@ -40,7 +40,7 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
   const kit=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['integration/manifest.json'][0]));
   if(kit.schemaVersion!==1||kit.protocol!=='managed-display-v1'||kit.format!==descriptor.integrationKitFormat||JSON.stringify(kit.files)!==JSON.stringify(integrationFiles.filter(name=>name!=='integration/manifest.json')))throw Error('Managed integration inventory differs.');
   const ids=config.managedDisplay?.units?.map(unit=>unit.id);
-  if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||JSON.stringify(kit.positions)!==JSON.stringify(ids))throw Error('Managed integration positions differ.');
+  if(!Array.isArray(ids)||(!ids.length&&!hasManagedDocumentOnlyInventory(config,integrationRuntimeProfile(descriptor.runtime)))||!ids.every(id=>typeof id==='string')||new Set(ids).size!==ids.length||JSON.stringify(kit.positions)!==JSON.stringify(ids))throw Error('Managed integration positions differ.');
   if(manifest.prebidBuild){const pb=descriptor.files.find(entry=>entry.name==='prebid.js');if(pb?.sha256!==manifest.prebidBuild.sha256||pb?.byteSize!==manifest.prebidBuild.byteSize)throw Error('Managed Prebid checksum differs.');}
   if(!main&&(manifest.kind!=='builtin-runtime-candidate'||manifest.completeRelease!==false))throw Error('Managed candidate identity differs.');
  }

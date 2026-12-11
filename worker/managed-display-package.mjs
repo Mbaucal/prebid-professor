@@ -1,22 +1,9 @@
 import {runtimeReleaseHistory} from './runtime/runtime-release-history.mjs';
 import {assertPinnedRuntime,validateRuntimeDescriptor} from './runtime/version-pin.mjs';
-import {expectedIntegrationKitFiles,INTEGRATION_KIT_FORMATS,integrationRuntimeProfile,managedPackageInventory} from '../shared/integration-kit/profiles.mjs';
-import {validateAdUnitCode} from '../shared/gam/ad-unit-code.mjs';
+import {expectedIntegrationKitFiles,INTEGRATION_KIT_FORMATS,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../shared/integration-kit/profiles.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const check=(ok,message)=>{if(!ok)throw new Error(message);};
-
-function documentOnlyInventory(config,profile){
-  if(profile.demand!=='full')return false;
-  const rows=config.managedDisplay?.documentUnits,expected=[],code=config.adPosition?.code;
-  if(!Array.isArray(rows)||!rows.length)return false;
-  if(code!==undefined&&code!==null){
-    if(validateAdUnitCode(code).length||config.options?.takeOver?.enabled!==true||config.options.takeOver.adUnitCode!==code)return false;
-    expected.push({id:code,format:'takeover'});
-  }
-  if(config.options?.takeOver?.enabled===true)expected.push({id:'Interstitial',format:'interstitial-fallback'});
-  return expected.length>0&&new Set(expected.map(row=>row.id)).size===expected.length&&same(rows,expected);
-}
 
 /** Mutable storage/deployment policy: no generated-module dependency or browser upload authority. */
 export function assertManagedPackagePin(runtime) {
@@ -63,7 +50,7 @@ export function assertManagedIntegrationMetadata(config,kit,manifest) {
   check(config.integrationKitFormat===manifest.integrationKitFormat,'Managed integration formats differ.');
   const ids=config.managedDisplay?.units?.map(unit=>unit.id);
   check(kit.schemaVersion===1&&kit.protocol==='managed-display-v1'&&kit.format===manifest.integrationKitFormat
-    &&Array.isArray(ids)&&(ids.length>0||documentOnlyInventory(config,profile))&&ids.every(id=>typeof id==='string')&&new Set(ids).size===ids.length
+    &&Array.isArray(ids)&&(ids.length>0||hasManagedDocumentOnlyInventory(config,profile))&&ids.every(id=>typeof id==='string')&&new Set(ids).size===ids.length
     &&same(kit.positions,ids)&&same(kit.files,names.filter(name=>name!=='integration/manifest.json')),
   'Managed integration kit metadata differs from its configured runtime.');
 }

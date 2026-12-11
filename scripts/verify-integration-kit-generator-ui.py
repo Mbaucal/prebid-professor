@@ -23,8 +23,9 @@ with sync_playwright() as pw:
         launch['executable_path'] = os.environ['CHROMIUM_PATH']
     browser = pw.chromium.launch(**launch)
     for width in [1440, 390]:
-        for old in [False, True]:
-            proc = subprocess.Popen(['node', 'scripts/integration-kit-generator-ui-fixture.mjs'] + (['--old'] if old else []), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        for old,document_only in [(False,False),(True,False),(False,True)]:
+            scenario='document-only' if document_only else str(old)
+            proc = subprocess.Popen(['node', 'scripts/integration-kit-generator-ui-fixture.mjs'] + (['--old'] if old else ['--document-only'] if document_only else []), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
             fixture = json.loads(proc.stdout.readline())
             origin, base = fixture['origin'], fixture['base']
             page = browser.new_page(viewport={'width': width, 'height': 1000}, accept_downloads=True)
@@ -61,7 +62,7 @@ with sync_playwright() as pw:
 
             def screenshot(label):
                 check(f'{width} {old} {label}: no horizontal overflow', page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'))
-                page.screenshot(path=str(OUT / f'{label}-{width}-{old}.png'), full_page=True)
+                page.screenshot(path=str(OUT / f'{label}-{width}-{scenario}.png'), full_page=True)
 
             page.route('**/*', intercept)
             try:
@@ -105,12 +106,15 @@ with sync_playwright() as pw:
                     with page.expect_download() as downloading:
                         page.get_by_role('button', name='Download saved ZIP', exact=True).click()
                     download = downloading.value
-                    path = OUT / f'reopened-react-{width}.zip'; download.save_as(path)
+                    path = OUT / f'reopened-react-{width}-{scenario}.zip'; download.save_as(path)
                     with zipfile.ZipFile(path) as archive:
                         names = archive.namelist()
                         check(f'{width} saved download includes React source', 'integration/react/AdRuntime.tsx' in names)
                         check(f'{width} saved download excludes unselected HTML example', 'integration/html/index.html' not in names)
                         check(f'{width} reopening preserves selected package format', json.loads(archive.read('integration/manifest.json'))['format'] == 'react')
+                        if document_only:
+                            check(f'{width} document-only download has no fabricated React display position', json.loads(archive.read('integration/manifest.json'))['positions'] == [])
+                            check(f'{width} document-only download preserves normalized document formats', json.loads(archive.read('config.json'))['managedDisplay']['documentUnits'] == [{'id':'Overlay','format':'takeover'},{'id':'Interstitial','format':'interstitial-fallback'}])
                     check(f'{width} generated choice does not mutate publisher settings', state()['settingsChanged'] is False)
                     screenshot('reopened')
             finally:
