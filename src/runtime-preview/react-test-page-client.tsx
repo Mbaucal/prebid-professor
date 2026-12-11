@@ -14,7 +14,7 @@ type RuntimeState={phase?:string;resources?:Record<string,number>;totals?:Record
 type Runtime={protocol:string;inspect():RuntimeState};
 type Targets=Record<string,string[]>;
 type SimSlot={id:string;instance:number;path:string;dead:boolean;element:HTMLElement|null;sizes:unknown[];mapping:{viewport:number[];sizes:unknown[]}[];targeting:Targets;response:Record<string,number>|null;getSlotElementId():string;getAdUnitPath():string;getSizes():unknown[];getTargeting(key:string):string[];getTargetingKeys():string[];setTargeting(key:string,value:unknown):SimSlot;clearTargeting(key?:string):SimSlot;setConfig(value:Record<string,unknown>):SimSlot;getConfig(...keys:string[]):Record<string,unknown>;addService():SimSlot;defineSizeMapping(value:SimSlot['mapping']):SimSlot;getResponseInformation():Record<string,number>|null};
-type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string;requestedAtMs?:number;requestedSlots:number};
+type RequestRow={sequence:number;atMs:number;correlator:number;slots:{id:string;instance:number;targeting:Targets}[];response:string;requestedAtMs?:number;requestedSlots:number;canceledSlots:number};
 type PreviewWindow=Window&typeof globalThis&{adRuntime?:Runtime;googletag?:Record<string,unknown>;pbjs?:Record<string,unknown>;__tcfapi?:unknown;__REACT_PACKAGE_PREVIEW_REPORT?:()=>unknown};
 const win=window as PreviewWindow;
 const model=JSON.parse(document.querySelector('[data-react-test-model]')!.textContent!) as PreviewModel;
@@ -22,7 +22,7 @@ const simulation=model.deliveryMode==='simulation';
 const hydrationPath=new URL(location.href).searchParams.get('hydrate')==='1';
 const cap=<T,>(values:T[],item:T,max=100)=>{values.push(item);if(values.length>max)values.splice(0,values.length-max);};
 const requests:RequestRow[]=[],events:{atMs:number;type:string;detail:string}[]=[],integrationErrors:string[]=[];
-const requestStats={calls:0,slots:0,requestEvents:0,staleRequestEvents:0,firstMarkers:0};
+const requestStats={calls:0,slots:0,requestEvents:0,canceledRequestSlots:0,firstMarkers:0};
 let responseMode:'filled'|'empty'='filled',responseDelay=80,gptRequestDelay=0;
 type SimBid=Record<string,unknown>&{adUnitCode:string;auctionId:string;adId:string;cpm:number;bidderCode:string;responseTimestamp:number;width:number;height:number};
 type AuctionRow={auctionId:string;codes:string[];startedAtMs:number;delayMs:number;mode:string;completed:boolean;completedAtMs?:number;bidAdIds?:string[]};
@@ -44,6 +44,9 @@ function changeTarget(target:Targets,key:string,value:unknown){if(value===null||
 function applyConfig(target:Targets,value:unknown){if(value===null){Object.keys(target).forEach(key=>delete target[key]);return;}if(value&&typeof value==='object')for(const[key,item]of Object.entries(value))changeTarget(target,key,item);}
 function installSyntheticGpt(){
  const pageTargets:Targets={},slots:SimSlot[]=[],listeners=new Map<string,Set<(e:Record<string,unknown>)=>void>>(),config:Record<string,unknown>={disableInitialLoad:false};
+ type PendingRequest={row:RequestRow;timer:ReturnType<typeof setTimeout>|null;active:boolean};
+ const pendingBySlot=new Map<SimSlot,Set<PendingRequest>>();
+ function finishPending(slot:SimSlot,pending:PendingRequest,cancel:boolean){if(!pending.active)return false;pending.active=false;if(cancel&&pending.timer!==null)clearTimeout(pending.timer);pending.timer=null;const owned=pendingBySlot.get(slot);owned?.delete(pending);if(!owned?.size)pendingBySlot.delete(slot);return true;}
  let serial=0,correlator=1000;
  const emit=(name:string,value:Record<string,unknown>)=>{for(const listener of listeners.get(name)||[])listener(value);};
  const service={
@@ -56,18 +59,20 @@ function installSyntheticGpt(){
   collapseEmptyDivs(value:boolean){config.collapseEmptyDivs=value;return service;},setCentering(value:boolean){config.centering=value;return service;},setPrivacySettings(value:Record<string,unknown>){config.privacySettings=value;return service;},setPublisherProvidedId(){event('synthetic-ppid','Publisher ID method was called; its value is not recorded.');return service;},
   refresh(selected:SimSlot[]=slots.slice(),options:{changeCorrelator?:boolean}={}){
    if(options.changeCorrelator!==false)correlator++;
-   const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,requestDelay=gptRequestDelay,row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting for synthetic SDK request',requestedSlots:0};
+   const active=selected.filter(slot=>!slot.dead),empty=responseMode==='empty',delay=responseDelay,requestDelay=gptRequestDelay,viewport={width:innerWidth,height:innerHeight},row:RequestRow={sequence:requests.length?requests[requests.length-1].sequence+1:1,atMs:now(),correlator,slots:active.map(slot=>({id:slot.id,instance:slot.instance,targeting:structuredClone({...pageTargets,...slot.targeting})})),response:'Waiting for synthetic SDK request',requestedSlots:0,canceledSlots:0};
    requestStats.calls++;requestStats.slots+=active.length;requestStats.firstMarkers+=row.slots.filter(slot=>slot.targeting.aq_page_request?.includes('first')).length;
    cap(requests,row);event('simulated-request',active.map(slot=>slot.id+'#'+slot.instance).join(', '));
    for(const slot of active){
-    setTimeout(()=>{
-     row.requestedAtMs??=now();row.requestedSlots++;requestStats.requestEvents++;if(slot.dead)requestStats.staleRequestEvents++;
-     event(slot.dead?'stale-request-event':'simulated-request-event',slot.id+'#'+slot.instance);emit('slotRequested',{slot});
+    const mapping=slot.mapping.slice().sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1]).find(value=>viewport.width>=value.viewport[0]&&viewport.height>=value.viewport[1]);
+    const size=(mapping?.sizes||slot.sizes).find(value=>Array.isArray(value)&&value.length===2) as number[]|undefined;
+    const pending:PendingRequest={row,timer:null,active:true};if(!pendingBySlot.has(slot))pendingBySlot.set(slot,new Set());pendingBySlot.get(slot)!.add(pending);
+    pending.timer=setTimeout(()=>{
+     if(!finishPending(slot,pending,false))return;
+     row.requestedAtMs??=now();row.requestedSlots++;requestStats.requestEvents++;
+     event('simulated-request-event',slot.id+'#'+slot.instance);emit('slotRequested',{slot});
      row.response='Waiting for synthetic response';
      setTimeout(()=>{
      const connected=!slot.dead&&slot.element?.isConnected&&document.getElementById(slot.id)===slot.element;
-     const mapping=slot.mapping.slice().sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1]).find(value=>innerWidth>=value.viewport[0]&&innerHeight>=value.viewport[1]);
-     const size=(mapping?.sizes||slot.sizes).find(value=>Array.isArray(value)&&value.length===2) as number[]|undefined;
      slot.response=empty?null:{advertiserId:900001,campaignId:900002,lineItemId:900003,creativeId:900004};
      if(connected&&!empty&&size){
       const creative=document.createElement('div');creative.dataset.simulatedCreative='';creative.setAttribute('role','img');creative.setAttribute('aria-label','Simulated creative for '+slot.id);creative.style.cssText=`box-sizing:border-box;width:${size[0]}px;max-width:100%;height:${size[1]}px;display:grid;place-content:center;border:2px solid #08795f;background:#e3f5ef;color:#16493f;text-align:center;font:15px/1.4 system-ui;`;
@@ -104,9 +109,9 @@ function installSyntheticGpt(){
     addService:()=>slot,defineSizeMapping(value){slot.mapping=value;return slot;},getResponseInformation:()=>slot.response};
    slots.push(slot);return slot;
   },
-  destroySlots(selected:SimSlot[]=slots.slice()){for(const slot of selected){slot.dead=true;slot.element?.querySelector('[data-simulated-creative]')?.remove();const at=slots.indexOf(slot);if(at>=0)slots.splice(at,1);event('simulated-destroy',slot.id+'#'+slot.instance);}return true;},
+  destroySlots(selected:SimSlot[]=slots.slice()){for(const slot of selected){slot.dead=true;for(const pending of Array.from(pendingBySlot.get(slot)||[]))if(finishPending(slot,pending,true)){pending.row.canceledSlots++;pending.row.response='Canceled before synthetic SDK request';requestStats.canceledRequestSlots++;event('simulated-queued-request-canceled',slot.id+'#'+slot.instance);}slot.element?.querySelector('[data-simulated-creative]')?.remove();const at=slots.indexOf(slot);if(at>=0)slots.splice(at,1);event('simulated-destroy',slot.id+'#'+slot.instance);}return true;},
  };
- win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),requestDelayMs:gptRequestDelay,pendingRequestEvents:Math.max(0,requestStats.slots-requestStats.requestEvents),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
+ win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),requestDelayMs:gptRequestDelay,pendingRequestEvents:Math.max(0,requestStats.slots-requestStats.requestEvents-requestStats.canceledRequestSlots),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
 }
 
 /** Synthetic SDK surface exercises saved wrapper lifecycle only. It is not a
@@ -238,8 +243,8 @@ function App(){
   <section className="panel"><h2>Runtime and request observations</h2><div className="metrics"><div><span>Runtime phase</span><strong data-react-phase>{String(snapshot.runtime?.phase||'Not started')}</strong></div><div><span>Live managed positions</span><strong data-react-slots>{snapshot.runtime?.resources?.activeSlots??0}</strong></div><div><span>{simulation?'Synthetic request calls':'Native managed position requests'}</span><strong data-react-requests>{simulation?requestStats.calls:snapshot.runtime?.totals?.requests??0}</strong></div></div>{snapshot.runtime?.stalled===true?<p role="status">A required signal is still missing. Waiting does not grant permission or start ads.</p>:null}<pre data-react-resources>{JSON.stringify({runtime:snapshot.runtime,requestStats:simulation?snapshot.requestStats:undefined,syntheticGpt:sim.current?.snapshot()},null,2)}</pre>
    <h3>Configured positions at {snapshot.viewport.width} × {snapshot.viewport.height}</h3><div className="table-scroll"><table><thead><tr><th>Position</th><th>DOM IDs</th><th>{simulation?'Synthetic GPT slots':'GPT slots'}</th><th>Height / saved minimum</th><th>Sizes at this viewport</th></tr></thead><tbody>{snapshot.positions.map(row=><tr key={row.id}><td>{row.id}</td><td>{row.domCount}</td><td>{row.gptCount}</td><td>{row.renderedHeight??'—'} px / {row.minHeight||'—'}</td><td>{JSON.stringify(row.sizesAtViewport)}</td></tr>)}</tbody></table></div><p className="muted">An unmounted or retained hidden route should own no active IDs. An empty size-map breakpoint disables that position at this viewport. GPT definition and a GAM request are separate steps.</p>
    <h3>Recent request history</h3>
-   {simulation?<p className="muted">Raw refresh calls: {snapshot.requestStats.calls}. Observed synthetic SDK request events: {snapshot.requestStats.requestEvents}. SDK slot acknowledgments still queued: {Math.max(0,snapshot.requestStats.slots-snapshot.requestStats.requestEvents)}.</p>:null}
-   <div className="table-scroll"><table><thead><tr><th>Raw call</th><th>Called at</th><th>SDK acknowledgment</th><th>Correlator</th><th>Positions and targeting at call</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.requestedAtMs===undefined?'Queued':row.requestedAtMs+'ms · '+row.requestedSlots+' slots'}</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
+   {simulation?<p className="muted">Raw refresh calls: {snapshot.requestStats.calls}. Observed synthetic SDK request events: {snapshot.requestStats.requestEvents}. Canceled before SDK request: {snapshot.requestStats.canceledRequestSlots}. SDK slot acknowledgments still queued: {Math.max(0,snapshot.requestStats.slots-snapshot.requestStats.requestEvents-snapshot.requestStats.canceledRequestSlots)}.</p>:null}
+   <div className="table-scroll"><table><thead><tr><th>Raw call</th><th>Called at</th><th>SDK acknowledgment</th><th>Correlator</th><th>Positions and targeting at call</th><th>Response</th></tr></thead><tbody>{snapshot.requests.map(row=><tr key={row.sequence}><td>{row.sequence}</td><td>{row.atMs}ms</td><td>{row.requestedAtMs===undefined?'Queued':row.requestedAtMs+'ms · '+row.requestedSlots+' slots'}{row.canceledSlots?' · '+row.canceledSlots+' canceled':''}</td><td>{row.correlator}</td><td><pre>{JSON.stringify(row.slots,null,2)}</pre></td><td>{row.response}</td></tr>)}</tbody></table></div>
    <p className="muted">{simulation?'Request rows are synthetic refresh-call snapshots, not decoded GAM HTTP requests.':'Real GAM traffic can be inspected in browser Network tools. This page does not claim synthetic records are native wire evidence.'} Reports retain at most 100 rows/events and 30 errors.</p>
    <button onClick={async()=>{const value=JSON.stringify(report(),null,2);try{await navigator.clipboard.writeText(value);setStatus('Report copied');}catch{const field=document.querySelector<HTMLTextAreaElement>('[data-react-copy]')!;field.hidden=false;field.value=value;field.focus();field.select();setStatus('Copy the selected report');}}}>Copy React report</button><textarea hidden readOnly data-react-copy aria-label="Report to copy"/>
   </section>
