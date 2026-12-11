@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {buildIntegrationKit} from '../../shared/integration-kit/build.mjs';
+import {buildIntegrationKit as buildV2} from '../../shared/integration-kit-v2/build.mjs';
 import {reactTestClients} from '../../.generated/react-test-page-clients.mjs';
 import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from '../../worker/site-runtime/react-test-page.mjs';
 import {packageTestModel,renderPackageTestPage,testPageHeaders} from '../../worker/site-runtime/test-page.mjs';
@@ -31,4 +32,10 @@ test('simulation tightens the existing opaque sandbox and never allows network o
  assert.match(reactSimulationCsp,/connect-src 'none'/);assert.match(reactSimulationCsp,/script-src 'unsafe-inline' data: blob:/);assert.doesNotMatch(reactSimulationCsp,/https:|allow-same-origin|allow-top-navigation|unsafe-eval/);
  assert.match(testPageHeaders['content-security-policy'],/connect-src https:/,'Manual HTML/GAM policy remains unchanged');
  const model=packageTestModel(fixture(),'site-a','release');model.releaseId='</script><script>alert(1)</script>';const html=renderReactPackageTestPage(model);assert.doesNotMatch(html,/<script>alert/);assert.match(html,/\\u003c\/script>/);
+});
+test('new managed and full-capability versions use their archived v2 source profile',()=>{
+ for(const version of ['3.34.1','3.35.0']){
+  const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'New saved site'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime={runtimeId:'ad-runtime-'+version,runtimeVersion:version};files['config.json']=encode.encode(JSON.stringify(config));
+  assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
+ }
 });

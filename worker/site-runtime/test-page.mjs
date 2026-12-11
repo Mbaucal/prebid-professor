@@ -2,6 +2,7 @@ import { validateAdUnitCode } from '../../shared/gam/ad-unit-code.mjs';
 import { readPackage } from './releases.mjs';
 import { testPageScript } from '../../.generated/test-page-client.mjs';
 import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from './react-test-page.mjs';
+import {isManagedIntegrationRuntime} from '../../shared/integration-kit/profiles.mjs';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -43,7 +44,7 @@ export function packageTestModel(files, siteId, releaseId) {
   const sticky = [config.options?.sticky?.bottomAdUnitId, config.options?.sticky?.topAdUnitId].filter(Boolean);
   const lazyRules = config.lazyRules || {};
   const lazyFor = unit => ({enabled:unit.type === 'BTF', ...lazyRules.__DEFAULT__, ...lazyRules[unit.type === 'ATF' ? '__ATF__' : '__BTF__'], ...lazyRules[unit.id]});
-  const managedDisplay = ['3.34.0','3.34.1'].some(version=>config.runtime?.runtimeId==='ad-runtime-'+version&&config.runtime?.runtimeVersion===version);
+  const managedDisplay = isManagedIntegrationRuntime(config.runtime);
   const reactPreview=savedReactPreview(files,managedDisplay);
   return {
     siteId, releaseId, runtimeVersion: config.runtime?.runtimeVersion || 'Unknown',

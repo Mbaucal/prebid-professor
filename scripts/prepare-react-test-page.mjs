@@ -5,6 +5,7 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {buildIntegrationKit as v1Kit} from '../shared/integration-kit/build.mjs';
+import {buildIntegrationKit as v2Kit} from '../shared/integration-kit-v2/build.mjs';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const b64=value=>Buffer.from(value).toString('base64');
@@ -29,7 +30,7 @@ export async function prepareReactTestPage(root){
  const vendor=await build({...options,absWorkingDir:root,stdin:{resolveDir:root,sourcefile:'react-preview-vendor.js',contents:`import*as React from'react';import*as JSX from'react/jsx-runtime';import*as DOM from'react-dom';import*as Client from'react-dom/client';import*as Server from'react-dom/server.browser';window.__AD_REACT_PREVIEW_VENDOR=Object.freeze({React,JSX,DOM,Client,Server});`}});
  const driver=await build({...options,absWorkingDir:root,entryPoints:[resolve(root,'src/runtime-preview/react-test-page-client.tsx')],plugins:[bridgePlugin()]});
  const profiles=[];
- for(const [id,make]of [['kit-v1',v1Kit]]){
+ for(const [id,make]of [['kit-v1',v1Kit],['kit-v2',v2Kit]]){
   const files=make({format:'react',units:[{id:'P1'}],siteName:'Verified adapter profile'}),out=resolve(directory,id);
   const sources={};
   for(const[key,name]of Object.entries(names)){
