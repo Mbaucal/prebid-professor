@@ -295,6 +295,14 @@ jobs:
           python scripts/verify-react-test-page-audit.py --fixtures .generated/react-test-page-evidence-full-3354-gam --out .generated/react-test-page-evidence-full-3354-gam/audit-report.json
           node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.4
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
+      - name: Manual test-page CMP override, native GAM requests and unchanged saved runtimes
+        run: |
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam --site=second-publisher --alternate-context
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam-second-publisher-alternate python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.4 --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-manual-gam python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
