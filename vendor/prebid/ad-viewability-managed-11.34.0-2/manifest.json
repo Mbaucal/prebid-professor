@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "kind": "ad-prebid-build-candidate",
+  "protocol": "ad-viewability-2",
+  "variant": "ad-viewability-managed-2",
+  "capabilities": [
+    "retire-slots",
+    "bfcache-resume"
+  ],
+  "prebidVersion": "11.34.0",
+  "sourceRepository": "https://github.com/prebid/Prebid.js",
+  "sourceCommit": "195e0c6069928ed906bde550cb4e4183d1dc8474",
+  "upstreamLockSha256": "077338389169c8834d5bd1dedacd92094fb3b0e05a1c54fb4de7ffaa4b7d02d9",
+  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "canonicalSources": [
+    {
+      "path": "worker/native-viewability-managed/native-engine.mjs",
+      "sha256": "538c778ee96c43a93c727fb58fe60cec9477ceb9a0f9c349e73454073edee3ec"
+    },
+    {
+      "path": "worker/native-viewability-managed/native-module.mjs",
+      "sha256": "0b42b84f055338f8847f916ae8fda91343df5e37437ff0cd483c7882e5212f98"
+    },
+    {
+      "path": "scripts/viewability401-patch.mjs",
+      "sha256": "c747b5cfa48c6ea3bdde4d1f4cc90232864f23debe89d87c252a32a73e8f12e0"
+    },
+    {
+      "path": "scripts/build-prebid-viewability-managed.mjs",
+      "sha256": "722fe8f7121d5157dd01999a759a4207a908c09691c69f3698ac9ed2fa26fc56"
+    },
+    {
+      "path": "scripts/observer435-patch.mjs",
+      "sha256": "447c433eb0e88da0de7ec8415bd08b6d280b4c47d6f17a970a9cae6fd26d44b9"
+    },
+    {
+      "path": "worker/runtime-321/prebid-module.mjs",
+      "sha256": "dbcbebe801a3679ad49fc8981a29049ad12d30dca97c43737bec576f5a6ac9d1"
+    }
+  ],
+  "modules": [
+    "adViewability",
+    "adfBidAdapter",
+    "allowActivities",
+    "connectadBidAdapter",
+    "consentManagementTcf",
+    "contextualSignalsRtdProvider",
+    "criteoBidAdapter",
+    "criteoIdSystem",
+    "currency",
+    "eskimiBidAdapter",
+    "gptPreAuction",
+    "id5IdSystem",
+    "ixBidAdapter",
+    "lotamePanoramaIdSystem",
+    "magniteBidAdapter",
+    "oguryBidAdapter",
+    "openxBidAdapter",
+    "priceFloors",
+    "pubmaticBidAdapter",
+    "richaudienceBidAdapter",
+    "rtbhouseBidAdapter",
+    "rtdModule",
+    "schain",
+    "sharedIdSystem",
+    "smartadserverBidAdapter",
+    "tcfControl",
+    "teadsBidAdapter",
+    "teadsIdSystem",
+    "userId",
+    "videoModule"
+  ],
+  "moduleSelection": {
+    "kind": "explicit-complete-profile",
+    "inputSha256": "12d7d547a72e47a2760a350149f59cd54bf18894aa95d54aae77ff76d85ee274"
+  },
+  "moduleContentSha256": "609dad786e84fc932148ed99583429825ab758438d3ea90d68edc98061cdc51a",
+  "lifecycleSourceSha256": "e039e5364fa9a82ff784beffd9c818af4f0e696b6e5c487010f14ffecc90a468",
+  "contextualModuleSha256": "2a7fe84e261c9c3d626551044c948e34ed1aab965334ecd1604875c986e0ad1e",
+  "observerPatches": [
+    {
+      "name": "creative/reporting.js",
+      "beforeSha256": "a1cb0023df943fd3339f931b4ff39054bda6fb144fdd5e66d8f9a1a47b719a56",
+      "afterSha256": "e14317377e15d393bea2f1e3d84cb25c06db4b12a9418961f2e621105e9edf3f"
+    },
+    {
+      "name": "creative/renderers/display/renderer.js",
+      "beforeSha256": "6e75d531da972fbd7b3ec1e5b47d7d70e51226905015433d3e18f938032e53bb",
+      "afterSha256": "c1cba10b9a44edef8a8e82ddd0df362dc18d8421d7af8f920d1678829fb4a8bc"
+    },
+    {
+      "name": "creative/renderers/native/renderer.js",
+      "beforeSha256": "86ad0875d9bd6d69172de682c042ee129ac85ec45d1f81370539ef2d32d5dc8b",
+      "afterSha256": "08ffb0da67dc0edd24944bd9ed41c54ca974e7c8c33713214e1af2bd943410ad"
+    }
+  ],
+  "viewabilityPatches": [
+    {
+      "name": "src/adRendering.ts",
+      "beforeSha256": "e066ac83443da4196aff9427b1eb4ea4a91d3e3f8ae70368c287785964181be5",
+      "afterSha256": "fa003f94705aff03323bfb23549ac0b18357f574f591f51eae0e57fdd9e272eb"
+    },
+    {
+      "name": "creative/renderers/display/renderer.js",
+      "beforeSha256": "c1cba10b9a44edef8a8e82ddd0df362dc18d8421d7af8f920d1678829fb4a8bc",
+      "afterSha256": "c9fab32e1d5348108bd02740420c1b1c02726945976b154c3e0b7d1ec75d03f2"
+    },
+    {
+      "name": "modules/tcfControl.ts",
+      "beforeSha256": "350f6c5957799e33934f5c6099aec82db8b164bc4ee8f13aa8ec64a8dd2f799a",
+      "afterSha256": "f0c02597133e8503e1413d9160592e4247ef122213bebbfc2ca7e9a20ac4c7bf"
+    }
+  ],
+  "rendererSha256": {
+    "display": "4c6b4c24d10ec218581378ea9bb32ca2debdd185ccd061e8e50e9bb1bd894079",
+    "native": "9ad1299b95092c2d6fa24b531fc234bc32c8e30c8fd894f3a29fb7a65d781d1b"
+  },
+  "byteSize": 396266,
+  "buildSha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
+  "buildDate": "2026-12-11",
+  "upstreamBannerDate": "2026-12-11",
+  "executableBodySha256": "b80890d97676d6b773739be97030f8482ab49576c06582fb31c79d53cf0c42cb",
+  "nodeVersion": "v24.22.3",
+  "npmVersion": "11.19.1",
+  "feedbackScope": "Stock modern banner renderer with exact GPT slot retirement and retained-document suspension/resume; unknown legacy/custom/video/native/SafeFrame feedback is skipped. Other ad delivery is unchanged.",
+  "feedbackPolicy": "Known native TCF purpose 7 AND native activity rules. Higher-priority activity allow cannot override TCF denial for optional feedback.",
+  "scope": "Separate opt-in build. No publisher activation, SSP acceptance or revenue claim."
+}

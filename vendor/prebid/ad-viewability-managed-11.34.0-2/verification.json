@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "kind": "ad-managed-native-build-self-check",
+  "artifactSha256": "93a85af9160a719f4199e2593056b49bf51bb057e930649f9be6f10e6586ead0",
+  "auditSha256": "b007eaae6c073ebaefedeb688f41a8379450ca4a4aa96dd3bf70eaca03fb89e3",
+  "integrationSourceCommit": "3d7d712edbc1bef3f46a5bbcb6e2bd6022dc029f",
+  "checks": {
+    "pinnedUpstreamAndLock": true,
+    "originalCompleteModuleProfile": true,
+    "productionModuleCount": 30,
+    "newExecutableBytes": true,
+    "canonicalCommittedInputs": true,
+    "unchangedObserverAndTcfPatches": true,
+    "compiledRendererHashes": true,
+    "auditModuleExcludedFromProduction": true
+  },
+  "limits": "Build and static artifact checks only. Independent native/browser lifecycle, sibling retirement and retained-document qualification is recorded separately. Synthetic intercepted traffic only; no publisher activation or SSP/revenue claim."
+}
