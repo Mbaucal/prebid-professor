@@ -5,7 +5,7 @@ renderer dispatch and dimensions, not real vendor-player layout or paid delivery
 """
 import argparse,gzip,hashlib,json,traceback
 from pathlib import Path
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from urllib.parse import parse_qs,urlsplit
 from playwright.sync_api import sync_playwright
 
@@ -99,7 +99,7 @@ def run(browser,case,program,folder,manifest):
             else:r.fulfill(content_type='application/javascript',body=script)
         elif 'cdn.jsdelivr.net/gh/prebid/currency-file'in url:r.fulfill(content_type='application/json',headers={'Access-Control-Allow-Origin':'*'},body=json.dumps({'conversions':{'USD':{'USD':1,'EUR':1},'EUR':{'USD':1,'EUR':1}}}))
         else:row['blocked'].append(url);r.abort()
-    context.route('**/*',route);page.add_init_script(SETUP);page.clock.install(time=NOW);page.clock.pause_at(NOW)
+    context.route('**/*',route);page.add_init_script(SETUP);page.clock.install(time=NOW-timedelta(days=1));page.clock.pause_at(NOW)
     try:
         page.goto(ORIGIN+'/',wait_until='domcontentloaded');until(page,'window.adRuntime?.protocol==="managed-display-v1"&&window.googletag?.apiReady')
         page.evaluate("fixture.mount('A',"+json.dumps(['Billboard','P1','P2']if variant=='outstream-prebid'else['Billboard','P1'])+")")

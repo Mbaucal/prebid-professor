@@ -12,7 +12,7 @@ python scripts/verify-managed-special-formats-qa.py --fixtures /tmp/special-fixt
 ```
 
 Use `--version 3350` (the default) for the frozen 3.35.0 baseline and `--version
-3351` or `--version 3352` for the separate immutable patches. The selection binds its own compiler,
+3351`, `--version 3352` or `--version 3353` for separate immutable patches. The selection binds its own compiler,
 snapshot adapter, canonical source function, generated descriptor and release
 row. It never reuses a different version after failure. The 3.35.0 native baseline
 keeps SDK profile 1; 3.35.1 and 3.35.2 use the approved managed SDK profile 2, SHA `46503f…`.
@@ -60,3 +60,29 @@ Evidence directories are immutable. Preserve initial harness failures separately
 from actual product reproductions, and rerun after the final registered source
 pin before claiming release acceptance. Browser product previews and this native
 format qualification have different scopes; neither proves live revenue.
+
+Document-only inventory has an additional, separate native matrix. It generates
+both archived HTML and actual React StrictMode integrations with zero ordinary
+positions and no `AdSlot` components:
+
+```sh
+node scripts/prepare-managed-special-formats-qa.mjs --runtime-root /path/to/repo --out /tmp/document-fixtures --mode registered --version 3353 --suite document-only
+python scripts/verify-managed-document-only-qa.py --fixtures /tmp/document-fixtures --out /tmp/document-fixtures/report.json --mode fixed
+```
+
+This matrix is **4 scenarios × HTML/React × readable/minified = 16 executions**.
+It covers filled GAM TakeOver, filled real Prebid TakeOver using pinned SDK465,
+empty TakeOver with native Interstitial fallback, and a valid EU CMP decision
+delayed beyond the configured deadline. Both filled cases verify route retirement
+and no document replay. The CMP case also holds the actual filled GAM response
+across a new route with unknown business status and verifies that it cannot show.
+Native services must enable exactly once, after business and CMP readiness;
+timing out never grants permission. Synthetic filled creatives use native GPT
+rendering and the real Prebid `renderAd` path. Actual Google Interstitial
+presentation/viewability and live demand remain outside this proof.
+
+The report binds exact runtime closure, registry witness, all fixture files,
+React bundle/lockfile/kit bytes, GPT/Prebid hashes and runner/helper hashes. It does
+not replace the existing 12-scenario mixed-inventory matrix or rewrite earlier
+receipts. `--mode baseline` exists only to preserve known failures; final
+acceptance requires fixed mode, registered fixtures and all 16 executions.
