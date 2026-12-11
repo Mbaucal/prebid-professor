@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 const repo=resolve(import.meta.dirname,'../..');
 const closure=['scripts/reverify-builtin-test.mjs','scripts/builtin-test-delivery.mjs','scripts/pages-release-verification.mjs','scripts/publisher-delivery-verification.mjs','worker/test-workspace/deployment-contract.mjs','worker/test-workspace/delivery-layout.mjs','worker/runtime/draft-release-store.mjs','worker/runtime/prebid-artifact-check.mjs','worker/runtime/prebid-artifact-check-v2.mjs','shared/bidder-accounts/settings.mjs','shared/bidder-accounts/modules.mjs'];
-closure.push('worker/managed-display-package.mjs','worker/runtime/runtime-release-history.mjs','worker/runtime/runtime-releases.json','worker/runtime/version-pin.mjs','shared/integration-kit/build.mjs','shared/integration-kit/profiles.mjs');
+closure.push('worker/managed-display-package.mjs','worker/runtime/runtime-release-history.mjs','worker/runtime/runtime-releases.json','worker/runtime/version-pin.mjs','shared/integration-kit/build.mjs','shared/integration-kit/profiles.mjs','shared/gam/ad-unit-code.mjs');
 
 test('clean reverify CLI needs locked production fflate; report retry only waits and confirms existing receipt',async()=>{
  const root=await mkdtemp(resolve(tmpdir(),'mba236-'));
