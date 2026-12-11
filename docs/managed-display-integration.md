@@ -1,23 +1,26 @@
 # Managed display integration: HTML and React
 
-Status: development candidate for the explicit 3.34.0 GAM/AdX display pilot.
-This contract is not an API provided by previously generated scripts.
+This is the shared lifecycle contract for managed HTML and React integrations.
+Use an explicitly supported script version and the integration kit saved in its
+ZIP. This contract is not an API provided by earlier unmanaged scripts.
 
 ## Scope
 
-The first pilot uses configured ordinary display positions and GAM delivery.
 HTML and React use the same runtime and lifecycle contract. React owns the DOM
 and application state; the runtime owns GPT slot creation, requests and refresh.
 GPT and ads.js load once per document. A route change never reloads the wrapper.
 
-Prebid and special inventory formats are outside this first pilot. An enabled
-unsupported setting must stop generation with a useful message; it must not be
-silently discarded. Existing runtime versions and saved packages stay intact.
+The 3.34.x pilot supports ordinary GAM/AdX display positions. The full 3.35.x
+engine also supports configured Prebid/cache and existing special formats. For
+the current full-engine corrections and staging checks, see
+[the 3.35.4 integration update](react-3354-integration-update.md). An enabled
+unsupported setting must stop generation with a useful message; it must not
+be silently discarded. Existing runtime versions and saved packages stay intact.
 
-The target supplied for onboarding is www.thaicupid.com. Its public landing
-document was retrieved without executing its scripts or making ad requests.
-That does not establish its authenticated router, user-state implementation,
-GAM network or inventory IDs. Examples must not invent those production values.
+The integration is reusable for any supported React site. The publisher supplies
+its router context and business signals; the saved site configuration supplies
+GAM paths, sizes, bidder/account IDs and SChain. No client domain, membership
+model or CMS endpoint is hardcoded into the integration.
 
 ## Public lifecycle contract
 
