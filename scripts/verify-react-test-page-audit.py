@@ -101,9 +101,9 @@ def main():
     args=parser.parse_args();folder=args.fixtures.resolve()
     fixture=json.loads((folder/'fixture.json').read_text());model=json.loads((folder/'model.json').read_text());headers=json.loads((folder/'headers.json').read_text());html=(folder/'page.html').read_text()
     version=fixture['runtimeVersion']
-    assert version==model['runtimeVersion'] and version in ['3.35.4','3.36.0']
+    assert version==model['runtimeVersion'] and version in ['3.35.4','3.36.0','3.36.1']
     assert fixture['demandMode']=='gam'and not model['assets']['prebid']and len(model['units'])==2
-    assert fixture['profile']==model['reactPreview']['profile']==('kit-v3' if version=='3.36.0' else 'kit-v2')
+    assert fixture['profile']==model['reactPreview']['profile']==('kit-v3' if version in ['3.36.0','3.36.1'] else 'kit-v2')
     assert fixture['registeredSource']or args.development_source,'Unregistered diagnostic source requires explicit --development-source.'
     assert "connect-src 'none'"in headers['content-security-policy']
     embedded=json.loads(re.search(r'<script type="application/json"data-react-test-model>(.*?)</script>',html,re.S)[1])

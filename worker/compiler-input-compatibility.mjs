@@ -9,6 +9,7 @@ import * as full3352Guards from './runtime-3352/settings-guard.mjs';
 import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 import * as full3354Guards from './runtime-3354/settings-guard.mjs';
 import * as full336Guards from './runtime-336/settings-guard.mjs';
+import * as full3361Guards from './runtime-3361/settings-guard.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -52,7 +53,8 @@ export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
     :id==='ad-runtime-3.35.2'&&version==='3.35.2'?full3352Guards
     :id==='ad-runtime-3.35.3'&&version==='3.35.3'?full3353Guards
     :id==='ad-runtime-3.35.4'&&version==='3.35.4'?full3354Guards
-    :id==='ad-runtime-3.36.0'&&version==='3.36.0'?full336Guards:null;
+    :id==='ad-runtime-3.36.0'&&version==='3.36.0'?full336Guards
+    :id==='ad-runtime-3.36.1'&&version==='3.36.1'?full3361Guards:null;
   assertSizeMapCompatibility(snapshot, runtime);
   requireBidderAccounts(snapshot, runtime);
   const config = JSON.parse(snapshot.config.config_json);

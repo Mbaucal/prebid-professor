@@ -9,7 +9,9 @@ import {managedMonetizationSite} from '../tests/runtime/managed-monetization-sit
 import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 import {inspectPrebidArtifact} from '../worker/runtime/prebid-artifact-check-v2.mjs';
 
-const {values} = parseArgs({options: {out: {type: 'string'}}});
+const {values} = parseArgs({options: {out: {type: 'string'}, version: {type: 'string', default: '336'}}});
+const target = {336: '3.36.0', 3361: '3.36.1'};
+assert(Object.hasOwn(target, values.version), 'Select --version 336 or 3361.');
 assert(values.out, 'Supply --out with a new evidence directory.');
 const root = resolve(import.meta.dirname, '..');
 const folder = resolve(values.out);
@@ -108,8 +110,8 @@ async function prepare(profile, suffix, version, enablePrebid) {
 
 const profiles = {
   control: await prepare('control', '3354', '3.35.4', false),
-  display: await prepare('display', '336', '3.36.0', false),
-  auction: await prepare('auction', '336', '3.36.0', true),
+  display: await prepare('display', values.version, target[values.version], false),
+  auction: await prepare('auction', values.version, target[values.version], true),
 };
 await save('manifest.json', JSON.stringify({profiles, files, gpt}, null, 2) + '\n');
 console.log(JSON.stringify({folder, profiles: Object.keys(profiles), files: Object.keys(files).length}));

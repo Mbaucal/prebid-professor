@@ -27,7 +27,8 @@ def measure(browser, folder, manifest, gpt, case, program):
     auction = case in ('replace-route', 'shrink-during-bid')
     profile = 'control' if case == 'control' else 'auction' if auction else 'display'
     version = manifest['profiles'][profile]['runtimeVersion']
-    react = case == 'react' or auction
+    delayed = case in ('slow-second-render', 'pending-second-render')
+    react = case == 'react' or auction or delayed
     row = {'case': case, 'version': version, 'program': program, 'gam': [], 'bidders': [], 'errors': []}
     held = []
     context = browser.new_context(viewport={'width': 1280, 'height': 900}, service_workers='block')
@@ -61,6 +62,9 @@ def measure(browser, folder, manifest, gpt, case, program):
                 'route': gam['page']['route_name'][0],
                 'slot': gam['slots']['P1'],
             })
+            if delayed and len(row['gam']) == 2:
+                held.append(r)
+                return
             r.fulfill(content_type='text/plain', headers=CORS, body=native.filled_response(['P1']))
         elif url.startswith(('https://rtb.openx.net/openrtbb/prebidjs', 'https://hbopenbid.pubmatic.com/translator')):
             if request.method == 'OPTIONS':
@@ -127,7 +131,49 @@ def measure(browser, folder, manifest, gpt, case, program):
             tick(3000)
             assert not row['gam'] and not row['bidders'] and not page.evaluate('fixture.calls.length')
             assert page.evaluate('adRuntime.inspect().widthBlockedPositions') == ['P1']
-            if case == 'react':
+            if delayed:
+                # Hold the first refresh at the HTTP boundary. Observe the
+                # actual GPT render event, independently of request timing.
+                page.evaluate('''() => {
+                    fixture.renderTimes = [];
+                    googletag.pubads().addEventListener('slotRenderEnded', event => {
+                        if (event.slot.getSlotElementId() === 'P1')
+                            fixture.renderTimes.push(Date.now());
+                    });
+                }''')
+                show('A', 450)
+                rendered(1)
+                tick(31000)
+                assert len(held) == 1 and sizes() == [NARROW, NARROW]
+                if case == 'slow-second-render':
+                    tick(12000)
+                    assert page.evaluate('fixture.renderTimes.length') == 1
+                    held.pop().fulfill(content_type='text/plain', headers=CORS, body=native.filled_response(['P1']))
+                    rendered(2)
+                    row['renderAt'] = page.evaluate('fixture.renderTimes[1]')
+                    assert row['renderAt'] - row['gam'][1]['at'] >= 12000
+                    tick(28000)
+                    assert sizes() == [NARROW, NARROW]
+                    rendered(3)
+                    assert sizes() == [NARROW, NARROW, NARROW]
+                    row['secondDwellMs'] = row['gam'][2]['at'] - row['renderAt']
+                    assert 30000 <= row['secondDwellMs'] < 32000
+                    assert row['gam'][2]['slot']['refresh_count'] == ['2']
+                else:
+                    tick(35000)
+                    assert page.evaluate('fixture.renderTimes.length') == 1
+                    assert page.evaluate('fixture.requests.length') == 2
+                    assert sizes() == [NARROW, NARROW]
+                    show(None, 0)
+                    tick(500)
+                    # Settle the held HTTP response only once its owner is gone.
+                    held.pop().fulfill(content_type='text/plain', headers=CORS, body=native.filled_response(['P1']))
+                    tick(500)
+                    assert page.evaluate('googletag.pubads().getSlots().length') == 0
+                    assert page.evaluate('adRuntime.inspect().resources.activeTimers') == 0
+                assert [g['slot']['refresh_count'] for g in row['gam'][:2]] == [['0'], ['1']]
+                assert page.evaluate('fixture.events.filter(e=>e.type==="slotRequested").every(e=>e.serial===1)')
+            elif case == 'react':
                 # Neither a disabled viewport row nor a hidden tab can be
                 # overridden by an otherwise large enough host.
                 page.set_viewport_size({'width': 550, 'height': 900})
@@ -234,6 +280,8 @@ def measure(browser, folder, manifest, gpt, case, program):
         row['line'] = exc.__traceback__.tb_lineno
         row['inspect'] = page.evaluate('window.adRuntime?.inspect()')
     finally:
+        if delayed and held:
+            held.pop().abort()
         context.close()
     return row
 
@@ -242,10 +290,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fixtures', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--version', choices=['336', '3361'], default='336')
     args = parser.parse_args()
+    target = {'336': '3.36.0', '3361': '3.36.1'}[args.version]
     manifest = json.loads((args.fixtures / 'manifest.json').read_bytes())
     assert {k: p['runtimeVersion'] for k, p in manifest['profiles'].items()} == {
-        'control': '3.35.4', 'display': '3.36.0', 'auction': '3.36.0',
+        'control': '3.35.4', 'display': target, 'auction': target,
     }
     for name, digest in manifest['files'].items():
         assert hashlib.sha256((args.fixtures / name).read_bytes()).hexdigest() == digest
@@ -260,8 +310,11 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or None)
         report['browser'] = browser.version
+        cases = ['control', 'refresh', 'react', 'replace-route', 'shrink-during-bid']
+        if args.version == '3361':
+            cases.extend(['slow-second-render', 'pending-second-render'])
         for program in ('ads.js', 'ads.min.js'):
-            for case in ('control', 'refresh', 'react', 'replace-route', 'shrink-during-bid'):
+            for case in cases:
                 result = measure(browser, args.fixtures, manifest, gpt, case, program)
                 report['cases'].append(result)
                 print(json.dumps(result), flush=True)

@@ -70,7 +70,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
-const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.36.0'];
+const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.36.0', '3.36.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
 const MAPS = {display: [{viewport: [0, 0], sizes: [[300, 250]]}, {viewport: [768, 0], sizes: [[728, 90], [300, 250]]}],
@@ -105,9 +105,9 @@ async function record(entry, bundled, direct, skip = new Set()) {
   if (MANAGED_VERSIONS.includes(entry.version)) {
     const config = JSON.parse(new TextDecoder().decode(bundled['config.json'] ?? direct['config.json']));
     assert.equal(config.managedDisplay?.protocol, 'managed-display-v1', 'Managed parity must execute the package lifecycle contract');
-    if (entry.version === '3.36.0') {
+    if (['3.36.0', '3.36.1'].includes(entry.version)) {
       const loader = bundled['integration/shared/ad-runtime-loader.js'];
-      assert(loader && Buffer.from(loader).equals(Buffer.from(v3Loader)), '3.36.0 must include its exact v3 loader');
+      assert(loader && Buffer.from(loader).equals(Buffer.from(v3Loader)), entry.version + ' must include its exact v3 loader');
     }
     entry.managedExecution = {
       profile: GAM_MANAGED_VERSIONS.includes(entry.version) ? 'gam-only' : 'full',

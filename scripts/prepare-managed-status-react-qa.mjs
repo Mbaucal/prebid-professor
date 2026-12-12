@@ -13,7 +13,7 @@ const baseBytes=await readFile(resolve(folder,'manifest.json')),base=JSON.parse(
 assert(['independent-managed-visibility-status-qa','independent-managed-monetization-qa'].includes(base.kind));
 assert.equal((await readdir(out).catch(error=>{if(error.code==='ENOENT')return[];throw error;})).length,0,'Preserve earlier evidence.');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),sourceRoot=base.candidateRoot??root;
-const kitSource=base.runtimeVersion==='3.36.0'?'shared/integration-kit-v3/build.mjs':'shared/integration-kit-v2/build.mjs',kitBytes=await readFile(resolve(sourceRoot,kitSource));
+const kitSource=['3.36.0','3.36.1'].includes(base.runtimeVersion)?'shared/integration-kit-v3/build.mjs':'shared/integration-kit-v2/build.mjs',kitBytes=await readFile(resolve(sourceRoot,kitSource));
 const expected=base.source.components.find(component=>component.path===kitSource);assert(expected);assert.equal(sha(kitBytes),expected.sha256);
 const {buildIntegrationKit}=await import(pathToFileURL(resolve(sourceRoot,kitSource)));
 const kit=buildIntegrationKit({format:'react',units:[{id:'P1'}],siteName:'Independent React status observer QA'}),files={};

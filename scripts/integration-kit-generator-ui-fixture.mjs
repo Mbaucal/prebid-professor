@@ -9,7 +9,7 @@ import {buildIntegrationKit as buildV3} from '../shared/integration-kit-v3/build
 const old=process.argv.includes('--old'),documentOnly=process.argv.includes('--document-only');
 if(old&&documentOnly)throw Error('Choose a legacy or document-only fixture.');
 const versionIndex=process.argv.indexOf('--version'),documentVersion=versionIndex<0?'3.35.4':process.argv[versionIndex+1];
-if(versionIndex!==process.argv.lastIndexOf('--version')||versionIndex>=0&&!documentOnly||!['3.35.3','3.35.4','3.36.0'].includes(documentVersion))throw Error('Use a document-only --version 3.35.3, 3.35.4 or 3.36.0.');
+if(versionIndex!==process.argv.lastIndexOf('--version')||versionIndex>=0&&!documentOnly||!['3.35.3','3.35.4','3.36.0','3.36.1'].includes(documentVersion))throw Error('Use a document-only --version 3.35.3, 3.35.4, 3.36.0 or 3.36.1.');
 const origin='https://integration-generator.fixture.invalid',base='/fixture/releases';
 const version=old?'3.33.0':documentOnly?documentVersion:'3.34.0';
 const runtime={schemaVersion:1,runtimeId:'ad-runtime-'+version,runtimeVersion:version,runtimeSha256:'a'.repeat(64),configSchemaVersion:1,capabilities:['config-preview','gam-request-reporting']};
@@ -20,7 +20,7 @@ function generate(body){
  const format=old?undefined:body.integrationKitFormat;
  const files=Object.fromEntries(['README.txt','ads.js','ads.min.js','div-export.csv','implementation.html','min-height.css','sticky.css','gam-reporting.json'].map(name=>[name,encode('synthetic '+name)]));
  const units=documentOnly?[]:[{id:'P1'}];
- if(!old)Object.assign(files,(version==='3.36.0'?buildV3:documentOnly?buildV2:buildIntegrationKit)({format,units,siteName:'Synthetic UI publisher'}));
+ if(!old)Object.assign(files,(['3.36.0','3.36.1'].includes(version)?buildV3:documentOnly?buildV2:buildIntegrationKit)({format,units,siteName:'Synthetic UI publisher'}));
  if(documentOnly)files['deals-plan.json']=encode({});
  files['config.json']=encode({schemaVersion:1,siteId:'test-site',runtime,prebidBuild:null,options:{enablePrebid:false,...(documentOnly?{takeOver:{enabled:true,adUnitCode:'Overlay'}}:{})},...(!old?{integrationKitFormat:format,managedDisplay:{units,...(documentOnly?{documentUnits:[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}]}:{})}}:{}),...(documentOnly?{adPosition:{code:'Overlay'}}:{})});
  const manifest={schemaVersion:1,kind:'builtin-runtime-candidate',completeRelease:false,siteId:'test-site',runtime,prebidBuild:null,...(!old?{integrationKitFormat:format}:{}),files:{}};

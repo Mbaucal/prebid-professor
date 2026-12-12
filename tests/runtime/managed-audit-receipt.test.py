@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/verify-generation-parity-browser.py'
-AUDIT_VERSIONS = {'3353': '3.35.3', '3354': '3.35.4', '336': '3.36.0'}
+AUDIT_VERSIONS = {'3353': '3.35.3', '3354': '3.35.4', '336': '3.36.0', '3361': '3.36.1'}
 namespace = {'__file__': str(SCRIPT), '__name__': 'audit_receipt_checks'}
 argv = sys.argv
 try:
@@ -54,7 +54,7 @@ class AuditReceiptTest(unittest.TestCase):
             with self.subTest(suffix=suffix, status=status):
                 result = self.verify(suffix, status, receipt)
                 self.assertEqual(result['baselineAccepted'], suffix == '3353')
-                self.assertEqual(result['correctedAcceptance'], suffix in ('3354', '336'))
+                self.assertEqual(result['correctedAcceptance'], suffix in ('3354', '336', '3361'))
 
     def test_incomplete_failed_and_falsely_relabelled_matrices_are_rejected(self):
         for (suffix, status), (_, original) in self.fixtures.items():

@@ -27,14 +27,14 @@ export async function dynamicFloorsAvailability(env, siteId, config, {savedConfi
   if (!['EUR', 'USD'].includes(runtimeControls.floors?.currency)) return unavailable('Dynamic floor models require manual floors in EUR or USD.');
   const selection = record(config?.builtinRuntimeSelection) ? config.builtinRuntimeSelection : {};
   const pin = selection.runtime;
-  const version = ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0'].find(value => pin?.runtimeId === 'ad-runtime-' + value && pin.runtimeVersion === value);
+  const version = ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'].find(value => pin?.runtimeId === 'ad-runtime-' + value && pin.runtimeVersion === value);
   let descriptor;
   try {
     descriptor = runtimeCatalog.find(row => row.id === pin?.runtimeId && row.version === pin?.runtimeVersion);
     if (!version || descriptor?.id !== 'ad-runtime-' + version || descriptor.version !== version) throw new Error('unsupported');
     assertPinnedRuntime(pin, descriptor, {configSchemaVersion: 1, capabilities: ['dynamic-price-floors']});
   } catch {
-    return unavailable('Choose and save script ' + (version || '3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4 or 3.36.0') + ' in Script setup before enabling a dynamic floor model.');
+    return unavailable('Choose and save script ' + (version || '3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4, 3.36.0 or 3.36.1') + ' in Script setup before enabling a dynamic floor model.');
   }
   if (config.enablePrebid !== true) return unavailable('Enable Prebid before enabling a dynamic floor model.');
   const selected = selection.prebid, selectedModules = modules(selected?.modules);

@@ -9,14 +9,18 @@ test('public version labels hide only known development suffixes and never mutat
 });
 
 test('React labels and preview choices require the selected profile to match exactly',()=>{
+ const patch={runtimeId:'ad-runtime-3.36.1',runtimeVersion:'3.36.1'};
  const full={runtimeId:'ad-runtime-3.36.0',runtimeVersion:'3.36.0'};
  const earlier={runtimeId:'ad-runtime-3.35.4',runtimeVersion:'3.35.4'};
+ assert.equal(runtimeIntegrationSuffix(patch),' · HTML + React');
+ assert.equal(runtimeIntegrationSuffix({...patch,runtimeVersion:full.runtimeVersion}),'');
+ assert.equal(runtimeIntegrationSuffix({...full,runtimeVersion:patch.runtimeVersion}),'');
  assert.equal(runtimeIntegrationSuffix(full),' · HTML + React');
  assert.equal(runtimeIntegrationSuffix(earlier),' · HTML + React');
  assert.equal(runtimeIntegrationSuffix({...full,runtimeVersion:earlier.runtimeVersion}),'');
  assert.equal(runtimeIntegrationSuffix({...earlier,runtimeVersion:full.runtimeVersion}),'');
- const choices=publicRuntimeChoices([earlier,full].map(pin=>({pin,version:pin.runtimeVersion,channel:'preview'})));
- assert.deepEqual(choices.map(choice=>choice.pin),[full,earlier]);
+ const choices=publicRuntimeChoices([earlier,full,patch].map(pin=>({pin,version:pin.runtimeVersion,channel:'preview'})));
+ assert.deepEqual(choices.map(choice=>choice.pin),[patch,full,earlier]);
 });
 
 test('supported choices use clean descending versions and the exact stable identity',()=>{

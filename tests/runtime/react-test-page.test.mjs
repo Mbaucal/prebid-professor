@@ -41,10 +41,10 @@ test('new managed and full-capability versions use their archived v2 source prof
  }
  const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
 });
-test('3.36.0 preview verifies the matching archived v3 loader in simulation and manual GAM modes',()=>{
+for(const version of ['3.36.0','3.36.1'])test(version+' preview verifies the matching archived v3 loader in simulation and manual GAM modes',()=>{
  const settings={format:'react',units:[{id:'P1'}],siteName:'New saved site'};
  const files={...fixture(),...buildV3(settings)},config=JSON.parse(new TextDecoder().decode(files['config.json']));
- config.runtime={runtimeId:'ad-runtime-3.36.0',runtimeVersion:'3.36.0'};
+ config.runtime={runtimeId:'ad-runtime-'+version,runtimeVersion:version};
  files['config.json']=encode.encode(JSON.stringify(config));
  const model=packageTestModel(files,'site-a','saved-v3');
  assert.equal(model.reactPreview.profile,'kit-v3');

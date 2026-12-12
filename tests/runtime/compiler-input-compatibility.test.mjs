@@ -64,7 +64,7 @@ test('exact GAM-only managed preflight accepts its own keyword policy and preser
   }
 });
 test('exact full managed preflight uses its own enabled keyword and dynamic floor guards',()=>{
-  for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0']){
+  for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1']){
     const runtime=exactRuntime(version),saved=configSnapshot({enablePrebid:false,runtimeControls:{keywordGate:fullGate}}),before=structuredClone(saved);
     assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,runtime));
     assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved,{...runtime,id:undefined,version:undefined,runtimeId:runtime.id,runtimeVersion:runtime.version}));
@@ -75,7 +75,7 @@ test('exact full managed preflight uses its own enabled keyword and dynamic floo
   }
 });
 test('managed preflight does not infer support from a mismatched pair, future version or capability alone',()=>{
-  for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0']){
+  for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0','3.36.1']){
     const runtime=exactRuntime(version),saved=configSnapshot({enablePrebid:false,runtimeControls:{keywordGate:fullGate}});
     for(const candidate of [{...runtime,id:version==='3.35.2'?'ad-runtime-3.35.1':'ad-runtime-3.35.2'}, {...runtime,version:'3.35.5'}, {...runtime,id:'other'}, {...runtime,id:'ad-runtime-3.35.5',version:'3.35.5'}])
       assert.throws(()=>assertSnapshotCompilerCompatibility(saved,candidate),/Key-value Prebid control requires the explicitly selected 3\.33\.0/);
@@ -83,7 +83,7 @@ test('managed preflight does not infer support from a mismatched pair, future ve
   }
 });
 test('full managed preflight retains generic saved-value protections after its versioned guards',()=>{
-  for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0']){
+  for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0','3.36.1']){
     const runtime=exactRuntime(version),base={enablePrebid:true,runtimeControls:{keywordGate:fullGate}};
     const badSync={...base,userSync:{userIds:[{name:'id5Id',params:{partner:'1355'}}]}};
     assert.throws(()=>assertSnapshotCompilerCompatibility(configSnapshot(badSync),runtime),/ID5 params.partner must be a positive integer/);

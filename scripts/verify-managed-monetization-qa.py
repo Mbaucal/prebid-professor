@@ -38,7 +38,7 @@ SETUP=r'''(()=>{
   for(const type of ['slotRequested','slotRenderEnded','impressionViewable'])p.addEventListener(type,event=>f.events.push({type,phase:f.phase,id:event.slot.getSlotElementId(),serial:refs.get(event.slot),empty:event.isEmpty??null,backfill:event.isBackfill??null}));
  }]};
  f.begin=(name='A',ready=true)=>adRuntime.beginPage({key:name,keywords:{route_name:name,control_mode:'regular'},signalsReady:ready});
- f.register=(page,id='P1',top=null)=>{const element=document.createElement('div');element.id=id;element.className='wrapperAd';element.style.cssText='width:300px;height:250px';if(window.__QA_ROUTE_CONTEXT&&adRuntime.inspect().runtimeVersion==='3.36.0')element.style.width='100%';if(top!==null){element.style.position='absolute';element.style.top=top+'px';}document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id,element})};};
+ f.register=(page,id='P1',top=null)=>{const element=document.createElement('div');element.id=id;element.className='wrapperAd';element.style.cssText='width:300px;height:250px';if(window.__QA_ROUTE_CONTEXT&&['3.36.0','3.36.1'].includes(adRuntime.inspect().runtimeVersion))element.style.width='100%';if(top!==null){element.style.position='absolute';element.style.top=top+'px';}document.body.append(element);return{element,handle:adRuntime.registerSlot(page,{id,element})};};
  f.snapshot=()=>({phase:f.phase,cmpCalls:f.cmpCalls,inspect:window.adRuntime?.inspect(),calls:f.calls,native:f.native,responses:f.responses,rendered:f.rendered,viewable:f.viewable,requests:f.requests,events:f.events,
   readiness:window.__AD_READINESS?.snapshot?.(),cache:window.__AD_BID_CACHE?.snapshot?.(),floors:window.__AD_FLOORS?.snapshot?.(),feedback:window.__AD_VIEWABILITY?.snapshot?.(),
   nativeEvents:pbjs.getEvents?.().length,nativeSettings:Object.fromEntries(['eventHistoryTTL','minBidCacheTTL','minTargetedBidCacheTTL'].map(key=>[key,pbjs.getConfig(key)??null])),nativePool:pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids?.length,nativeMaxExpiry:Math.max(0,...(pbjs.getBidResponsesForAdUnitCode?.('P1')?.bids||[]).map(bid=>Number(bid.responseTimestamp||0)+Number(bid.ttl||0)*1000)),adUnits:pbjs.adUnits?.map(unit=>unit.code),targeting:pbjs.getAdserverTargeting?.(),nativeSlots:googletag.pubads().getSlots().map(slot=>({id:slot.getSlotElementId(),serial:refs.get(slot),targeting:slot.getConfig('targeting').targeting}))});
@@ -263,7 +263,7 @@ def run(browser,folder,manifest,case,program):
  return row
 
 def assert_registered_head(manifest):
- assert manifest.get('runtimeSuffix','335')in ['335','3351','3352','3353','3354','336'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
+ assert manifest.get('runtimeSuffix','335')in ['335','3351','3352','3353','3354','336','3361'];root=Path(manifest['candidateRoot']);head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip();assert head==manifest['candidateCommit'],'Registered source HEAD changed after preparation.'
  script="import{pathToFileURL}from'node:url';import{resolve}from'node:path';const root=process.argv[1];const m=await import(pathToFileURL(resolve(root,'scripts/prepare-runtime'+process.argv[2]+'.mjs')));console.log(JSON.stringify(await m['runtime'+process.argv[2]+'Source'](root)));"
  actual=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,str(root),manifest.get('runtimeSuffix','335')],cwd=root,text=True));assert actual==manifest['source'],'Registered exact source closure changed.';return{'head':head,'codeSha256':actual['codeSha256']}
 
@@ -286,7 +286,7 @@ def main():
    assert case in CASES
    if case=='native-gpt-cmp-delay'and args.known_old_controls:
     report['regressionControls'].append({'case':case,'runtimeVersion':manifest.get('runtimeVersion','3.35.0'),'sourceSha256':manifest['source']['codeSha256'],'executed':False,'passed':False,'fullAcceptance':False,'reason':'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'});continue
-   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2','3.35.3','3.35.4','3.36.0']:
+   if case=='promo-operation-cleanup'and manifest.get('runtimeVersion','3.35.0')not in ['3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1']:
     report['notApplicableCases'].append({'case':case,'reason':'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'});continue
    for program in args.programs.split(','):
     result=run(browser,folder,manifest,case,program);report['cases'].append(result);print(case,program,'PASS'if result['passed']else'FAIL '+result.get('failure',''),flush=True)

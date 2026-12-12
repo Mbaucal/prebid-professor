@@ -11,7 +11,7 @@ HTML=(OUT/'page.html').read_text()
 FIXTURE=json.loads((OUT/'fixture.json').read_text())
 MODEL=json.loads((OUT/'model.json').read_text())
 assert FIXTURE['runtimeVersion']==MODEL['runtimeVersion']
-PREVIEW_KITS={'3.34.0':'kit-v1','3.34.1':'kit-v2','3.35.0':'kit-v2','3.35.1':'kit-v2','3.35.2':'kit-v2','3.35.3':'kit-v2','3.35.4':'kit-v2','3.36.0':'kit-v3'}
+PREVIEW_KITS={'3.34.0':'kit-v1','3.34.1':'kit-v2','3.35.0':'kit-v2','3.35.1':'kit-v2','3.35.2':'kit-v2','3.35.3':'kit-v2','3.35.4':'kit-v2','3.36.0':'kit-v3','3.36.1':'kit-v3'}
 assert FIXTURE['profile']==MODEL['reactPreview']['profile']==PREVIEW_KITS[FIXTURE['runtimeVersion']]
 POSITIONS=len(MODEL['units'])
 URL='https://saved-preview.example.invalid/test'
@@ -278,7 +278,7 @@ with sync_playwright() as p:
   # Change only the host width. A desktop viewport must not force a wide banner
   # into a narrow column or spend the first-request marker while it is blocked.
   sticky_ids={unit['id'] for unit in MODEL['units'] if unit.get('sticky')}
-  width_probe=FIXTURE['runtimeVersion']=='3.36.0' and FIXTURE['demandMode']=='gam' and not sticky_ids
+  width_probe=FIXTURE['runtimeVersion'] in ['3.36.0','3.36.1'] and FIXTURE['demandMode']=='gam' and not sticky_ids
   if width_probe:
    page.add_style_tag(content='.slot-card .wrapperAd {width:200px!important}').evaluate("node=>node.id='narrow-slot-probe'")
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
@@ -287,7 +287,7 @@ with sync_playwright() as p:
    assert report(page)['requests']==[]
    page.evaluate("document.getElementById('narrow-slot-probe').remove()")
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
-  if FIXTURE['runtimeVersion']=='3.36.0':
+  if FIXTURE['runtimeVersion'] in ['3.36.0','3.36.1']:
    initial=report(page)
    for slot in initial['requests'][0]['slots']:
     if slot['id'] in sticky_ids:continue
@@ -304,7 +304,7 @@ with sync_playwright() as p:
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
   queued_ack_proof=None
-  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4','3.36.0'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
    page.get_by_label('Render only the first configured position',exact=True).check()
    page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')

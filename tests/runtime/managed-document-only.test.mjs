@@ -73,7 +73,7 @@ async function actualPackages(prebid,version='3.35.2'){
   })();cached.set(key,pending);return pending;
 }
 
-for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0'])for(const prebid of [false,true])test('actual MAIN '+version+' document-only '+(prebid?'checked Prebid':'GAM')+' packages save and reopen all integration formats',async()=>{await actualPackages(prebid,version);});
+for(const version of ['3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'])for(const prebid of [false,true])test('actual MAIN '+version+' document-only '+(prebid?'checked Prebid':'GAM')+' packages save and reopen all integration formats',async()=>{await actualPackages(prebid,version);});
 
 test('empty display inventory needs exact normalized nonempty document metadata',async()=>{
   const pkg=(await actualPackages(false))[0],config=JSON.parse(decode(pkg.files['config.json'])),kit=JSON.parse(decode(pkg.files['integration/manifest.json']));
