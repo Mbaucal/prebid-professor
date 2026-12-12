@@ -258,8 +258,25 @@ with sync_playwright() as p:
    results.append(document_only(page,width,hydrate,network,errors,browser))
    context.close()
    continue
+  # Change only the host width. A desktop viewport must not force a wide banner
+  # into a narrow column or spend the first-request marker while it is blocked.
+  sticky_ids={unit['id'] for unit in MODEL['units'] if unit.get('sticky')}
+  width_probe=FIXTURE['runtimeVersion']=='3.36.0' and FIXTURE['demandMode']=='gam' and not sticky_ids
+  if width_probe:
+   page.add_style_tag(content='.slot-card .wrapperAd {width:200px!important}').evaluate("node=>node.id='narrow-slot-probe'")
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
+  if width_probe:
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().positions.every(p=>p.renderedWidth===200&&p.containerWidthBlocked===true)")
+   assert report(page)['requests']==[]
+   page.evaluate("document.getElementById('narrow-slot-probe').remove()")
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
+  if FIXTURE['runtimeVersion']=='3.36.0':
+   initial=report(page)
+   for slot in initial['requests'][0]['slots']:
+    if slot['id'] in sticky_ids:continue
+    position=next(p for p in initial['positions'] if p['id']==slot['id'])
+    assert position['renderedWidth']>0 and position['containerWidthBlocked'] is False,position
+    assert slot['sizesAtCall'] and all(size[0]<=position['renderedWidth'] for size in slot['sizesAtCall']),slot
   page.locator('[data-react-route="A"] [data-simulated-creative]').first.wait_for()
   if any(unit.get('sticky') for unit in MODEL['units']):
    for unit in MODEL['units']:
