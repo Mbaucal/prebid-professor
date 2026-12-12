@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / 'scripts/verify-generation-parity-browser.py'
+AUDIT_VERSIONS = {'3353': '3.35.3', '3354': '3.35.4', '336': '3.36.0'}
 namespace = {'__file__': str(SCRIPT), '__name__': 'audit_receipt_checks'}
 argv = sys.argv
 try:
@@ -23,7 +24,7 @@ class AuditReceiptTest(unittest.TestCase):
     def setUpClass(cls):
         cls.releases = {row['version']: row for row in json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())}
         cls.fixtures = {}
-        for suffix in ['3353', '3354']:
+        for suffix in AUDIT_VERSIONS:
             folder = Path(os.environ.get('MANAGED_AUDIT_' + suffix, ROOT / ('.generated/managed-audit-' + suffix)))
             for status, name in [(False, 'audit.json'), (True, 'status.json')]:
                 path = folder / name
@@ -45,7 +46,7 @@ class AuditReceiptTest(unittest.TestCase):
                 sdk = folder / 'prebid.js'
                 sdk.unlink()
                 sdk.write_bytes(b'altered synthetic SDK bytes')
-            version = '3.35.' + suffix[-1]
+            version = AUDIT_VERSIONS[suffix]
             return namespace['require_managed_audit'](path, version, self.releases[version], status=status)
 
     def test_complete_executed_baseline_and_correction_are_distinct(self):
@@ -53,7 +54,7 @@ class AuditReceiptTest(unittest.TestCase):
             with self.subTest(suffix=suffix, status=status):
                 result = self.verify(suffix, status, receipt)
                 self.assertEqual(result['baselineAccepted'], suffix == '3353')
-                self.assertEqual(result['correctedAcceptance'], suffix == '3354')
+                self.assertEqual(result['correctedAcceptance'], suffix in ('3354', '336'))
 
     def test_incomplete_failed_and_falsely_relabelled_matrices_are_rejected(self):
         for (suffix, status), (_, original) in self.fixtures.items():
@@ -75,7 +76,7 @@ class AuditReceiptTest(unittest.TestCase):
                 with self.assertRaises(AssertionError): self.verify(suffix, status, receipt, alter_file=True)
 
     def test_audit_and_status_receipts_cannot_be_substituted(self):
-        for suffix in ['3353', '3354']:
+        for suffix in AUDIT_VERSIONS:
             with self.subTest(suffix=suffix):
                 with self.assertRaises(AssertionError): self.verify(suffix, False, self.fixtures[(suffix, True)][1])
 

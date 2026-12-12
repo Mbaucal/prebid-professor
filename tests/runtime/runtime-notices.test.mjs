@@ -248,6 +248,7 @@ test('full managed notices bind the queued GPT defect to exact old sources and k
   assert.equal(auditNotice.excludeFromRecommendation,true);
   assert.equal(runtimeNotice({...pinOf('3.35.3'),runtimeSha256:'f'.repeat(64)}),undefined);
   assert.equal(runtimeNotice(pinOf('3.35.4')),undefined);
+  assert.equal(runtimeNotice(pinOf('3.36.0')),undefined);
   assert.equal(runtimeNotice(pinOf('3.34.0')).alternative.version,'3.34.1');
   assert.equal(JSON.stringify(runtimeReleaseHistory),before);
 });

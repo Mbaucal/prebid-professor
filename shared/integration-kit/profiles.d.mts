@@ -1,5 +1,5 @@
 export type IntegrationKitFormat = 'html' | 'react' | 'both';
-export type IntegrationRuntimeProfile = Readonly<{id: string; version: string; kitVersion: 1 | 2; demand: 'gam' | 'full'}>;
+export type IntegrationRuntimeProfile = Readonly<{id: string; version: string; kitVersion: 1 | 2 | 3; demand: 'gam' | 'full'}>;
 export const INTEGRATION_KIT_FORMATS: readonly IntegrationKitFormat[];
 export function normalizeIntegrationKitFormat(value?: unknown): IntegrationKitFormat;
 export function integrationRuntimeProfile(pin: unknown): IntegrationRuntimeProfile | null;

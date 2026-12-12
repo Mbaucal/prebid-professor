@@ -2,7 +2,7 @@
 export const dynamicFloorsInspectCommand = `(() => {
   const own=(object,key)=>{try{const d=object&&Object.getOwnPropertyDescriptor(object,key);return d&&Object.prototype.hasOwnProperty.call(d,'value')?d.value:undefined;}catch{return undefined;}};
   const owner=own(window,'__AD_FLOORS'),read=own(owner,'snapshot');
-  if(own(owner,'protocol')!=='ad-dynamic-floors-1'||!['3.32.0','3.33.0','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'].includes(own(owner,'runtimeVersion'))||typeof read!=='function'){
+  if(own(owner,'protocol')!=='ad-dynamic-floors-1'||!['3.32.0','3.33.0','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0'].includes(own(owner,'runtimeVersion'))||typeof read!=='function'){
     console.info('Dynamic floor diagnostics are unavailable. The option may be off or this page uses an earlier version.');return;
   }
   const raw=read(),data={};

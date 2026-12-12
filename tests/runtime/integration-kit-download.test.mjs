@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {unzipSync} from 'fflate';
 import {buildIntegrationKit} from '../../shared/integration-kit/build.mjs';
 import {buildIntegrationKit as buildV2} from '../../shared/integration-kit-v2/build.mjs';
+import {buildIntegrationKit as buildV3} from '../../shared/integration-kit-v3/build.mjs';
 import {downloadStoredPackage} from '../../src/download/saved-package.mjs';
 
 const encode = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
@@ -13,9 +14,9 @@ function fixture({format = 'both', main = true, manifestFormat = format, configF
   const runtime = {schemaVersion: 1, runtimeId: 'ad-runtime-'+version, runtimeVersion: version, runtimeSha256: 'a'.repeat(64), configSchemaVersion: 1, capabilities: ['config-preview', 'gam-request-reporting']};
   const siteId = main ? 'kit-site' : 'test-site';
   const files = Object.fromEntries(CORE.map(name => [name, encode('controlled ' + name)]));
-  if(version.startsWith('3.35.'))files['deals-plan.json']=encode({});
+  if(version.startsWith('3.35.')||version==='3.36.0')files['deals-plan.json']=encode({});
   const units=documentOnly?[]:[{id:'P1'}];
-  Object.assign(files, (version==='3.34.0'?buildIntegrationKit:buildV2)({format, units, siteName: 'Synthetic publisher'}));
+  Object.assign(files, (version==='3.34.0'?buildIntegrationKit:version==='3.36.0'?buildV3:buildV2)({format, units, siteName: 'Synthetic publisher'}));
   const config={schemaVersion: 1, siteId, runtime, options: {enablePrebid: false}, prebidBuild: null, integrationKitFormat: configFormat, managedDisplay: {units}};
   if(documentOnly){config.adPosition={code:'Overlay'};config.options.takeOver={enabled:true,adUnitCode:'Overlay'};config.managedDisplay.documentUnits=[{id:'Overlay',format:'takeover'},{id:'Interstitial',format:'interstitial-fallback'}];}
   mutateConfig?.(config);files['config.json'] = encode(config);
@@ -54,8 +55,8 @@ async function runDownload(value, {mutateDescriptor, mutateResponse} = {}) {
   return {error, blob, clicked, calls, progress};
 }
 
-for (const format of ['html', 'react', 'both']) for (const main of [true, false]) test(`immutable ${main ? 'MAIN' : 'TEST'} ${format} kit download preserves every exact byte`, async () => {
-  const value = fixture({format, main}), result = await runDownload(value);
+for (const version of ['3.34.0','3.36.0']) for (const format of ['html', 'react', 'both']) for (const main of [true, false]) test(`immutable ${version} ${main ? 'MAIN' : 'TEST'} ${format} kit download preserves every exact byte`, async () => {
+  const value = fixture({format, main, version}), result = await runDownload(value);
   assert.equal(result.error, null); assert(result.clicked); assert(result.blob);
   const zip = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
   assert.deepEqual(Object.keys(zip).sort(), Object.keys(value.files).sort());

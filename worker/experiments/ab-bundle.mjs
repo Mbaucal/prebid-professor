@@ -322,7 +322,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   // before comparing the generated arm's public runtime format.
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   const a=neutralVersion(A),b=neutralVersion(B);
-  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.35.4')?'3.35.4':neutralVersions.includes('3.35.3')?'3.35.3':neutralVersions.includes('3.35.2')?'3.35.2':neutralVersions.includes('3.35.1')?'3.35.1':neutralVersions.includes('3.35.0')?'3.35.0':neutralVersions.includes('3.33.0')?'3.33.0':neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
+  const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion),versionLabel=neutralVersions.includes('3.36.0')?'3.36.0':neutralVersions.includes('3.35.4')?'3.35.4':neutralVersions.includes('3.35.3')?'3.35.3':neutralVersions.includes('3.35.2')?'3.35.2':neutralVersions.includes('3.35.1')?'3.35.1':neutralVersions.includes('3.35.0')?'3.35.0':neutralVersions.includes('3.33.0')?'3.33.0':neutralVersions.includes('3.32.0')?'3.32.0':neutralVersions.includes('3.31.0')?'3.31.0':'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){
     if(pageCounting!==undefined)refuse('neutral-counting-unavailable',`Script ${versionLabel} currently supports uncounted A/B packages. Turn off page counting or choose two compatible legacy versions.`,'pageCounting');
@@ -330,7 +330,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
     if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required',`Generate the A/B package with the matching neutral loader for both script ${versionLabel} versions.`,'startup');
     return neutralLoader.AB_LOADER_VERSION;
   }
-  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 or 3.35.4.','startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4 or 3.36.0.','startup');
   return loaderVersion??(pageCounting===undefined&&reportingKey==='VersionId'?versionLoader.AB_LOADER_VERSION:undefined);
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.

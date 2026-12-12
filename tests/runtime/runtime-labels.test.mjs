@@ -1,11 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+import {runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
 
 test('public version labels hide only known development suffixes and never mutate pins',()=>{
  for(const [input,output] of [['3.16.0','3.16.0'],['3.16.0-revenue.preview.3','3.16.0'],['3.10.0-tessera.preview.1','3.10.0'],['3.16.0-customer.preview.3','3.16.0-customer.preview.3'],['custom-revenue.preview.3','custom-revenue.preview.3'],['','Invalid saved version']])assert.equal(runtimeLabel(input),output);
  const pin=Object.freeze({runtimeVersion:'3.16.0-revenue.preview.3',runtimeSha256:'c257412bbcfa4e004a4e56dd320b4c043bdfc4b755bde7cdfa32b09ce4a189da'});
  assert.equal(runtimeLabel(pin.runtimeVersion),'3.16.0');assert.equal(pin.runtimeVersion,'3.16.0-revenue.preview.3');
+});
+
+test('React labels and preview choices require the selected profile to match exactly',()=>{
+ const full={runtimeId:'ad-runtime-3.36.0',runtimeVersion:'3.36.0'};
+ const earlier={runtimeId:'ad-runtime-3.35.4',runtimeVersion:'3.35.4'};
+ assert.equal(runtimeIntegrationSuffix(full),' · HTML + React');
+ assert.equal(runtimeIntegrationSuffix(earlier),' · HTML + React');
+ assert.equal(runtimeIntegrationSuffix({...full,runtimeVersion:earlier.runtimeVersion}),'');
+ assert.equal(runtimeIntegrationSuffix({...earlier,runtimeVersion:full.runtimeVersion}),'');
+ const choices=publicRuntimeChoices([earlier,full].map(pin=>({pin,version:pin.runtimeVersion,channel:'preview'})));
+ assert.deepEqual(choices.map(choice=>choice.pin),[full,earlier]);
 });
 
 test('supported choices use clean descending versions and the exact stable identity',()=>{

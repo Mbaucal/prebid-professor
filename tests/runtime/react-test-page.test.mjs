@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {buildIntegrationKit} from '../../shared/integration-kit/build.mjs';
 import {buildIntegrationKit as buildV2} from '../../shared/integration-kit-v2/build.mjs';
+import {buildIntegrationKit as buildV3} from '../../shared/integration-kit-v3/build.mjs';
 import {reactTestClients} from '../../.generated/react-test-page-clients.mjs';
 import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from '../../worker/site-runtime/react-test-page.mjs';
 import {packageTestModel,renderPackageTestPage,testPageHeaders} from '../../worker/site-runtime/test-page.mjs';
@@ -39,6 +40,22 @@ test('new managed and full-capability versions use their archived v2 source prof
   assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
  }
  const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
+});
+test('3.36.0 preview verifies the matching archived v3 loader in simulation and manual GAM modes',()=>{
+ const settings={format:'react',units:[{id:'P1'}],siteName:'New saved site'};
+ const files={...fixture(),...buildV3(settings)},config=JSON.parse(new TextDecoder().decode(files['config.json']));
+ config.runtime={runtimeId:'ad-runtime-3.36.0',runtimeVersion:'3.36.0'};
+ files['config.json']=encode.encode(JSON.stringify(config));
+ const model=packageTestModel(files,'site-a','saved-v3');
+ assert.equal(model.reactPreview.profile,'kit-v3');
+ for(const mode of ['simulation','gam']){
+  const html=renderReactPackageTestPage(model,mode);
+  const data=JSON.parse(html.match(/data-react-test-model>(.*?)<\/script>/s)[1]);
+  assert.equal(data.reactPreview.profile,'kit-v3');
+  assert.equal(data.deliveryMode,mode);
+ }
+ const oldLoader=buildV2(settings)['integration/shared/ad-runtime-loader.js'];
+ assert.equal(packageTestModel({...files,'integration/shared/ad-runtime-loader.js':oldLoader},'site-a','wrong-loader').reactPreview,undefined);
 });
 test('document-only packages preserve their saved profile without inventing React display containers',()=>{
  const files={...fixture(),...buildV2({format:'react',units:[],siteName:'Document formats only'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));
