@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.36.0",
     "version": "3.36.0",
-    "codeSha256": "3da7ba1a711943cdff5e96e6ff773ced1e15574014169cfec6ce3cdb4b0eec99",
+    "codeSha256": "52a845c844853bfd66dc5200cae6eb288c310b014f09a1c4e7785ffed01dc615",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -49,7 +49,7 @@
     "date": "2026-12-12",
     "title": "HTML and React banner sizing and faster script loading",
     "sourceManifest": "scripts/prepare-runtime336.mjs",
-    "sourceCommit": "12feda6af036cfaaed7b4a203d8507177455fa78",
+    "sourceCommit": "0d68e6a95ffe3ba4a7121bea2c713a6e3039faf3",
     "changes": [
       "Regular banners use only sizes that fit their container after the viewport map is applied. Positions with no fitting size wait for space. Sticky and other special formats keep their own rules.",
       "Pending work is checked against the current sizes before dispatch. Continuous refresh timers restart after visibility is lost. The separate option to accumulate visible time remains available.",

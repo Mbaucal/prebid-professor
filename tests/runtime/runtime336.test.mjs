@@ -137,3 +137,35 @@ test('a refresh auction cannot deliver after the position drops below its config
   assert.equal(h.requests.length,2);
   h.advance(3000); assert(h.dispatch(h.requests[2]));
 });
+
+test('a resize between native submit and delayed slotRequested never duplicates the first request', () => {
+  const h=position({nativeDelay:500});
+  h.node.width=800; h.advance(100);
+  assert.equal(h.wireLabels.length,1);
+  h.node.width=450; h.resize(); h.advance(1000);
+  assert.equal(h.wireLabels.length,1);
+  assert.equal(h.api.inspect().totals.requests,1);
+  assert.equal(h.destroyed.length,0);
+});
+
+test('width-only changes preserve the displayed creative and reject old refresh work even if the width returns', () => {
+  const h=position({defer:true});
+  h.node.width=800; h.advance(100); assert(h.dispatch(h.requests[0]));
+  h.advance(31000);
+  h.node.width=450; h.resize(); h.node.width=800; h.resize();
+  assert.equal(h.destroyed.length,0);
+  assert.equal(h.dispatch(h.requests[1]),false);
+  h.advance(2000);
+  assert.equal(h.requests.length,3);
+  assert.equal(h.requests[0].slots[0],h.requests[2].slots[0]);
+  assert(h.dispatch(h.requests[2]));
+});
+
+test('a sampled drop below threshold cannot revive the pending refresh on re-entry', () => {
+  const h=position({defer:true});
+  h.advance(100); assert(h.dispatch(h.requests[0])); h.advance(31000);
+  h.node.top=676; h.advance(900); h.node.top=675;
+  assert.equal(h.dispatch(h.requests[1]),false);
+  h.advance(29500); assert.equal(h.requests.length,2);
+  h.advance(3000); assert(h.dispatch(h.requests[2]));
+});
