@@ -35,19 +35,19 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
-for suffix in ['3350', '3351', '3352', '3353', '3354']:
+for suffix in ['3350', '3351', '3352', '3353', '3354', '336', '3361']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
     parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
-for suffix in ['3352', '3353', '3354']:
+for suffix in ['3352', '3353', '3354', '336', '3361']:
     parser.add_argument('--queue-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa-' + suffix + '/gpt-queue.json'))
-for suffix in ['3353', '3354']:
+for suffix in ['3353', '3354', '336', '3361']:
     parser.add_argument('--document-' + suffix, type=Path, default=root / ('.generated/managed-document-only-' + suffix + '/report.json'))
     parser.add_argument('--audit-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/audit.json'))
     parser.add_argument('--status-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/status.json'))
 args = parser.parse_args()
 output = args.output
-FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354'}
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354', '3.36.0': '336', '3.36.1': '3361'}
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
@@ -115,7 +115,7 @@ def require_document_only_native(path, version, release):
     fixture_bytes = (path.parent / 'manifest.json').read_bytes()
     fixture = json.loads(fixture_bytes)
     digest = release['codeSha256']
-    assert version in ['3.35.3', '3.35.4']
+    assert version in ['3.35.3', '3.35.4', '3.36.0', '3.36.1']
     assert receipt['kind'] == 'independent-managed-document-only-qa'
     assert receipt['mode'] == 'fixed'
     assert receipt['passed'] is True and receipt['registered'] is True
@@ -187,7 +187,7 @@ def require_managed_audit(path, version, release, status=False):
     digest, baseline = release['codeSha256'], version == '3.35.3'
     runner = root / ('scripts/verify-managed-status-react-qa.py' if status else 'scripts/verify-managed-visibility-consent-qa.py')
     kind = 'independent-managed-status-react-qa' if status else 'independent-managed-visibility-consent-qa'
-    assert version in ['3.35.3', '3.35.4']
+    assert version in ['3.35.3', '3.35.4', '3.36.0', '3.36.1']
     assert receipt['kind'] == kind and receipt.get('version', receipt.get('runtimeVersion')) == version
     assert receipt['registered'] is True and receipt['productionReady'] is False and receipt['networkPassThrough'] == 0
     assert fixture['registered'] is True and fixture['candidateDirty'] is False
@@ -219,7 +219,8 @@ def require_managed_audit(path, version, release, status=False):
         lock_bytes = (root / 'package-lock.json').read_bytes()
         assert assets['lockfileSha256'] == hashlib.sha256(lock_bytes).hexdigest()
         assert assets['react'] == json.loads(lock_bytes)['packages']['node_modules/react']['version']
-        kit = next(row for row in components if row['path'] == 'shared/integration-kit-v2/build.mjs')
+        kit_path = 'shared/integration-kit-v3/build.mjs' if version in ['3.36.0', '3.36.1'] else 'shared/integration-kit-v2/build.mjs'
+        kit = next(row for row in components if row['path'] == kit_path)
         assert assets['kitSourceSha256'] == kit['sha256']
         assert assets['files'][assets['bundlePath']] == assets['bundleSha256']
         for name, file_digest in assets['files'].items():
@@ -293,7 +294,7 @@ def qualify_full_handoffs():
                                  'reason': 'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'}]
             native_cases.remove(NATIVE_CMP_DELAY_CASE)
         else:
-            assert version in ['3.35.2', '3.35.3', '3.35.4'] and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
+            assert version in ['3.35.2', '3.35.3', '3.35.4', '3.36.0', '3.36.1'] and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
         omitted = native.get('notApplicableCases', [])
         if version == '3.35.0':
             assert digest == 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c'
@@ -302,7 +303,7 @@ def qualify_full_handoffs():
         else:
             assert omitted == []
         require_case_matrix(native, native_cases)
-        if version in ['3.35.2', '3.35.3', '3.35.4']:
+        if version in ['3.35.2', '3.35.3', '3.35.4', '3.36.0', '3.36.1']:
             require_native_cmp_delay(native)
             queue = require_native_queue(getattr(args, 'queue_' + suffix), version, digest)
         assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
@@ -311,17 +312,17 @@ def qualify_full_handoffs():
         special_native = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc' if version == '3.35.0' else NATIVE_SHA256
         assert special['prebidBuild']['sha256'] == special_native
         require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
-        document = require_document_only_native(getattr(args, 'document_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
+        document = require_document_only_native(getattr(args, 'document_' + suffix), version, release) if version in ['3.35.3', '3.35.4', '3.36.0', '3.36.1'] else None
         document_controls = []
         if version == '3.35.2':
             assert digest == '52f29d105a6c565b87fff341c5213734f3b67d004e0269920cd66e566bf12e6b'
             document_controls = [{'runtimeVersion': version, 'sourceSha256': digest, 'executed': False, 'passed': False, 'fullAcceptance': False,
                                   'reason': 'Known document-only GPT services startup defect in the frozen3.35.2 runtime. Ordinary and queued-CMP baselines remain independently executed; document-only acceptance requires3.35.3.'}]
-        audit = require_managed_audit(getattr(args, 'audit_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
-        status = require_managed_audit(getattr(args, 'status_' + suffix), version, release, status=True) if version in ['3.35.3', '3.35.4'] else None
-        qualified = version == '3.35.4' and native['fullAcceptance'] is True and document is not None and audit['correctedAcceptance'] and status['correctedAcceptance']
+        audit = require_managed_audit(getattr(args, 'audit_' + suffix), version, release) if version in ['3.35.3', '3.35.4', '3.36.0', '3.36.1'] else None
+        status = require_managed_audit(getattr(args, 'status_' + suffix), version, release, status=True) if version in ['3.35.3', '3.35.4', '3.36.0', '3.36.1'] else None
+        qualified = version in ['3.35.4', '3.36.0', '3.36.1'] and native['fullAcceptance'] is True and document is not None and audit['correctedAcceptance'] and status['correctedAcceptance']
         receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']),
-                         'queuedNativeAcceptance': queue if version in ['3.35.2', '3.35.3', '3.35.4'] else None,
+                         'queuedNativeAcceptance': queue if version in ['3.35.2', '3.35.3', '3.35.4', '3.36.0', '3.36.1'] else None,
                          'documentOnlyNativeAcceptance': document, 'documentOnlyRegressionControls': document_controls,
                          'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
                          'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
@@ -329,7 +330,7 @@ def qualify_full_handoffs():
     report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
     report['fullyQualified'] = all(row['qualified'] for row in receipts)
     report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts if row['qualified']]
-    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4']
+    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4', '3.36.0', '3.36.1']
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
     print(json.dumps(report['fullQualification'], indent=1))
 

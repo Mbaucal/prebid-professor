@@ -54,8 +54,8 @@ test('3.32 refresh descriptions retain inherited visibility and Sticky threshold
   assert.deepEqual(input, before);
 });
 
-test('group-rule help retains 3.32 and explicitly names each reviewed version through 3.35.4', () => {
+test('group-rule help retains 3.32 and explicitly names each reviewed version through 3.36.1', () => {
   const text = groupRuleFormatText();
-  assert.match(text, /3\.30\.0, 3\.31\.0, 3\.32\.0, 3\.33\.0, 3\.35\.0, 3\.35\.1, 3\.35\.2, 3\.35\.3 and 3\.35\.4, Default/);
+  assert.match(text, /3\.30\.0, 3\.31\.0, 3\.32\.0, 3\.33\.0, 3\.35\.0, 3\.35\.1, 3\.35\.2, 3\.35\.3, 3\.35\.4, 3\.36\.0 and 3\.36\.1, Default/);
   assert.doesNotMatch(text, /and later|or later/);
 });

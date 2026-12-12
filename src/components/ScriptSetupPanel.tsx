@@ -150,6 +150,10 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       {integration ? <p className="script-prebid-note" role="note">
         {integration.demand === 'gam' ? 'HTML and React display pilot. Choose GAM / AdX only and ordinary display positions. Prebid and special formats are outside this pilot.' : 'HTML and React with the full ad wrapper. GAM / AdX works on its own; Prebid, Sticky and other supported formats are available when configured.'} Use the supplied integration kit; replacing an earlier ads.js alone is not sufficient.
       </p> : null}
+      {integration?.kitVersion === 3 ? <p className="script-prebid-note" role="note">
+        This kit checks the available width before requesting display ads. Supported browsers can preload scripts from the same origin in parallel. Test narrow containers and changes in layout on your site.
+        {integration.version === '3.36.1' ? ' For display ads, each refresh timer starts after the render result. Time spent waiting for the ad response does not count.' : null}
+      </p> : null}
       {/* Described by the select, so screen readers hear the warning with the version, not only when reading the page. */}
       {notice ? <p id={noticeId} className="script-prebid-note" role="note">{runtimeNoticeText(notice, choices, current)}</p> : null}
       <p className="script-prebid-note">Changing the script version keeps your ad units, size maps, bidders and other site settings. Save the setup, then generate a new package to apply it.</p>

@@ -21,7 +21,7 @@ const managed=approvedManagedViewabilityBuilds[0],managedBytes=new Uint8Array(aw
 const stores=[];test.afterEach(()=>{while(stores.length)stores.pop().close();});
 const key='publishers/audit-site/prebid-builds/audit-prebid/prebid.js';
 function store(version='3.35.0'){
-  const full=['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'].includes(version),approved=full?managed:legacy,bytes=full?managedBytes:legacyBytes;
+  const full=['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'].includes(version),approved=full?managed:legacy,bytes=full?managedBytes:legacyBytes;
   const runtime=runtimeCatalog.find(row=>row.id==='ad-runtime-'+version&&row.version===version);assert(runtime,'Register the exact '+version+' profile first.');
   const f=adminAuditStore({modules:[...approved.modules],version:approved.version,config:{enablePrebid:true,runtimeControls:{
     sticky:{bottomAdUnitId:'',topAdUnitId:null,allowClosePortal:false},floors:{enabled:true,currency:'EUR',hardFloor:.04,bidderFloors:{},rules:{}},
@@ -46,7 +46,7 @@ async function refused(f,field,pattern){
   assert.deepEqual(f.readConfig(),before);assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);
 }
 
-for(const version of ['3.33.0','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'])test(version+' controls verify real approved build bytes and enable existing options without changing pins',async()=>{
+for(const version of ['3.33.0','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'])test(version+' controls verify real approved build bytes and enable existing options without changing pins',async()=>{
   const f=store(version),before=f.readConfig(),fetch=globalThis.fetch;let requests=0;
   globalThis.fetch=async()=>{requests++;throw Error('No outbound requests allowed');};
   try{
@@ -60,12 +60,12 @@ for(const version of ['3.33.0','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'])tes
   }finally{globalThis.fetch=fetch;}
 });
 
-for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'])for(const field of ['bidViewability','dynamicFloors']){
+for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'])for(const field of ['bidViewability','dynamicFloors']){
   test(version+' '+field+' refuses stale pin, wrong file and equal-length byte tampering without writes',async()=>{
     for(const change of [f=>{const config=f.readConfig();config.builtinRuntimeSelection.runtime.runtimeSha256='0'.repeat(64);f.writeConfig(config);},
       f=>{f.sqlite.prepare("UPDATE prebid_builds SET file_key='publishers/other/prebid-builds/audit-prebid/prebid.js'").run();},
       f=>{const altered=f.bytes.slice();altered[altered.length-1]^=1;f.objects.set(key,altered);}]){
-      const f=store(version);change(f);await refused(f,field,/3\.35\.[01234]|file path|file changed|checksum|reviewed/);
+      const f=store(version);change(f);await refused(f,field,/3\.35\.[01234]|3\.36\.[01]|file path|file changed|checksum|reviewed/);
     }
   });
   test(version+' '+field+' rejects ambiguous current builds and fresh-site requirement changes',async()=>{
@@ -86,7 +86,7 @@ for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'])for(const fi
 
 test('every older or future pair keeps exactly the immutable historical dispatch behavior',async()=>{
   const env={},config={enablePrebid:false,runtimeControls:{floors:{enabled:true,currency:'EUR'}}};
-  for(const [runtimeId,runtimeVersion]of [['ad-runtime-3.34.1','3.34.1'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.35.0','3.35.1'],['ad-runtime-3.35.1','3.35.2'],['ad-runtime-3.35.2','3.35.3'],['ad-runtime-3.35.3','3.35.4'],['ad-runtime-3.35.4','3.35.5'],['other','3.35.0']]){
+  for(const [runtimeId,runtimeVersion]of [['ad-runtime-3.34.1','3.34.1'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.35.0','3.35.1'],['ad-runtime-3.35.1','3.35.2'],['ad-runtime-3.35.2','3.35.3'],['ad-runtime-3.35.3','3.35.4'],['ad-runtime-3.35.4','3.35.5'],['ad-runtime-3.35.4','3.36.0'],['ad-runtime-3.36.0','3.35.4'],['ad-runtime-3.36.0','3.36.1'],['ad-runtime-3.36.1','3.36.0'],['ad-runtime-3.36.1','3.36.2'],['other','3.35.0']]){
     const saved={...config,builtinRuntimeSelection:{runtime:{runtimeId,runtimeVersion}}};
     assert.deepEqual(await bidViewabilityAvailability(env,'audit-site',saved),await oldViewability(env,'audit-site',saved));
     assert.deepEqual(await dynamicFloorsAvailability(env,'audit-site',saved),await oldDynamic(env,'audit-site',saved));
@@ -94,7 +94,7 @@ test('every older or future pair keeps exactly the immutable historical dispatch
 });
 
 
-for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'])test(version+' feedback refuses the valid historical native profile without changing settings',async()=>{
+for(const version of ['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'])test(version+' feedback refuses the valid historical native profile without changing settings',async()=>{
   const f=store(version),config=f.readConfig();
   config.builtinRuntimeSelection.prebid={id:'audit-prebid',version:legacy.version,sha256:legacy.sha256,byteSize:legacyBytes.byteLength,modules:[...legacy.modules]};
   f.writeConfig(config);f.objects.set(key,legacyBytes.slice());f.metadata.set(key,{sha256:legacy.sha256});

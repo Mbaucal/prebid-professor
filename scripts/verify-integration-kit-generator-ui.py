@@ -13,17 +13,17 @@ OUT = ROOT / '.generated/integration-kit-generator-ui'
 OUT.mkdir(parents=True, exist_ok=True)
 checks, errors, external = [], [], []
 releases=json.loads((ROOT/'worker/runtime/runtime-releases.json').read_text())
-react_versions=['3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4']
+react_versions=['3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.36.0','3.36.1']
 
 def setup_fixture(selected_version):
     choices=[]
     for version in ['3.33.0',*react_versions]:
         row=next(value for value in releases if value['id']=='ad-runtime-'+version and value['version']==version)
         choices.append({'version':version,'channel':row['channel'],'pin':{'schemaVersion':1,'runtimeId':row['id'],'runtimeVersion':version,'runtimeSha256':row['codeSha256'],'configSchemaVersion':row['configSchemaVersion'],'capabilities':row['capabilities']}})
-    current=next(value for value in choices if value['version']=='3.35.4')
+    current=next(value for value in choices if value['version']=='3.36.1')
     # An explicitly unknown future profile must not gain a compatibility label
     # merely from a numeric version or its managed-display capability.
-    future=json.loads(json.dumps(current));future.update(version='3.35.5',channel='stable');future['pin'].update(runtimeId='ad-runtime-3.35.5',runtimeVersion='3.35.5',runtimeSha256='f'*64);choices.append(future)
+    future=json.loads(json.dumps(current));future.update(version='3.36.2',channel='stable');future['pin'].update(runtimeId='ad-runtime-3.36.2',runtimeVersion='3.36.2',runtimeSha256='f'*64);choices.append(future)
     return {'revision':'controlled-setup-revision','selected':next(value['pin']for value in choices if value['version']==selected_version),'enablePrebid':False,'validationIssue':None,'prebid':{'status':'off','message':'Prebid is disabled.'},'currentRuntime':current,'runtimes':choices,'history':[]}
 
 def check(name, condition=True):
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
         launch['executable_path'] = os.environ['CHROMIUM_PATH']
     browser = pw.chromium.launch(**launch)
     for width in [1440, 390]:
-        for old,document_version in [(False,None),(True,None),(False,'3.35.3'),(False,'3.35.4')]:
+        for old,document_version in [(False,None),(True,None),(False,'3.35.3'),(False,'3.35.4'),(False,'3.36.0'),(False,'3.36.1')]:
             document_only=document_version is not None
             scenario='document-only-'+document_version if document_only else str(old)
             proc = subprocess.Popen(['node', 'scripts/integration-kit-generator-ui-fixture.mjs'] + (['--old'] if old else ['--document-only','--version',document_version] if document_only else []), cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -106,10 +106,10 @@ with sync_playwright() as pw:
                     versions=setup.get_by_role('combobox',name='Script version',exact=True)
                     expect(versions).to_be_enabled()
                     options=versions.locator('option').evaluate_all('items=>items.map(item=>({text:item.textContent,value:item.value}))')
-                    for version in [*react_versions,'3.33.0','3.35.5']:
+                    for version in [*react_versions,'3.33.0','3.36.2']:
                         option=next(item for item in options if item['text'].split(' · ')[0]==version)
                         check(f'{width} exact {version} compatibility marker',('HTML + React'in option['text'])==(version in react_versions))
-                    current=next(item for item in options if item['text'].startswith('3.35.4 · '))
+                    current=next(item for item in options if item['text'].startswith('3.36.1 · '))
                     check(f'{width} compatibility marker preserves current and Preview labels','Current version'in current['text']and'Preview'in current['text'])
                     versions.select_option(current['value'])
                     expect(setup.locator('.script-version-summary')).to_contain_text('HTML + React')
@@ -119,7 +119,7 @@ with sync_playwright() as pw:
                     expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('GAM / AdX only and ordinary display positions')
                     expect(setup.get_by_role('note').filter(has_text='display pilot')).to_contain_text('Use the supplied integration kit')
                     screenshot('react-gam-setup')
-                    future=next(item for item in options if item['text'].split(' · ')[0]=='3.35.5');versions.select_option(future['value'])
+                    future=next(item for item in options if item['text'].split(' · ')[0]=='3.36.2');versions.select_option(future['value'])
                     expect(setup.locator('.script-version-summary')).not_to_contain_text('HTML + React')
                     expect(setup.get_by_role('note').filter(has_text='supplied integration kit')).to_have_count(0)
                     page.get_by_role('button',name='Cancel setup changes',exact=True).click()
@@ -163,6 +163,7 @@ with sync_playwright() as pw:
                         check(f'{width} saved download excludes unselected HTML example', 'integration/html/index.html' not in names)
                         check(f'{width} reopening preserves selected package format', json.loads(archive.read('integration/manifest.json'))['format'] == 'react')
                         if document_only:
+                            check(f'{width} saved loader matches '+document_version, (b'preloadScripts' in archive.read('integration/shared/ad-runtime-loader.js')) == (document_version in ['3.36.0','3.36.1']))
                             check(f'{width} document-only download has no fabricated React display position', json.loads(archive.read('integration/manifest.json'))['positions'] == [])
                             check(f'{width} document-only download preserves normalized document formats', json.loads(archive.read('config.json'))['managedDisplay']['documentUnits'] == [{'id':'Overlay','format':'takeover'},{'id':'Interstitial','format':'interstitial-fallback'}])
                             check(f'{width} document-only download retains selected runtime '+document_version, json.loads(archive.read('config.json'))['runtime']['runtimeVersion'] == document_version)

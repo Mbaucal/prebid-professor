@@ -10,6 +10,9 @@ HEADERS=json.loads((OUT/'headers.json').read_text())
 HTML=(OUT/'page.html').read_text()
 FIXTURE=json.loads((OUT/'fixture.json').read_text())
 MODEL=json.loads((OUT/'model.json').read_text())
+assert FIXTURE['runtimeVersion']==MODEL['runtimeVersion']
+PREVIEW_KITS={'3.34.0':'kit-v1','3.34.1':'kit-v2','3.35.0':'kit-v2','3.35.1':'kit-v2','3.35.2':'kit-v2','3.35.3':'kit-v2','3.35.4':'kit-v2','3.36.0':'kit-v3','3.36.1':'kit-v3'}
+assert FIXTURE['profile']==MODEL['reactPreview']['profile']==PREVIEW_KITS[FIXTURE['runtimeVersion']]
 POSITIONS=len(MODEL['units'])
 URL='https://saved-preview.example.invalid/test'
 results=[]
@@ -96,7 +99,9 @@ def verify_manual_gam():
     elif '/gampad/ads?' in requested:
      query=parse_qs(urlsplit(requested).query)
      row['wire'].append({'url':requested,'query':query,'method':r.request.method,'postData':r.request.post_data})
-     r.fulfill(status=204,body='',headers={'Access-Control-Allow-Origin':'*'})
+     # This is a local Playwright response to credentialed GPT inside the
+     # opaque test document. A wildcard fails CORS and causes native retries.
+     r.fulfill(status=204,body='',headers={'Access-Control-Allow-Origin':'null','Access-Control-Allow-Credentials':'true'})
     else:row['blocked'].append(requested);r.abort()
    context.route('**/*',route)
    page.goto(url+'?view=react&delivery=gam&skipCmp=1'+('&hydrate=1' if hydrate else ''),wait_until='domcontentloaded')
@@ -130,6 +135,11 @@ def verify_manual_gam():
    expect(page.get_by_role('button',name='Exercise 100 transitions',exact=True)).to_be_disabled()
    expect(page.get_by_role('button',name='Route B',exact=True)).to_be_enabled()
    assert row['cmpAtGptRequest']==['function' if checked else 'undefined']
+   if checked:
+    page.evaluate("""() => {
+     window.__previewResponses = [];
+     googletag.cmd.push(()=>googletag.pubads().addEventListener('slotResponseReceived',event=>window.__previewResponses.push(event.slot.getSlotElementId())));
+    }""")
    # Toggling readiness is still insufficient until the operator applies it.
    page.get_by_label('Business signals are ready',exact=True).check()
    page.wait_for_timeout(200)
@@ -138,23 +148,8 @@ def verify_manual_gam():
    if checked:
     page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='ready'")
     page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.totals?.requests>0")
-    page.wait_for_timeout(400)
-    assert row['wire'],'Pinned GPT must send locally intercepted GAM wire'
-    for request in row['wire']:
-     query=request['query'];parts=query.get('iu_parts',[''])[0].split(',')
-     paths=['/'+('/'.join(parts[int(index)] for index in value.split('/') if index)) for value in query.get('enc_prev_ius',[''])[0].split(',') if value]
-     if not paths:paths=query.get('iu',[])
-     slots=query.get('dids',[''])[0].split('~')
-     sizes=(query.get('prev_iu_szs') or query.get('sz') or [''])[0].split(',')
-     assert paths and len(paths)==len(slots),(paths,slots)
-     assert query.get('gdpr')==['0']
-     for index,slot in enumerate(slots):
-      unit=next(unit for unit in MODEL['units'] if unit['id']==slot)
-      assert paths[index]==MODEL['adUnitPath']+slot,(paths,MODEL['adUnitPath'])
-      mapping=next(value for value in sorted(MODEL['maps'][unit['sizeMapName']],key=lambda value:value['viewport'],reverse=True) if width>=value['viewport'][0] and 900>=value['viewport'][1])
-      expected={'x'.join(map(str,size)) for size in mapping['sizes'] if isinstance(size,list)}
-      assert set(sizes[index].split('|'))==expected,(sizes,expected)
-     request['decodedPaths']=paths;request['decodedSizes']=sizes
+    page.wait_for_function("()=>window.__previewResponses.length>0")
+    row['receivedSlots']=page.evaluate("window.__previewResponses.slice()")
     assert report(page)['manualTestConsent']=={'requested':True,'active':True,'mode':'test-page-only-override','synthetic':True,'publisherConsentVerified':False}
     expect(page.locator('[data-react-manual-consent-warning]')).to_contain_text('CMP CHECK OFF — TEST ONLY')
     expect(page.locator('[data-react-status]')).to_contain_text('CMP CHECK OFF — TEST ONLY')
@@ -181,7 +176,32 @@ def verify_manual_gam():
    assert page.evaluate('typeof window.__tcfapi')=='undefined'
    check_browser_errors(row)
    assert not report(page)['errors'],report(page)['errors']
-   row['restartClearedOverride']=True;row['passed']=True;evidence.append(row);context.close()
+   context.close()
+   # Check the entire trace, including any additional lazy slots requested
+   # during interactions and screenshots before the document was restarted.
+   if checked:
+    requested_slots=[]
+    assert row['wire'],'Pinned GPT must send locally intercepted GAM wire'
+    for request in row['wire']:
+     query=request['query'];parts=query.get('iu_parts',[''])[0].split(',')
+     paths=['/'+('/'.join(parts[int(index)] for index in value.split('/') if index)) for value in query.get('enc_prev_ius',[''])[0].split(',') if value]
+     if not paths:paths=query.get('iu',[])
+     slots=query.get('dids',[''])[0].split('~')
+     requested_slots.extend(slots)
+     sizes=(query.get('prev_iu_szs') or query.get('sz') or [''])[0].split(',')
+     assert paths and len(paths)==len(slots),(paths,slots)
+     assert query.get('gdpr')==['0']
+     for index,slot in enumerate(slots):
+      unit=next(unit for unit in MODEL['units'] if unit['id']==slot)
+      assert paths[index]==MODEL['adUnitPath']+slot,(paths,MODEL['adUnitPath'])
+      mapping=next(value for value in sorted(MODEL['maps'][unit['sizeMapName']],key=lambda value:value['viewport'],reverse=True) if width>=value['viewport'][0] and 900>=value['viewport'][1])
+      expected={'x'.join(map(str,size)) for size in mapping['sizes'] if isinstance(size,list)}
+      assert set(sizes[index].split('|'))==expected,(sizes,expected)
+     request['decodedPaths']=paths;request['decodedSizes']=sizes
+    assert len(set(requested_slots))==len(requested_slots),'Repeated initial requests for the same position: '+str(requested_slots)
+    assert set(row['receivedSlots']).issubset(requested_slots)
+   else:assert not row['wire'],'Missing consent must block every request through restart.'
+   row['restartClearedOverride']=True;row['passed']=True;evidence.append(row)
   failures=['gpt','saved-ads','existing-cmp']+(['saved-prebid'] if MODEL['assets'].get('prebid') else [])
   for failure in failures:
    context,page,row,option=open_case(390,checked=True,failure=failure)
@@ -255,8 +275,25 @@ with sync_playwright() as p:
    results.append(document_only(page,width,hydrate,network,errors,browser))
    context.close()
    continue
+  # Change only the host width. A desktop viewport must not force a wide banner
+  # into a narrow column or spend the first-request marker while it is blocked.
+  sticky_ids={unit['id'] for unit in MODEL['units'] if unit.get('sticky')}
+  width_probe=FIXTURE['runtimeVersion'] in ['3.36.0','3.36.1'] and FIXTURE['demandMode']=='gam' and not sticky_ids
+  if width_probe:
+   page.add_style_tag(content='.slot-card .wrapperAd {width:200px!important}').evaluate("node=>node.id='narrow-slot-probe'")
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
+  if width_probe:
+   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().positions.every(p=>p.renderedWidth===200&&p.containerWidthBlocked===true)")
+   assert report(page)['requests']==[]
+   page.evaluate("document.getElementById('narrow-slot-probe').remove()")
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
+  if FIXTURE['runtimeVersion'] in ['3.36.0','3.36.1']:
+   initial=report(page)
+   for slot in initial['requests'][0]['slots']:
+    if slot['id'] in sticky_ids:continue
+    position=next(p for p in initial['positions'] if p['id']==slot['id'])
+    assert position['renderedWidth']>0 and position['containerWidthBlocked'] is False,position
+    assert slot['sizesAtCall'] and all(size[0]<=position['renderedWidth'] for size in slot['sizesAtCall']),slot
   page.locator('[data-react-route="A"] [data-simulated-creative]').first.wait_for()
   if any(unit.get('sticky') for unit in MODEL['units']):
    for unit in MODEL['units']:
@@ -267,7 +304,7 @@ with sync_playwright() as p:
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
   queued_ack_proof=None
-  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4','3.36.0','3.36.1'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
    page.get_by_label('Render only the first configured position',exact=True).check()
    page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')
@@ -357,7 +394,7 @@ with sync_playwright() as p:
   page.get_by_label('Simulated response',exact=True).select_option('empty')
   page.get_by_role('button',name='Remount current route',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.some(r=>r.response==='Synthetic empty response')")
-  if report(page)['provenance']['profile']=='kit-v2':
+  if report(page)['provenance']['profile'] in ['kit-v2','kit-v3']:
    page.get_by_label('Keep hidden routes with React Activity',exact=True).check()
    for route_name in ['B','A','B','A']:
     page.get_by_role('button',name='Route '+route_name,exact=True).click()
