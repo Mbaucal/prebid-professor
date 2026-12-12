@@ -1,14 +1,14 @@
-/** Real React/v2 adapter and frozen A/B loader around independent native candidates. */
+/** Real version-specific React adapter and frozen A/B loader around independent native candidates. */
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
-import {buildIntegrationKit} from '../shared/integration-kit-v2/build.mjs';
 import {AB_LOADER_CONFIG_SCHEMA,AB_LOADER_VERSION,renderAbLoader} from '../worker/experiments/ab-loader-1.5.0.mjs';
 import registry from '../worker/experiments/ab-loader-registry.json' with {type:'json'};
 const root=resolve(import.meta.dirname,'..'),folder=resolve(process.argv[2]??''),manifest=JSON.parse(await readFile(resolve(folder,'manifest.json'),'utf8'));
 assert(['independent-unregistered-managed-monetization-qa','independent-managed-monetization-qa'].includes(manifest.kind));
+const {buildIntegrationKit}=await import(manifest.runtimeVersion==='3.36.0'?'../shared/integration-kit-v3/build.mjs':'../shared/integration-kit-v2/build.mjs');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),files=buildIntegrationKit({format:'react',units:[{id:'P1'}],siteName:'Independent native React A/B QA',prebidUrl:'../../prebid.js',prebidVersion:'11.34.0'}),out=resolve(folder,'react-ab');
 if(manifest.registered){for(const component of manifest.registration.kitComponents)assert.equal(sha(await readFile(resolve(root,component.path))),component.sha256,'React proof must use the registered exact helper bytes.');}
 await mkdir(out,{recursive:true});const hashes={};async function put(path,bytes){await mkdir(dirname(resolve(out,path)),{recursive:true});await writeFile(resolve(out,path),bytes,{flag:'wx'});hashes[path]=sha(bytes);}

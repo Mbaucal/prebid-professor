@@ -9,8 +9,8 @@ import {managedMonetizationSite} from '../tests/runtime/managed-monetization-sit
 const root=resolve(import.meta.dirname,'..'),args={};
 for(let i=2;i<process.argv.length;i+=2){assert(['--out','--runtime-root','--mode','--version'].includes(process.argv[i])&&process.argv[i+1]);args[process.argv[i]]=['--mode','--version'].includes(process.argv[i])?process.argv[i+1]:resolve(process.argv[i+1]);}
 const candidate=args['--runtime-root']??root,out=args['--out'],mode=args['--mode']??'candidate',suffix=args['--version']??'3353';
-assert(out);assert(['candidate','registered'].includes(mode));assert(['3353','3354'].includes(suffix));
-const version=suffix==='3353'?'3.35.3':'3.35.4',runtimeId='ad-runtime-'+version,sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+assert(out);assert(['candidate','registered'].includes(mode));assert(['3353','3354','336'].includes(suffix));
+const version={'3353':'3.35.3','3354':'3.35.4','336':'3.36.0'}[suffix],runtimeId='ad-runtime-'+version,sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const load=path=>import(pathToFileURL(resolve(candidate,path))),git=(...values)=>execFileSync('git',values,{cwd:candidate,encoding:'utf8'}).trim();
 assert.equal((await readdir(out).catch(e=>{if(e.code==='ENOENT')return[];throw e;})).length,0,'Preserve old evidence.');
 const head=git('rev-parse','HEAD'),dirty=!!git('status','--porcelain'),preparation=await load(`scripts/prepare-runtime${suffix}.mjs`),sourceFunction=preparation[`runtime${suffix}Source`],source=await sourceFunction(candidate);
@@ -24,7 +24,7 @@ if(mode==='registered'){
  const generated=await load(`.generated/runtime-${suffix}-manifest.mjs`),rows=JSON.parse(await readFile(resolve(candidate,'worker/runtime/runtime-releases.json'),'utf8')).filter(row=>row.id===runtimeId&&row.version===version);assert.equal(rows.length,1);
  descriptor=generated.descriptor;const release=rows[0];assert.deepEqual(validateRuntimeDescriptor(descriptor),validateRuntimeDescriptor(release));assert.equal(release.codeSha256,source.codeSha256);assert.deepEqual(generated.sourceComponents,source.components);git('merge-base','--is-ancestor',release.sourceCommit,head);
  for(const item of source.components)if(item.path!=='reference391.mjs')assert.equal(sha(execFileSync('git',['show',`${release.sourceCommit}:${item.path}`],{cwd:candidate})),item.sha256,item.path);
- const kitComponents=['shared/integration-kit-v2/build.mjs','shared/integration-kit-v2/build.d.mts'].map(path=>{const item=source.components.find(row=>row.path===path);assert(item);assert.equal(sha(awaitableFile(path)),item.sha256);return item;});
+ const kitComponents=['shared/integration-kit-v2/build.mjs','shared/integration-kit-v2/build.d.mts',...(version==='3.36.0'?['shared/integration-kit-v3/build.mjs']:[])].map(path=>{const item=source.components.find(row=>row.path===path);assert(item);assert.equal(sha(awaitableFile(path)),item.sha256);return item;});
  function awaitableFile(path){return execFileSync('git',['show',`${head}:${path}`],{cwd:candidate});}
  const {inspectManagedViewabilityBuild}=await load('shared/bid-viewability/managed-build-proof.mjs'),proof=await inspectManagedViewabilityBuild(new Uint8Array(sdk),{version:prebid.version,sha256:sha(sdk),modules:prebid.modules});assert.equal(proof.supported,true,proof.reason);
  registration={descriptor,release,kitComponents,nativeProof:proof.proof,sourceHead:head};({buildArtifactCandidate:artifactBuilder}=await load(`worker/runtime-${suffix}/artifact-candidate.mjs`));

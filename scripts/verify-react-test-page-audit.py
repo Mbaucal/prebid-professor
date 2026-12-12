@@ -100,9 +100,10 @@ def main():
     parser.add_argument('--development-source',action='store_true')
     args=parser.parse_args();folder=args.fixtures.resolve()
     fixture=json.loads((folder/'fixture.json').read_text());model=json.loads((folder/'model.json').read_text());headers=json.loads((folder/'headers.json').read_text());html=(folder/'page.html').read_text()
-    assert fixture['runtimeVersion']==model['runtimeVersion']=='3.35.4'
+    version=fixture['runtimeVersion']
+    assert version==model['runtimeVersion'] and version in ['3.35.4','3.36.0']
     assert fixture['demandMode']=='gam'and not model['assets']['prebid']and len(model['units'])==2
-    assert fixture['profile']==model['reactPreview']['profile']=='kit-v2'
+    assert fixture['profile']==model['reactPreview']['profile']==('kit-v3' if version=='3.36.0' else 'kit-v2')
     assert fixture['registeredSource']or args.development_source,'Unregistered diagnostic source requires explicit --development-source.'
     assert "connect-src 'none'"in headers['content-security-policy']
     embedded=json.loads(re.search(r'<script type="application/json"data-react-test-model>(.*?)</script>',html,re.S)[1])
@@ -125,7 +126,7 @@ def main():
                     page.goto(URL+('?view=react&hydrate=1'if hydrate else'?view=react'))
                     page.get_by_role('button',name='Start React test',exact=True).click();wait_phase(page,'signals-pending')
                     if hydrate:page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().events.some(event=>event.type==='hydration')")
-                    runtime=read_report(page)['runtime'];assert runtime['runtimeVersion']=='3.35.4'and runtime['siteId']==model['siteId']and runtime['protocol']=='managed-display-v1'
+                    runtime=read_report(page)['runtime'];assert runtime['runtimeVersion']==version and runtime['siteId']==model['siteId']and runtime['protocol']=='managed-display-v1'
                     row['proof']=scenario(page,fixture)
                     assert not errors,errors
                     assert not read_report(page)['errors'],read_report(page)['errors']
