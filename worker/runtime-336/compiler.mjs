@@ -74,12 +74,28 @@ const layoutHelpers = String.raw`function sizeKey(record){
     if(!layout.requestable)return false;
     // The page may have scrolled during an automatic refresh auction.
     if(record.pending && record.refreshInView && !record.nativeSubmitted){
+      if(record.pendingToken.layoutExpired)return false;
       if(!record.inView || layout.pct<engine.refreshRule(record.id).exitViewPct){
+        record.pendingToken.layoutExpired=true;
         pauseDwell(record);
         return false;
       }
     }
     return true;
+  }
+  function retireLayout(record){
+    if(!view(record).requestable)return true;
+    // GPT already owns a submitted request, even before slotRequested arrives.
+    // Resizing the host must not create a second opportunity in that interval.
+    if(record.nativeSubmitted)return false;
+    var changed=record.widthKey!==sizeKey(record);
+    if(!record.requests)return changed;
+    // Keep the displayed creative while a pending refresh becomes obsolete.
+    // Mark the attempt so a transient change cannot revive an older auction.
+    if(changed && record.pendingToken)record.pendingToken.layoutExpired=true;
+    if(record.refreshInView)validLayout(record);
+    if(changed && !hasSizes(record))pauseDwell(record);
+    return false;
   }
   function cancelDelivery(token){
     // An aborted SRA group may contain siblings whose own geometry still fits.
@@ -118,7 +134,7 @@ function guardLifecycle(text) {
   edit('record.pending=true;record.pendingToken=token;', 'record.widthKey=sizeKey(record);record.refreshInView=automatic&&record.inView;record.pending=true;record.pendingToken=token;');
   edit('record.pending=true;record.pendingToken=prefetchLease;', 'record.widthKey=prefetchLease.leases[0].sizes;record.pending=true;record.pendingToken=prefetchLease;');
   edit('(record.pending||record.prefetched)&&!view(record).requestable',
-       '(record.pending||record.prefetched)&&(!view(record).requestable||record.widthKey!==sizeKey(record))');
+       '(record.pending||record.prefetched)&&retireLayout(record)');
   edit('record.prefetched=false;record.lastDwell=null;record.inView=false;', 'record.prefetched=false;pauseDwell(record);');
   edit("note('hidden-work-retired')", "note('layout-work-retired')");
   edit('totals.registered++;watchGeometry();', 'totals.registered++;observePosition(record);watchGeometry();');
