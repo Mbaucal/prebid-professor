@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.36.1",
     "version": "3.36.1",
-    "codeSha256": "59c09e5088f115efa43bc84247fdd64a2f4dbaee5b268ab949c0130e3dbdc431",
+    "codeSha256": "6665794955cfc417895f0c60a1114938cee2bd85580d2d4817dcd2724c9bc0b0",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -49,7 +49,7 @@
     "date": "2026-12-12",
     "title": "HTML and React refresh timing and slot ownership",
     "sourceManifest": "scripts/prepare-runtime3361.mjs",
-    "sourceCommit": "97faeb2d7d8f4b158c5a60ade59c56cb4edfe344",
+    "sourceCommit": "3ceab1ebd021c1019d7209e8d136d9d4edf58393",
     "changes": [
       "Start each refresh interval after GPT reports the new render result. A slow response cannot borrow visible time from the previous ad.",
       "Account for clipped banner area and fully transparent containers. Report a conflict if another GPT integration already owns the same slot ID.",
