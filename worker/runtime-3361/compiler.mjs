@@ -111,7 +111,7 @@ function perCreative(text) {
   edit('if(pending.length&&!defining){defining=true;', `if(pending.length&&!defining){
       if(conflictingSlot(pending)){
         failed=true;
-        failure={code:'gpt-slot-conflict',message:'A different integration already defined a managed GPT slot. Remove the earlier slot setup and reload the page.'};
+        failure={code:'gpt-ownership-error',reason:'gpt-slot-conflict',message:'A different integration already defined a managed GPT slot. Remove the earlier slot setup and reload the page.'};
         totals.errors++;note(failure.code);return;
       }
       defining=true;`);
