@@ -74,7 +74,7 @@ const helpers = String.raw`
 
   function adContainerEligible(id){
     var cfg = getUnitConfigById(id), slot = window.adSlots[id];
-    if (!cfg) return false;
+    if (!cfg || !slot && typeof _adDiscovery !== 'undefined' && _adDiscovery.failed[id]) return false;
     var fit = adContainerFit(id,cfg);
     if (fit) {
       if (!fit.gam.length) return false;
@@ -101,6 +101,9 @@ export function applyContainerWidth(source) {
     if (fit) return fit.gam.length > 0;`);
   source = replaceOnce(source, engineSizes, 'containerSignature:adContainerSignature,containerBlocked:adContainerBlocked,sizes:adContainerEligible,lazyRule:adLazyRule,');
 
+  // A failed GPT definition belongs to that mounted element, not the next route.
+  source = replaceOnce(source, 'retire:function(id,slot){if(window.adSlots[id]!==slot)return;',
+    'retire:function(id,slot){if(!slot&&!window.adSlots[id]){delete _adDiscovery.failed[id];return;}if(window.adSlots[id]!==slot)return;');
   const emptyGuard = '      if (Array.isArray(gptSizes) && !gptSizes.length){';
   source = replaceOnce(source, emptyGuard, `      var fit = adContainerFit(id,cfg);
       if (fit) gptSizes = fit.gam;
