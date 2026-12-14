@@ -32,7 +32,7 @@ const byVersion=(a,b)=>{const x=parts(a.version),y=parts(b.version);return x[0]-
 const label=release=>release.version+(release.channel==='preview'?' (Preview)':'');
 function expectedVersions(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
   const has=(release,list)=>list.every(capability=>release.capabilities.includes(capability));
-  const offered=history.filter(r=>numeric(r.version)&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
+  const offered=history.filter(r=>numeric(r.version)&&r.id!=='ad-runtime-3.30.1'&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
   if(!offered.length)return [];
   const fewest=Math.min(...offered.map(r=>r.capabilities.length));
   return [...new Set([offered.filter(r=>r.capabilities.length===fewest).at(-1),offered.at(-1)])].map(label);
@@ -74,6 +74,20 @@ function refusal(snapshot,descriptor){
 }
 const namedVersions=(message,selected)=>[...new Set(message.match(/\b\d+\.\d+\.\d+\b/g)??[])].filter(version=>version!==selected);
 
+test('HTML without country lookup remains an explicit choice and preserves all previous recommendations',async()=>{
+  const {scriptVersionLabels,pinnedReleaseApplies}=await import('../../worker/site-runtime/script-versions.mjs');
+  const html=runtimeCatalog.find(r=>r.id==='ad-runtime-3.30.1');
+  const previous=runtimeReleaseHistory.filter(r=>r.id!==html.id);
+  const flags=Object.keys(NAMES);
+  for(let mask=1;mask<2**flags.length;mask++){
+    const needs=flags.filter((_,index)=>mask&(1<<index));
+    assert.deepEqual(scriptVersionLabels(needs),expectedVersions(needs,previous),needs.join('+'));
+  }
+  assert.equal(pinnedReleaseApplies(pinRuntime(html,{allowPreview:true}),flags),true);
+  assert.equal(refusal(CASES['accounts+timeout'].make(),html),null);
+  assert.match(refusal(CASES['rules+timeout'].make(),html),/no GEO lookup/);
+});
+
 test('the guidance names the smallest step and the newest release, never more than two',()=>{
   const newest=needs=>label(runtimeReleaseHistory.filter(r=>numeric(r.version)&&needs.every(c=>r.capabilities.includes(c))&&!runtimeNotices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion).at(-1));
   for(const needs of [['bidder-rules'],['bidder-accounts'],['bidder-accounts','bidder-rules']])assert.deepEqual(expectedVersions(needs),['3.22.2 (Preview)',newest(needs)]);
@@ -89,6 +103,15 @@ test('a script without bidder rules or accounts names only versions that apply e
   let checked=0,other=0,cached=0;
   for(const [name,{make,needs}] of Object.entries(CASES))for(const descriptor of selectable){
     const snapshot=make(),message=refusal(snapshot,descriptor);
+    if(descriptor.id==='ad-runtime-3.30.1'&&needs.includes('bidder-rules')){
+      // These fixtures all include country restrictions. Keep device and position rules intact.
+      assert.match(message,/no GEO lookup/,name);
+      const local=configure(make(),config=>{
+        for(const rule of config.runtimeControls.bidderRules.rules)rule.countries={mode:'all',values:[],unknown:'allow'};
+      });
+      assert.equal(refusal(local,descriptor),null,name);
+      continue;
+    }
     if(needs.every(capability=>descriptor.capabilities.includes(capability))){assert.equal(message,null,`${name} on ${descriptor.version}`);continue;}
     assert.ok(message,`${name} on ${descriptor.version} is refused`);
     if(message===bidCacheGeneratorMessage(JSON.parse(snapshot.config.config_json),snapshot.bidders)){

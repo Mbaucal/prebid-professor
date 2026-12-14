@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+import {htmlDeliveryNote,runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+
+test('HTML 3.30.1 appears alongside 3.30.0 with mode-specific delivery guidance only for its own pin',()=>{
+ const pin=version=>Object.freeze({runtimeId:'ad-runtime-'+version,runtimeVersion:version});
+ const choices=publicRuntimeChoices(['3.30.0','3.31.0','3.30.1'].map(version=>({version,pin:pin(version)})));
+ assert.deepEqual(choices.map(item=>runtimeLabel(item.version)+runtimeIntegrationSuffix(item.pin)),
+  ['3.31.0','3.30.1 · HTML · No GEO','3.30.0']);
+ const html=choices[1].pin;
+ const gam=htmlDeliveryNote(html,false),prebid=htmlDeliveryNote(html,true);
+ for(const mode of [gam,prebid]){
+  assert.match(mode,/skips country lookup and omits geo_country/);
+  assert.match(mode,/Google Publisher Tag \(GPT\) and your CMP/);
+ }
+ assert.match(gam,/no extra scripts or currency feed/);
+ assert.match(prebid,/Prebid\.js with the currency module and an external exchange rate feed/);
+ assert.doesNotMatch(prebid,/no extra scripts/);
+ for(const other of [pin('3.30.0'),{...html,runtimeId:'ad-runtime-3.30.0'},{...html,runtimeVersion:'3.30.0'},null]){
+  assert.equal(runtimeIntegrationSuffix(other),'');
+  assert.equal(htmlDeliveryNote(other,true),'');
+ }
+ assert.equal(runtimeIntegrationSuffix(pin('3.35.4')),' · HTML + React');
+});
 
 test('public version labels hide only known development suffixes and never mutate pins',()=>{
  for(const [input,output] of [['3.16.0','3.16.0'],['3.16.0-revenue.preview.3','3.16.0'],['3.10.0-tessera.preview.1','3.10.0'],['3.16.0-customer.preview.3','3.16.0-customer.preview.3'],['custom-revenue.preview.3','custom-revenue.preview.3'],['','Invalid saved version']])assert.equal(runtimeLabel(input),output);
