@@ -7,8 +7,25 @@ export function runtimeLabel(version: unknown) {
   return /^(\d+\.\d+\.\d+)-(?:tessera|revenue)\.preview\.\d+$/.exec(value)?.[1] ?? value;
 }
 
+export const HTML_WITHOUT_COUNTRY = '3.30.1';
+
+function isHtmlWithoutCountry(pin: unknown) {
+  return typeof pin === 'object' && pin !== null &&
+    'runtimeId' in pin && pin.runtimeId === 'ad-runtime-3.30.1' &&
+    'runtimeVersion' in pin && pin.runtimeVersion === HTML_WITHOUT_COUNTRY;
+}
+
 export function runtimeIntegrationSuffix(pin: unknown) {
+  if (isHtmlWithoutCountry(pin)) return ' · HTML · No GEO';
   return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
+}
+
+export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (!isHtmlWithoutCountry(pin)) return '';
+  const mode = prebid
+    ? 'Prebid requires Prebid.js with the currency module and an external exchange rate feed.'
+    : 'In GAM / AdX only mode, ads.js loads no extra scripts or currency feed.';
+  return `This HTML version skips country lookup and omits geo_country. Choose a different version if you need country rules. ${mode} Keep Google Publisher Tag (GPT) and your CMP in place.`;
 }
 
 // Offer supported numeric releases without relabeling a development generator.

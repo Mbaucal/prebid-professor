@@ -12,18 +12,21 @@ const parts=version=>RELEASE.exec(version)?.slice(1).map(Number);
 const byVersion=(a,b)=>{const x=parts(a.version),y=parts(b.version);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];};
 const covers=(release,capabilities)=>capabilities.every(capability=>release.capabilities.includes(capability));
 const noticed=(release,notices)=>notices.some(notice=>notice.version===release.version&&notice.runtimeSha256===release.codeSha256);
+// Generic suggestions cannot tell device-only rules from saved country filters.
+// Leave a bidder profile without country support to explicit selection in Script setup.
+const generalChoice=release=>!release.capabilities.includes('bidder-rules')||release.capabilities.includes('country-rules');
 /** "3.22.2 (Preview)" for a preview release, "3.21.2" for a stable one. */
 export const releaseLabel=release=>release.version+(release.channel==='preview'?' (Preview)':'');
 /** "a", "a or b", "a, b or c" (word "or"), or with "and". */
 export const versionList=(items,word)=>items.length<2?items[0]??'':`${items.slice(0,-1).join(', ')} ${word} ${items.at(-1)}`;
 
 /** The releases named for a set of capabilities, oldest first, at most two. Offered releases are the numeric
- * registry releases with every listed capability and no runtime notice (shared/runtime-notices.mjs). Of these, the
+ * general-purpose registry releases with every listed capability and no runtime notice. Of these, the
  * smallest step is the release with the fewest capabilities, the newest of those on a tie (3.22.2 rather than 3.22.1),
  * and the other is the newest offered release. When both are the same release it is named once; when no release is
  * offered the list is empty. A notice added later to the smallest step moves it to the next one. */
 export function scriptVersionsWith(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
-  const offered=history.filter(release=>parts(release.version)&&covers(release,capabilities)&&!noticed(release,notices)).sort(byVersion);
+  const offered=history.filter(release=>parts(release.version)&&generalChoice(release)&&covers(release,capabilities)&&!noticed(release,notices)).sort(byVersion);
   if(!offered.length)return [];
   const size=release=>new Set(release.capabilities).size,fewest=Math.min(...offered.map(size));
   const smallest=offered.filter(release=>size(release)===fewest).at(-1),newest=offered.at(-1);

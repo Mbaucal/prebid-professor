@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
+import { htmlDeliveryNote, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNotice, runtimeNoticeSuffix, runtimeNoticeText } from '../site-workspace/runtime-notices';
 import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
 import '../site-workspace/runtime.css';
@@ -50,6 +50,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const noticeId = useId();
+  const deliveryId = useId();
   const summaryId = useId();
   const loaded=useRef(false);
 
@@ -85,6 +86,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const versionOptions = savedOption ? [savedOption, ...choices] : choices;
   const selected = state?.runtimes.find(item => samePin(item.pin, selection));
   const integration = integrationRuntimeProfile(selection);
+  const deliveryNote = htmlDeliveryNote(selection, prebid);
   const notice = runtimeNotice(selection);
   const unavailable = Boolean(state && !current);
   const isCurrent = Boolean(current && samePin(selection, current.pin));
@@ -131,15 +133,20 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         </label>
       </div>
       <label>Script version
-        <select aria-label="Script version" aria-describedby={notice ? `${summaryId} ${noticeId}` : summaryId} value={selection ? pinKey(selection) : ''} disabled={busy || stale || unavailable} onChange={event => {
+        <select aria-label="Script version" aria-describedby={[summaryId, notice && noticeId, deliveryNote && deliveryId].filter(Boolean).join(' ')} value={selection ? pinKey(selection) : ''} disabled={busy || stale || unavailable} onChange={event => {
           const next = versionOptions.find(item => pinKey(item.pin) === event.target.value);
           if (next) { setSelection(next.pin); setMessage(''); }
         }}>
           {!selection ? <option value="">Unavailable</option> : null}
-          {/* While a noticed or Preview saved version is also selected, the closed select leaves out the plain saved marker so it fits a phone-width screen; the line below then says Saved version and describes the select, so screen readers still hear it. In the open list, with another version selected, the choice keeps the marker. */}
-          {versionOptions.map(item => <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
-            {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin)}{item.channel === 'preview' ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !((runtimeNotice(item.pin) || item.channel === 'preview') && samePin(item.pin, selection)) ? ' · Saved version' : ''}
-          </option>)}
+          {/* Keep the closed select legible on phones. The linked summary always includes preview and saved status. */}
+          {versionOptions.map(item => {
+            const selectedHere = samePin(item.pin, selection);
+            const preview = item.channel === 'preview';
+            const shortLabel = selectedHere && (preview || runtimeNotice(item.pin) || deliveryNote);
+            return <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
+              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin)}{preview && !(selectedHere && deliveryNote) ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
+            </option>;
+          })}
         </select>
       </label>
       <div className="script-version-summary">
@@ -147,6 +154,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use current version</button> : null}
       </div>
       {selected?.channel === 'preview' ? <p className="script-prebid-note" role="note">Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.</p> : null}
+      {deliveryNote ? <p id={deliveryId} className="script-prebid-note" role="note">{deliveryNote}</p> : null}
       {integration ? <p className="script-prebid-note" role="note">
         {integration.demand === 'gam' ? 'HTML and React display pilot. Choose GAM / AdX only and ordinary display positions. Prebid and special formats are outside this pilot.' : 'HTML and React with the full ad wrapper. GAM / AdX works on its own; Prebid, Sticky and other supported formats are available when configured.'} Use the supplied integration kit; replacing an earlier ads.js alone is not sufficient.
       </p> : null}
@@ -156,7 +164,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       {selected?.pin.capabilities?.includes('consent-readiness') ? <p className="script-prebid-note">
         Waits for your CMP decision before requesting ads. If Prebid fails to load, Google ads are requested only after consent is resolved.
       </p> : null}
-      {selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
+      {deliveryNote ? null : selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
       {selected?.pin.capabilities?.includes('gam-request-reporting') ? <p className="script-prebid-note">
         GAM reporting: refresh count, bucket, interval and policy. {prebid ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
       </p> : null}

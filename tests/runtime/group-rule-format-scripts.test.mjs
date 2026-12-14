@@ -35,11 +35,15 @@ const FORMATS = {
     code: 'Overlay', refusal: /^Overlay: key-value rules currently support in-page Banner and Sticky positions/},
   Outstream: {site: () => bidCacheSite({outstream: true}), code: 'P2', refusal: /^P2: key-value map rules currently support Banner\. Keep Outstream/},
 };
-/** A Default or ATF country rule that reaches the TakeOver or Outstream position: excluded (true) or refused (false). */
+/** A Default or ATF condition reaching TakeOver or Outstream is excluded (true) or refused (false). */
 async function excludes(descriptor, scope, format) {
   const {site, code, refusal} = FORMATS[format], snapshot = site(), label = `${descriptor.version} ${scope} ${format}`;
+  // 3.30.1 explicitly rejects country rules. Exercise the same slot action with a page keyword.
+  const condition = descriptor.id === 'ad-runtime-3.30.1'
+    ? {key: 'category', operator: 'notEquals', value: 'News'}
+    : {key: 'geo_country', operator: 'notEquals', value: 'RS'};
   snapshot.rules = [...snapshot.rules.filter(rule => rule.rule_key !== scope), {rule_key: scope, rule_json: JSON.stringify({conditionalMappings: [
-    mapping({sizeMapKey: null, slotAction: 'disable', conditions: [{key: 'geo_country', operator: 'notEquals', value: 'RS'}]})]})}];
+    mapping({sizeMapKey: null, slotAction: 'disable', conditions: [condition]})]})}];
   try {
     const result = await buildArtifactCandidate({snapshot, pin: pinRuntime(descriptor, {allowPreview: true}), buildTimestamp: TS, prebid: await prebid(snapshot, descriptor)});
     const config = JSON.parse(new TextDecoder().decode(result.files['config.json']));
@@ -62,12 +66,12 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
     for (const format of Object.keys(FORMATS)) for (const scope of ['__DEFAULT__', '__ATF__'])
       assert.equal(await excludes(descriptor, scope, format), GROUP_RULE_FORMAT_SCRIPTS.includes(release.version), `${release.version} ${scope} ${format}`);
   }
-  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4']);
+  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.30.1', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4']);
 });
 
 test('the help text names every listed script and 3.22.0 explicitly, never "and later"', () => {
   const text = groupRuleFormatText();
-  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 and 3.35.4, Default, ATF and BTF conditions apply only to those formats; '
+  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.30.1, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 and 3.35.4, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
 });
