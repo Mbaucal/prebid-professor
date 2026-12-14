@@ -86,7 +86,7 @@ export async function buildArtifactCandidate({ snapshot, takeOver = { enabled: f
   const pbTag = requirements.required ? '  <script src="./prebid.js"></script>\n' : '';
   files['implementation.html'] = text.encode(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ad runtime 3.30.1 — ${escapeHtml(snapshot.site.name)}</title>
+<title>Ad runtime 3.30.1 — HTML integration example</title>
 ${bidCacheHtmlNote(input)}
 <!-- Ad runtime 3.30.1 integration example. Place the site's approved CMP before ad libraries. -->
 <link rel="stylesheet" href="./min-height.css">
