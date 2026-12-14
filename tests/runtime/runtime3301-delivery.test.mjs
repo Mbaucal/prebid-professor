@@ -173,7 +173,10 @@ async function exercise(source, prebid, modules) {
 }
 
 for (const enabled of [false,true]) test('3.30.1 HTML ' + (enabled?'Prebid':'GAM-only') + ' delivers without a country provider', async () => {
-  const snapshot = site(enabled), original = structuredClone(snapshot);
+  const snapshot = site(enabled);
+  // The isolated TEST seed contains an internal name. Do not publish it.
+  snapshot.site.name = 'Tessera demo';
+  const original = structuredClone(snapshot);
   const input = previewInput(snapshot,descriptor,TS);
   const requirements = prebidRequirements(input,JSON.parse(snapshot.config.config_json));
   assert.equal(requirements.modules.includes('currency'),enabled);
@@ -196,6 +199,7 @@ for (const enabled of [false,true]) test('3.30.1 HTML ' + (enabled?'Prebid':'GAM
   }
   const html = decode(files['implementation.html']);
   assert.deepEqual(Array.from(html.matchAll(/src="(https?:\/\/[^"]+)"/g),m=>m[1]),['https://securepubads.g.doubleclick.net/tag/js/gpt.js']);
+  assert.match(html, /<title>Ad runtime 3\.30\.1 — HTML integration example<\/title>/);
   assert.equal(html.includes('./prebid.js'),enabled);
   for (const name of ['ads.js','ads.min.js']) await exercise(decode(files[name]),enabled,requirements.modules);
 });
