@@ -245,10 +245,10 @@ try {
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
-      if (entry.version === '3.30.1') {
+      if (['3.30.1','3.30.2'].includes(entry.version)) {
         // The saved config is normally excluded from byte parity because staging rewrites it.
         const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
-        assert.equal(response.status, 200, 'Classic HTML 3.30.1 saved config download');
+        assert.equal(response.status, 200, 'Classic HTML saved config download');
         const config = await response.json(), prebid = entry.demand === 'prebid';
         const feed = 'https://cdn.jsdelivr.net/gh/prebid/currency-file@1/latest.json';
         assert.equal(config.options.enablePrebid, prebid);
@@ -259,6 +259,10 @@ try {
           const source = new TextDecoder().decode(bundled[name]);
           assert.doesNotMatch(source, /__AD_GEO|\/geo\/v1\//, `${name}: unexpected country dependency`);
           assert.equal(source.includes(feed), prebid, `${name}: conversion feed does not match demand`);
+          if (entry.version === '3.30.2') {
+            assert.equal(source.includes('initTakeOver'), entry.takeover !== 'none', `${name}: TakeOver module mismatch`);
+            assert.equal(source.includes('configurePrebidReady'), prebid, `${name}: Prebid module mismatch`);
+          }
         }
       }
       if (entry.dynamicFloorsCase) {

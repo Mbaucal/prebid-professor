@@ -144,7 +144,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
             const preview = item.channel === 'preview';
             const shortLabel = selectedHere && (preview || runtimeNotice(item.pin) || deliveryNote);
             return <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
-              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin)}{preview && !(selectedHere && deliveryNote) ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
+              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview && !(selectedHere && deliveryNote) ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
             </option>;
           })}
         </select>

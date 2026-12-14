@@ -450,7 +450,7 @@ def check(entry, errors, initial, final, slots):
     matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
     if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
-    if entry['version'] == '3.30.1':
+    if entry['version'] in ('3.30.1','3.30.2'):
         # Both libraries are mocks. The wrapper passes the feed to Prebid,
         # which is responsible for fetching it in a real integration.
         if final.get('outbound'):
@@ -595,7 +595,7 @@ with sync_playwright() as pw:
                     attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
                     advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
-                if entry['version'] == '3.30.1':
+                if entry['version'] in ('3.30.1','3.30.2'):
                     currencies = attempt('currency', lambda: page.evaluate(
                         '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
                     final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
@@ -604,7 +604,7 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
-            if entry['version'] == '3.30.1':
+            if entry['version'] in ('3.30.1','3.30.2'):
                 row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
