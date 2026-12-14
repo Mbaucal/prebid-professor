@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.30.1",
     "version": "3.30.1",
-    "codeSha256": "ac20124d753400d98a1258dca590e56455799cb4692500fb1086fc30ff593a6f",
+    "codeSha256": "dce72ed396679afc06b5944537d0aea77c63af3431106eb76ddae932d8b2798f",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -39,7 +39,7 @@
     "date": "2026-12-14",
     "title": "HTML 3.30.1 — no GEO lookup or extra scripts in GAM-only mode",
     "sourceManifest": "scripts/prepare-runtime3301.mjs",
-    "sourceCommit": "16219f4d8454877b5f5cf7ac2abef448c802c26e",
+    "sourceCommit": "53e48d1ee956377c51f10f9f45a73bb1c52d48eb",
     "changes": [
       "Classic HTML without a wrapper country lookup or geo_country targeting. Active country rules require a different version. Device, position and CMS keyword rules remain available.",
       "GAM-only uses Google Publisher Tag and the publisher CMP. The wrapper adds no external script or currency feed. Prebid requires the currency module and its external exchange-rate feed. Enabled demand and identity partners can also use network services.",

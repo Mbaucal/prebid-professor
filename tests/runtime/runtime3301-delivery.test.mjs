@@ -10,6 +10,7 @@ import {compileRuntime3301} from '../../worker/runtime-3301/compiler.mjs';
 import {buildArtifactCandidate} from '../../worker/runtime-3301/artifact-candidate.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 import {prebidRequirements, inspectPrebidArtifact, sha256} from '../../worker/runtime/prebid-artifact-check-v2.mjs';
+import {mapping} from '../support/conditional-maps-fixture.mjs';
 import {onlySerbia} from '../support/country-rules-fixture.mjs';
 import {bidCachePage, decided} from './bid-cache323-page.mjs';
 import {bidCacheSite} from './bid-cache323-site.mjs';
@@ -202,6 +203,23 @@ for (const enabled of [false,true]) test('3.30.1 HTML ' + (enabled?'Prebid':'GAM
   assert.match(html, /<title>Ad runtime 3\.30\.1 — HTML integration example<\/title>/);
   assert.equal(html.includes('./prebid.js'),enabled);
   for (const name of ['ads.js','ads.min.js']) await exercise(decode(files[name]),enabled,requirements.modules);
+});
+
+test('GAM-only accepts a page URL as comparison data without requesting it', async () => {
+  const snapshot = site(false);
+  const value = 'https://publisher.example/sports';
+  const rule = mapping({sizeMapKey:null,slotAction:'disable',conditions:[{key:'pageUrl',operator:'equals',value}]});
+  snapshot.rules.push({rule_key:'P1',rule_json:JSON.stringify({conditionalMappings:[rule]})});
+  const {files} = await buildArtifactCandidate({snapshot,pin,buildTimestamp:TS});
+  const config = JSON.parse(decode(files['config.json']));
+  assert.equal(config.conditionalUnits.P1.rules[0].conditions[0].value,value);
+  assert.deepEqual(config.options.currencyConversion,{enabled:false,url:''});
+  for (const name of ['ads.js','ads.min.js']) {
+    const source = decode(files[name]);
+    assert.ok(source.includes(value));
+    assert.ok(!source.includes(feed));
+    await exercise(source,false,[]);
+  }
 });
 
 test('3.30.1 requires currency in both Prebid bytes and checked metadata even with conversion originally off', async () => {
