@@ -32,9 +32,17 @@ export function compileRuntime3302(input) {
   // after removing an inactive Sticky implementation.
   const css = stickyStyles(input.options.sticky.bottomAdUnitId);
   let adsJs = idempotentStickyStyles(installSharedStickyStyles(previous.adsJs, css));
-  for (const pass of [version, specializeTakeover, specializeSticky, specializeDemand, specializeOutstream, specializeOptional, specializeScheduling]) {
-    adsJs = transform(adsJs, pass, input);
-  }
+  adsJs = transform(adsJs, (api, site) => {
+    version(api);
+    specializeTakeover(api, site);
+  }, input);
+  adsJs = transform(adsJs, specializeSticky, input);
+  adsJs = transform(adsJs, specializeDemand, input);
+  adsJs = transform(adsJs, specializeOutstream, input);
+  adsJs = transform(adsJs, (api, site) => {
+    specializeOptional(api, site);
+    specializeScheduling(api, site);
+  }, input);
   // With source comments enabled, obsolete module headings can survive
   // outside the removed statements. Only touch actual comments, never strings.
   const comments = [];
