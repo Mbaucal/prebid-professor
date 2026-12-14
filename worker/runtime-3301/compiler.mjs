@@ -51,6 +51,12 @@ function htmlProgram(source) {
   edit(settled, 'true');
   edit(helper('adGeoStart'));
   edit(helper('adGeoNormalizeCountry'));
+  // A pre-existing GPT value belongs to the publisher. Do not write or clear it.
+  edit(helper('adGeoApplyTargeting'));
+  edit(one(helper('applyImmediateTargeting').body.body, n =>
+    n.type === 'ExpressionStatement' && n.expression.callee?.name === 'adGeoApplyTargeting'));
+  edit(one(helper('adGeoKeywords').body.body, n => n.type === 'IfStatement' &&
+    n.test.object?.name === 'AD_GEO_STATE' && n.test.property?.name === 'country'));
   edit(one(body, n => n.type === 'ExpressionStatement' && n.expression.callee?.name === 'adGeoStart'));
 
   // The independent bidder-rule reader and its simulation must agree. Device
