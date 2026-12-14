@@ -28,6 +28,13 @@ export async function buildArtifactCandidate({ snapshot, takeOver = { enabled: f
   if (typeof cleanComments !== 'boolean') throw new Error('Output cleanComments must be a boolean.');
   const requirements = prebidRequirements(input, config);
   if (requirements.issues.length) throw new Error(requirements.issues.map((issue) => issue.message).join(' '));
+  // A URL in a publisher's conditional mapping is a comparison value.
+  // Check the service configuration, not arbitrary strings in CMS rules.
+  const conversion = input.options.currencyConversion;
+  if (Object.hasOwn(input, 'countrySignal') || conversion?.enabled !== requirements.required ||
+      (!requirements.required && conversion.url !== '')) {
+    throw Error('HTML 3.30.1 service settings do not match the selected demand mode.');
+  }
   let prebidPin = null;
   if (input.outstream.disabledRefreshCodes.length && prebid?.report?.build?.version !== '11.34.0') throw Error('This Outstream pilot requires the verified Prebid 11.34.0 build.');
   if (requirements.required) {
@@ -132,11 +139,8 @@ ${htmlUnits}
   files['README.txt']=text.encode(new TextDecoder().decode(files['README.txt'])+'\nNeutral publisher output in 3.30.1\nThe auction uses one fresh neutral UUIDv4 identifier throughout native request/callback/cache tracking and allowed source.tid transmission. The new ad:takeover: session frequency namespace starts fresh; existing packages are not migrated. Deploy the complete matching neutral package; mixing an older runtime/loader or a counted loader with this runtime is refused. Strict CSP sites must allow the ad-ab-loader Trusted Types policy when enforcement applies. These are correlation identifiers, not user/authentication IDs. Fresh browser crypto entropy is required; an unavailable, throwing or repeatedly colliding entropy source skips only the current Prebid opportunity through the existing clean fallback. Later opportunities can recover. Recent collision memory is bounded to 256 accepted IDs; standard random UUID uniqueness remains probabilistic, without a lifetime auction limit.\n');
   for (const name of ['ads.js','ads.min.js','config.json','README.txt','implementation.html']) {
     const content = new TextDecoder().decode(files[name]);
-    if (/workers\.dev|\/geo\/v1\/|__AD_GEO|tessera|prebid-professor|mbaucal/i.test(content)) {
+    if (/__AD_GEO|tessera|prebid-professor|mbaucal/i.test(content)) {
       throw Error('HTML 3.30.1 found an internal reference in ' + name + '. Review the saved settings.');
-    }
-    if (!prebidPin && ['ads.js','ads.min.js','config.json'].includes(name) && /https?:\/\//i.test(content)) {
-      throw Error('GAM-only HTML 3.30.1 found an unexpected external address in ' + name + '. Review the saved settings.');
     }
   }
   for (const [name, bytes] of Object.entries(files)) manifest.files[name] = { byteSize: bytes.byteLength, sha256: await sha256(bytes) };
