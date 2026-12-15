@@ -313,6 +313,7 @@ export function isAbTestSchema(value){
 }
 const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-output')&&(
   v.runtime.runtimeId==='ad-runtime-3.30.2'&&v.runtime.runtimeVersion==='3.30.2'||
+  v.runtime.runtimeId==='ad-runtime-3.30.4'&&v.runtime.runtimeVersion==='3.30.4'||
   v.runtime.runtimeId==='ad-runtime-3.30.3'&&v.runtime.runtimeVersion==='3.30.3'||
   v.runtime.runtimeId==='ad-runtime-3.30.1'&&v.runtime.runtimeVersion==='3.30.1'||
   v.runtime.runtimeId==='ad-runtime-3.30.0'&&v.runtime.runtimeVersion==='3.30.0'||
@@ -326,7 +327,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   const a=neutralVersion(A),b=neutralVersion(B);
   const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion);
-  const versionLabel=['3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.33.0','3.32.0','3.31.0','3.30.3','3.30.2','3.30.1']
+  const versionLabel=['3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1']
     .find(version=>neutralVersions.includes(version))??'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){
@@ -335,7 +336,7 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
     if(loaderVersion!==undefined&&loaderVersion!==neutralLoader.AB_LOADER_VERSION)refuse('neutral-loader-required',`Generate the A/B package with the matching neutral loader for both script ${versionLabel} versions.`,'startup');
     return neutralLoader.AB_LOADER_VERSION;
   }
-  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 or 3.35.4.','startup');
+  if(loaderVersion===neutralLoader.AB_LOADER_VERSION)refuse('neutral-versions-required','The neutral loader requires two compatible versions generated with script 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.30.4, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 or 3.35.4.','startup');
   return loaderVersion??(pageCounting===undefined&&reportingKey==='VersionId'?versionLoader.AB_LOADER_VERSION:undefined);
 }
 // Stored entries at a fixed 1980 time, sorted, as the package download ZIP (releases.mjs) does.

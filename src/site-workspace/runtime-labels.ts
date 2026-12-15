@@ -8,7 +8,7 @@ export function runtimeLabel(version: unknown) {
 }
 
 export function isHtmlWithoutCountryVersion(version: unknown) {
-  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3';
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4';
 }
 
 function htmlWithoutCountryVersion(pin: unknown) {
@@ -17,8 +17,13 @@ function htmlWithoutCountryVersion(pin: unknown) {
   return isHtmlWithoutCountryVersion(runtimeVersion) && runtimeId === `ad-runtime-${runtimeVersion}` ? runtimeVersion : null;
 }
 
+export function isReactDivRuntime(pin: unknown) {
+  return htmlWithoutCountryVersion(pin) === '3.30.4';
+}
+
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
   const version = htmlWithoutCountryVersion(pin);
+  if (version === '3.30.4') return compact ? ' · React · HTML divs' : ' · React · HTML divs · GAM only · No GEO';
   if ((version === '3.30.2' || version === '3.30.3') && !compact) return ' · HTML · No GEO · Modular';
   if (version) return ' · HTML · No GEO';
   return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
@@ -27,6 +32,12 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
   const version = htmlWithoutCountryVersion(pin);
   if (!version) return '';
+  if (version === '3.30.4') {
+    const mode = prebid
+      ? 'Switch to GAM / AdX only or choose another version to use Prebid.'
+      : 'Use standard display slots with stable, unique IDs.';
+    return `${mode} React can render ordinary HTML divs. The script automatically detects added, removed and replaced containers. Keep Google Publisher Tag (GPT) and your CMP in place. No React component kit or GEO lookup is required.`;
+  }
   const build = version === '3.30.2' || version === '3.30.3'
     ? 'The modular build automatically omits code for unused formats such as TakeOver. '
     : '';

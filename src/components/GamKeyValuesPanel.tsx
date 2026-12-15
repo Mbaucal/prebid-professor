@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type CatalogKey = {key:string;type:string;reportableType:string;values:string[];openDomain:boolean;valueInput?:'test-id'|'version-id';defaultSelected?:boolean;runtimeVersion?:string};
+type CatalogKey = {key:string;type:string;reportableType:string;values:string[];openDomain:boolean;valueInput?:'test-id'|'version-id';defaultSelected?:boolean;defaultValues?:string[];runtimeVersion?:string};
 type Catalog = {schemaVersion:number;profile:string;keys:CatalogKey[]};
 type Pick = {enabled:boolean;values:string[];extra:string};
 type Outcome = 'created'|'existing'|'updated'|'new'|'update'|'unverified'|'blocked'|'conflict'|'pending';
@@ -33,7 +33,7 @@ const descriptions:Record<string,string> = {
   refresh_count:'Redni broj osvežavanja oglasa.',
   refresh_bucket:'Prvo prikazivanje i grupe osvežavanja.',
   refresh_interval:'Interval osvežavanja u sekundama.',
-  refresh_policy:'Putanja zahteva: početni, nova aukcija ili fallback.',
+  refresh_policy:'Vrsta zahteva. U verziji 3.30.4 izaberi user_action za prvi zahtev posle zamene ili ručne obnove pozicije.',
   geo_country:'Oznaka države, na primer RS. Izaberi samo potrebne države.',
   Variant:'A ili B krak eksperimenta.',
   TestId:'Raniji paketi: Version ID poslat pod istorijskim GAM ključem TestId.',
@@ -50,7 +50,7 @@ const completed = (j:Job) => j.status==='completed'&&!j.awaitingCheck&&!j.error&
 const addOnly = (j:Job) => j.mode==='reporting'&&j.reporting?.writePolicy==='add_only'&&j.executionAllowed===true;
 const closable = (j:ActiveJob) => j.canClosePreview===true&&!j.awaitingCheck&&['reviewing','ready'].includes(j.status)&&Object.values(j.counts).every(count=>count.created===0);
 const freshPicks = (catalog:Catalog, enabled?:(key:string)=>boolean):Record<string,Pick> =>
-  Object.fromEntries(catalog.keys.map(key=>[key.key,{enabled:enabled?enabled(key.key):key.defaultSelected!==false,values:[...key.values],extra:''}]));
+  Object.fromEntries(catalog.keys.map(key=>[key.key,{enabled:enabled?enabled(key.key):key.defaultSelected!==false,values:[...(enabled?key.values:key.defaultValues??key.values)],extra:''}]));
 const identityInput = (key:CatalogKey) => key.valueInput==='test-id'||key.valueInput==='version-id';
 
 function valuesFor(key:CatalogKey,pick:Pick):string[] {

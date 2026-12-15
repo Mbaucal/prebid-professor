@@ -84,11 +84,12 @@ try {
     const next = JSON.parse(saved.config_json);
     delete next.builtinRuntimeSelection;
     next.enablePrebid = false;
-    const supportsPositions = !['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(runtime.pin.runtimeId)&&runtime.pin.capabilities.includes('per-unit-lazy');
+    const displayOnly = runtime.pin.capabilities.includes('react-div-renewal') || ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(runtime.pin.runtimeId);
+    const supportsPositions = !displayOnly && runtime.pin.capabilities.includes('per-unit-lazy');
     next.runtimeControls = { ...next.runtimeControls, adPositions: supportsPositions ? { Overlay: {
       demand: 'gam', desktopMinWidth: 1024, desktopSeconds: 10, mobileSeconds: 5, countdown: true, frequencyMinutes: 0,
     } } : {} };
-    if(['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(runtime.pin.runtimeId))next.runtimeControls.sticky={bottomAdUnitId:''};
+    if (displayOnly) next.runtimeControls.sticky = {bottomAdUnitId:''};
     next.advancedUnitRules = supportsPositions ? { __BTF__: { lazy: { enabled: true, fetchMarginPx: 500, renderMarginPx: 0 } } } : {};
     await db.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").bind(JSON.stringify(next)).run();
     const state = await json('/test-api/runtime-selection');
@@ -105,6 +106,14 @@ try {
     const files = unzipSync(bytes);
     assertGeneratedBundleStandalone({ files });
     assert.equal(new TextDecoder().decode(files['ads.js']), generated.adsJs);
+    if (runtime.pin.capabilities.includes('react-div-renewal')) {
+      for (const name of ['ads.js', 'ads.min.js']) {
+        const program = new TextDecoder().decode(files[name]);
+        assert.match(program, /__ADS_SCAN/);
+        assert.match(program, /user_action/);
+        assert.doesNotMatch(program, /initTakeOver|configurePrebidReady/);
+      }
+    }
     checks.push({ version: runtime.version, exactHash: runtime.pin.runtimeSha256, lazyAndOverlay: supportsPositions, fixtureBatch: fixtureBatches, passed: true });
     if (runtime.version.startsWith('3.10.')) {
       await mkdir('.generated/test-workspace-evidence', { recursive: true });

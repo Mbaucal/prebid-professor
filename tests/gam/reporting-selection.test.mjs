@@ -117,7 +117,10 @@ test('read-only key-values catalog is available without a GAM connection or Goog
   f.client.network=async()=>assert.fail('catalog cannot call Google');
   const r=await request(f,'/key-values/catalog');assert.equal(r.status,200,JSON.stringify(r.data));
   assert.equal(r.data.profile,'ads-js-3.27');assert.deepEqual(r.data.keys.map(row=>row.key),[...knownKeys,'aq_page_request']);
-  assert.equal(r.data.keys.reduce((n,row)=>n+row.values.length,0),285);
+  assert.equal(r.data.keys.reduce((n,row)=>n+row.values.length,0),286);
+  const policy=r.data.keys.find(row=>row.key==='refresh_policy');
+  assert.deepEqual(policy.defaultValues,['initial','fresh_auction','gam_only','prebid_fallback']);
+  assert.deepEqual(policy.values,[...policy.defaultValues,'user_action']);
   assert.deepEqual(r.data.keys.find(row=>row.key==='aq_page_request'),{
     key:'aq_page_request',type:'PREDEFINED',reportableType:'ON',values:['first','other'],openDomain:false,
     defaultSelected:false,runtimeVersion:'3.27.0',
@@ -133,6 +136,19 @@ test('no explicit selection retains the complete existing default and ordinary-a
     const p=normalizeLinePlan(input);assert.equal(p.reporting.keys.length,14);
     assert.equal(p.reporting.keys.reduce((n,key)=>n+key.values.length,0),283);
   }
+});
+
+test('renewal reporting adds only user_action to an existing refresh_policy when explicitly selected',async()=>{
+  const key='refresh_policy',values=['user_action'];
+  assert.deepEqual(shape(normalizeLinePlan(selection({key}))),[{key,values:['initial','fresh_auction','gam_only','prebid_fallback']}]);
+  const input=selection({key,values});
+  assert.deepEqual(shape(normalizeLinePlan(input)),[{key,values}]);
+  const f=await setup(),existing=seedKey(f,{name:key,values:['initial'],reportableType:'OFF'});
+  const oldKey=structuredClone(existing);
+  for(let i=0;i<2;i++)await finish(f,await start(f,await ready(f,input)));
+  assert.deepEqual(existing,oldKey);
+  assert.deepEqual(f.writes.map(write=>({method:write.method,kind:write.kind,names:write.payloads.map(row=>row.name)})),
+    [{method:'create',kind:'value',names:values}]);
 });
 
 test('the optional marked-initial-request key is add-only and preserves existing OFF metadata and IDs',async()=>{
