@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {htmlDeliveryNote,runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+import {htmlDeliveryNote,isHtmlWithoutCountryVersion,runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
 
 test('HTML 3.30.1 appears alongside 3.30.0 with mode-specific delivery guidance only for its own pin',()=>{
  const pin=version=>Object.freeze({runtimeId:'ad-runtime-'+version,runtimeVersion:version});
@@ -21,6 +21,20 @@ test('HTML 3.30.1 appears alongside 3.30.0 with mode-specific delivery guidance 
   assert.equal(htmlDeliveryNote(other,true),'');
  }
  assert.equal(runtimeIntegrationSuffix(pin('3.35.4')),' · HTML + React');
+});
+
+for (const modular of ['3.30.2','3.30.3']) test(modular + ' identifies the modular HTML build and its delivery requirements only on a matching pin',()=>{
+ const pin={runtimeVersion:modular,runtimeId:'ad-runtime-'+modular};
+ for (const version of ['3.30.1','3.30.2','3.30.3']) assert.equal(isHtmlWithoutCountryVersion(version),true);
+ for (const version of [null,'3.30.0','3.30.4','3.35.4']) assert.equal(isHtmlWithoutCountryVersion(version),false);
+ assert.equal(runtimeIntegrationSuffix(pin),' · HTML · No GEO · Modular');
+ assert.equal(runtimeIntegrationSuffix(pin,true),' · HTML · No GEO');
+ assert.match(htmlDeliveryNote(pin,false),/automatically omits code for unused formats.*skips country lookup.*no extra scripts or currency feed/);
+ assert.match(htmlDeliveryNote(pin,true),/automatically omits code for unused formats.*currency module and an external exchange rate feed/);
+ for (const other of [{...pin,runtimeId:'ad-runtime-3.30.1'},{...pin,runtimeVersion:'3.30.1'}]){
+  assert.equal(runtimeIntegrationSuffix(other),'');
+  assert.equal(htmlDeliveryNote(other,true),'');
+ }
 });
 
 test('public version labels hide only known development suffixes and never mutate pins',()=>{

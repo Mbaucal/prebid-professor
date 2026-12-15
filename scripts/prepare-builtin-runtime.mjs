@@ -9,6 +9,8 @@ import {prepareRuntime333} from './prepare-runtime333.mjs';
 import {prepareRuntime332} from './prepare-runtime332.mjs';
 import {prepareRuntime331} from './prepare-runtime331.mjs';
 import {prepareRuntime3301} from './prepare-runtime3301.mjs';
+import {prepareRuntime3302} from './prepare-runtime3302.mjs';
+import {prepareRuntime3303} from './prepare-runtime3303.mjs';
 import {prepareRuntime330} from './prepare-runtime330.mjs';
 import {prepareRuntime329} from './prepare-runtime329.mjs';
 import {prepareRuntime328} from './prepare-runtime328.mjs';
@@ -138,6 +140,8 @@ export async function prepareBuiltinRuntime(root = ROOT) {
   await prepareRuntime329(root);
   await prepareRuntime330(root);
   await prepareRuntime3301(root);
+  await prepareRuntime3302(root);
+  await prepareRuntime3303(root);
   await prepareRuntime331(root);
   await prepareRuntime332(root);
   await prepareRuntime333(root);

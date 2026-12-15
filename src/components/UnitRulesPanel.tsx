@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { api, ApiError } from '../api';
 import type { RebaseReview } from '../edit-rebase';
 import { BASELINE_RULE, dialogAfterRefusal, formFromRule, ruleFromForm, type DialogBaseline, type RuleForm } from '../unit-rule-form';
-import { HTML_WITHOUT_COUNTRY, runtimeLabel } from '../site-workspace/runtime-labels';
+import { isHtmlWithoutCountryVersion, runtimeLabel } from '../site-workspace/runtime-labels';
 import { groupRuleFormatText } from '../site-workspace/group-rule-scripts';
 import EditRebaseReview from './EditRebaseReview';
 import type {
@@ -204,7 +204,7 @@ export default function UnitRulesPanel({ publisherId, onChanged, onOpenRefresh }
   const [submitting, setSubmitting] = useState(false);
   const [creatingBaseRules, setCreatingBaseRules] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState<LoadingSummary | null>(null);
-  const noCountryLookup = loadingSummary?.runtimeVersion === HTML_WITHOUT_COUNTRY;
+  const noCountryLookup = isHtmlWithoutCountryVersion(loadingSummary?.runtimeVersion);
   const loadSequence = useRef(0);
 
   // Resolves to the loaded rules, or null when the load failed or a newer load replaced it.
@@ -844,7 +844,7 @@ export default function UnitRulesPanel({ publisherId, onChanged, onOpenRefresh }
                     <span className="rule-section-kicker">Key-values</span>
                     <h3>{isInterstitial ? 'Conditional Interstitial fallback' : 'Conditional size-map and slot rules'}</h3>
                     {noCountryLookup
-                      ? <p>HTML {HTML_WITHOUT_COUNTRY} skips country lookup. Active geo_country rules prevent package generation. Use page keys such as category from window.adsKeywords, set before ads.js.</p>
+                      ? <p>HTML {loadingSummary?.runtimeVersion} skips country lookup. Active geo_country rules prevent package generation. Use page keys such as category from window.adsKeywords, set before ads.js.</p>
                       : <p>Script 3.19.0 adds geo_country from country detection. Example: geo_country equals DE selects a map for Germany. Only positions with country conditions wait for that result. Page keys such as category still come from window.adsKeywords, set before ads.js. Higher priority runs first; no match keeps the assigned map and state.</p>}
                     {isInterstitial ? <p>This rule controls the script-managed TakeOver fallback only. Independently loaded GAM codeless Interstitials need their own GAM targeting.{noCountryLookup ? null : ' Known country is also sent to GAM as geo_country.'}</p> : <p>Conditional rules support Banner and Sticky. {groupRuleFormatText()} Interstitial fallback has its own rule target.</p>}
                     {!noCountryLookup && <p>The Only Serbia preset disables eligible positions in this scope for other or unknown countries. A Default or group preset does not restrict TakeOver or Outstream. Keep it ahead of other matching rules; an Enable action alone does not restrict a position to a country.</p>}

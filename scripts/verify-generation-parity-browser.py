@@ -450,7 +450,7 @@ def check(entry, errors, initial, final, slots):
     matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
     if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
-    if entry['version'] == '3.30.1':
+    if entry['version'] in ('3.30.1','3.30.2','3.30.3'):
         # Both libraries are mocks. The wrapper passes the feed to Prebid,
         # which is responsible for fetching it in a real integration.
         if final.get('outbound'):
@@ -518,6 +518,51 @@ def check(entry, errors, initial, final, slots):
     if entry['takeover'] == 'none' and TAKEOVER_SLOT in final['requests']:
         problems.append('TakeOver requested without a TakeOver configuration')
     return problems
+
+
+
+def verify_empty_display(page, directory, body, mock, fixtures, outbound):
+    """Run the actual saved programs against a delayed CMP and only no-fill responses."""
+    for name in ['ads.js', 'ads.min.js']:
+        origin = 'https://empty-' + name.replace('.', '-') + '.generation-parity.invalid/'
+        fixtures[origin] = '<style>.wrapperAd { min-height: 250px; }</style>' + body
+        page.goto(origin)
+        start = len(outbound)
+        page.evaluate('() => { window.__testOptions = {allEmpty:true}; }')
+        page.add_script_tag(content=mock)
+        page.evaluate(GRANT)
+        page.evaluate('''() => {
+          window.restoreCmp = window.__tcfapi;
+          delete window.__tcfapi;
+          const pub = googletag.pubads();
+          window.emptyEvents = [];
+          window.collapseCalls = [];
+          pub.collapseEmptyDivs = value => { collapseCalls.push(value); return pub; };
+          const set = googletag.setConfig;
+          googletag.setConfig = config => {
+            if (config?.collapseDiv) collapseCalls.push(config.collapseDiv);
+            return set?.call(googletag, config);
+          };
+          pub.addEventListener('slotRenderEnded', event => {
+            const id = event.slot.getSlotElementId();
+            const div = document.getElementById(id);
+            if (div?.classList.contains('wrapperAd') && !div.classList.contains('lazyAd')) {
+              emptyEvents.push({id, empty:event.isEmpty, height:div.getBoundingClientRect().height});
+            }
+          });
+        }''')
+        page.add_script_tag(content=(directory / name).read_text())
+        page.clock.run_for(3500)
+        assert page.evaluate("!document.documentElement.hasAttribute('data-ad-cmp-waiting')")
+        assert page.evaluate('__testAds.observations.requests.length === 0 && __testAds.observations.bids.length === 0')
+        page.evaluate('() => { window.__tcfapi = restoreCmp; }')
+        page.clock.run_for(3000)
+        assert page.evaluate('collapseCalls') == []
+        events = page.evaluate('''() => emptyEvents.map(e => ({...e,
+          after:document.getElementById(e.id).getBoundingClientRect().height}))''')
+        assert events and all(e['empty'] and e['height'] >= 250 and e['after'] >= 250 for e in events), events
+        assert len(outbound) == start, outbound[start:]
+        print('ok 3.30.3 delayed CMP and no-fill dimensions', name, events)
 
 
 results, failures, handed_off = [], [], []
@@ -595,7 +640,7 @@ with sync_playwright() as pw:
                     attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
                     advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
-                if entry['version'] == '3.30.1':
+                if entry['version'] in ('3.30.1','3.30.2','3.30.3'):
                     currencies = attempt('currency', lambda: page.evaluate(
                         '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
                     final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
@@ -604,7 +649,7 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
-            if entry['version'] == '3.30.1':
+            if entry['version'] in ('3.30.1','3.30.2','3.30.3'):
                 row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
@@ -612,6 +657,8 @@ with sync_playwright() as pw:
                 row['programs'][name]['managedTargeting']=final.get('managedTargeting')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
+        if entry['version'] == '3.30.3' and entry['demand'] == 'gam' and entry['takeover'] == 'none':
+            verify_empty_display(page, directory, body, mock, fixtures, outbound)
         results.append(row)
         status = 'ok    ' if all(p['passed'] for p in row['programs'].values()) else 'FAILED'
         print(status, entry['dir'], ' | '.join('%s %s' % (n, '; '.join(p['problems']) or 'slots %d requests %d' % (len(p['defined']), len(p['requests']))) for n, p in row['programs'].items()))

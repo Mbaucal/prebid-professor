@@ -70,7 +70,7 @@ with sync_playwright() as playwright:
      expect(panel.locator('select')).to_have_count(1);expect(selector).to_be_visible()
      labels=selector.locator('option').all_text_contents()
      fresh=[label.split(' · ')[0] for label in labels if 'Saved earlier build' not in label]
-     assert fresh==['3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
+     assert fresh==['3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')
     def choose(version):
      expect(selector).to_be_visible()
@@ -97,6 +97,28 @@ with sync_playwright() as playwright:
       assert data()['selected'] is None;screen('save-error');reload.click();expect(prebid).to_be_checked();gam.check();saved()
       state=data();assert state['selected']==state['currentRuntime']['pin'] and state['enablePrebid'] is False
       page.reload();expect(summary).to_contain_text(current);expect(summary).to_contain_text('Current version');expect(upgrade).to_have_count(0);expect(gam).to_be_checked();expect(save).to_be_disabled();picker();screen('saved-current')
+      expect(selector.locator('option').filter(has_text='3.30.2')).to_contain_text('HTML · No GEO · Modular')
+      prebid.check();choose('3.30.2');expect(summary).to_contain_text('HTML · No GEO · Modular')
+      expect(selector.locator('option:checked')).to_have_text('3.30.2 · HTML · No GEO')
+      expect(panel).to_contain_text('automatically omits code for unused formats')
+      expect(panel).to_contain_text('currency module and an external exchange rate feed')
+      expect(panel).not_to_contain_text('Country detection supplies')
+      screen('modular-prebid');gam.check()
+      expect(panel).to_contain_text('no extra scripts or currency feed')
+      expect(panel).not_to_contain_text('external exchange rate feed')
+      assert data()['selected']==state['selected']
+      saved();page.reload();expect(summary).to_contain_text('3.30.2');expect(gam).to_be_checked()
+      assert data()['selected']['runtimeVersion']=='3.30.2'
+      screen('modular-gam-saved')
+      choose('3.30.3');expect(summary).to_contain_text('HTML · No GEO · Modular')
+      expect(panel).to_contain_text('no extra scripts or currency feed')
+      saved();page.reload();expect(summary).to_contain_text('3.30.3');expect(gam).to_be_checked()
+      assert data()['selected']['runtimeVersion']=='3.30.3'
+      screen('modular-display-saved');choose('3.30.1')
+      expect(summary).to_contain_text('HTML · No GEO');expect(panel).not_to_contain_text('automatically omits code')
+      upgrade.click();expect(summary).to_contain_text(current)
+      expect(panel).not_to_contain_text('skips country lookup')
+      saved();page.reload();expect(summary).to_contain_text(current);expect(gam).to_be_checked()
       pin=state['selected'];prebid.check();saved();assert data()['selected']==pin and data()['enablePrebid'] is True
       page.reload();expect(prebid).to_be_checked();expect(summary).to_contain_text(current)
       faults['invalidCurrent']=True;page.reload();expect(panel.get_by_role('alert')).to_contain_text('The current script version is unavailable');expect(save).to_be_disabled();expect(selector).to_be_disabled();screen('invalid-current')

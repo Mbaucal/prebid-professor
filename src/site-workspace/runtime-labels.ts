@@ -7,25 +7,33 @@ export function runtimeLabel(version: unknown) {
   return /^(\d+\.\d+\.\d+)-(?:tessera|revenue)\.preview\.\d+$/.exec(value)?.[1] ?? value;
 }
 
-export const HTML_WITHOUT_COUNTRY = '3.30.1';
-
-function isHtmlWithoutCountry(pin: unknown) {
-  return typeof pin === 'object' && pin !== null &&
-    'runtimeId' in pin && pin.runtimeId === 'ad-runtime-3.30.1' &&
-    'runtimeVersion' in pin && pin.runtimeVersion === HTML_WITHOUT_COUNTRY;
+export function isHtmlWithoutCountryVersion(version: unknown) {
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3';
 }
 
-export function runtimeIntegrationSuffix(pin: unknown) {
-  if (isHtmlWithoutCountry(pin)) return ' · HTML · No GEO';
+function htmlWithoutCountryVersion(pin: unknown) {
+  if (typeof pin !== 'object' || !pin || !('runtimeVersion' in pin) || !('runtimeId' in pin)) return null;
+  const { runtimeVersion, runtimeId } = pin;
+  return isHtmlWithoutCountryVersion(runtimeVersion) && runtimeId === `ad-runtime-${runtimeVersion}` ? runtimeVersion : null;
+}
+
+export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  const version = htmlWithoutCountryVersion(pin);
+  if ((version === '3.30.2' || version === '3.30.3') && !compact) return ' · HTML · No GEO · Modular';
+  if (version) return ' · HTML · No GEO';
   return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
 }
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
-  if (!isHtmlWithoutCountry(pin)) return '';
+  const version = htmlWithoutCountryVersion(pin);
+  if (!version) return '';
+  const build = version === '3.30.2' || version === '3.30.3'
+    ? 'The modular build automatically omits code for unused formats such as TakeOver. '
+    : '';
   const mode = prebid
     ? 'Prebid requires Prebid.js with the currency module and an external exchange rate feed.'
     : 'In GAM / AdX only mode, ads.js loads no extra scripts or currency feed.';
-  return `This HTML version skips country lookup and omits geo_country. Choose a different version if you need country rules. ${mode} Keep Google Publisher Tag (GPT) and your CMP in place.`;
+  return `${build}This HTML version skips country lookup and omits geo_country. Choose a different version if you need country rules. ${mode} Keep Google Publisher Tag (GPT) and your CMP in place.`;
 }
 
 // Offer supported numeric releases without relabeling a development generator.
