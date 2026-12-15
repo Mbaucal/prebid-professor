@@ -79,6 +79,7 @@ export function configurationErrorMessage(error) {
   const message = error instanceof Error ? error.message : '';
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
   if (message === 'HTML 3.30.2 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
+  if (message === 'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   if (message === 'HTML 3.30.1 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;

@@ -8,7 +8,7 @@ export function runtimeLabel(version: unknown) {
 }
 
 export function isHtmlWithoutCountryVersion(version: unknown) {
-  return version === '3.30.1' || version === '3.30.2';
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3';
 }
 
 function htmlWithoutCountryVersion(pin: unknown) {
@@ -19,7 +19,7 @@ function htmlWithoutCountryVersion(pin: unknown) {
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
   const version = htmlWithoutCountryVersion(pin);
-  if (version === '3.30.2' && !compact) return ' · HTML · No GEO · Modular';
+  if ((version === '3.30.2' || version === '3.30.3') && !compact) return ' · HTML · No GEO · Modular';
   if (version) return ' · HTML · No GEO';
   return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
 }
@@ -27,7 +27,7 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
   const version = htmlWithoutCountryVersion(pin);
   if (!version) return '';
-  const build = version === '3.30.2'
+  const build = version === '3.30.2' || version === '3.30.3'
     ? 'The modular build automatically omits code for unused formats such as TakeOver. '
     : '';
   const mode = prebid

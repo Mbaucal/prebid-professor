@@ -245,7 +245,7 @@ try {
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
-      if (['3.30.1','3.30.2'].includes(entry.version)) {
+      if (['3.30.1','3.30.2','3.30.3'].includes(entry.version)) {
         // The saved config is normally excluded from byte parity because staging rewrites it.
         const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
         assert.equal(response.status, 200, 'Classic HTML saved config download');
@@ -259,7 +259,11 @@ try {
           const source = new TextDecoder().decode(bundled[name]);
           assert.doesNotMatch(source, /__AD_GEO|\/geo\/v1\//, `${name}: unexpected country dependency`);
           assert.equal(source.includes(feed), prebid, `${name}: conversion feed does not match demand`);
-          if (entry.version === '3.30.2') {
+          if (entry.version === '3.30.3') {
+            assert.doesNotMatch(source, /\.collapseEmptyDivs\(/, 'Normal display must not turn on page-wide collapse');
+            assert.match(source, /data-ad-cmp-waiting/);
+          }
+          if (['3.30.2','3.30.3'].includes(entry.version)) {
             assert.equal(source.includes('initTakeOver'), entry.takeover !== 'none', `${name}: TakeOver module mismatch`);
             assert.equal(source.includes('configurePrebidReady'), prebid, `${name}: Prebid module mismatch`);
           }
