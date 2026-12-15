@@ -31,7 +31,7 @@ const source = generate();
 
 // The reusable VM fixture supplies the clock, CMP and GPT. Record actual
 // targeting at dispatch, before the page marker resets, and keep slot identity.
-function fixture(js = source, containers = ['Billboard']) {
+function fixture(js = source, containers = ['Billboard'], beforeRefresh) {
   const page = bidCachePage(js, {containers, prebid:false});
   const {context:win, document:doc, clock, service} = page;
   const wire = [], mutations = new Set(), intersections = new Set(), listeners = new Map();
@@ -42,6 +42,7 @@ function fixture(js = source, containers = ['Billboard']) {
     return addEventListener.call(this, type, fn);
   };
   service.refresh = function(slots, ...rest) {
+    beforeRefresh?.(slots);
     for (const slot of slots) {
       const value = key => slot.getTargeting(key).join(',');
       wire.push({slot, at:win.performance.now(), policy:value('refresh_policy'),
@@ -292,4 +293,178 @@ test('3.30.4 rejects unsupported demand and special formats before generation', 
   config.runtimeControls.sticky.bottomAdUnitId = 'Billboard';
   site.config.config_json = JSON.stringify(config);
   reject(site);
+});
+
+// Override only the one emitted constant, leaving the site settings untouched.
+function withLimit(limit) {
+  const literal = 'var MAX_RENEWALS_PER_SLOT = 20;';
+  assert.equal(source.split(literal).length, 2);
+  return limit === 20 ? source : source.replace(literal, 'var MAX_RENEWALS_PER_SLOT = ' + limit + ';');
+}
+function usage(win, id = 'Billboard') {
+  const {renewCounts, renewalsCapped} = win.__ADS_SCAN.snapshot();
+  return [renewCounts[id] ?? 0, renewalsCapped];
+}
+
+for (const [limit, changes, allowed] of [[20,25,20], [3,10,3], [-1,25,25], [0,3,0]]) {
+  test(`3.30.4 allows ${allowed} renewals for ${changes} replacements with limit ${limit}`, async () => {
+    const {page, win, wire, change, tick, emit} = fixture(withLimit(limit));
+    page.consent(decided());
+    await tick(4000);
+    assert.deepEqual(wire.map(r => r.policy), ['initial']);
+    assert.deepEqual(usage(win), [0,0]);
+    for (let i = 1; i <= changes; i++) {
+      change('Billboard', 100);
+      await tick(700);
+      const sent = Math.min(i, allowed);
+      assert.equal(wire.length, 1 + sent);
+      assert.deepEqual(usage(win), [sent, i - sent]);
+    }
+    assert.ok(wire.slice(1).every(r => r.policy === 'user_action' && r.marker === 'other'));
+    if (changes > allowed) {
+      emit('slotVisibilityChanged', win.adSlots.Billboard, {inViewPercentage:100});
+      for (let i = 0; i < 3; i++) {
+        win.__ADS_SCAN();
+        await tick(700);
+      }
+      await tick(40000);
+      assert.equal(wire.length, 1 + allowed);
+      assert.deepEqual(usage(win), [allowed, changes - allowed]);
+    }
+  });
+}
+
+test('3.30.4 the limit is per placement, persists through removal, and resets with the document', async () => {
+  const script = withLimit(1);
+  const {page, win, wire, change, tick} = fixture(script, ['Billboard','P1']);
+  page.consent(decided());
+  await tick(4000);
+  change('Billboard', 100);
+  await tick(700);
+  change('Billboard', 100);
+  change('P1', 100);
+  await tick(700);
+  assert.deepEqual(usage(win), [1,1]);
+  assert.deepEqual(usage(win, 'P1'), [1,1]);
+  assert.deepEqual(wire.filter(r => r.policy === 'user_action').map(r => r.slot.id), ['Billboard','P1']);
+  change('Billboard', null);
+  await tick(700);
+  change('Billboard', 100);
+  change('P1', 100);
+  await tick(40000);
+  assert.deepEqual(usage(win), [1,3]);
+  assert.equal(wire.length, 4);
+
+  const fresh = fixture(script);
+  fresh.page.consent(decided());
+  await fresh.tick(4000);
+  fresh.change('Billboard', 100);
+  await fresh.tick(700);
+  assert.deepEqual(fresh.wire.map(r => r.policy), ['initial','user_action']);
+  assert.deepEqual(usage(fresh.win), [1,0]);
+});
+
+test('3.30.4 ordinary scans and timed refresh are free while forced renewal uses the same allowance', async () => {
+  const {page, win, wire, tick, emit} = fixture(withLimit(1));
+  page.consent(decided());
+  await tick(4000);
+  const node = page.document.getElementById('Billboard');
+  win.__ADS_SCAN();
+  await tick(36000);
+  assert.deepEqual(wire.map(r => r.policy), ['initial','gam_only']);
+  assert.deepEqual(usage(win), [0,0]);
+  win.__ADS_SCAN({renew:['Billboard','Billboard']});
+  win.__ADS_SCAN({renew:['Billboard']});
+  await tick(700);
+  assert.equal(page.document.getElementById('Billboard'), node);
+  assert.deepEqual(usage(win), [1,0]);
+  emit('slotVisibilityChanged', win.adSlots.Billboard, {inViewPercentage:100});
+  win.__ADS_SCAN();
+  await tick(40000);
+  assert.deepEqual(wire.map(r => r.policy), ['initial','gam_only','user_action','gam_only']);
+  assert.deepEqual(usage(win), [1,0]);
+  // Diagnostic snapshots must not let a caller reset the limit.
+  win.__ADS_SCAN.snapshot().renewCounts.Billboard = 0;
+  win.__ADS_SCAN({renew:['Billboard']});
+  await tick(700);
+  assert.equal(wire.length, 4);
+  assert.deepEqual(usage(win), [1,1]);
+});
+
+test('3.30.4 the first actual request is free even after remounts while waiting for CMP', async () => {
+  const {page, win, wire, change, visible, tick} = fixture(withLimit(0));
+  change('Billboard', 100);
+  await tick(700);
+  change('Billboard', 49);
+  await tick(700);
+  page.consent(decided());
+  await tick(4000);
+  assert.equal(wire.length, 0);
+  assert.deepEqual(usage(win), [0,0]);
+  visible('Billboard', 50);
+  await tick(700);
+  assert.deepEqual(wire.map(r => [r.policy,r.marker]), [['user_action','first']]);
+  assert.deepEqual(usage(win), [0,0]);
+  change('Billboard', 100);
+  await tick(700);
+  assert.equal(wire.length, 1);
+  assert.deepEqual(usage(win), [0,1]);
+});
+
+test('3.30.4 discarded offscreen or CMP-blocked replacements spend no allowance', async () => {
+  const {page, win, wire, change, tick} = fixture(withLimit(1));
+  page.consent(decided());
+  await tick(4000);
+  change('Billboard', 25);
+  await tick(700);
+  page.consent(decided('', {eventStatus:'cmpuishown'}));
+  change('Billboard', 100);
+  await tick(700);
+  change('Billboard', 100);
+  await tick(700);
+  assert.equal(wire.length, 1);
+  assert.deepEqual(usage(win), [0,0]);
+  page.consent(decided());
+  await tick(700);
+  assert.equal(wire.length, 2);
+  assert.equal(wire[1].slot, win.adSlots.Billboard);
+  assert.deepEqual(usage(win), [1,0]);
+});
+
+test('3.30.4 a failed GPT definition can be retried without spending a renewal', async () => {
+  for (const fail of [() => null, () => { throw Error('Synthetic GPT definition failure'); }]) {
+    const {page, win, wire, change, tick} = fixture(withLimit(1));
+    page.consent(decided());
+    await tick(4000);
+    const define = page.googletag.defineSlot;
+    page.googletag.defineSlot = fail;
+    change('Billboard', 100);
+    await tick(700);
+    assert.equal(page.gptSlots().length, 0);
+    assert.deepEqual(usage(win), [0,0]);
+    page.googletag.defineSlot = define;
+    win.__ADS_SCAN();
+    await tick(700);
+    assert.deepEqual(wire.map(r => r.policy), ['initial','user_action']);
+    assert.deepEqual(usage(win), [1,0]);
+  }
+});
+
+test('3.30.4 a thrown native refresh does not consume the last renewal', async () => {
+  const error = Error('Synthetic GAM dispatch failure');
+  let attempts = 0;
+  const {page, win, wire, change, tick} = fixture(withLimit(1), ['Billboard'], () => {
+    if (++attempts === 2) throw error;
+  });
+  page.consent(decided());
+  await tick(4000);
+  change('Billboard', 100);
+  try { await tick(700); } catch (e) { assert.equal(e, error); }
+  assert.equal(attempts, 2);
+  assert.equal(wire.length, 1);
+  assert.deepEqual(usage(win), [0,0]);
+  win.__ADS_SCAN();
+  await tick(700);
+  assert.deepEqual(wire.map(r => r.policy), ['initial','user_action']);
+  assert.deepEqual(usage(win), [1,0]);
 });

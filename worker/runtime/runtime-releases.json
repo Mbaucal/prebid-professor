@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.30.4",
     "version": "3.30.4",
-    "codeSha256": "043fdf632e485eff3940280f6ad6b3796b5a175a20c94bca00da0d263d31c16d",
+    "codeSha256": "ce2b05a1b5d1719380cc3401793b528bfb1ff2162118cc7e105c26c2aafed3a3",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -25,10 +25,11 @@
     "date": "2026-12-15",
     "title": "React 3.30.4 — automatic slot renewal for HTML divs",
     "sourceManifest": "scripts/prepare-runtime3304.mjs",
-    "sourceCommit": "30e49d3a8238868325121bde4ef3f7dbedc60d95",
+    "sourceCommit": "d047ec6ee56a51dfb1755f8d04dd9c6ca021d7eb",
     "changes": [
       "Use ordinary HTML divs with stable IDs in React. The script detects added, removed and replaced containers and groups rapid changes.",
       "A replacement waits for 50% visibility. Its first request carries refresh_policy=user_action. Scheduled refresh keeps the configured timing.",
+      "Allow 20 renewals per placement per document. The first request and timed refreshes do not count. Later replacements keep their reserved space without requesting an ad.",
       "For GAM / AdX in-page display only. Keep GPT and the publisher CMP. This version skips GEO lookup and requires no React component kit."
     ]
   },

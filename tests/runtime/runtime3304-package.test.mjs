@@ -36,12 +36,17 @@ test('React HTML divs are opt-in and generate a verifiable neutral display packa
     assert.match(js, /ad-runtime-3\.30\.4/);
     assert.match(js, /__ADS_SCAN/);
     assert.match(js, /user_action/);
+    assert.match(js, /renewalsCapped/);
+    assert.match(js, /renewCounts/);
+    assert.match(js, /MAX_RENEWALS_PER_SLOT\s*=\s*20\b/);
     assert.doesNotMatch(js, /tessera|prebid-professor|workers\.dev|\/geo\/v1|currency-file|collapseEmptyDivs\(/i);
   }
   const guide = text(files['README.txt']);
   assert.match(guide, /className="wrapperAd" id="P1"/);
   assert.match(guide, /renew:\["P1"\]/);
   assert.match(guide, /50% visibility/);
+  assert.match(guide, /20 renewals per document/);
+  assert.match(guide, /renewalsCapped/);
   assert.match(text(files['implementation.html']), /id="P1" class="wrapperAd lazyAd"/);
   assert.deepEqual(JSON.parse(text(files['gam-reporting.json'])).keys.refresh_policy.values, ['initial','user_action','gam_only']);
   await assert.rejects(buildArtifactCandidate({snapshot:bidCacheSite(), pin, buildTimestamp}), /GAM display slots only/);
