@@ -525,26 +525,10 @@ def verify_empty_display(page, directory, body, mock, fixtures, outbound):
     """Run the actual saved programs against a delayed CMP and only no-fill responses."""
     for name in ['ads.js', 'ads.min.js']:
         origin = 'https://empty-' + name.replace('.', '-') + '.generation-parity.invalid/'
-        fixtures[origin] = '''<style>
-          .wrapperAd { min-height: 250px; }
-          [data-ad-message] { position: relative; }
-          html[data-ad-cmp-promo="local"][data-ad-cmp-waiting="true"] [data-ad-message]::after {
-            content: attr(data-ad-message); position: absolute; inset: 0; display: grid;
-            place-items: center; overflow: hidden; text-align: center; pointer-events: none;
-          }
-        </style>''' + body
+        fixtures[origin] = '<style>.wrapperAd { min-height: 250px; }</style>' + body
         page.goto(origin)
         start = len(outbound)
-        page.evaluate('''() => {
-          window.__testOptions = {allEmpty:true};
-          document.documentElement.setAttribute('data-ad-cmp-promo', 'local');
-          const node = document.querySelector('.wrapperAd:not(.lazyAd)');
-          const parent = document.createElement('div');
-          parent.setAttribute('data-ad-message', 'Example');
-          node.before(parent);
-          parent.append(node);
-          window.copyVisible = () => getComputedStyle(parent, '::after').content.includes('Example');
-        }''')
+        page.evaluate('() => { window.__testOptions = {allEmpty:true}; }')
         page.add_script_tag(content=mock)
         page.evaluate(GRANT)
         page.evaluate('''() => {
@@ -569,17 +553,16 @@ def verify_empty_display(page, directory, body, mock, fixtures, outbound):
         }''')
         page.add_script_tag(content=(directory / name).read_text())
         page.clock.run_for(3500)
-        assert page.evaluate('copyVisible()'), name + ' did not show the optional local text'
+        assert page.evaluate("!document.documentElement.hasAttribute('data-ad-cmp-waiting')")
         assert page.evaluate('__testAds.observations.requests.length === 0 && __testAds.observations.bids.length === 0')
         page.evaluate('() => { window.__tcfapi = restoreCmp; }')
         page.clock.run_for(3000)
-        assert not page.evaluate('copyVisible()'), name + ' kept local copy after the CMP decision'
         assert page.evaluate('collapseCalls') == []
         events = page.evaluate('''() => emptyEvents.map(e => ({...e,
           after:document.getElementById(e.id).getBoundingClientRect().height}))''')
         assert events and all(e['empty'] and e['height'] >= 250 and e['after'] >= 250 for e in events), events
         assert len(outbound) == start, outbound[start:]
-        print('ok 3.30.3 local CMP copy and no-fill dimensions', name, events)
+        print('ok 3.30.3 delayed CMP and no-fill dimensions', name, events)
 
 
 results, failures, handed_off = [], [], []

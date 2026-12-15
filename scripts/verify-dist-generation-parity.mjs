@@ -255,13 +255,20 @@ try {
         assert.deepEqual(config.options.currencyConversion, {enabled: prebid, url: prebid ? feed : ''});
         assert.equal(Object.hasOwn(bundled, 'prebid.js'), prebid);
         if (prebid) assert(config.prebidBuild.modules.includes('currency'), 'Currency must be in the selected Prebid build');
+        if (entry.version === '3.30.3') {
+          const readme = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/README.txt`);
+          assert.equal(readme.status, 200, 'Saved HTML instructions download');
+          for (const file of [await readme.text(), new TextDecoder().decode(bundled['implementation.html'])]) {
+            assert.doesNotMatch(file, /data-ad-cmp-|data-ad-message|Optional local text|ExampleSlot/);
+          }
+        }
         for (const name of ['ads.js', 'ads.min.js']) {
           const source = new TextDecoder().decode(bundled[name]);
           assert.doesNotMatch(source, /__AD_GEO|\/geo\/v1\//, `${name}: unexpected country dependency`);
           assert.equal(source.includes(feed), prebid, `${name}: conversion feed does not match demand`);
           if (entry.version === '3.30.3') {
             assert.doesNotMatch(source, /\.collapseEmptyDivs\(/, 'Normal display must not turn on page-wide collapse');
-            assert.match(source, /data-ad-cmp-waiting/);
+            assert.doesNotMatch(source, /data-ad-cmp-|data-ad-message|endInitialPromo|promoTimer/);
           }
           if (['3.30.2','3.30.3'].includes(entry.version)) {
             assert.equal(source.includes('initTakeOver'), entry.takeover !== 'none', `${name}: TakeOver module mismatch`);

@@ -23,12 +23,9 @@ function build(prebid, legacy = false) {
     compileRuntime3303(previewInput(site, descriptor, stamp)).adsJs;
 }
 
-function fixture(source, options, enabled = false) {
+function fixture(source, options) {
   const page = bidCachePage(source, options);
   page.context.crypto = webcrypto;
-  const root = page.document.documentElement;
-  if (enabled) root.setAttribute('data-ad-cmp-promo', 'local');
-  page.message = () => root.getAttribute('data-ad-cmp-waiting');
   return page;
 }
 
@@ -47,7 +44,6 @@ for (const prebid of [false, true]) {
     };
     page.run();
     await page.clock.tick(8000);
-    assert.equal(page.message(), null);
     assert.equal(page.requests.length, 0);
     page.consent(decided());
     await page.clock.tick(3000);
@@ -56,55 +52,48 @@ for (const prebid of [false, true]) {
     assert.deepEqual(page.errors, []);
   });
 
-  test('3.30.3 ' + mode + ' delayed CMP can show local copy only, then releases each initial request once', async () => {
-    const page = fixture(build(prebid), {prebid}, true);
-    const before = [];
-    const refresh = page.service.refresh;
-    page.service.refresh = function(...args) {
-      before.push(page.message());
-      return refresh.apply(this, args);
-    };
+  test('3.30.3 ' + mode + ' delayed CMP cannot show a message or send a request before the decision', async () => {
+    const source = build(prebid);
+    assert.doesNotMatch(source, /data-ad-cmp-|data-ad-message|promoTimer|endInitialPromo/);
+    const page = fixture(source, {prebid});
+    const root = page.document.documentElement;
+    // Even old page markup cannot opt in to delayed content.
+    root.setAttribute('data-ad-cmp-promo', 'local');
     const api = page.context.__tcfapi;
     delete page.context.__tcfapi;
     page.run();
-    await page.clock.tick(2999);
-    assert.equal(page.message(), null);
-    await page.clock.tick(1);
-    assert.equal(page.message(), 'true');
+    await page.clock.tick(3000);
+    assert.equal(root.hasAttribute('data-ad-cmp-waiting'), false);
     await page.clock.tick(12000);
     page.context.__tcfapi = api;
     await page.clock.tick(500);
     page.consent({cmpStatus:'loading'});
     await page.clock.tick(500);
-    assert.equal(page.message(), 'true');
+    assert.equal(root.hasAttribute('data-ad-cmp-waiting'), false);
     assert.equal(page.requests.length, 0);
     if (prebid) assert.equal(page.prebid.auctions.length, 0);
     page.consent(decided());
-    assert.equal(page.message(), null);
     await page.clock.tick(5000);
-    assert.ok(before.length && before.every(value => value === null));
     assert.deepEqual(page.requests.map(r => r.code).sort(), ['Billboard','P1']);
     page.consent({cmpStatus:'loading'});
     await page.clock.tick(4000);
-    assert.equal(page.message(), null);
+    assert.equal(page.requests.length, 2);
     assert.deepEqual(page.errors, []);
   });
 }
 
-test('3.30.3 does not show local copy while the CMP asks for a decision', async () => {
+test('3.30.3 waits for the CMP decision even if its prompt is delayed', async () => {
   const source = build(false);
   for (const delay of [100, 4000]) {
-    const page = fixture(source, {prebid:false}, true);
+    const page = fixture(source, {prebid:false});
     page.run();
     await page.clock.tick(delay);
     page.consent({cmpStatus:'loaded', eventStatus:'cmpuishown', gdprApplies:true});
     await page.clock.tick(5000);
-    assert.equal(page.message(), null);
     assert.equal(page.requests.length, 0);
     page.consent({gdprApplies:false});
     await page.clock.tick(5000);
     assert.equal(page.requestsFor('Billboard').length, 1);
-    assert.equal(page.message(), null);
   }
 });
 
