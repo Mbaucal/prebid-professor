@@ -15,35 +15,6 @@ function version({body, read, check, edit, one}) {
   }
 }
 
-// The presentation flag only affects publisher CSS. Neither the timeout nor
-// the optional markup can grant consent or trigger the ad delivery pipeline.
-const waitingCopy = `
-  var promoRoot = null, promoTimer = null;
-  function endInitialPromo() {
-    var root = promoRoot;
-    if (!root) return;
-    promoRoot = null;
-    try { root.removeAttribute('data-ad-cmp-waiting'); } catch (_) {}
-    try { if (promoTimer !== null) win.clearTimeout(promoTimer); } catch (_) {}
-    promoTimer = null;
-  }
-  try {
-    var html = win.document.documentElement;
-    if (html && html.getAttribute('data-ad-cmp-promo') === 'local') {
-      promoRoot = html;
-      promoTimer = win.setTimeout(function() {
-        promoTimer = null;
-        if (!promoRoot || consent.ready || consent.phase === 'user-decision') return;
-        try {
-          if (promoRoot.getAttribute('data-ad-cmp-promo') === 'local') {
-            promoRoot.setAttribute('data-ad-cmp-waiting', 'true');
-          }
-        } catch (_) {}
-      }, 3000);
-    }
-  } catch (_) {}
-`;
-
 function displayPolicy({read, helper, one, edit, check, walk}) {
   const define = helper('defineAllSlots');
   const collapse = [], empty = [];
@@ -64,15 +35,6 @@ function displayPolicy({read, helper, one, edit, check, walk}) {
   } else { googletag.pubads().collapseEmptyDivs(true); }` : '');
   check(!!helper('log'));
   edit(one(empty, () => true), 'log');
-
-  const gate = helper('createAdReadiness');
-  check(gate.params[0].name === 'win');
-  const gateBody = gate.body.body;
-  const start = one(gateBody, n => n.expression?.callee?.name === 'discover');
-  const accept = helper('accept', gateBody);
-  const state = one(accept.body.body, n => n.expression?.left?.name === 'consent');
-  edit({start:start.start, end:start.start}, waitingCopy);
-  edit({start:state.end, end:state.end}, "\nif (consent.ready || consent.phase === 'user-decision') endInitialPromo();\n");
 }
 
 export function compileRuntime3303(input) {
@@ -85,6 +47,6 @@ export function compileRuntime3303(input) {
     version(api);
     displayPolicy(api);
   }, input);
-  const patches = [...previous.patches, '3.30.3: Preserve reserved space when collapse is disabled, quiet missing containers and support optional local copy while the CMP loads.'];
+  const patches = [...previous.patches, '3.30.3: Preserve reserved space when collapse is disabled and log absent containers only in debug mode.'];
   return {...previous, adsJs, adsMinJs:adsJs, patches};
 }
