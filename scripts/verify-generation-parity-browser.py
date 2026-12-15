@@ -520,6 +520,68 @@ def check(entry, errors, initial, final, slots):
     return problems
 
 
+
+def verify_empty_display(page, directory, body, mock, fixtures, outbound):
+    """Run the actual saved programs against a delayed CMP and only no-fill responses."""
+    for name in ['ads.js', 'ads.min.js']:
+        origin = 'https://empty-' + name.replace('.', '-') + '.generation-parity.invalid/'
+        fixtures[origin] = '''<style>
+          .wrapperAd { min-height: 250px; }
+          [data-ad-message] { position: relative; }
+          html[data-ad-cmp-promo="local"][data-ad-cmp-waiting="true"] [data-ad-message]::after {
+            content: attr(data-ad-message); position: absolute; inset: 0; display: grid;
+            place-items: center; overflow: hidden; text-align: center; pointer-events: none;
+          }
+        </style>''' + body
+        page.goto(origin)
+        start = len(outbound)
+        page.evaluate('''() => {
+          window.__testOptions = {allEmpty:true};
+          document.documentElement.setAttribute('data-ad-cmp-promo', 'local');
+          const node = document.querySelector('.wrapperAd:not(.lazyAd)');
+          const parent = document.createElement('div');
+          parent.setAttribute('data-ad-message', 'Example');
+          node.before(parent);
+          parent.append(node);
+          window.copyVisible = () => getComputedStyle(parent, '::after').content.includes('Example');
+        }''')
+        page.add_script_tag(content=mock)
+        page.evaluate(GRANT)
+        page.evaluate('''() => {
+          window.restoreCmp = window.__tcfapi;
+          delete window.__tcfapi;
+          const pub = googletag.pubads();
+          window.emptyEvents = [];
+          window.collapseCalls = [];
+          pub.collapseEmptyDivs = value => { collapseCalls.push(value); return pub; };
+          const set = googletag.setConfig;
+          googletag.setConfig = config => {
+            if (config?.collapseDiv) collapseCalls.push(config.collapseDiv);
+            return set?.call(googletag, config);
+          };
+          pub.addEventListener('slotRenderEnded', event => {
+            const id = event.slot.getSlotElementId();
+            const div = document.getElementById(id);
+            if (div?.classList.contains('wrapperAd') && !div.classList.contains('lazyAd')) {
+              emptyEvents.push({id, empty:event.isEmpty, height:div.getBoundingClientRect().height});
+            }
+          });
+        }''')
+        page.add_script_tag(content=(directory / name).read_text())
+        page.clock.run_for(3500)
+        assert page.evaluate('copyVisible()'), name + ' did not show the optional local text'
+        assert page.evaluate('__testAds.observations.requests.length === 0 && __testAds.observations.bids.length === 0')
+        page.evaluate('() => { window.__tcfapi = restoreCmp; }')
+        page.clock.run_for(3000)
+        assert not page.evaluate('copyVisible()'), name + ' kept local copy after the CMP decision'
+        assert page.evaluate('collapseCalls') == []
+        events = page.evaluate('''() => emptyEvents.map(e => ({...e,
+          after:document.getElementById(e.id).getBoundingClientRect().height}))''')
+        assert events and all(e['empty'] and e['height'] >= 250 and e['after'] >= 250 for e in events), events
+        assert len(outbound) == start, outbound[start:]
+        print('ok 3.30.3 local CMP copy and no-fill dimensions', name, events)
+
+
 results, failures, handed_off = [], [], []
 started = time.time()
 with sync_playwright() as pw:
@@ -612,6 +674,8 @@ with sync_playwright() as pw:
                 row['programs'][name]['managedTargeting']=final.get('managedTargeting')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
+        if entry['version'] == '3.30.3' and entry['demand'] == 'gam' and entry['takeover'] == 'none':
+            verify_empty_display(page, directory, body, mock, fixtures, outbound)
         results.append(row)
         status = 'ok    ' if all(p['passed'] for p in row['programs'].values()) else 'FAILED'
         print(status, entry['dir'], ' | '.join('%s %s' % (n, '; '.join(p['problems']) or 'slots %d requests %d' % (len(p['defined']), len(p['requests']))) for n, p in row['programs'].items()))

@@ -118,21 +118,35 @@ test('3.30.3 pages without ad containers do not spam console errors or request a
 });
 
 test('3.30.3 keeps 3.30.2 refresh timing at 50% and preserves an already qualified request after scroll', async () => {
-  async function trace(legacy, scrollAt) {
-    const page = fixture(build(false, legacy), {prebid:false});
+  async function trace(legacy, scrollAt, prebid, remaining = 0) {
+    const page = fixture(build(prebid, legacy), {prebid, latencyMs:300});
+    const counts = [];
+    const refresh = page.service.refresh;
+    page.service.refresh = function(slots, ...rest) {
+      for (const slot of slots) if (slot.getSlotElementId() === 'Billboard') {
+        counts.push(slot.getTargeting('refresh_count').join(','));
+      }
+      return refresh.call(this, slots, ...rest);
+    };
     page.run();
     page.consent(decided());
     await page.clock.tick(scrollAt);
-    assert.equal(page.requestsFor('Billboard').length, 1);
-    page.document.getElementById('Billboard').top = 2000;
+    if (!prebid) assert.equal(page.requestsFor('Billboard').length, 1);
+    else assert.ok(page.prebid.auctions.length && page.requestsFor('Billboard').length);
+    page.document.getElementById('Billboard').top = 900 - 250 * remaining / 100;
     await page.clock.tick(40000 - scrollAt);
     assert.deepEqual(page.errors, []);
     const requests = page.requestsFor('Billboard');
-    return requests.map(request => request.at - requests[0].at);
+    return {counts, times:requests.map(request => request.at - requests[0].at)};
   }
-  for (const at of [15000, 35000]) {
-    const previous = await trace(true, at);
-    assert.equal(previous.length, at === 35000 ? 2 : 1);
-    assert.deepEqual(await trace(false, at), previous);
+  for (const [at, prebid, remaining] of [
+    [15000, false, 0], [35000, false, 0], [15000, false, 49], [15000, false, 50],
+    [35000, true, 0], [36300, true, 0]
+  ]) {
+    const previous = await trace(true, at, prebid, remaining);
+    if (!prebid && remaining === 0) assert.equal(previous.times.length, at === 35000 ? 2 : 1);
+    console.log('3.30.3 control', {at, prebid, remaining, ...previous});
+    assert.deepEqual(await trace(false, at, prebid, remaining), previous,
+      JSON.stringify({at,prebid,remaining}));
   }
 });
