@@ -23,6 +23,12 @@ function specialize({body, helper, check, one, walk, edit, read}) {
 
   const configured = body.some(n => n.id?.name === 'adLazyRule');
   const refresh = body.some(n => n.id?.name === 'setupAutoRefresh');
+  // Independent of the timed refresh scheduler, even when it is compiled out.
+  // -1 allows unlimited renewals. Zero permits only the first dispatch per ID.
+  const limit = body.find(n => n.declarations?.[0].id.name === 'MAX_REFRESHES_PER_SLOT');
+  const renewalLimit = 'var MAX_RENEWALS_PER_SLOT = 20;';
+  if (limit) after(limit, '\n' + renewalLimit);
+  else before(declaration('_adDiscovery'), renewalLimit + '\n');
   // One discovery and first-request path, including all-ATF sites and builds
   // where 3.30.2 optimized out the default lazy observer or refresh scheduler.
   for (const name of ['adViewportInstallInitialResume','adViewportInitialSlots','startATF','startATFConfigured',
@@ -83,7 +89,7 @@ function specialize({body, helper, check, one, walk, edit, read}) {
   const label = find(send, n => n.left?.property?.name === 'refresh_policy' && n.right?.type === 'ConditionalExpression');
   edit(label.right, 's.sent===0?(adWatch.renewed(slot)?"user_action":"initial"):"gam_only"');
   const success = find(send, n => n.expression?.callee?.property?.name === 'commit');
-  after(success, 'list.forEach(adWatch.sent);');
+  before(success, 'list.forEach(adWatch.sent);');
 
   // Prevent a late event or queued refresh from targeting the new incarnation.
   walk(body, node => {

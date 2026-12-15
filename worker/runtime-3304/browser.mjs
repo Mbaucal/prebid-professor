@@ -8,10 +8,12 @@ var adWatch = (function() {
   var timer = null, since = null, queued = false, started = false, legacyReady = false;
   var scans = 0, renewals = 0, removals = 0, failures = 0, lastScanAt = null;
   var gateForget = null;
+  // Undefined means GPT has never accepted a request for this ID in this document.
+  var renewCounts = Object.create(null), renewalsCapped = 0;
 
   function live(slot) {
     var r = bySlot.get(slot);
-    return !!r && !r.retiring && !blocked.has(r.id) && !renew.has(r.id) &&
+    return !!r && !r.capped && !r.retiring && !blocked.has(r.id) && !renew.has(r.id) &&
       window.adSlots[r.id] === slot && document.getElementById(r.id) === r.el &&
       r.el.isConnected !== false && r.el.matches(AD_CONTAINER_SELECTOR);
   }
@@ -85,18 +87,22 @@ var adWatch = (function() {
     var replacement = seen.has(id);
     if (replacement) renewals++;
     seen.add(id);
+    // Decide once for the new instance. The last admitted instance can still refresh.
+    var capped = replacement && MAX_RENEWALS_PER_SLOT >= 0 &&
+      renewCounts[id] !== undefined && renewCounts[id] >= MAX_RENEWALS_PER_SLOT;
+    if (capped) renewalsCapped++;
     var cfg = getUnitConfigById(id);
     var atf = String(cfg.type || 'BTF').toUpperCase() === 'ATF';
     var rule = ${configured ? 'adLazyRule(id)' : 'null'};
     var legacy = !replacement && !rule && !atf;
     var threshold = replacement ? 0.5 : legacy ? Math.max(0.01,(LAZY_DISPLAY_IN_VIEW_PCT || 50)/100) : 0;
-    var r = {slot:slot, id:id, el:el, renewed:replacement, legacy:legacy,
+    var r = {slot:slot, id:id, el:el, renewed:replacement, legacy:legacy, capped:capped, counted:false,
       margin:!replacement && rule && rule.enabled ? rule.renderMarginPx : 0,
       lazy:replacement || legacy || !!(rule && rule.enabled), threshold:threshold,
       intersecting:false, retries:0, retiring:false, io:null, resize:null};
     records.set(id,r);
     bySlot.set(slot,r);
-    if (window.__ADS_GATE_IO) window.__ADS_GATE_IO.observe(el);
+    if (!capped && window.__ADS_GATE_IO) window.__ADS_GATE_IO.observe(el);
   }
 
   // An observer entry can predate a scroll or consent decision. Check the
@@ -201,13 +207,21 @@ var adWatch = (function() {
   window.__ADS_SCAN.snapshot = function() {
     return {watching:!!observer, scans:scans, renewals:renewals, removals:removals,
       lastScanAt:lastScanAt, tracked:Array.from(records.keys()), duplicates:Array.from(blocked),
-      destroyFailures:failures};
+      destroyFailures:failures, renewalsCapped:renewalsCapped,
+      renewCounts:Object.assign(Object.create(null), renewCounts)};
   };
   return {install:install,collect:collect,track:track,live:live,resume:resume,
     gate:function(fn) { gateForget=fn; },
     alive:function(slot) { var r=bySlot.get(slot); return !!r && eligible(r); },
     renewed:function(slot) { var r=bySlot.get(slot); return !!r && r.renewed; },
-    sent:function(slot) { var r=bySlot.get(slot); if (r) stopObserving(r); },
+    sent:function(slot) {
+      var r = bySlot.get(slot);
+      if (!r || r.counted) return;
+      r.counted = true;
+      if (renewCounts[r.id] === undefined) renewCounts[r.id] = 0;
+      else if (r.renewed) renewCounts[r.id]++;
+      stopObserving(r);
+    },
     begin:function() {
       started = true;
       resume();
