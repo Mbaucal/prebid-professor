@@ -53,6 +53,9 @@ import {buildArtifactCandidate as noGeo3301Candidate} from '../runtime-3301/arti
 import {previewInput as noGeo3301Input} from '../runtime-3301/snapshot.mjs';
 import {requireRevenueRuntime as requireNoGeo3301RevenueRuntime,requireCountryRules as requireNoGeo3301CountryRules} from '../runtime-3301/settings-guard.mjs';
 import {descriptor as noGeo3302} from '../../.generated/runtime-3302-manifest.mjs';
+import {descriptor as reactDiv3304} from '../../.generated/runtime-3304-manifest.mjs';
+import {buildArtifactCandidate as reactDiv3304Candidate} from '../runtime-3304/artifact-candidate.mjs';
+import {previewInput as reactDiv3304Input} from '../runtime-3304/snapshot.mjs';
 import {descriptor as noGeo3303} from '../../.generated/runtime-3303-manifest.mjs';
 import {buildArtifactCandidate as noGeo3302Candidate} from '../runtime-3302/artifact-candidate.mjs';
 import {buildArtifactCandidate as noGeo3303Candidate} from '../runtime-3303/artifact-candidate.mjs';
@@ -177,7 +180,7 @@ import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-settings.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibility.mjs';
-export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(reporting325),validateRuntimeDescriptor(cache3251),validateRuntimeDescriptor(adaptive326),validateRuntimeDescriptor(page327),validateRuntimeDescriptor(proof328),validateRuntimeDescriptor(openx329),validateRuntimeDescriptor(neutral330),validateRuntimeDescriptor(noGeo3301),validateRuntimeDescriptor(noGeo3302),validateRuntimeDescriptor(noGeo3303),validateRuntimeDescriptor(viewability331),validateRuntimeDescriptor(dynamic332),validateRuntimeDescriptor(keyword333),validateRuntimeDescriptor(managed334),validateRuntimeDescriptor(managed3341),validateRuntimeDescriptor(full335),validateRuntimeDescriptor(full3351),validateRuntimeDescriptor(full3352),validateRuntimeDescriptor(full3353),validateRuntimeDescriptor(full3354)];
+export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(reporting325),validateRuntimeDescriptor(cache3251),validateRuntimeDescriptor(adaptive326),validateRuntimeDescriptor(page327),validateRuntimeDescriptor(proof328),validateRuntimeDescriptor(openx329),validateRuntimeDescriptor(neutral330),validateRuntimeDescriptor(noGeo3301),validateRuntimeDescriptor(noGeo3302),validateRuntimeDescriptor(noGeo3303),validateRuntimeDescriptor(reactDiv3304),validateRuntimeDescriptor(viewability331),validateRuntimeDescriptor(dynamic332),validateRuntimeDescriptor(keyword333),validateRuntimeDescriptor(managed334),validateRuntimeDescriptor(managed3341),validateRuntimeDescriptor(full335),validateRuntimeDescriptor(full3351),validateRuntimeDescriptor(full3352),validateRuntimeDescriptor(full3353),validateRuntimeDescriptor(full3354)];
 export const runtimeDescriptor=runtimeCatalog[0];
 // New placement metadata remains in the saved snapshot and its provenance hash.
 // Frozen generators receive only their historical settings; never rewrite them.
@@ -202,7 +205,7 @@ function snapshotForRuntime(snapshot,descriptor){
   if(descriptor.id!==keyword333.id&&descriptor.id!==viewability331.id&&descriptor.id!==dynamic332.id&&config.runtimeControls&&Object.hasOwn(config.runtimeControls,'bidViewability')){
     delete config.runtimeControls.bidViewability;changed=true;
   }
-  if(!descriptor.capabilities.includes('prebid-placement-signals')&&config.runtimeControls&&Object.hasOwn(config.runtimeControls,'placementSignals')){
+  if(descriptor.id!==reactDiv3304.id&&!descriptor.capabilities.includes('prebid-placement-signals')&&config.runtimeControls&&Object.hasOwn(config.runtimeControls,'placementSignals')){
     delete config.runtimeControls.placementSignals;changed=true;
   }
   return changed?{...snapshot,config:{...snapshot.config,config_json:JSON.stringify(config)}}:snapshot;
@@ -229,6 +232,7 @@ export function previewInput(snapshot,descriptor,time,takeOver){
     if (extended) throw Error(`Ad unit ${extended} uses a GAM code supported by script 3.19.1 or 3.20.1. Select 3.20.1 in Script setup and save; the exact code and existing packages are kept.`);
   }
   assertSizeMapCompatibility(snapshot,descriptor);
+  if(descriptor.id===reactDiv3304.id&&descriptor.version===reactDiv3304.version)return reactDiv3304Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
   (descriptor.id===keyword333.id?requireKeyword333RevenueRuntime:descriptor.id===dynamic332.id?requireDynamic332RevenueRuntime:descriptor.id===viewability331.id?requireViewability331RevenueRuntime:descriptor.id===noGeo3303.id?requireNoGeo3303RevenueRuntime:descriptor.id===noGeo3302.id?requireNoGeo3302RevenueRuntime:descriptor.id===noGeo3301.id?requireNoGeo3301RevenueRuntime:descriptor.id===neutral330.id?requireNeutral330RevenueRuntime:descriptor.id===openx329.id?requireOpenx329RevenueRuntime:descriptor.id===proof328.id?requireProof328RevenueRuntime:descriptor.id===page327.id?requirePage327RevenueRuntime:descriptor.id===adaptive326.id?requireAdaptive326RevenueRuntime:descriptor.id===cache3251.id?requireCache3251RevenueRuntime:descriptor.id===reporting325.id?requireReporting325RevenueRuntime:descriptor.id===combined324.id?requireCombined324RevenueRuntime:descriptor.id===cache323.id?requireCache323RevenueRuntime:descriptor.id===rules322.id?requireRulesRevenueRuntime:requireRevenueRuntime)(config,descriptor);
   requireContextualRuntime(config,descriptor);
   // Before the shared rules guard, whose 'or later' wording would also point at 3.23.0: name the versions that
@@ -258,11 +262,11 @@ export function previewInput(snapshot,descriptor,time,takeOver){
   return referenceInput(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
 }
 // The frozen legacy selector accepts its original catalog of at most 32 entries.
-// The two no-GEO profiles use the legacy selector. For those selections,
+// The no-GEO profiles use the legacy selector. For those selections,
 // use the slot normally occupied by 3.31.0, which has its own selector.
 // Keep the full catalog for versioned selectors and validate unexpected rows.
 function selectorArgs(args,legacy,id){
-  const noGeoProfiles=[noGeo3301,noGeo3302,noGeo3303];
+  const noGeoProfiles=[noGeo3301,noGeo3302,noGeo3303,reactDiv3304];
   const excluded=[full3354,full3353,full3352,full3351,full335,managed3341,managed334,keyword333,dynamic332,
     ...noGeoProfiles.filter(runtime=>runtime.id!==id)];
   if(noGeoProfiles.some(runtime=>runtime.id===id))excluded.push(viewability331);
@@ -279,10 +283,10 @@ export function prepareSiteRuntimeSelection(args,bucket){
 }
 export function readPinnedSiteRuntime(args,bucket){
   const config=JSON.parse(args.snapshot.config.config_json),pin=config.builtinRuntimeSelection?.runtime;
-  // The managed profile has a deliberately smaller demand/format contract.
+  // GAM-only profiles have a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
-  if(pin?.runtimeId===managed334.id&&pin?.runtimeVersion===managed334.version||pin?.runtimeId===managed3341.id&&pin?.runtimeVersion===managed3341.version){
+  if([reactDiv3304,managed334,managed3341].some(runtime=>pin?.runtimeId===runtime.id&&pin?.runtimeVersion===runtime.version)){
     let descriptor;
     try{descriptor=descriptorForPin(pin);}
     catch{throw new RuntimeSelectionError('runtime_changed','The selected runtime bytes or capabilities changed. Choose an explicit upgrade.',409);}
@@ -301,7 +305,7 @@ export async function buildArtifactCandidate(args){
   requireSupportedCacheGenerator(JSON.parse(args.snapshot.config.config_json),descriptor,args.snapshot.bidders??[]);
   previewInput(args.snapshot,descriptor,args.buildTimestamp,args.takeOver);
   const snapshot=snapshotForRuntime(args.snapshot,descriptor),candidateArgs=snapshot===args.snapshot?args:{...args,snapshot};
-  const candidate=await (descriptor.id===full3354.id?full3354Candidate:descriptor.id===full3353.id?full3353Candidate:descriptor.id===full3352.id?full3352Candidate:descriptor.id===full3351.id?full3351Candidate:descriptor.id===full335.id?full335Candidate:descriptor.id===managed3341.id?managed3341Candidate:descriptor.id===managed334.id?managed334Candidate:descriptor.id===keyword333.id?keyword333Candidate:descriptor.id===dynamic332.id?dynamic332Candidate:descriptor.id===viewability331.id?viewability331Candidate:descriptor.id===noGeo3303.id?noGeo3303Candidate:descriptor.id===noGeo3302.id?noGeo3302Candidate:descriptor.id===noGeo3301.id?noGeo3301Candidate:descriptor.id===neutral330.id?neutral330Candidate:descriptor.id===openx329.id?openx329Candidate:descriptor.id===proof328.id?proof328Candidate:descriptor.id===page327.id?page327Candidate:descriptor.id===adaptive326.id?adaptive326Candidate:descriptor.id===cache3251.id?cache3251Candidate:descriptor.id===reporting325.id?reporting325Candidate:descriptor.id===combined324.id?combined324Candidate:descriptor.id===cache323.id?cache323Candidate:descriptor.id===lazy3222.id?lazy3222Candidate:descriptor.id===accounts3221.id?accounts3221Candidate:descriptor.id===rules322.id?rules322Candidate:descriptor.id===patch3212.id?patch3212Candidate:descriptor.id===patch3211.id?patch3211Candidate:descriptor.id===contextual321.id?contextual321Candidate:descriptor.id===combined3201.id?combined3201Candidate:descriptor.id===maps320.id?maps320Candidate:descriptor.id===codes3191.id?codes3191Candidate:descriptor.id===geo319.id?geo319Candidate:descriptor.id===geo318.id?geo318Candidate:descriptor.id===conditional317.id?conditional317Candidate:descriptor.id===patch3162.id?patch3162Candidate:descriptor.id===patch3161.id?patch3161Candidate:descriptor.id===stable316.id?stable316Candidate:descriptor.id===revenueV3.id?revenueV3Candidate:descriptor.id===revenueV2.id?revenueV2Candidate:descriptor.id===revenue.id?revenueCandidate:descriptor.id===readiness.id?readinessCandidate:descriptor.id===reporting.id?reportingCandidate:descriptor.id===next.id?positionsCandidate:referenceCandidate)(candidateArgs);
+  const candidate=await (descriptor.id===full3354.id?full3354Candidate:descriptor.id===full3353.id?full3353Candidate:descriptor.id===full3352.id?full3352Candidate:descriptor.id===full3351.id?full3351Candidate:descriptor.id===full335.id?full335Candidate:descriptor.id===managed3341.id?managed3341Candidate:descriptor.id===managed334.id?managed334Candidate:descriptor.id===keyword333.id?keyword333Candidate:descriptor.id===dynamic332.id?dynamic332Candidate:descriptor.id===viewability331.id?viewability331Candidate:descriptor.id===reactDiv3304.id?reactDiv3304Candidate:descriptor.id===noGeo3303.id?noGeo3303Candidate:descriptor.id===noGeo3302.id?noGeo3302Candidate:descriptor.id===noGeo3301.id?noGeo3301Candidate:descriptor.id===neutral330.id?neutral330Candidate:descriptor.id===openx329.id?openx329Candidate:descriptor.id===proof328.id?proof328Candidate:descriptor.id===page327.id?page327Candidate:descriptor.id===adaptive326.id?adaptive326Candidate:descriptor.id===cache3251.id?cache3251Candidate:descriptor.id===reporting325.id?reporting325Candidate:descriptor.id===combined324.id?combined324Candidate:descriptor.id===cache323.id?cache323Candidate:descriptor.id===lazy3222.id?lazy3222Candidate:descriptor.id===accounts3221.id?accounts3221Candidate:descriptor.id===rules322.id?rules322Candidate:descriptor.id===patch3212.id?patch3212Candidate:descriptor.id===patch3211.id?patch3211Candidate:descriptor.id===contextual321.id?contextual321Candidate:descriptor.id===combined3201.id?combined3201Candidate:descriptor.id===maps320.id?maps320Candidate:descriptor.id===codes3191.id?codes3191Candidate:descriptor.id===geo319.id?geo319Candidate:descriptor.id===geo318.id?geo318Candidate:descriptor.id===conditional317.id?conditional317Candidate:descriptor.id===patch3162.id?patch3162Candidate:descriptor.id===patch3161.id?patch3161Candidate:descriptor.id===stable316.id?stable316Candidate:descriptor.id===revenueV3.id?revenueV3Candidate:descriptor.id===revenueV2.id?revenueV2Candidate:descriptor.id===revenue.id?revenueCandidate:descriptor.id===readiness.id?readinessCandidate:descriptor.id===reporting.id?reportingCandidate:descriptor.id===next.id?positionsCandidate:referenceCandidate)(candidateArgs);
   if(snapshot!==args.snapshot){
     candidate.manifest.configHash=await digest(args.snapshot);
     candidate.files['manifest.json']=new TextEncoder().encode(`${JSON.stringify(candidate.manifest,null,2)}\n`);

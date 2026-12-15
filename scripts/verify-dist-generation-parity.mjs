@@ -68,6 +68,7 @@ const MODULES = ['adpod', 'adfBidAdapter', 'appnexusBidAdapter', 'consentManagem
 const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${MODULES.join(', ')} */\nwindow.fixtureOnly=true;`);
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
+const REACT_DIV_VERSION = '3.30.4';
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -245,7 +246,7 @@ try {
         assert.equal(response.status, 200, `${name} download ${response.status}`);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
-      if (['3.30.1','3.30.2','3.30.3'].includes(entry.version)) {
+      if (['3.30.1','3.30.2','3.30.3',REACT_DIV_VERSION].includes(entry.version)) {
         // The saved config is normally excluded from byte parity because staging rewrites it.
         const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
         assert.equal(response.status, 200, 'Classic HTML saved config download');
@@ -255,7 +256,7 @@ try {
         assert.deepEqual(config.options.currencyConversion, {enabled: prebid, url: prebid ? feed : ''});
         assert.equal(Object.hasOwn(bundled, 'prebid.js'), prebid);
         if (prebid) assert(config.prebidBuild.modules.includes('currency'), 'Currency must be in the selected Prebid build');
-        if (entry.version === '3.30.3') {
+        if (entry.version === '3.30.3' || entry.version === REACT_DIV_VERSION) {
           const readme = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/README.txt`);
           assert.equal(readme.status, 200, 'Saved HTML instructions download');
           for (const file of [await readme.text(), new TextDecoder().decode(bundled['implementation.html'])]) {
@@ -266,11 +267,15 @@ try {
           const source = new TextDecoder().decode(bundled[name]);
           assert.doesNotMatch(source, /__AD_GEO|\/geo\/v1\//, `${name}: unexpected country dependency`);
           assert.equal(source.includes(feed), prebid, `${name}: conversion feed does not match demand`);
-          if (entry.version === '3.30.3') {
+          if (entry.version === '3.30.3' || entry.version === REACT_DIV_VERSION) {
             assert.doesNotMatch(source, /\.collapseEmptyDivs\(/, 'Normal display must not turn on page-wide collapse');
             assert.doesNotMatch(source, /data-ad-cmp-|data-ad-message|endInitialPromo|promoTimer/);
           }
-          if (['3.30.2','3.30.3'].includes(entry.version)) {
+          if (entry.version === REACT_DIV_VERSION) {
+            assert(source.includes('__ADS_SCAN'), `${name}: React renewal API missing`);
+            assert(source.includes('user_action'), `${name}: renewal targeting missing`);
+          }
+          if (['3.30.2','3.30.3',REACT_DIV_VERSION].includes(entry.version)) {
             assert.equal(source.includes('initTakeOver'), entry.takeover !== 'none', `${name}: TakeOver module mismatch`);
             assert.equal(source.includes('configurePrebidReady'), prebid, `${name}: Prebid module mismatch`);
           }
@@ -355,6 +360,8 @@ try {
       // and explicit Prebid/special-format refusal checks below. All older
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
       if (GAM_MANAGED_VERSIONS.includes(runtime.version)) continue;
+      // Exercise ordinary div generation on GAM and assert unsupported modes below.
+      if (runtime.version === REACT_DIV_VERSION && (demand !== 'gam' || frequency !== null)) continue;
       const entry = {config: configName, demand, takeover, path: 'saved-package', version: runtime.version};
       try {
         try { await select(site, runtime, demand === 'prebid'); }
@@ -484,7 +491,8 @@ try {
   }
   // Refusal is a positive requirement: neither compiled Generate nor a direct
   // compile may silently accept Prebid or a special format in this pilot.
-  for (const version of GAM_MANAGED_VERSIONS) {
+  for (const version of [...GAM_MANAGED_VERSIONS, REACT_DIV_VERSION]) {
+    const reactDivs = version === REACT_DIV_VERSION;
     const label = 'managed-refusals-' + version, site = 'parity-' + label.replaceAll('.', '-');
     await createSite(site, 'prebid', null); // A real checked fixture build exists; missing SDK is not the refusal.
     const config = await readConfig(site); config.enablePrebid = false; await writeConfig(site, config);
@@ -500,11 +508,12 @@ try {
       const state = await json(`/api/publishers/${site}/builtin-releases`);
       const count = () => db.prepare('SELECT COUNT(*) AS count FROM releases WHERE publisher_id=?').bind(site).first();
       const before = await count(), objects = (await bucket.list({prefix: `publishers/${site}/releases/`})).objects.map(row => row.key).sort();
-      const response = await call(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Must refuse ' + name, revision: state.revision, integrationKitFormat: 'both'});
+      const response = await call(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Must refuse ' + name, revision: state.revision, ...(reactDivs ? {} : {integrationKitFormat: 'both'})});
       const body = await response.json();
       assert([409, 422].includes(response.status), `${name}: expected a configuration refusal, got ${response.status}`);
-      assert.match(body.error, reason, `${name}: refusal must identify the unsupported pilot feature`);
-      await assert.rejects(directSiteRuntime(site, '20261211_120000', 'both'), reason, `${name}: the direct compiler must refuse too`);
+      const refusal = reactDivs ? /React 3\.30\.4 supports standard GAM display slots only/ : reason;
+      assert.match(body.error, refusal, `${name}: refusal must identify the unsupported pilot feature`);
+      await assert.rejects(directSiteRuntime(site, '20261211_120000', reactDivs ? undefined : 'both'), refusal, `${name}: the direct compiler must refuse too`);
       assert.deepEqual(await count(), before, name + ': no release registration');
       assert.deepEqual((await bucket.list({prefix: `publishers/${site}/releases/`})).objects.map(row => row.key).sort(), objects, name + ': no package uploads');
       assert.deepEqual(await readConfig(site), invalid, name + ': refusal must not change publisher settings');

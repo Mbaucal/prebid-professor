@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import ScriptSetupPanel from './ScriptSetupPanel';
 import PrebidBuildsPanel from './PrebidBuildsPanel';
-import {runtimeLabel} from '../site-workspace/runtime-labels';
+import {runtimeIntegrationSuffix,runtimeLabel} from '../site-workspace/runtime-labels';
 import OriginalScriptSources from './OriginalScriptSources';
 
-type State={site:{id:string;name:string};runtime:{runtimeVersion:string}|null;revision:string;ready:boolean;error:string|null;nextStep:string|null;warnings?:string[]};
+type State={site:{id:string;name:string};runtime:{runtimeVersion:string;runtimeId?:string}|null;revision:string;ready:boolean;error:string|null;nextStep:string|null;warnings?:string[]};
 type Props={publisherId:string;siteName:string;availableVersions:number|null;disabled?:boolean;onSaved:(id:string)=>void|Promise<void>;onOriginalsSaved:(a:string,b:string)=>void|Promise<void>;onReload:()=>void|Promise<void>};
 
 /** Reuses the saved editor setup and generator; no script version is generated or selected by visiting this view. */
@@ -58,7 +58,7 @@ export default function AbSourceVersionsPanel({publisherId,siteName,availableVer
     {!state&&!error?<p role="status" className="ab-tests-status">Loading source version readiness…</p>:null}
     {state?.error?<p role="alert" className="runtime-error">{state.error}</p>:null}
     {state?.warnings?.map(warning=><p key={warning} className="ab-tests-help">{warning}</p>)}
-    {state?.runtime?<p>Saved generator script: <strong>{runtimeLabel(state.runtime.runtimeVersion)}</strong></p>:null}
+    {state?.runtime?<p>Saved generator script: <strong>{runtimeLabel(state.runtime.runtimeVersion)}</strong>{runtimeIntegrationSuffix(state.runtime)}</p>:null}
     <label>Version name<input maxLength={160} value={name} disabled={busy||disabled} onChange={event=>setName(event.target.value)} placeholder="For example: Current settings — cache off"/></label>
     {setupDirty?<p className="ab-tests-note">Save the script setup above before generating this version.</p>:null}
     <div className="runtime-actions"><button type="button" disabled={busy||disabled||!state?.ready||setupDirty||uncertain||Boolean(error)} onClick={()=>void generate()}>Generate and save package</button>

@@ -45,7 +45,11 @@ function materializeReporting(extra, selection, includePageRequest) {
   const catalog={schemaVersion:1,profile:includePageRequest?STANDALONE_REPORTING_PROFILE:REPORTING_PROFILE,keys:Object.entries(definitions).map(([key,definition])=>{
     const openDomain=OPEN_REPORTING_KEYS.includes(key);
     const values=openDomain?[...new Set([...seeds[key],...(additional[key]??[])])]:[...definition.values];
+    // Offer renewal reporting only in the add-only picker. Keep existing
+    // default selections and ordinary ad plans identical across upgrades.
+    if(includePageRequest&&key==='refresh_policy')values.push('user_action');
     return {key,type:openDomain?'FREEFORM':'PREDEFINED',reportableType:'ON',values,openDomain,
+      ...(includePageRequest&&key==='refresh_policy'&&selection===undefined?{defaultValues:[...definition.values]}:{}),
       ...(definition.valueInput?{valueInput:definition.valueInput}:{}),
       ...(key==='aq_page_request'?{defaultSelected:false,runtimeVersion:'3.27.0'}:{})};
   })};
@@ -62,7 +66,7 @@ function materializeReporting(extra, selection, includePageRequest) {
     if(!spec||selected.has(spec.key))fail('Reporting izbor sadrži nepoznat ili ponovljen ključ.');
     if(item.values!==undefined&&(!Array.isArray(item.values)||item.values.length>1000))
       fail('Reporting vrednosti moraju biti lista sa najviše 1.000 stavki po ključu.');
-    let values=spec.values;
+    let values=includePageRequest&&spec.key==='refresh_policy'?[...definitions.refresh_policy.values]:spec.values;
     if(item.values!==undefined){
       if(spec.valueInput==='test-id'||spec.valueInput==='version-id'){
         values=[...new Set(item.values.map(value=>{

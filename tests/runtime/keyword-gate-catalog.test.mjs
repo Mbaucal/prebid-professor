@@ -27,7 +27,7 @@ test('keyword rule is an explicit new profile with all inherited capabilities an
 });
 
 test('an enlarged catalog plans and reopens exact old/new GAM-only pins without storage or upgrade',async()=>{
-  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4']){
+  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4']){
     const runtime=runtimeCatalog.find(row=>row.version===version),snapshot=saved(),before=structuredClone(snapshot),calls=[];
     const bucket={get(){calls.push('get');throw Error('Unexpected storage read');}};
     const plan=await prepareSiteRuntimeSelection(await selection(snapshot,runtime),bucket);
@@ -40,7 +40,7 @@ test('an enlarged catalog plans and reopens exact old/new GAM-only pins without 
 });
 
 test('enabled rule cannot be silently discarded by any previous selected compiler',async()=>{
-  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.31.0','3.32.0']){
+  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0']){
     const runtime=runtimeCatalog.find(row=>row.version===version);
     const snapshot=saved({prebid:true,rule:{enabled:true,key:'ad_mode',values:['promo'],pauseRefresh:true}}),before=structuredClone(snapshot),calls=[];
     assert.throws(()=>previewInput(snapshot,runtime,at),/3\.33\.0/);
@@ -51,7 +51,7 @@ test('enabled rule cannot be silently discarded by any previous selected compile
 });
 
 test('dormant values do not alter old compiler input or the original saved configuration',()=>{
-  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.31.0','3.32.0']){
+  for(const version of ['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0']){
     const runtime=runtimeCatalog.find(row=>row.version===version),absent=saved();
     const dormant=saved({rule:{enabled:false,key:'ad_mode',values:['promo'],pauseRefresh:false}}),before=structuredClone(dormant);
     assert.deepEqual(previewInput(dormant,runtime,at),previewInput(absent,runtime,at));assert.deepEqual(dormant,before);

@@ -14,6 +14,7 @@ import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mj
 import {verifyPackage} from '../../scripts/pages-release-verification.mjs';
 import {packageState} from '../../worker/site-runtime/releases.mjs';
 import {readPreviewSnapshot} from '../../worker/runtime/builtin-preview-service.mjs';
+import {defaultTakeOver} from '../../worker/test-workspace/takeover-settings.mjs';
 import {runtimeCatalog,readPinnedSiteRuntime} from '../../worker/test-workspace/runtime-catalog.mjs';
 
 const SITE='managed-kit-site',decode=bytes=>new TextDecoder().decode(bytes);
@@ -37,6 +38,35 @@ async function fixture(t){
  const config=()=>f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get(SITE).config_json;
  return {...f,r2,select,config};
 }
+
+test('React 3.30.4 generates and reopens a GAM-only HTML package without a managed kit or a publish',async t=>{
+ const f=await fixture(t),pin=await f.select('3.30.4'),before=f.config();
+ const {release}=await generatePackage(f.env,SITE,'tester',{notes:'React divs',revision:(await siteRuntimeSettings(f.env,SITE)).revision});
+ const saved=await readPackage(f.env,SITE,release.id);
+ assert.deepEqual(saved.manifest.runtime,pin);
+ assert.equal(saved.manifest.integrationKitFormat,undefined);
+ assert(!Object.keys(saved.files).some(name=>name.startsWith('integration/')||name==='prebid.js'||name==='deals-plan.json'));
+ const verified=await verifyPackage(saved.files,{site_id:SITE,release_id:release.id,release_version:release.id});
+ assert.equal(verified.releaseId,release.id);
+ const downloaded=await packageDownload(f.env,SITE,release.id);
+ assert.equal(downloaded.status,200);
+ const zip=unzipSync(new Uint8Array(await downloaded.arrayBuffer()));
+ assert.deepEqual(zip,saved.files);
+ for(const bytes of Object.values(zip))assert.doesNotMatch(decode(bytes),/tessera|prebid-professor/i);
+ for(const name of ['ads.js','ads.min.js'])assert.match(decode(zip[name]),/__ADS_SCAN/);
+ assert.match(decode(zip['README.txt']),/refresh_policy=user_action/);
+ assert.deepEqual(JSON.parse(decode(zip['gam-reporting.json'])).keys.refresh_policy.values,['initial','user_action','gam_only']);
+ assert.equal(f.config(),before);
+ assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers WHERE id=?').get(SITE).current_release_id,null);
+ const message='React 3.30.4 supports standard GAM display slots only. Disable Prebid and special formats or choose another version.';
+ for(const mutate of [c=>{c.enablePrebid=true;},c=>{c.runtimeControls.sticky.bottomAdUnitId='P1';},
+   c=>{c.runtimeControls.placementSignals={enabled:true};},c=>{c.runtimeControls.takeOver={...defaultTakeOver(),enabled:true};}]){
+  const config=JSON.parse(before);mutate(config);
+  f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify(config),SITE);
+  assert.equal((await siteRuntimeSettings(f.env,SITE)).validationIssue,message);
+  assert.equal((await packageState(f.env,SITE)).error,message);
+ }
+});
 
 test('real MAIN Generate keeps chosen kit format and exact saved ZIP bytes without changing publisher config',async t=>{
  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,11,11,0,0,0)});
