@@ -449,14 +449,22 @@ def containers(html):
 
 
 def publisher_containers(entry, slots):
-    if entry['version'] not in ('3.37.0','3.37.1'):
+    if entry['version'] not in ('3.37.0','3.37.1','3.37.2'):
         return slots
     expected=entry['publisherBrowser']
     assert expected['schemaVersion']==1 and expected['width']==1440 and expected['height']==900
     assert [slot for slot, _ in slots]==expected['domIds']
+    definitions=expected['domIds']
+    if 'novostiLayout' in expected:
+        assert entry['version']=='3.37.2', 'Only the scoped patch has layout-hidden positions'
+        layout=expected['novostiLayout']
+        hidden=[unit['id'] for unit in expected['units'] if unit.get('logicalCode') in ('Branding_Left','Branding_Right') and expected['width']<1600]
+        assert layout['hiddenDomIds']==hidden
+        assert layout['definedDomIds']==[slot for slot in expected['domIds'] if slot not in hidden]
+        definitions=layout['definedDomIds']
     # Preserve every definition assertion, including valid empty GPT maps.
     # Initial requests follow saved delivery policy, not publisher classes.
-    return [(slot, slot not in expected['eager']) for slot in expected['domIds']]
+    return [(slot, slot not in expected['eager']) for slot in definitions]
 
 
 def check(entry, errors, initial, final, slots):
@@ -473,7 +481,7 @@ def check(entry, errors, initial, final, slots):
     matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
     if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
-    if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1'):
+    if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2'):
         # Both libraries are mocks. The wrapper passes the feed to Prebid,
         # which is responsible for fetching it in a real integration.
         if final.get('outbound'):
@@ -485,9 +493,9 @@ def check(entry, errors, initial, final, slots):
                 problems.append('missing or incorrect Prebid currency feed')
         elif currencies or final['bids']:
             problems.append('GAM-only HTML invoked Prebid demand or currency conversion')
-    if entry['version'] in ('3.37.0','3.37.1'):
+    if entry['version'] in ('3.37.0','3.37.1','3.37.2'):
         expected=entry['publisherBrowser']
-        disabled=set(expected['domIds'])-set(expected['enabled'])
+        disabled=(set(expected['domIds'])-set(expected['enabled']))|set(expected.get('novostiLayout',{}).get('hiddenDomIds',[]))
         if disabled.intersection(final['requests']):
             problems.append('A publisher position disabled by its size map was requested')
         observed=final.get('publisherSlots') or {}
@@ -495,9 +503,12 @@ def check(entry, errors, initial, final, slots):
             problems.append('Publisher map observation used a different viewport')
         actual=observed.get('slots', [])
         by_id={slot['id']:slot for slot in actual}
-        if len(by_id) != len(actual) or set(by_id) != set(expected['domIds']):
+        definitions=expected.get('novostiLayout',{}).get('definedDomIds',expected['domIds'])
+        if len(by_id) != len(actual) or set(by_id) != set(definitions):
             problems.append('Publisher GPT map capture is incomplete or duplicated')
         for unit in expected['units']:
+            if unit['id'] not in definitions:
+                continue
             slot=by_id.get(unit['id'])
             if not slot or slot.get('sizes') != unit['sizes'] or slot.get('gamPath') != unit['gamPath']:
                 problems.append('Publisher GPT path or current-viewport map differs: '+unit['id'])
@@ -668,7 +679,7 @@ with sync_playwright() as pw:
                 request_start = len(outbound)
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
-                if entry['version'] in ('3.37.0','3.37.1'): page.evaluate(PUBLISHER_STATE)
+                if entry['version'] in ('3.37.0','3.37.1','3.37.2'): page.evaluate(PUBLISHER_STATE)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
                 if entry.get('managedDisplayCase'): page.evaluate(MANAGED_MOCK)
@@ -686,7 +697,7 @@ with sync_playwright() as pw:
                     attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
                     advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
-                if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1'):
+                if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2'):
                     currencies = attempt('currency', lambda: page.evaluate(
                         '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
                     final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
@@ -695,13 +706,13 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
-            if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1'):
+            if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2'):
                 row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
             if entry.get('managedDisplayCase'):
                 row['programs'][name]['managedTargeting']=final.get('managedTargeting')
-            if entry['version'] in ('3.37.0','3.37.1'):
+            if entry['version'] in ('3.37.0','3.37.1','3.37.2'):
                 row['programs'][name]['publisherSlots']=final.get('publisherSlots')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))

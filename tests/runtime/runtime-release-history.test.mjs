@@ -52,8 +52,8 @@ test('recorded commit must exist and reproduce its declared source checksum',()=
 
 test('publisher patch provenance has its own exact closure bound without expanding the frozen profile',()=>{
   const moduleHash='d'.repeat(64),source='export const value=42;',hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-  for(const [version,count,allowed] of [['3.37.0',263,true],['3.37.0',264,false],['3.37.1',269,true],['3.37.1',270,false],['3.37.2',269,false]]){
-    const sourceManifest=version==='3.37.0'?'scripts/prepare-runtime337.mjs':'scripts/prepare-runtime3371.mjs';
+  for(const [version,count,allowed] of [['3.37.0',263,true],['3.37.0',264,false],['3.37.1',269,true],['3.37.1',270,false],['3.37.2',275,true],['3.37.2',276,false],['3.37.3',275,false]]){
+    const sourceManifest=version==='3.37.0'?'scripts/prepare-runtime337.mjs':version==='3.37.1'?'scripts/prepare-runtime3371.mjs':'scripts/prepare-runtime3372.mjs';
     const paths=Array.from({length:count},(_,index)=>`worker/source-${index}.mjs`);
     const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:hash(source)}))]
       .sort((a,b)=>a.path.localeCompare(b.path,'en'));

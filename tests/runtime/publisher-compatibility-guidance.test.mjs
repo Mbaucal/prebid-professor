@@ -7,7 +7,8 @@ import {recommendedRuntimeRelease} from '../../shared/runtime-notices.mjs';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
 import {publicRuntimeChoices,runtimeIntegrationSuffix,htmlDeliveryNote,isHtmlWithoutCountryVersion} from '../../src/site-workspace/runtime-labels.ts';
 
-const preview={id:'ad-runtime-3.37.1',version:'3.37.1',channel:'preview',codeSha256:'a'.repeat(64),capabilities:['config-preview','gpt-only','publisher-compatibility']};
+const preview={id:'ad-runtime-3.37.2',version:'3.37.2',channel:'preview',codeSha256:'a'.repeat(64),capabilities:['config-preview','gpt-only','publisher-compatibility']};
+const earlier={...preview,id:'ad-runtime-3.37.1',version:'3.37.1',codeSha256:'d'.repeat(64)};
 const historical={...preview,id:'ad-runtime-3.37.0',version:'3.37.0',codeSha256:'c'.repeat(64)};
 const historicalPin={runtimeId:historical.id,runtimeVersion:historical.version,runtimeSha256:historical.codeSha256,capabilities:historical.capabilities};
 const ordinary={id:'ad-runtime-3.21.2',version:'3.21.2',channel:'stable',codeSha256:'b'.repeat(64),capabilities:['config-preview','gpt-only','bid-cache']};
@@ -23,16 +24,16 @@ test('adding a first-listed compatibility preview preserves the stable recommend
   assert.equal(JSON.stringify(history),before);
 });
 test('the preview is explicitly selectable and named, with a GAM-only explanation',()=>{
-  const choices=publicRuntimeChoices([ordinary,historical,preview]);assert.deepEqual(choices.map(choice=>choice.version),['3.37.1','3.37.0','3.21.2']);
+  const choices=publicRuntimeChoices([ordinary,historical,earlier,preview]);assert.deepEqual(choices.map(choice=>choice.version),['3.37.2','3.37.1','3.37.0','3.21.2']);
   assert.equal(choices[0],preview);assert.match(runtimeIntegrationSuffix(pin),/Publisher integration.*GAM only/);
   assert.match(runtimeIntegrationSuffix(pin,true),/Publisher integration/);assert.match(htmlDeliveryNote(pin,false),/existing HTML containers/);
   assert.match(htmlDeliveryNote(pin,true),/Switch to GAM \/ AdX only/);
-  assert.equal(isHtmlWithoutCountryVersion('3.37.1'),true,'Unit rules must not present country lookup as available');
+  assert.equal(isHtmlWithoutCountryVersion('3.37.2'),true,'Unit rules must not present country lookup as available');
   assert.equal(runtimeIntegrationSuffix({...pin,runtimeId:'unrelated'}),'');
 });
 test('generic version guidance does not present a specialist preview without an explicit compatibility need',()=>{
   for(const capabilities of[[],['config-preview'],['gpt-only']])assert.deepEqual(scriptVersionsWith(capabilities,[preview,historical,ordinary],[]),[ordinary]);
-  assert.equal(scriptVersionText(['publisher-compatibility'],[preview,historical,ordinary],[]),'3.37.1 (Preview)');
+  assert.equal(scriptVersionText(['publisher-compatibility'],[preview,historical,ordinary],[]),'3.37.2 (Preview)');
   assert.deepEqual(scriptVersionsWith(['publisher-compatibility','bid-cache'],[preview,historical,ordinary],[]),[]);
 });
 test('active compatibility is a saved capability; dormant settings preserve the ordinary needs contract',()=>{
@@ -40,12 +41,13 @@ test('active compatibility is a saved capability; dormant settings preserve the 
   assert.deepEqual(neededCapabilities(savedScriptNeeds(snapshot(true))),['publisher-compatibility']);
   assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),[],'no available GAM-only profile combines bidder rules and publisher integration');
 });
-test('older selected scripts receive the explicit 3.37.1 recovery choice without changing settings',()=>{
+test('older selected scripts receive the explicit 3.37.2 recovery choice without changing settings',()=>{
   const active=snapshot(true),before=structuredClone(active);
-  assert.throws(()=>requireSavedOptionsRuntime(active,ordinary),/Publisher integration requires script 3\.37\.1 in GAM \/ AdX only mode/);
+  assert.throws(()=>requireSavedOptionsRuntime(active,ordinary),/Publisher integration requires script 3\.37\.2 in GAM \/ AdX only mode/);
   assert.throws(()=>requireBidderRulesScript(config(true),ordinary),/Select it explicitly/);
   assert.equal(scriptGuidance(savedScriptNeeds(active),preview),null);
   assert.equal(scriptGuidance(savedScriptNeeds(active),historical),null,'the earlier explicit compatibility pin remains supported');
+  assert.equal(scriptGuidance(savedScriptNeeds(active),earlier),null,'the 3.37.1 pin also remains supported');
   const beforePin=structuredClone(historicalPin);
   assert.match(runtimeIntegrationSuffix(historicalPin),/Publisher integration.*GAM only/);
   assert.deepEqual(historicalPin,beforePin,'displaying the corrected release must not upgrade a saved pin');

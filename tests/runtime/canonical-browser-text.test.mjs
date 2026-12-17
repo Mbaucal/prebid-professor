@@ -591,7 +591,7 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1'].includes(descriptor.id)&&frequency!==null)continue; // GAM-only display explicitly rejects TakeOver; its ordinary program is exercised below.
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2'].includes(descriptor.id)&&frequency!==null)continue; // GAM-only display explicitly rejects TakeOver; its ordinary program is exercised below.
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;

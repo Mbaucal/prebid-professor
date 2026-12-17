@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../../shared/integration-kit/profiles.mjs';
+import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={}) {
  const main=siteId!==null;
@@ -9,6 +10,8 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  if(!indexResponse.ok)throw Error('Cannot read saved package. Sign in and try again.');
  const {descriptor}=await indexResponse.json(),files={};
  const managed=isManagedIntegrationRuntime(descriptor?.runtime);
+ const publisher=hasPublisherIntegration(descriptor?.runtime),publisherFiles=publisher?['publisher-integration.csv']:[];
+ if(publisher&&(descriptor.runtime.schemaVersion!==1||descriptor.runtime.configSchemaVersion!==1||!/^[a-f0-9]{64}$/.test(descriptor.runtime.runtimeSha256)))throw Error('Invalid publisher package identity.');
  let integrationFiles=[];
  if(managed){
   if(typeof descriptor.integrationKitFormat!=='string'||descriptor.runtime.schemaVersion!==1||descriptor.runtime.configSchemaVersion!==1||!/^[a-f0-9]{64}$/.test(descriptor.runtime.runtimeSha256))throw Error('Invalid managed package identity.');
@@ -21,7 +24,7 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  }
  let total=0;
  for(const entry of descriptor.files){
-  if(!['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...integrationFiles].includes(entry.name)||Object.hasOwn(files,entry.name)||!Number.isSafeInteger(entry.byteSize)||entry.byteSize<=0||entry.byteSize>8*1024*1024||!/^[a-f0-9]{64}$/.test(entry.sha256))throw Error('Invalid saved file.');
+  if(!['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...publisherFiles,...integrationFiles].includes(entry.name)||Object.hasOwn(files,entry.name)||!Number.isSafeInteger(entry.byteSize)||entry.byteSize<=0||entry.byteSize>8*1024*1024||!/^[a-f0-9]{64}$/.test(entry.sha256))throw Error('Invalid saved file.');
   total+=entry.byteSize;if(total>12*1024*1024)throw Error('Package exceeds limit.');
   progress('Downloading '+entry.name+'…');
   const response=await fetch(base+'/files/'+encodeURIComponent(entry.name),{credentials:'same-origin',cache:'no-store'});
@@ -33,6 +36,14 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  const inventory=descriptor.files;
  if(!main&&await hash(new TextEncoder().encode(JSON.stringify({siteId:descriptor.siteId,inventory})))!==id.slice('builtin-draft-'.length))throw Error('Package identity differs.');
  if(!['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css'].every(n=>Object.hasOwn(files,n)))throw Error('Package file set differs.');
+ if(Object.hasOwn(files,'publisher-integration.csv')!==publisher)throw Error('Publisher package file set differs.');
+ if(publisher){
+  const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['manifest.json'][0]));
+  const config=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['config.json'][0]));
+  if(JSON.stringify(manifest.runtime)!==JSON.stringify(descriptor.runtime)||JSON.stringify(config.runtime)!==JSON.stringify(descriptor.runtime)||manifest.prebidBuild!==null||config.prebidBuild!==null||config.options?.enablePrebid!==false||Object.hasOwn(files,'prebid.js')||!config.publisherCompatibility||!config.publisherBindings)throw Error('Publisher package identity differs.');
+  if(manifest.schemaVersion!==1||config.schemaVersion!==1||manifest.siteId!==descriptor.siteId||config.siteId!==descriptor.siteId||(!main&&(manifest.kind!=='builtin-runtime-candidate'||manifest.completeRelease!==false)))throw Error('Publisher package identity differs.');
+  if(new TextDecoder('utf-8',{fatal:true}).decode(files['publisher-integration.csv'][0])!==publisherIntegrationCsv(config.publisherBindings))throw Error('Publisher mapping CSV differs from the saved configuration.');
+ }
  if(managed){
   const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['manifest.json'][0]));
   const config=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['config.json'][0]));

@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
  * classes; a missing lazyAd class does not change a saved BTF/lazy policy.
  */
 export function publisherParityExpectations(config, {width=1440,height=900,runtimeVersion='3.37.0'}={}) {
-  assert(['3.37.0','3.37.1'].includes(runtimeVersion),'Unknown publisher parity runtime');
+  assert(['3.37.0','3.37.1','3.37.2'].includes(runtimeVersion),'Unknown publisher parity runtime');
   assert.equal(config.core.generatorProfileId,`ad-runtime-${runtimeVersion}`);
   assert.equal(config.options.enablePrebid,false);
+  const novostiLayout=runtimeVersion==='3.37.2'&&config.novostiLayout?.enabled===true;
   const rules=config.lazyRules??{},maps=config.core.sizeMapsRaw??{};
   const units=config.core.explicitUnits.map(unit=>{
     const type=String(unit.type).toUpperCase(),binding=config.publisherBindings[unit.id];
@@ -19,10 +20,13 @@ export function publisherParityExpectations(config, {width=1440,height=900,runti
     const sizes=structuredClone(rows?row?.sizes??[]:unit.sizes??[]);
     const layers=[rules.__DEFAULT__,rules[type==='ATF'?'__ATF__':'__BTF__'],rules[unit.id]].filter(Boolean);
     const lazy=layers.length?Object.assign({},...layers).enabled!==false:type!=='ATF';
-    return {id:unit.id,type,lazy,sizes,gamPath:binding.gamPath,position:binding.position};
+    return {id:unit.id,type,lazy,sizes,gamPath:binding.gamPath,position:binding.position,
+      ...(novostiLayout?{logicalCode:binding.code}:{})};
   });
   const domIds=units.map(unit=>unit.id);
   assert.equal(new Set(domIds).size,domIds.length);
-  return {schemaVersion:1,width,height,domIds,enabled:units.filter(unit=>unit.sizes.length).map(unit=>unit.id),
-    eager:units.filter(unit=>unit.sizes.length&&!unit.lazy).map(unit=>unit.id),units};
+  const hiddenDomIds=novostiLayout&&width<1600?units.filter(unit=>['Branding_Left','Branding_Right'].includes(unit.logicalCode)).map(unit=>unit.id):[];
+  return {schemaVersion:1,width,height,domIds,enabled:units.filter(unit=>unit.sizes.length&&!hiddenDomIds.includes(unit.id)).map(unit=>unit.id),
+    eager:units.filter(unit=>unit.sizes.length&&!unit.lazy&&!hiddenDomIds.includes(unit.id)).map(unit=>unit.id),units,
+    ...(novostiLayout?{novostiLayout:{hiddenDomIds,definedDomIds:domIds.filter(id=>!hiddenDomIds.includes(id))}}:{})};
 }

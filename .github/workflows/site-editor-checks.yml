@@ -22,9 +22,11 @@ jobs:
   publisher-compatibility:
     name: Publisher integration 3.37 / synthetic Novosti
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 72 original-template/browser combinations plus the synthetic legacy controls.
+    timeout-minutes: 40
     env:
       WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -43,9 +45,13 @@ jobs:
       - run: node scripts/bootstrap-toolchain.mjs
       - run: node scripts/isolated-toolchain.mjs prepare
       - name: Preserve paths, lexical targeting, responsive ownership and saved settings
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
       - name: Verify publisher parity eligibility and failure controls
         run: python tests/runtime/publisher-parity-browser.test.py
+      - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
+        run: |
+          node scripts/isolated-toolchain.mjs build
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3372-workerd.mjs .generated/runtime3372-workerd
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
@@ -54,6 +60,11 @@ jobs:
         run: |
           node scripts/verify-runtime337-novosti.mjs 3.37.0
           node scripts/verify-runtime337-novosti.mjs 3.37.1
+          node scripts/verify-runtime337-novosti.mjs 3.37.2
+      - name: Verify empty flex hosts, responsive copies and original templates using downloaded Tessera files
+        run: |
+          node scripts/verify-runtime3372-zero-width.mjs --package-dir .generated/runtime3372-workerd/downloaded-package --out .generated/runtime3372-zero-width --prepare-only
+          python scripts/verify-runtime3372-zero-width.py .generated/runtime3372-workerd/downloaded-package --control-dir .generated/runtime3372-workerd/control-3371 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3372-zero-width/inputs.json --json .generated/runtime3372-zero-width/report.json
       - name: Verify corrected publisher DOM escaping and late page type in native DOM
         run: node scripts/verify-runtime3371-publisher-regressions.mjs
       - name: Verify duplicate Sticky, close events and empty-retry teardown in native DOM
@@ -62,6 +73,8 @@ jobs:
           python scripts/verify-runtime337-selftest.py .generated/runtime337-native-selftest/index.html
           node scripts/verify-runtime337-selftest.mjs .generated/runtime3371-native-selftest/index.html 3.37.1
           python scripts/verify-runtime337-selftest.py .generated/runtime3371-native-selftest/index.html
+          node scripts/verify-runtime337-selftest.mjs .generated/runtime3372-native-selftest/index.html 3.37.2
+          python scripts/verify-runtime337-selftest.py .generated/runtime3372-native-selftest/index.html
       - name: Save, error and conflict recovery in the actual desktop and narrow publisher form
         run: |
           node scripts/qa-publisher-compatibility-ui.mjs
@@ -75,8 +88,12 @@ jobs:
             .generated/runtime337-native-selftest/**
             .generated/runtime3371-native-selftest/**
             .generated/runtime3371-publisher-evidence/**
+            .generated/runtime3372-native-selftest/**
+            .generated/runtime3372-zero-width/**
+            .generated/runtime3372-workerd/**
             .generated/runtime337-novosti-browser-report.json
             .generated/runtime3371-novosti-browser-report.json
+            .generated/runtime3372-novosti-browser-report.json
           if-no-files-found: ignore
           retention-days: 14
   generation-parity:

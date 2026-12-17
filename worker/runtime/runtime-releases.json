@@ -1,5 +1,38 @@
 [
   {
+    "id": "ad-runtime-3.37.2",
+    "version": "3.37.2",
+    "codeSha256": "35577a7dbd158ce5d81c113113540b88a52d22081fe140ee433bd70c63b7ec01",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility"
+    ],
+    "date": "2026-12-17",
+    "title": "Novosti: initialize empty flex ad containers",
+    "sourceManifest": "scripts/prepare-runtime3372.mjs",
+    "sourceCommit": "c35a3c263fed255c7259c7e4bf2f40be460196b8",
+    "changes": [
+      "Reserve one CSS pixel of minimum width for the configured Novosti positions before discovery, preserving the publisher HTML, centering, responsive minimum heights and desktop P widths.",
+      "Apply only to explicit publisher compatibility for novosti.rs with its original GAM root. Branding remains off below 1600 px; Sticky, GAM targeting, CMP and scheduling retain 3.37.1 behavior.",
+      "Keep frozen versions, saved packages and active publisher selections unchanged. GAM / AdX only; no Prebid calls.",
+      "Saved ZIP downloads admit the exact publisher mapping CSV and verify its mappings and runtime identity. Existing saved package bytes remain intact."
+    ]
+  },
+  {
     "id": "ad-runtime-3.37.1",
     "version": "3.37.1",
     "codeSha256": "b42cb94fca20348d1dc76bd88b4c800187cb7e61278cb1a9351da85cf8f7b2a6",
