@@ -22,7 +22,7 @@ const payload={programs:Object.fromEntries(['ads.js','ads.min.js'].map(name=>[na
 function controller(data){
   'use strict';
   const button=document.getElementById('run'),status=document.getElementById('status'),output=document.getElementById('results'),surface=document.getElementById('surface');
-  const cases=['lexical','late_partial','late_binding','both_visible','resize_pending','resize_rendered','pending_reject','wide1920','sticky_duplicate_close','sticky_retire_retry'];
+  const cases=['lexical','late_partial','late_binding','both_visible','resize_pending','resize_rendered','pending_reject','wide1920','sticky_duplicate_close','sticky_direct_hidden','sticky_retire_retry'];
   const report={state:'ready',runtime:data.runtime,programHashes:data.hashes,expected:cases.length*2,passed:0,failed:0,checks:[]};
   window.__nativeQaResult=report;
   const realDelay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -66,11 +66,13 @@ function controller(data){
     let markup=data.markup.replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="'+csp+'">');
     const sticky=kind.startsWith('sticky_');
     if(sticky)markup=markup.replace('</body>',`<div class="copies desktop-copy" data-copy="sticky-desktop"><div id="Adhesion" class="wrapperAd publisher-sticky"></div></div><div class="copies mobile-copy" data-copy="sticky-mobile"><div id="Adhesion" class="wrapperAd publisher-sticky"></div></div></body>`);
+    if(kind==='sticky_direct_hidden')markup=markup.replace('class="copies desktop-copy" data-copy="sticky-desktop"','data-copy="sticky-desktop"').replace('class="copies mobile-copy" data-copy="sticky-mobile"','data-copy="sticky-mobile"');
     await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Local srcdoc fixture did not load')),5000);frame.onload=()=>{clearTimeout(timer);resolve();};frame.srcdoc=markup;});
     const win=frame.contentWindow;frame.tabIndex=0;frame.focus();win.focus();
     win.document.body.tabIndex=-1;win.document.body.focus();
     installClock(win);script(win,data.stub);
     css(win,'*,*::before,*::after{transition:none!important;animation:none!important}');
+    if(kind==='sticky_direct_hidden')css(win,'[data-copy="sticky-desktop"]>#Adhesion{display:none!important}[data-copy="sticky-mobile"]>#Adhesion{display:flex!important}@media(min-width:1024px){[data-copy="sticky-desktop"]>#Adhesion{display:flex!important}[data-copy="sticky-mobile"]>#Adhesion{display:none!important}}');
     const network=[];win.fetch=(url)=>{network.push('fetch:'+url);return Promise.reject(Error('Network blocked by synthetic fixture'));};
     if(win.XMLHttpRequest){win.XMLHttpRequest.prototype.open=function(method,url){network.push('xhr:'+url);throw Error('Network blocked');};}
     if(win.navigator.sendBeacon)win.navigator.sendBeacon=url=>{network.push('beacon:'+url);return false;};
@@ -129,6 +131,13 @@ function controller(data){
       check(rows(win,'Sticky').slice(1).every(row=>row.slot!==old),'Retired Sticky empty timer requested the old slot');
       check(win.__fixture.slots.some(slot=>slot.path.endsWith('/Sticky')&&slot!==old),'Stale empty event destroyed current Sticky');
     }
+    if(kind==='sticky_direct_hidden'){
+      const initial=rows(win,'Sticky');check(initial.length===1&&initial[0].copy==='sticky-mobile','Direct display:none selected the hidden Sticky',initial.map(snapshot));
+      await viewport(frame,1440);await advance(win,1500);
+      const current=rows(win,'Sticky');check(current.length===2&&current[1].copy==='sticky-desktop','Direct hidden Sticky did not switch at desktop',current.map(snapshot));
+      win.dispatchEvent(new win.Event('pxAdClosed'));await advance(win,90000);
+      check(rows(win,'Sticky').length===2,'Closed direct-hidden Sticky revived');
+    }
     check(!win.__fixture.forbidden.length,'Prebid called',win.__fixture.forbidden);check(win.pbjs===win.__publisherPb,'Publisher Prebid replaced');
     check(!win.__fixture.errors.length,'Runtime errors',win.__fixture.errors.map(error=>error.slice(0,800)));check(!network.length,'External network attempted',network);
     return {requests:win.__fixture.wire.length,stickyRequests:rows(win,'Sticky').length,width:win.innerWidth,syntheticMs:win.__clockNow()-1700000000000};
@@ -150,9 +159,9 @@ function controller(data){
 const json=JSON.stringify(payload).replace(/</g,'\\u003c');
 const html=`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'none';img-src 'none';frame-src 'self' about: data: blob:;font-src 'none';object-src 'none';base-uri 'none'">
 <title>Novosti 3.37 native browser self-test</title><style>body{font:15px system-ui;margin:20px;background:#f5f7fa;color:#132338}button{padding:10px 18px;font:inherit}#status{font-weight:600;margin:12px 0}#surface{overflow:auto;background:#dce3eb;min-height:120px;max-height:470px;border:1px solid #b8c5d6}pre{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:16px;border:1px solid #b8c5d6}</style></head><body>
-<h1>Novosti 3.37 native browser self-test</h1><p>20 checks on the actual readable and minified wrapper. GPT and CMP are synthetic. Network and images are blocked by CSP. No live ad traffic.</p>
-<button id="run">Run 20 synthetic browser checks</button><div id="status" role="status"></div><div id="surface"></div><pre id="results"></pre>
+<h1>Novosti 3.37 native browser self-test</h1><p>22 checks on the actual readable and minified wrapper. GPT and CMP are synthetic. Network and images are blocked by CSP. No live ad traffic.</p>
+<button id="run">Run 22 synthetic browser checks</button><div id="status" role="status"></div><div id="surface"></div><pre id="results"></pre>
 <script>(${controller.toString()})(${json});</script></body></html>`;
 const target=process.argv[2]?resolve(process.argv[2]):resolve(projectRoot,'.generated/runtime337-native-selftest/index.html');
 await mkdir(dirname(target),{recursive:true});await writeFile(target,html);
-console.log(JSON.stringify({file:target,checks:20,runtime:descriptor.id,hashes:payload.hashes}));
+console.log(JSON.stringify({file:target,checks:22,runtime:descriptor.id,hashes:payload.hashes}));

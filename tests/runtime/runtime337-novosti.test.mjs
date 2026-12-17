@@ -285,6 +285,7 @@ for(const name of ['ads.js','ads.min.js']){
     page.consent(decided());await page.clock.tick(3000);
     const requests=()=>page.wire.filter(row=>row.path==='/34670701/novosti.rs/Sticky');
     assert.equal(requests().length,1);
+    assert.equal(page.document.getElementById(requests()[0].nativeId).parentElement.getAttribute('data-fixture-copy'),'mobile');
     page.context.dispatchEvent(new page.context.Event('pxAdClosed'));
     await page.clock.tick(95000);assert.equal(requests().length,1);
     const [desktop,mobile]=page.nodes.filter(node=>node.id==='Adhesion');

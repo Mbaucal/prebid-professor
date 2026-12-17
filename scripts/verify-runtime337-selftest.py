@@ -48,15 +48,15 @@ def main():
             page.route("**/*", route)
             page.goto(origin + "/" + target.name, wait_until="domcontentloaded")
             page.locator("#run").click()
-            page.wait_for_function("['PASSED','FAILED'].includes(window.__nativeQaResult?.state)", timeout=args.timeout_ms)
+            page.wait_for_function("() => ['PASSED','FAILED'].includes(window.__nativeQaResult?.state)", timeout=args.timeout_ms)
             report = json.loads(page.locator("#results").inner_text())
             report["browser"] = browser.version
             report["externalRequests"] = external
             print(json.dumps(report, indent=2))
             browser.close()
             assert report["state"] == "PASSED", "Native self-test returned failures"
-            assert report["expected"] == 20 and report["passed"] == 20 and report["failed"] == 0
-            assert len(report["checks"]) == 20 and all(row["result"] == "PASS" for row in report["checks"])
+            assert report["expected"] == 22 and report["passed"] == 22 and report["failed"] == 0
+            assert len(report["checks"]) == 22 and all(row["result"] == "PASS" for row in report["checks"])
             assert external == [], "Fixture attempted external network requests"
     finally:
         server.shutdown()

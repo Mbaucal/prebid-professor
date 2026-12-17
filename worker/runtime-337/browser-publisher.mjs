@@ -27,14 +27,14 @@ export function createPublisherIntegration(win, settings, bindings, placeholderC
     for(var parent=node;parent&&parent.nodeType===1;parent=parent.parentElement){
       var style=win.getComputedStyle?win.getComputedStyle(parent):null;
       var stickySelf=parent===node&&hooks.sticky(code);
-      if(parent.hidden||style&&(style.contentVisibility==='hidden'||!stickySelf&&(style.display==='none'||Number(style.opacity)===0)))return false;
+      if(parent.hidden||style&&(style.contentVisibility==='hidden'||style.display==='none'||!stickySelf&&Number(style.opacity)===0))return false;
       if(style&&(style.visibility==='hidden'||style.visibility==='collapse')){
         // The wrapper deliberately hides the unfilled bottom Sticky presentation.
         if(parent!==node||!hooks.sticky(code)||node.style&&(node.style.visibility==='hidden'||node.style.visibility==='collapse'))return false;
       }
     }
-    if(node.getClientRects&&!node.getClientRects().length&&!hooks.sticky(code))return false;
-    var rect=node.getBoundingClientRect();return (rect.width>0||hooks.sticky(code))&&rect.height>=0;
+    if(node.getClientRects&&!node.getClientRects().length)return false;
+    var rect=node.getBoundingClientRect();return rect.width>0&&rect.height>=0;
   }
   function candidates(code){
     if(inventory)return inventory[code]||[];
