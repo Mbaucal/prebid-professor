@@ -2,7 +2,7 @@
 import {CACHE_POSITIONS,hasBidCache} from '../experiments/position-cache-settings.mjs';
 import {runtimeSupportsBidCache} from '../../shared/bid-cache/eligibility.mjs';
 import {validateAdUnitCode} from '../../shared/gam/ad-unit-code.mjs';
-import {scriptVersionsWith,noticedScriptVersionApplies,noScriptVersionText,releaseLabel,versionList,accountsNeeding,rulesNeeded,timeoutNeeded,neededCapabilities,CAPABILITY_NAMES} from './script-versions.mjs';
+import {scriptVersionsWith,noticedScriptVersionApplies,noScriptVersionText,releaseLabel,versionList,accountsNeeding,rulesNeeded,timeoutNeeded,publisherCompatibilityNeeded,neededCapabilities,CAPABILITY_NAMES} from './script-versions.mjs';
 export {hasBidCache};
 export const DEFAULT_BID_CACHE = Object.freeze({enabled:false,maxBidAgeSeconds:60});
 /** The most position overrides one site can save; each names one of its own ad units. */
@@ -76,7 +76,7 @@ export function bidCacheScripts(config,bidders,history,notices) {
 function cacheCapabilities(config,bidders) {
   let accounts=[];
   if(bidders)try{accounts=accountsNeeding(config,{bidders});}catch{}
-  return neededCapabilities({accounts,rules:rulesNeeded(config),cache:true,timeout:timeoutNeeded(config)});
+  return neededCapabilities({accounts,rules:rulesNeeded(config),cache:true,timeout:timeoutNeeded(config),publisherCompatibility:publisherCompatibilityNeeded(config)});
 }
 /** The labels for the panels, at most two, as scriptVersionLabels gives them: ['3.25.1 (Preview)', '3.26.0 (Preview)']
  * with the releases up to 3.26.0; empty when no release without a runtime notice applies the saved options. */

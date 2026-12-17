@@ -117,6 +117,8 @@ const reviewedToString = {
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
+  // escapePublisherDomId: n = value.charCodeAt(i), formatting a numeric CSS escape.
+  'worker/runtime-3371/snapshot.mjs': {'n.toString()': 1},
   // CSS attribute escaping: charCodeAt returns a number; this formats its hexadecimal code point.
   'worker/runtime-3341/styles.mjs': {'char.charCodeAt(0).toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input
@@ -489,19 +491,46 @@ test('every function serialized by a Worker-bundled file is listed for a canonic
   assert(sites.some(site => site.file.startsWith('worker/runtime-3211/storage-compiler.mjs:')), '3.21.1 storage compiler site not found');
 });
 
+/** Rolldown emits //#region path in earlier builds and // path in 1.2.19.
+ * Keep unknown source paths: filtering by graph membership here would hide
+ * exactly the missing-graph coverage this test is meant to detect. */
+function rolldownRepositoryModules(chunks) {
+  return new Set(chunks.flatMap(text => [...text.matchAll(/^\/\/(?:#region (.+)| ([^\s]+\.(?:[cm]?[jt]sx?)))\r?$/gm)]
+    .map(match => (match[1] ?? match[2]).replace(/\r$/, '')))
+    .filter(id => !id.startsWith('\\0') && !id.split('/').includes('node_modules')));
+}
+function assertRolldownGraph(modules, graph, entry) {
+  assert(modules.size > 100 && modules.has('worker/runtime-canonical/install.mjs'), 'dist/prebid_professor has no Rolldown repository module markers');
+  assert.deepEqual([...modules].filter(id => !graph.has(id)), [], `Rolldown bundled modules that the esbuild graph of ${entry} lacks`);
+}
+test('Rolldown module marker formats retain unknown modules and enforce installer and coverage controls', () => {
+  const paths = [...Array.from({length: 101}, (_, i) => `shared/module-${i}.mjs`), 'worker/runtime-canonical/install.mjs'];
+  const graph = new Set(paths);
+  for (const prefix of ['//#region ', '// ']) {
+    const source = paths.map(path => prefix + path).join('\r\n');
+    const modules = rolldownRepositoryModules([source, prefix + 'node_modules/dependency/index.js', prefix + '\\0rolldown/runtime.js', '// ordinary explanation']);
+    assert.deepEqual([...modules], paths);
+    assert.doesNotThrow(() => assertRolldownGraph(modules, graph, 'synthetic-entry'));
+    const unknown = rolldownRepositoryModules([source, prefix + 'worker/not-in-the-scanned-graph.mjs']);
+    assert(unknown.has('worker/not-in-the-scanned-graph.mjs'));
+    assert.throws(() => assertRolldownGraph(unknown, graph, 'synthetic-entry'), /esbuild graph/);
+    assert.throws(() => assertRolldownGraph(new Set([...paths.slice(0, 99), paths.at(-1)]), graph, 'synthetic-entry'), /module markers/);
+    assert.throws(() => assertRolldownGraph(new Set(paths.slice(0, -1)), graph, 'synthetic-entry'), /module markers/);
+  }
+  assert.deepEqual([...rolldownRepositoryModules(['//#region worker/one.mjs\n// worker/two.ts\n// worker/one.mjs'])], ['worker/one.mjs', 'worker/two.ts']);
+});
+
 test('the scanned graph holds every repository module Rolldown bundled into the production Worker', () => {
   // dist/prebid_professor is what deploy uploads (no_bundle). Rolldown marks each
-  // bundled module with a //#region comment; every Vite output chunk is read.
+  // bundled module with a region or plain path comment; every Vite output chunk is read.
   const dist = resolve(root, 'dist/prebid_professor');
   if (!existsSync(resolve(dist, 'index.js'))) {
     assert(!process.env.CI, 'Run scripts/isolated-toolchain.mjs build before this test in CI');
     return;
   }
   const chunks = sourceFiles('dist/prebid_professor').filter(path => /\.m?js$/.test(path) && !path.includes('/.vite/'));
-  const regions = new Set(chunks.flatMap(path => [...readFileSync(resolve(root, path), 'utf8').matchAll(/^\/\/#region (.+)$/gm)].map(match => match[1]))
-    .filter(id => !id.startsWith('\\0') && !id.split('/').includes('node_modules')));
-  assert(regions.size > 100 && regions.has('worker/runtime-canonical/install.mjs'), 'dist/prebid_professor has no Rolldown module regions');
-  assert.deepEqual([...regions].filter(id => !graphs.get(productionEntry).has(id)), [], `Rolldown bundled modules that the esbuild graph of ${productionEntry} lacks`);
+  const modules = rolldownRepositoryModules(chunks.map(path => readFileSync(resolve(root, path), 'utf8')));
+  assertRolldownGraph(modules, graphs.get(productionEntry), productionEntry);
 });
 
 // ---------------------------------------------------------------- Worker entries
@@ -562,7 +591,7 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)&&frequency!==null)continue; // GAM-only display explicitly rejects TakeOver; its ordinary program is exercised below.
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1'].includes(descriptor.id)&&frequency!==null)continue; // GAM-only display explicitly rejects TakeOver; its ordinary program is exercised below.
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;

@@ -78,6 +78,16 @@ const diagnostics = [
 export function configurationErrorMessage(error) {
   const message = error instanceof Error ? error.message : '';
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
+  if (message === 'Publisher integration 3.37.0 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.0 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.0 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Publisher integration 3.37.1 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.1 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.1 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.0. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.1. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.0 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.1 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
   if (message === 'React 3.30.4 supports standard GAM display slots only. Disable Prebid and special formats or choose another version.') return message;
   if (message === 'React 3.30.4 has no GEO lookup. Remove active geo_country conditions or choose another version.') return message;
   if (message === 'HTML 3.30.2 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;

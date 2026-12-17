@@ -85,7 +85,8 @@ try {
     delete next.builtinRuntimeSelection;
     next.enablePrebid = false;
     const displayOnly = runtime.pin.capabilities.includes('react-div-renewal') || ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(runtime.pin.runtimeId);
-    const supportsPositions = !displayOnly && runtime.pin.capabilities.includes('per-unit-lazy');
+    const publisherIntegration = runtime.pin.capabilities.includes('publisher-compatibility');
+    const supportsPositions = !displayOnly && !publisherIntegration && runtime.pin.capabilities.includes('per-unit-lazy');
     next.runtimeControls = { ...next.runtimeControls, adPositions: supportsPositions ? { Overlay: {
       demand: 'gam', desktopMinWidth: 1024, desktopSeconds: 10, mobileSeconds: 5, countdown: true, frequencyMinutes: 0,
     } } : {} };

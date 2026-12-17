@@ -2,7 +2,7 @@ import {appendCompilerGenerationReceipt,prepareCompilerGenerationReceipt} from '
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
 import { sha256 } from '../runtime/prebid-artifact-check.mjs';
-import { describeCandidate, saveDraftRelease, readDraftRelease } from '../runtime/draft-release-store.mjs';
+import { describeCandidate, saveDraftRelease, readDraftRelease, hasPublisherIntegration } from '../runtime/draft-release-store.mjs';
 import { runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate, previewInput } from '../test-workspace/runtime-catalog.mjs';
 import { takeOverForBuild } from '../test-workspace/takeover-settings.mjs';
 import { zipSync } from 'fflate';
@@ -162,10 +162,12 @@ export async function readPackage(env,site,id,{testOnly=false,requestedFile=null
  }
  check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css'].every(n=>Object.hasOwn(m.files,n))&&Object.hasOwn(m.files,'prebid.js')===Boolean(m.prebidBuild),'Release file set differs.');
  check(Object.hasOwn(m.files,'deals-plan.json')===Boolean(hasDealsPlan(m.runtime)),'Deals plan differs from the selected runtime.');
+ const publisherFiles=hasPublisherIntegration(m.runtime)?['publisher-integration.csv']:[];
+ check(Object.hasOwn(m.files,'publisher-integration.csv')===Boolean(publisherFiles.length),'Publisher integration differs from the selected runtime.');
  check(!requestedFile||requestedFile==='manifest.json'||Object.hasOwn(m.files,requestedFile),'File not found.',404);
  const files={'manifest.json':bytes};let total=bytes.length;
  for(const [name,entry] of Object.entries(m.files)){
-  check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...integrationFiles].includes(name)&&name!=='manifest.json'&&entry.key===key(site,id,name)&&Number.isSafeInteger(entry.byteSize)&&entry.byteSize>0&&entry.byteSize<=8388608,'Invalid file inventory.');
+  check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...publisherFiles,...integrationFiles].includes(name)&&name!=='manifest.json'&&entry.key===key(site,id,name)&&Number.isSafeInteger(entry.byteSize)&&entry.byteSize>0&&entry.byteSize<=8388608,'Invalid file inventory.');
   total+=entry.byteSize;check(total<=12582912,'Package exceeds limit.');if(requestedFile&&name!==requestedFile&&!(integrationFiles.length&&['config.json','integration/manifest.json'].includes(name)))continue;const object=await env.BUILDS.get(entry.key);check(object&&object.size===entry.byteSize,'Release file is missing.');const data=new Uint8Array(await object.arrayBuffer());check(data.length===entry.byteSize&&await sha256(data)===entry.sha256,'Release checksum differs.');files[name]=data;
  }
  if(integrationFiles.length){

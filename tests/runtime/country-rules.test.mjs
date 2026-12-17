@@ -23,6 +23,8 @@ test('old versions cannot silently ignore active country/fallback rules; disable
      ? {message:'React 3.30.4 has no GEO lookup. Remove active geo_country conditions or choose another version.'}
      : ['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(old.id)
      ? {message:`HTML ${old.version} has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.`}
+     : ['ad-runtime-3.37.0','ad-runtime-3.37.1'].includes(old.id)
+     ? {message:'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.'}
      : ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(old.id)
        ? {message:`Managed display ${old.version} does not support active conditional or country size-map rules.`}
        : /Country.*3.19.0/;

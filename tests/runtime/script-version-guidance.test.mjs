@@ -251,6 +251,27 @@ test('Script setup on 3.21.2 with bid caching does not offer turning bidder rule
   assert.ok(bidCacheGeneratorMessage(f.readConfig(),[]).includes(`Select ${choice(expectedVersions(['bid-cache']))} in Script setup and save;`));
 });
 
+for(const version of ['3.37.0','3.37.1'])test(`Publisher integration ${version} keeps its GAM-only refusal consistent without changing saved state`,async()=>{
+  const f=savedSite({rules:true,cache:true,version}),before=f.readConfig();
+  const releases=f.sqlite.prepare('SELECT COUNT(*) AS n FROM releases').get().n;
+  const audits=f.sqlite.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+  const objects=new Map([...f.objects].map(([key,bytes])=>[key,bytes.slice()])),puts=f.log.puts.length;
+  const expected=`Publisher integration ${version} requires GAM / AdX only. Disable Prebid explicitly.`;
+  const state=await siteRuntimeSettings(f.env,'audit-site');
+  assert.equal(state.validationIssue,expected);
+  const selected=state.runtimes.find(r=>r.version===version);
+  const refused=await post(f,{action:'setup',revision:state.revision,runtime:selected.pin,allowPreview:true,enablePrebid:true});
+  assert.equal(refused.status,422);assert.equal((await refused.json()).error,expected);
+  const packages=await packageState(f.env,'audit-site');
+  assert.equal(packages.ready,false);assert.equal(packages.error,expected);assert.notEqual(packages.nextStep,'demand');
+  assert.deepEqual(packages.runtime,state.selected);
+  await assert.rejects(generatePackage(f.env,'audit-site','admin@example.invalid',{notes:'',revision:packages.revision}),error=>error.message===expected);
+  assert.deepEqual(f.readConfig(),before);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM releases').get().n,releases);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,audits);
+  assert.equal(f.log.puts.length,puts);assert.deepEqual(f.objects,objects);
+});
+
 test('with bid caching saved, Releases show the refusal Script setup and Generate show first',async()=>{
   // Generate refuses an adaptive timeout before bidder accounts and bidder rules, and both before bid caching.
   const f=savedSite({rules:true,cache:true,timeout:true,version:'3.21.2'});

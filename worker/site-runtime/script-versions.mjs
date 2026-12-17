@@ -6,6 +6,7 @@
 import {runtimeReleaseHistory} from '../runtime/runtime-release-history.mjs';
 import {runtimeNotices} from '../../shared/runtime-notices.mjs';
 import {savedBidderAccounts} from '../../shared/bidder-accounts/snapshot.mjs';
+import {hasPublisherCompatibility} from '../../shared/publisher-compatibility/settings.mjs';
 
 const RELEASE=/^(\d+)\.(\d+)\.(\d+)$/;
 const parts=version=>RELEASE.exec(version)?.slice(1).map(Number);
@@ -26,7 +27,11 @@ export const versionList=(items,word)=>items.length<2?items[0]??'':`${items.slic
  * and the other is the newest offered release. When both are the same release it is named once; when no release is
  * offered the list is empty. A notice added later to the smallest step moves it to the next one. */
 export function scriptVersionsWith(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
-  const offered=history.filter(release=>parts(release.version)&&generalChoice(release)&&covers(release,capabilities)&&!noticed(release,notices)).sort(byVersion);
+  // Publisher compatibility is a dedicated opt-in integration, not a generic
+  // upgrade suggestion for ordinary sites or unrelated capabilities.
+  const offered=history.filter(release=>parts(release.version)&&generalChoice(release)
+    &&(!release.capabilities.includes('publisher-compatibility')||capabilities.includes('publisher-compatibility'))
+    &&covers(release,capabilities)&&!noticed(release,notices)).sort(byVersion);
   if(!offered.length)return [];
   const size=release=>new Set(release.capabilities).size,fewest=Math.min(...offered.map(size));
   const smallest=offered.filter(release=>size(release)===fewest).at(-1),newest=offered.at(-1);
@@ -68,6 +73,7 @@ export const rulesNeeded=config=>config?.enablePrebid===true&&config?.runtimeCon
 /** An enabled adaptive auction timeout (requireAdaptiveTimeoutRuntime), so the names never send a site to a script
  * that would then refuse it. Read from the saved setting directly: a line without that setting never has it on. */
 export const timeoutNeeded=config=>config?.adaptiveAuctionTimeout?.enabled===true;
+export const publisherCompatibilityNeeded=hasPublisherCompatibility;
 /** The capabilities a script needs for saved {accounts, rules, cache, timeout}. */
-export const neededCapabilities=needs=>[...(needs.accounts.length?['bidder-accounts']:[]),...(needs.rules?['bidder-rules']:[]),...(needs.cache?['bid-cache']:[]),...(needs.timeout?['adaptive-auction-timeout']:[])];
-export const CAPABILITY_NAMES=Object.freeze({'bidder-accounts':'bidder accounts','bidder-rules':'bidder rules','bid-cache':'bid caching','adaptive-auction-timeout':'adaptive timeout'});
+export const neededCapabilities=needs=>[...(needs.accounts.length?['bidder-accounts']:[]),...(needs.rules?['bidder-rules']:[]),...(needs.cache?['bid-cache']:[]),...(needs.timeout?['adaptive-auction-timeout']:[]),...(needs.publisherCompatibility?['publisher-compatibility']:[])];
+export const CAPABILITY_NAMES=Object.freeze({'bidder-accounts':'bidder accounts','bidder-rules':'bidder rules','bid-cache':'bid caching','adaptive-auction-timeout':'adaptive timeout','publisher-compatibility':'publisher integration'});
