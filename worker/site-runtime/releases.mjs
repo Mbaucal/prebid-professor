@@ -188,7 +188,7 @@ export async function packageAssetResponse(request,env,site,id,name){
   const files=Object.entries(p.manifest.files).map(([name,e])=>({name,byteSize:e.byteSize,sha256:e.sha256}));
   files.push({name:'manifest.json',byteSize:p.files['manifest.json'].length,sha256:await sha256(p.files['manifest.json'])});
   files.sort((a,b)=>a.name.localeCompare(b.name,'en'));
-  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat,prebidBuild:p.manifest.prebidBuild}:{})}});
+  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)||hasPublisherIntegration(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat,prebidBuild:p.manifest.prebidBuild}:{})}});
  }catch(e){return json({error:e.message},e.status??422);}
 }
 export async function packageDownload(env,site,id,options){const p=await readPackage(env,site,id,options);return new Response(zip(p.files),{headers:{'content-type':'application/zip','cache-control':'private, no-store','content-disposition':`attachment; filename="${id}.zip"`}});}

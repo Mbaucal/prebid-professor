@@ -75,7 +75,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
-const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1'];
+const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -447,7 +447,7 @@ try {
     // Both immutable profiles run in one isolated DB; site domains are unique.
     // GAM destinations remain the original Novosti paths from the fixture.
     assert.equal((await call('/api/sites', {id: site, name: 'Novosti active publisher parity',
-      domain: `${site}.example.invalid`, gamPath: fixture.site.gam_path})).status, 201);
+      domain: version==='3.37.2'?fixture.site.domain:`${site}.example.invalid`, gamPath: fixture.site.gam_path})).status, 201);
     for (const map of fixture.maps) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)')
       .bind(`${site}-${map.name}`, site, map.name, map.map_json).run();
     for (const [index, unit] of fixture.units.entries()) await db.prepare("INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,?,?,?,?)")

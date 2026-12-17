@@ -1,0 +1,14 @@
+{
+  "source": "User-supplied Novosti-rs-Tessera-0px-Dev-QA.zip",
+  "libraryId": "libfile_fde3_f-1298954d80f88191aa17116a7f206357_b3d06a0402f881919c11f7c051f8049e",
+  "zipSha256": "4e3a1c14bf06af14e97f001b5a5abab0daa434d1d94bfe75329b027b8ad63769",
+  "files": {
+    "verify_novosti.py": "77c0a80e330b5770fc7570972d997084d4ecaa1d37f812d54d39a1609e17f3d8",
+    "verify_transitions.py": "e9ea432919b62817bee49546e0aaed616f746f8a18be119086cd23b0be8e03dc",
+    "publisher-integration.csv": "e238f24bd9751d1133236760032306725b38b7c23bc6f52e10bb10186620ecd8",
+    "tessera-snapshot.json": "14937bb21164c8934db36549d25477524f4bbe538636e8f82e284748dfaf1c7d",
+    "ugradjeni-stil.css.txt": "58011d65d44faf4b68b67250e3af759bf4ab81020f25b1b3356d61d2c539b5a7",
+    "README.md": "8856d2221550ce68a2a238c54c99e54180e94d8dd1ea4823a1b3d4e3867e84c5"
+  },
+  "scope": "Original supplied offline test files copied unchanged; no QA CSS injection during script verification."
+}

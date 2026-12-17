@@ -52,7 +52,7 @@ test('schema, booleans, enum values, GAM destinations and DOM identifiers are st
   assert.equal(normalizePublisherCompatibility({...defaultPublisherCompatibility(),units:{Billboard:{gamCode:'folder/leaf'}}},inventory).units.Billboard.gamCode,'folder/leaf');
 });
 test('GET/PUT/reopen roundtrip keeps unrelated fields and exact old script selection',async()=>{
-  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,defaultPublisherCompatibility());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.1');
+  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,defaultPublisherCompatibility());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.2');
   const response=await put(f,initial.revision);assert.equal(response.status,200);const result=await response.json();assert.equal(result.changed,true);assert.notEqual(result.revision,initial.revision);
   const after=stored(f);assert.deepEqual(after.runtimeControls.publisherCompatibility,settings());delete after.runtimeControls.publisherCompatibility;assert.deepEqual(after,f.config);
   const reopened=await get(f);assert.deepEqual(reopened.settings,settings());assert.deepEqual(reopened.saved,settings());assert.equal(reopened.validationIssue,null);

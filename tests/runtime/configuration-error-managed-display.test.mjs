@@ -21,7 +21,7 @@ test('managed diagnostics keep exact versions and do not reveal arbitrary or uns
 
 test('publisher integration exposes only its exact reviewed configuration diagnostics',()=>{
   const generic=configurationErrorMessage(Error('Unknown storage failure'));
-  for(const version of ['3.37.0','3.37.1'])for(const template of [
+  for(const version of ['3.37.0','3.37.1','3.37.2'])for(const template of [
     'Publisher integration 3.37.0 requires GAM / AdX only. Disable Prebid explicitly.',
     'Publisher integration 3.37.0 requires GAM / AdX only.',
     'Publisher integration 3.37.0 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.',
@@ -31,7 +31,7 @@ test('publisher integration exposes only its exact reviewed configuration diagno
     const message=template.replace('3.37.0',version);
     assert.equal(configurationErrorMessage(Error(message)),message);
     assert.equal(knownConfigurationError(Error(message)),true);
-    for(const altered of [message.replace(version,'3.37.2'),message+' private-value',message+'\nprivate-value',
+    for(const altered of [message.replace(version,'3.37.3'),message+' private-value',message+'\nprivate-value',
       'Publisher integration 3.37.0 unexpected database value']){
       assert.equal(configurationErrorMessage(Error(altered)),generic,altered);
       assert.equal(knownConfigurationError(Error(altered)),false,altered);

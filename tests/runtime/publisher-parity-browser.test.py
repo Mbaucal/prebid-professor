@@ -95,4 +95,50 @@ class CorrectedPublisherParityMutations(PublisherParityMutations):
         self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
+class EmptyWidthPublisherParityMutations(PublisherParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.37.2'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
+class ScopedEmptyWidthParityMutations(unittest.TestCase):
+    def setUp(self):
+        PublisherParityMutations.setUp(self)
+        self.entry['version']='3.37.2'
+        expected=self.entry['publisherBrowser']
+        for unit in expected['units']: unit['logicalCode']=unit['id']
+        expected['novostiLayout']={'hiddenDomIds':['Branding_Left'],'definedDomIds':['Billboard','P1']}
+        self.final['defined'].remove('Branding_Left')
+        self.final['publisherSlots']['slots'].pop()
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+    def verify(self):
+        return namespace['check'](self.entry,[],self.initial,self.final,self.slots)
+
+    def test_only_the_scoped_branding_definition_is_absent(self):
+        self.assertEqual(self.slots,[('Billboard',False),('P1',True)])
+        self.assertEqual(self.verify(),[])
+        self.final['defined'].remove('P1')
+        self.assertIn('no GPT slot for P1',self.verify())
+
+    def test_hidden_branding_cannot_request_or_have_a_native_definition(self):
+        self.final['requests'].append('Branding_Left')
+        self.assertIn('A publisher position disabled by its size map was requested',self.verify())
+        self.final['requests'].pop()
+        self.final['publisherSlots']['slots'].append(copy.deepcopy(self.entry['publisherBrowser']['units'][-1]))
+        self.assertIn('Publisher GPT map capture is incomplete or duplicated',self.verify())
+
+    def test_layout_metadata_cannot_hide_other_slots_or_apply_to_older_profiles(self):
+        before=copy.deepcopy(self.entry)
+        for mutation in ['hide-p1','omit-p1','old-profile']:
+            with self.subTest(mutation=mutation):
+                expected=self.entry['publisherBrowser']
+                if mutation=='hide-p1': expected['novostiLayout']['hiddenDomIds'].append('P1')
+                elif mutation=='omit-p1': expected['novostiLayout']['definedDomIds'].remove('P1')
+                else: self.entry['version']='3.37.1'
+                with self.assertRaises(AssertionError): namespace['publisher_containers'](self.entry,self.html_slots)
+                self.entry=copy.deepcopy(before)
+
+
 if __name__=='__main__': unittest.main()
