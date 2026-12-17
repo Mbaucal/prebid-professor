@@ -48,6 +48,10 @@ for await (const line of createInterface({input: process.stdin})) {
         floors: store.readConfig().runtimeControls.floors,
         auditCount: store.sqlite.prepare('SELECT COUNT(*) n FROM audit_log').get().n,
       }])));
+    } else if (/^\/api\/publishers\/[ab]\/publisher-compatibility$/.test(url.pathname)) {
+      assert.equal(input.method, 'GET', 'Publisher integration fixture is read-only');
+      const store = stores[url.pathname.split('/')[3]];
+      response = await controlsApi.getPublisherCompatibility(store.env, 'audit-site');
     } else {
       const match = url.pathname.match(/^\/api\/publishers\/([ab])\/runtime-controls$/); assert(match, 'Unexpected fixture endpoint');
       const store = stores[match[1]];

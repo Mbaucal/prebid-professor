@@ -9,6 +9,7 @@ export const fixtureKeywordRuntime = Object.freeze({id: 'ad-runtime-3.33.0', ver
 export const fixtureOldRuntime = Object.freeze({...fixtureKeywordRuntime, id: 'ad-runtime-3.32.0', version: '3.32.0',
   codeSha256: 'a'.repeat(64), capabilities: ['config-preview']});
 const bundle = await build({stdin: {contents: `export {getRuntimeControls,updateRuntimeControls} from './worker/runtime-controls.ts';
+export {getPublisherCompatibility} from './worker/publisher-compatibility.ts';
 export {withAuthenticatedActor} from './worker/http.ts';`, resolveDir: process.cwd(), loader: 'ts'},
   bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{name: 'keyword-controls-explicit-fixtures', setup(builder) {
     builder.onResolve({filter: /runtime-catalog\.mjs$/}, () => ({path: 'catalog', namespace: 'keyword-fixture'}));

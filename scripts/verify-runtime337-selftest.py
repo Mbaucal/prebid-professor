@@ -52,6 +52,7 @@ def main():
             report = json.loads(page.locator("#results").inner_text())
             report["browser"] = browser.version
             report["externalRequests"] = external
+            (target.parent / "native-selftest-report.json").write_text(json.dumps(report, indent=2) + "\n")
             print(json.dumps(report, indent=2))
             browser.close()
             assert report["state"] == "PASSED", "Native self-test returned failures"

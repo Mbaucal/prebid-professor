@@ -36,7 +36,7 @@ async function payload(saved:Saved,changedValue=false){
   let settings:PublisherCompatibility=defaultPublisherCompatibility(),validationIssue:string|null=null;
   try{settings=normalizePublisherCompatibility(stored,saved.units);}catch(error){validationIssue=error instanceof Error?error.message:'Saved integration settings need review.';}
   return {ok:true,settings,saved:stored??null,validationIssue,siteGamPath:saved.site.gam_path,
-    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.37.0'};
+    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.37.1'};
 }
 export async function getPublisherCompatibility(env:DatabaseEnv,siteId:string){
   if(!env.DB)return apiError('D1 database binding is not configured yet.',503);

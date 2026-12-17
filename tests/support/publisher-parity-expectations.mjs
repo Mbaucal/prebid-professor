@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
  * public configuration. The HTML example deliberately preserves publisher
  * classes; a missing lazyAd class does not change a saved BTF/lazy policy.
  */
-export function publisherParityExpectations(config, {width=1440,height=900}={}) {
-  assert.equal(config.core.generatorProfileId,'ad-runtime-3.37.0');
+export function publisherParityExpectations(config, {width=1440,height=900,runtimeVersion='3.37.0'}={}) {
+  assert(['3.37.0','3.37.1'].includes(runtimeVersion),'Unknown publisher parity runtime');
+  assert.equal(config.core.generatorProfileId,`ad-runtime-${runtimeVersion}`);
   assert.equal(config.options.enablePrebid,false);
   const rules=config.lazyRules??{},maps=config.core.sizeMapsRaw??{};
   const units=config.core.explicitUnits.map(unit=>{

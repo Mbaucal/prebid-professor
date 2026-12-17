@@ -1,8 +1,11 @@
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {descriptor} from '../.generated/runtime-337-manifest.mjs';
-import {buildArtifactCandidate} from '../worker/runtime-337/artifact-candidate.mjs';
+const version=process.argv[3]??'3.37.0';
+if(!['3.37.0','3.37.1'].includes(version))throw Error('Select exact publisher runtime 3.37.0 or 3.37.1.');
+const stem=version==='3.37.1'?'3371':'337';
+const {descriptor}=await import(`../.generated/runtime-${stem}-manifest.mjs`);
+const {buildArtifactCandidate}=await import(`../worker/runtime-${stem}/artifact-candidate.mjs`);
 import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 import {novostiFixture,NOVOSTI_STAMP} from '../tests/support/novosti-compatibility-fixture.mjs';
 
@@ -158,10 +161,10 @@ function controller(data){
 
 const json=JSON.stringify(payload).replace(/</g,'\\u003c');
 const html=`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';connect-src 'none';img-src 'none';frame-src 'self' about: data: blob:;font-src 'none';object-src 'none';base-uri 'none'">
-<title>Novosti 3.37 native browser self-test</title><style>body{font:15px system-ui;margin:20px;background:#f5f7fa;color:#132338}button{padding:10px 18px;font:inherit}#status{font-weight:600;margin:12px 0}#surface{overflow:auto;background:#dce3eb;min-height:120px;max-height:470px;border:1px solid #b8c5d6}pre{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:16px;border:1px solid #b8c5d6}</style></head><body>
-<h1>Novosti 3.37 native browser self-test</h1><p>22 checks on the actual readable and minified wrapper. GPT and CMP are synthetic. Network and images are blocked by CSP. No live ad traffic.</p>
+<title>Novosti ${version} native browser self-test</title><style>body{font:15px system-ui;margin:20px;background:#f5f7fa;color:#132338}button{padding:10px 18px;font:inherit}#status{font-weight:600;margin:12px 0}#surface{overflow:auto;background:#dce3eb;min-height:120px;max-height:470px;border:1px solid #b8c5d6}pre{font:12px ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:16px;border:1px solid #b8c5d6}</style></head><body>
+<h1>Novosti ${version} native browser self-test</h1><p>22 checks on the actual readable and minified wrapper. GPT and CMP are synthetic. Network and images are blocked by CSP. No live ad traffic.</p>
 <button id="run">Run 22 synthetic browser checks</button><div id="status" role="status"></div><div id="surface"></div><pre id="results"></pre>
 <script>(${controller.toString()})(${json});</script></body></html>`;
-const target=process.argv[2]?resolve(process.argv[2]):resolve(projectRoot,'.generated/runtime337-native-selftest/index.html');
+const target=process.argv[2]?resolve(process.argv[2]):resolve(projectRoot,`.generated/runtime${stem}-native-selftest/index.html`);
 await mkdir(dirname(target),{recursive:true});await writeFile(target,html);
 console.log(JSON.stringify({file:target,checks:22,runtime:descriptor.id,hashes:payload.hashes}));

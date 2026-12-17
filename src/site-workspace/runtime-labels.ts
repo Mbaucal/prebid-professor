@@ -8,7 +8,7 @@ export function runtimeLabel(version: unknown) {
 }
 
 export function isHtmlWithoutCountryVersion(version: unknown) {
-  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4' || version === '3.37.0';
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4' || version === '3.37.0' || version === '3.37.1';
 }
 
 function htmlWithoutCountryVersion(pin: unknown) {
@@ -23,7 +23,8 @@ export function isReactDivRuntime(pin: unknown) {
 
 function isPublisherCompatibilityRuntime(pin: unknown) {
   return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
-    && pin.runtimeId === 'ad-runtime-3.37.0' && pin.runtimeVersion === '3.37.0';
+    && ((pin.runtimeId === 'ad-runtime-3.37.0' && pin.runtimeVersion === '3.37.0')
+      || (pin.runtimeId === 'ad-runtime-3.37.1' && pin.runtimeVersion === '3.37.1'));
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {

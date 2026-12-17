@@ -2,7 +2,7 @@
 // runtime catalog and unused sibling readiness stubs. No hosted acceptance.
 import {createInterface} from 'node:readline';
 import {build} from 'esbuild';
-import {createKeywordControlsStore, fixtureOldRuntime} from '../tests/support/keyword-gate-controls-store.mjs';
+import {createKeywordControlsStore, fixtureOldRuntime, keywordControlsApi} from '../tests/support/keyword-gate-controls-store.mjs';
 const old = process.argv.includes('--old-on');
 const invalid = process.argv.includes('--invalid-saved');
 const f = createKeywordControlsStore({...(old ? {runtime: fixtureOldRuntime} : {}),
@@ -24,6 +24,8 @@ for await (const line of createInterface({input: process.stdin})) {
     } else if (input.path === '/__fixture/config') response = Response.json({config: f.readConfig(), puts: f.log.puts});
     else if (input.path === base && input.method === 'PUT') response = await f.save(JSON.parse(input.body));
     else if (input.path === base && input.method === 'GET') response = await f.read();
+    else if (input.path === '/api/publishers/audit-site/publisher-compatibility' && input.method === 'GET')
+      response = await keywordControlsApi.getPublisherCompatibility(f.env, 'audit-site');
     else throw Error('Unknown fixture route: ' + input.path);
     console.log(JSON.stringify({status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()).toString('base64')}));
   } catch (error) {console.log(JSON.stringify({error: error.message}));}

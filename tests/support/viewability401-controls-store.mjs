@@ -26,6 +26,7 @@ export async function inspectViewabilitySite(snapshot, bytes, {runtime,prebidPin
   return {compatible:true, reason:null};
 }`;
 const compiled = await build({stdin: {contents: `export {getRuntimeControls,updateRuntimeControls} from './worker/runtime-controls.ts';
+export {getPublisherCompatibility} from './worker/publisher-compatibility.ts';
 export {withAuthenticatedActor} from './worker/http.ts';`, resolveDir: process.cwd(), loader: 'ts'},
   bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{name: 'explicit-viewability-controls-contract-fixtures', setup(builder) {
     builder.onResolve({filter: /runtime-catalog\.mjs$/}, () => ({path: 'catalog', namespace: 'controls-fixture'}));

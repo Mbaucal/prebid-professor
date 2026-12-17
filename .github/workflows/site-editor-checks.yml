@@ -43,7 +43,7 @@ jobs:
       - run: node scripts/bootstrap-toolchain.mjs
       - run: node scripts/isolated-toolchain.mjs prepare
       - name: Preserve paths, lexical targeting, responsive ownership and saved settings
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
       - name: Verify publisher parity eligibility and failure controls
         run: python tests/runtime/publisher-parity-browser.test.py
       - name: Install pinned Chromium verification tools
@@ -51,11 +51,17 @@ jobs:
           python -m pip install playwright==1.55.0
           python -m playwright install --with-deps chromium
       - name: Run exact readable and minified publisher programs with synthetic GPT and native CSS
-        run: node scripts/verify-runtime337-novosti.mjs
+        run: |
+          node scripts/verify-runtime337-novosti.mjs 3.37.0
+          node scripts/verify-runtime337-novosti.mjs 3.37.1
+      - name: Verify corrected publisher DOM escaping and late page type in native DOM
+        run: node scripts/verify-runtime3371-publisher-regressions.mjs
       - name: Verify duplicate Sticky, close events and empty-retry teardown in native DOM
         run: |
           node scripts/verify-runtime337-selftest.mjs
           python scripts/verify-runtime337-selftest.py .generated/runtime337-native-selftest/index.html
+          node scripts/verify-runtime337-selftest.mjs .generated/runtime3371-native-selftest/index.html 3.37.1
+          python scripts/verify-runtime337-selftest.py .generated/runtime3371-native-selftest/index.html
       - name: Save, error and conflict recovery in the actual desktop and narrow publisher form
         run: |
           node scripts/qa-publisher-compatibility-ui.mjs
@@ -67,7 +73,10 @@ jobs:
           path: |
             .generated/publisher-compatibility-ui-evidence/**
             .generated/runtime337-native-selftest/**
+            .generated/runtime3371-native-selftest/**
+            .generated/runtime3371-publisher-evidence/**
             .generated/runtime337-novosti-browser-report.json
+            .generated/runtime3371-novosti-browser-report.json
           if-no-files-found: ignore
           retention-days: 14
   generation-parity:

@@ -88,4 +88,11 @@ class PublisherParityMutations(unittest.TestCase):
                 self.entry=copy.deepcopy(before)
 
 
+class CorrectedPublisherParityMutations(PublisherParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.37.1'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
 if __name__=='__main__': unittest.main()

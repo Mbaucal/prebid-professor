@@ -4,6 +4,8 @@ import {publisherParityExpectations} from '../support/publisher-parity-expectati
 import {novostiFixture,NOVOSTI_UNITS,NOVOSTI_WIDTHS,novostiExpectedSizes} from '../support/novosti-compatibility-fixture.mjs';
 import {previewInput} from '../../worker/runtime-337/snapshot.mjs';
 import {descriptor} from '../../.generated/runtime-337-manifest.mjs';
+import {previewInput as correctedInput} from '../../worker/runtime-3371/snapshot.mjs';
+import {descriptor as correctedDescriptor} from '../../.generated/runtime-3371-manifest.mjs';
 
 const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
 
@@ -24,6 +26,16 @@ test('publisher browser expectations retain all definitions, map-disabled Brandi
   assert.equal(expected.domIds.length,28);
   assert.equal(expected.enabled.length,26);
   assert.deepEqual(expected.eager,['Billboard','Adhesion','P1','InText_1']);
+});
+
+test('corrected publisher parity keeps the same 28 physical IDs, current-viewport maps and lazy delivery',()=>{
+  for(const width of NOVOSTI_WIDTHS){
+    const config=correctedInput(novostiFixture(),correctedDescriptor,'20261217_170000');
+    assert.deepEqual(publisherParityExpectations(config,{width,runtimeVersion:'3.37.1'}),
+      publisherParityExpectations(normalized(),{width}));
+    assert.throws(()=>publisherParityExpectations(config),/generatorProfileId|ad-runtime-3\.37/,'an old profile expectation cannot silently qualify a new profile');
+    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.2'}),/Unknown publisher parity runtime/);
+  }
 });
 
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{

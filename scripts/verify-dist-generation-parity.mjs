@@ -75,7 +75,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
-const PUBLISHER_COMPAT_VERSION = '3.37.0';
+const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -109,8 +109,8 @@ async function record(entry, bundled, direct, skip = new Set()) {
   const differing = names.filter(name => !bundled[name] || !direct[name] || !Buffer.from(bundled[name]).equals(Buffer.from(direct[name])));
   for (const name of ['ads.js', 'ads.min.js']) if (!names.includes(name)) differing.push(`${name} (missing)`);
   const manifest = manifestOf(bundled);
-  if (entry.version === PUBLISHER_COMPAT_VERSION) {
-    entry.publisherBrowser = publisherParityExpectations(JSON.parse(new TextDecoder().decode(direct['config.json'])));
+  if (PUBLISHER_COMPAT_VERSIONS.includes(entry.version)) {
+    entry.publisherBrowser = publisherParityExpectations(JSON.parse(new TextDecoder().decode(direct['config.json'])),{runtimeVersion:entry.version});
   }
   if (MANAGED_VERSIONS.includes(entry.version)) {
     const config = JSON.parse(new TextDecoder().decode(bundled['config.json'] ?? direct['config.json']));
@@ -403,7 +403,7 @@ try {
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
       if (GAM_MANAGED_VERSIONS.includes(runtime.version)) continue;
       // Exercise ordinary div generation on GAM and assert unsupported modes below.
-      if ([REACT_DIV_VERSION, PUBLISHER_COMPAT_VERSION].includes(runtime.version) && (demand !== 'gam' || frequency !== null)) continue;
+      if ([REACT_DIV_VERSION, ...PUBLISHER_COMPAT_VERSIONS].includes(runtime.version) && (demand !== 'gam' || frequency !== null)) continue;
       const entry = {config: configName, demand, takeover, path: 'saved-package', version: runtime.version};
       try {
         try { await select(site, runtime, demand === 'prebid'); }
@@ -441,8 +441,9 @@ try {
   // The catalog matrix above leaves publisher compatibility dormant. Exercise
   // the actual Novosti aliases and legacy targeting through the compiled
   // authenticated settings, saved selection, Generate and download routes.
-  {
-    const site = 'parity-novosti-compat', configName = 'gam-novosti-compat', fixture = novostiFixture();
+  for (const version of PUBLISHER_COMPAT_VERSIONS) {
+    const suffix=version==='3.37.0'?'':'-'+version.replaceAll('.','-');
+    const site = 'parity-novosti-compat'+suffix, configName = 'gam-novosti-compat'+suffix, fixture = novostiFixture();
     assert.equal((await call('/api/sites', {id: site, name: 'Novosti active publisher parity',
       domain: fixture.site.domain, gamPath: fixture.site.gam_path})).status, 201);
     for (const map of fixture.maps) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)')
@@ -456,7 +457,7 @@ try {
     const originalConfig = await readConfig(site);
     await writeConfig(site, {...originalConfig, ...sourceConfig,
       runtimeControls: {...originalConfig.runtimeControls, ...sourceConfig.runtimeControls}});
-    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === PUBLISHER_COMPAT_VERSION);
+    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === version);
     assert(runtime, 'The explicit publisher-integration runtime must be offered');
     await select(site, runtime, false);
     const compatibilityPath = `/api/publishers/${site}/publisher-compatibility`;
@@ -468,7 +469,7 @@ try {
     assert.deepEqual((await response.json()).settings, profile);
     assert.deepEqual((await json(settingsPath(site))).selected, runtime.pin, 'Saving mappings must retain the selected 3.37 pin');
     await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
-      version: PUBLISHER_COMPAT_VERSION, publisherCompatibilityCase: true});
+      version, publisherCompatibilityCase: true});
     const calls = await guardCalls(mf, origin); guard[configName] = describeCalls(calls);
     if (calls.length) failures.push(`${configName}: non-canonical function serialization: ${guard[configName].join('; ')}`);
   }

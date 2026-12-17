@@ -1,5 +1,9 @@
 # Publisher integration 3.37.0 (MBA-495)
 
+For new integrations, select the additive **3.37.1** preview described in
+`publisher-compatibility-3371.md`. The frozen 3.37.0 sources, identity and saved
+packages remain unchanged.
+
 This explicitly selected, GAM/AdX-only HTML runtime preserves existing publisher containers, GAM destinations and campaign targeting. It extends the frozen automatic HTML engine 3.30.3; it does not use the managed React registration API or modify older runtime sources, pins or saved ZIPs.
 
 ## Saved settings

@@ -79,6 +79,8 @@ HTML = """<!doctype html><html><head><meta name="viewport" content="width=device
 
 def main():
     directory = pathlib.Path(sys.argv[1])
+    version = sys.argv[2] if len(sys.argv) > 2 else "3.37.0"
+    assert version in ("3.37.0", "3.37.1"), "Exact publisher runtime required"
     results = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_PATH"),
@@ -158,7 +160,11 @@ def main():
                 results.append({"program": name, "case": case, "result": "PASS"})
                 context.close()
         browser.close()
-    print(json.dumps({"checks": len(results), "results": results, "network": "blocked", "demand": "synthetic"}, indent=2))
+    report = {"version": version, "checks": len(results), "results": results, "network": "blocked", "demand": "synthetic"}
+    assert len(results) == 14 and all(row["result"] == "PASS" for row in results)
+    if len(sys.argv) > 3:
+        pathlib.Path(sys.argv[3]).write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

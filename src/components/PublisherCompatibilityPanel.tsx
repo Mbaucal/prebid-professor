@@ -54,7 +54,7 @@ function CompatibilityScope({publisherId,onChanged}:Props){
       const next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
       setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);
-      setMessage('Publisher integration settings saved. Choose script 3.37.0 explicitly before generating a compatible package.');
+      setMessage('Publisher integration settings saved. Choose script 3.37.1 explicitly before generating a compatible package.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Publisher integration settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Publisher integration settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
@@ -65,7 +65,7 @@ function CompatibilityScope({publisherId,onChanged}:Props){
       <span className="panel-kicker">Existing publisher setup</span><h3>Publisher integration</h3>
       <p>Match existing page containers to their GAM inventory and keep the publisher's targeting values.</p>
     </div></div>
-    <p className="runtime-controls-compatibility" role="status">Requires script 3.37.0. Saving these options does not change the selected script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Requires script 3.37.1. Saving these options does not change the selected script or publish a package.</p>
     {loading?<p role="status">Loading publisher integration settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}
@@ -77,7 +77,7 @@ function CompatibilityScope({publisherId,onChanged}:Props){
       </div>:null}
       <fieldset disabled={loading||saving||blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.enabled} onChange={event=>change('enabled',event.target.checked)}/><span>
-          <strong>Enable publisher compatibility</strong><small>Off by default. Apply these options only to packages generated with script 3.37.0.</small>
+          <strong>Enable publisher compatibility</strong><small>Off by default. Apply these options only to packages generated with script 3.37.1.</small>
         </span></label>
         <div className="runtime-controls-fields two-columns">
           <label><span>Publisher targeting source</span><select value={form.keywordSource} onChange={event=>change('keywordSource',event.target.value as PublisherCompatibility['keywordSource'])}>
