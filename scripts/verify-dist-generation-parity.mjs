@@ -444,8 +444,10 @@ try {
   for (const version of PUBLISHER_COMPAT_VERSIONS) {
     const suffix=version==='3.37.0'?'':'-'+version.replaceAll('.','-');
     const site = 'parity-novosti-compat'+suffix, configName = 'gam-novosti-compat'+suffix, fixture = novostiFixture();
+    // Both immutable profiles run in one isolated DB; site domains are unique.
+    // GAM destinations remain the original Novosti paths from the fixture.
     assert.equal((await call('/api/sites', {id: site, name: 'Novosti active publisher parity',
-      domain: fixture.site.domain, gamPath: fixture.site.gam_path})).status, 201);
+      domain: `${site}.example.invalid`, gamPath: fixture.site.gam_path})).status, 201);
     for (const map of fixture.maps) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)')
       .bind(`${site}-${map.name}`, site, map.name, map.map_json).run();
     for (const [index, unit] of fixture.units.entries()) await db.prepare("INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,?,?,?,?)")
