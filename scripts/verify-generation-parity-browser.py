@@ -360,12 +360,24 @@ GRANT = r'''
 STATE = '''() => ({defined: window.__defined, enableServices: window.__enable,
  requests: __testAds.observations.requests.map(request => request.id), bids: __testAds.observations.bids.length,
  accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? [],
+ publisherSlots: window.__publisherParity?.() ?? null,
  keywordTargeting: window.__keywordParity?.() ?? null,
  managedTargeting: window.__managedParity?.() ?? null})'''
 ACCOUNT_MOCK = '''() => {
  pbjs.version='11.34.0'; pbjs.aliasRegistry={};
  pbjs.aliasBidder=(base,alias)=>{pbjs.aliasRegistry[alias]=base;};
  pbjs.setBidderConfig=config=>{__testAds.observations.configs.push(config);};
+}'''
+# Observe the actual GPT maps only for 3.37. Defining an empty current-viewport
+# mapping is valid: it prepares a slot for a later eligible resize. Requests to
+# that slot remain forbidden. No GPT behavior is replaced by this observer.
+PUBLISHER_STATE = '''() => {
+ window.__publisherParity=()=>({width:innerWidth,height:innerHeight,slots:googletag.pubads().getSlots().map(slot=>{
+  const rows=slot.mapping;
+  const row=rows&&[...rows].sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1])
+   .find(row=>innerWidth>=row.viewport[0]&&innerHeight>=row.viewport[1]);
+  return {id:slot.getSlotElementId(),gamPath:slot.getAdUnitPath(),sizes:rows?(row?.sizes??[]):slot.sizes};
+ })});
 }'''
 # Only the new explicit scenarios need a stateful page-targeting mock. Earlier
 # scenarios retain the exact historical mock; native GPT is checked separately.
@@ -436,6 +448,17 @@ def containers(html):
     return body, [(name, 'lazyAd' in classes.split()) for name, classes in found]
 
 
+def publisher_containers(entry, slots):
+    if entry['version'] != '3.37.0':
+        return slots
+    expected=entry['publisherBrowser']
+    assert expected['schemaVersion']==1 and expected['width']==1440 and expected['height']==900
+    assert [slot for slot, _ in slots]==expected['domIds']
+    # Preserve every definition assertion, including valid empty GPT maps.
+    # Initial requests follow saved delivery policy, not publisher classes.
+    return [(slot, slot not in expected['eager']) for slot in expected['domIds']]
+
+
 def check(entry, errors, initial, final, slots):
     problems = []
     if errors:
@@ -462,11 +485,22 @@ def check(entry, errors, initial, final, slots):
                 problems.append('missing or incorrect Prebid currency feed')
         elif currencies or final['bids']:
             problems.append('GAM-only HTML invoked Prebid demand or currency conversion')
-    if entry.get('publisherCompatibilityCase'):
-        expected=entry['publisherCompatibility']['browser']
+    if entry['version'] == '3.37.0':
+        expected=entry['publisherBrowser']
         disabled=set(expected['domIds'])-set(expected['enabled'])
-        if disabled.intersection(final['defined']) or disabled.intersection(final['requests']):
-            problems.append('A publisher position disabled by its size map was defined or requested')
+        if disabled.intersection(final['requests']):
+            problems.append('A publisher position disabled by its size map was requested')
+        observed=final.get('publisherSlots') or {}
+        if observed.get('width') != expected['width'] or observed.get('height') != expected['height']:
+            problems.append('Publisher map observation used a different viewport')
+        actual=observed.get('slots', [])
+        by_id={slot['id']:slot for slot in actual}
+        if len(by_id) != len(actual) or set(by_id) != set(expected['domIds']):
+            problems.append('Publisher GPT map capture is incomplete or duplicated')
+        for unit in expected['units']:
+            slot=by_id.get(unit['id'])
+            if not slot or slot.get('sizes') != unit['sizes'] or slot.get('gamPath') != unit['gamPath']:
+                problems.append('Publisher GPT path or current-viewport map differs: '+unit['id'])
     if matched_keyword:
         if final['bids']:
             problems.append('matched rule started Prebid demand')
@@ -600,11 +634,12 @@ with sync_playwright() as pw:
             print('HANDOFF', entry['dir'], 'compiled/direct bytes only; native qualification pending')
             continue
         body, slots = containers((directory / 'implementation.html').read_text())
+        slots=publisher_containers(entry, slots)
         if entry.get('publisherCompatibilityCase'):
-            expected=entry['publisherCompatibility']['browser']
-            assert expected['width']==1440 and [slot for slot, _ in slots]==expected['domIds']
+            expected=entry['publisherBrowser']
+            novosti=entry['publisherCompatibility']['browser']
+            assert all(expected[key]==novosti[key] for key in ['width','domIds','enabled','eager'])
             assert len(expected['domIds'])==28 and len(expected['enabled'])==26 and len(expected['eager'])==4
-            slots=[(slot, slot not in expected['eager']) for slot in expected['enabled']]
         if entry.get('managedDisplayCase'):
             body='<style>'+(directory/'min-height.css').read_text()+'</style>'+body
         row = {'dir': entry['dir'], 'identicalToDirect': entry['identical'], 'containers': [slot for slot, _ in slots], 'programs': {}}
@@ -633,6 +668,7 @@ with sync_playwright() as pw:
                 request_start = len(outbound)
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
+                if entry['version'] == '3.37.0': page.evaluate(PUBLISHER_STATE)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
                 if entry.get('managedDisplayCase'): page.evaluate(MANAGED_MOCK)
@@ -665,6 +701,8 @@ with sync_playwright() as pw:
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
             if entry.get('managedDisplayCase'):
                 row['programs'][name]['managedTargeting']=final.get('managedTargeting')
+            if entry['version'] == '3.37.0':
+                row['programs'][name]['publisherSlots']=final.get('publisherSlots')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
         if entry['version'] in ('3.30.3','3.30.4') and entry['demand'] == 'gam' and entry['takeover'] == 'none':

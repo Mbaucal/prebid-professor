@@ -53,6 +53,7 @@ import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../
 import {takeOverForBuild, defaultTakeOver} from '../worker/test-workspace/takeover-settings.mjs';
 import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
+import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -108,6 +109,9 @@ async function record(entry, bundled, direct, skip = new Set()) {
   const differing = names.filter(name => !bundled[name] || !direct[name] || !Buffer.from(bundled[name]).equals(Buffer.from(direct[name])));
   for (const name of ['ads.js', 'ads.min.js']) if (!names.includes(name)) differing.push(`${name} (missing)`);
   const manifest = manifestOf(bundled);
+  if (entry.version === PUBLISHER_COMPAT_VERSION) {
+    entry.publisherBrowser = publisherParityExpectations(JSON.parse(new TextDecoder().decode(direct['config.json'])));
+  }
   if (MANAGED_VERSIONS.includes(entry.version)) {
     const config = JSON.parse(new TextDecoder().decode(bundled['config.json'] ?? direct['config.json']));
     assert.equal(config.managedDisplay?.protocol, 'managed-display-v1', 'Managed parity must execute the package lifecycle contract');

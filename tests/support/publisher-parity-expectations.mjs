@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+
+/** Expectations for the compiled/direct 3.37 parity fixture, from its normalized
+ * public configuration. The HTML example deliberately preserves publisher
+ * classes; a missing lazyAd class does not change a saved BTF/lazy policy.
+ */
+export function publisherParityExpectations(config, {width=1440,height=900}={}) {
+  assert.equal(config.core.generatorProfileId,'ad-runtime-3.37.0');
+  assert.equal(config.options.enablePrebid,false);
+  const rules=config.lazyRules??{},maps=config.core.sizeMapsRaw??{};
+  const units=config.core.explicitUnits.map(unit=>{
+    const type=String(unit.type).toUpperCase(),binding=config.publisherBindings[unit.id];
+    assert(binding,`Missing public publisher binding ${unit.id}`);
+    const rows=unit.sizeMapName?maps[unit.sizeMapName]:null;
+    if(unit.sizeMapName)assert(Array.isArray(rows),`Missing publisher size map ${unit.sizeMapName}`);
+    const row=rows&&[...rows].sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1])
+      .find(row=>width>=row.viewport[0]&&height>=row.viewport[1]);
+    const sizes=structuredClone(rows?row?.sizes??[]:unit.sizes??[]);
+    const layers=[rules.__DEFAULT__,rules[type==='ATF'?'__ATF__':'__BTF__'],rules[unit.id]].filter(Boolean);
+    const lazy=layers.length?Object.assign({},...layers).enabled!==false:type!=='ATF';
+    return {id:unit.id,type,lazy,sizes,gamPath:binding.gamPath,position:binding.position};
+  });
+  const domIds=units.map(unit=>unit.id);
+  assert.equal(new Set(domIds).size,domIds.length);
+  return {schemaVersion:1,width,height,domIds,enabled:units.filter(unit=>unit.sizes.length).map(unit=>unit.id),
+    eager:units.filter(unit=>unit.sizes.length&&!unit.lazy).map(unit=>unit.id),units};
+}

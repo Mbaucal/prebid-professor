@@ -297,7 +297,7 @@ export function readPinnedSiteRuntime(args,bucket){
   // GAM-only profiles have a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
-  if([reactDiv3304,managed334,managed3341].some(runtime=>pin?.runtimeId===runtime.id&&pin?.runtimeVersion===runtime.version)){
+  if([reactDiv3304,managed334,managed3341,publisher337].some(runtime=>pin?.runtimeId===runtime.id&&pin?.runtimeVersion===runtime.version)){
     let descriptor;
     try{descriptor=descriptorForPin(pin);}
     catch{throw new RuntimeSelectionError('runtime_changed','The selected runtime bytes or capabilities changed. Choose an explicit upgrade.',409);}

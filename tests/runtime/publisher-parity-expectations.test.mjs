@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {publisherParityExpectations} from '../support/publisher-parity-expectations.mjs';
+import {novostiFixture,NOVOSTI_UNITS,NOVOSTI_WIDTHS,novostiExpectedSizes} from '../support/novosti-compatibility-fixture.mjs';
+import {previewInput} from '../../worker/runtime-337/snapshot.mjs';
+import {descriptor} from '../../.generated/runtime-337-manifest.mjs';
+
+const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
+
+test('publisher browser expectations retain all definitions, map-disabled Branding, physical IDs and paths',()=>{
+  for(const width of NOVOSTI_WIDTHS){
+    const expected=publisherParityExpectations(normalized(),{width});
+    assert.deepEqual(expected.domIds,NOVOSTI_UNITS.map(unit=>unit.domId));
+    for(const unit of NOVOSTI_UNITS){
+      const observed=expected.units.find(row=>row.id===unit.domId);
+      assert.deepEqual(observed.sizes,novostiExpectedSizes(unit,width));
+      assert.equal(observed.gamPath,unit.gamPath);
+      assert.equal(observed.position,unit.position);
+    }
+    assert.equal(expected.enabled.includes('Branding_Left'),width>=1600);
+    assert.equal(expected.enabled.includes('Branding_Right'),width>=1600);
+  }
+  const expected=publisherParityExpectations(normalized());
+  assert.equal(expected.domIds.length,28);
+  assert.equal(expected.enabled.length,26);
+  assert.deepEqual(expected.eager,['Billboard','Adhesion','P1','InText_1']);
+});
+
+test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{
+  const config={core:{generatorProfileId:'ad-runtime-3.37.0',sizeMapsRaw:{},explicitUnits:[
+    {id:'Billboard',type:'ATF',sizes:[[300,250]]},{id:'P1',type:'BTF',sizes:[[300,250]]}
+  ]},options:{enablePrebid:false},publisherBindings:{Billboard:{gamPath:'/test/Billboard'},P1:{gamPath:'/test/P1'}},lazyRules:{}};
+  assert.deepEqual(publisherParityExpectations(config).eager,['Billboard']);
+  config.lazyRules={__DEFAULT__:{enabled:true},__BTF__:{enabled:false}};
+  assert.deepEqual(publisherParityExpectations(config).eager,['P1']);
+  config.lazyRules.P1={enabled:true};
+  assert.deepEqual(publisherParityExpectations(config).eager,[]);
+  config.lazyRules.Billboard={enabled:false};
+  assert.deepEqual(publisherParityExpectations(config).eager,['Billboard']);
+});
+
+test('publisher parity metadata refuses an old runtime, demand, missing binding or map',()=>{
+  for(const mutate of [config=>config.core.generatorProfileId='ad-runtime-3.30.3',
+    config=>config.options.enablePrebid=true,config=>delete config.publisherBindings.Adhesion,
+    config=>delete config.core.sizeMapsRaw.Sticky]){
+    const config=normalized();mutate(config);
+    assert.throws(()=>publisherParityExpectations(config));
+  }
+});

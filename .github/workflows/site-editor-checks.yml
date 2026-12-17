@@ -43,7 +43,9 @@ jobs:
       - run: node scripts/bootstrap-toolchain.mjs
       - run: node scripts/isolated-toolchain.mjs prepare
       - name: Preserve paths, lexical targeting, responsive ownership and saved settings
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+      - name: Verify publisher parity eligibility and failure controls
+        run: python tests/runtime/publisher-parity-browser.test.py
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
