@@ -21,12 +21,12 @@ function rewrite(source, visit) {
   }
   return result+source.slice(end);
 }
-function changeFunction(source,name,change) {
+function changeFunction(source,name,change,optional=false) {
   let count=0;
   const result=rewrite(source,(node,parent,edit)=>{
     if (node.type==='FunctionDeclaration'&&node.id.name===name) {count++;edit(node,change(source.slice(node.start,node.end)));return false;}
   });
-  if(count!==1)throw Error('Publisher integration expected one '+name+'.');
+  if(count!==1&&!(optional&&count===0))throw Error('Publisher integration expected one '+name+'.');
   return result;
 }
 function once(source,before,after) {
@@ -74,7 +74,7 @@ export function compileRuntime337(input) {
   });
   source=changeFunction(source,'adWireConfiguredLazy',text=>once(text,
     'var started=false,ready=false,wantsRender=false,displayed=false,timer=null,fetchIO=null,renderIO=null;',
-    'var started=false,ready=false,wantsRender=false,displayed=false,timer=null,fetchIO=null,renderIO=null;\n    slot.__AD_PUBLISHER_LAZY_STOP=function(){displayed=true;clearTimeout(timer);if(fetchIO)fetchIO.disconnect();if(renderIO)renderIO.disconnect();};'));
+    'var started=false,ready=false,wantsRender=false,displayed=false,timer=null,fetchIO=null,renderIO=null;\n    slot.__AD_PUBLISHER_LAZY_STOP=function(){displayed=true;clearTimeout(timer);if(fetchIO)fetchIO.disconnect();if(renderIO)renderIO.disconnect();};'),true);
   source=changeFunction(source,'createGamReporting',text=>{
     text=once(text,'function send(original, service, list, options) {','function send(original, service, list, options) {\n    list=(list||[]).filter(_adPublisher.requestable);if(!list.length)return;\n    applyImmediateTargeting();');
     text=once(text,"values.refresh_bucket = s.sent === 0 ? 'initial' : s.sent <= 3 ? 'r1_3' : 'r4_plus';",

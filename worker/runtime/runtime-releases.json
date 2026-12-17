@@ -2,7 +2,7 @@
   {
     "id": "ad-runtime-3.37.0",
     "version": "3.37.0",
-    "codeSha256": "9f98fe38e9b3398b6a1085f48de377af1534d2c4ac59da12666cce483c56f56e",
+    "codeSha256": "7d124d681df72b29dcc44779edbf53491c94b6df34ce8ab25bd9ca2968e84c90",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [

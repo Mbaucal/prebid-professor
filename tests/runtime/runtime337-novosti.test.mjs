@@ -12,6 +12,8 @@ import {runtime3303Source} from '../../scripts/prepare-runtime3303.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 import {describeCandidate,saveDraftRelease,readDraftRelease} from '../../worker/runtime/draft-release-store.mjs';
 import {isolatedStore} from '../support/isolated-draft-store.mjs';
+import {verifyDeliveryZip} from '../../worker/test-workspace/deployment-contract.mjs';
+import {zipSync} from 'fflate';
 import {bidCachePage, decided} from './bid-cache323-page.mjs';
 import {NOVOSTI_STAMP, NOVOSTI_UNITS, NOVOSTI_MAPS, NOVOSTI_WIDTHS, NOVOSTI_REFRESH_BUCKETS,
   novostiFixture, novostiExpectedSizes} from '../support/novosti-compatibility-fixture.mjs';
@@ -208,6 +210,8 @@ test('the full package records truthful hashes without publisher libraries or co
   assert(!result.files['prebid.js']);
   const described=await describeCandidate(novostiFixture().site.id,result);
   assert(described.descriptor.files.some(file=>file.name==='publisher-integration.csv'));
+  const delivered=await verifyDeliveryZip(zipSync(result.files),{siteId:novostiFixture().site.id,packageSha256:described.descriptor.packageSha256});
+  assert.deepEqual(delivered.files['publisher-integration.csv'],result.files['publisher-integration.csv']);
   const missing={...result,files:{...result.files}};delete missing.files['publisher-integration.csv'];
   await assert.rejects(describeCandidate(novostiFixture().site.id,missing),/Publisher integration contract/);
   const old={...result,files:{...result.files}},manifest=JSON.parse(decode(old.files['manifest.json']));
@@ -223,6 +227,18 @@ test('saved publisher packages reopen with exact mapping and program bytes',asyn
   const saved=await saveDraftRelease(fixture.store,{siteId:'test-site',candidate,actor:'synthetic@example.invalid'});
   const reopened=await readDraftRelease(fixture.store,{siteId:'test-site',releaseId:saved.draft.id});
   assert(reopened);for(const[name,bytes]of Object.entries(candidate.files))assert.deepEqual(reopened.files[name],bytes,name);
+});
+
+test('a completely disabled lazy configuration generates and requests normally in both programs',async()=>{
+  const units=oneUnit('Billboard'),snapshot=novostiFixture({units});
+  snapshot.rules=snapshot.rules.map(rule=>{const value=JSON.parse(rule.rule_json);delete value.lazy;return {...rule,rule_json:JSON.stringify(value)};});
+  const config=JSON.parse(snapshot.config.config_json);config.runtimeControls.adPositions={};snapshot.config.config_json=JSON.stringify(config);
+  const result=await buildArtifactCandidate({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:NOVOSTI_STAMP});
+  assert.doesNotMatch(decode(result.files['ads.js']),/function adWireConfiguredLazy\(/);
+  for(const name of ['ads.js','ads.min.js']){
+    const page=pageFixture(decode(result.files[name]),{units}).run();page.consent(decided());await page.clock.tick(3000);
+    assert.equal(page.wire.length,1,name);assert.equal(page.wire[0].path,'/34670701/novosti.rs/Billboard');assert.deepEqual(page.errors,[]);
+  }
 });
 
 for(const name of ['ads.js','ads.min.js']){

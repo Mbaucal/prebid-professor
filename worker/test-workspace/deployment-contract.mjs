@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate';
-import { describeCandidate } from '../runtime/draft-release-store.mjs';
+import { describeCandidate,hasPublisherIntegration } from '../runtime/draft-release-store.mjs';
 import { sha256, parsePrebidHeader } from '../runtime/prebid-artifact-check-v2.mjs';
 import {managedPackageFileNames} from '../managed-display-package.mjs';
 import {expectedIntegrationKitFiles} from '../../shared/integration-kit/build.mjs';
@@ -49,7 +49,7 @@ export async function verifyDeliveryZip(bytes, expected) {
   let total = 0, count = 0;
   // describeCandidate below decides whether the runtime requires deals-plan.json (MBA-333).
   const allowed = new Set(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','manifest.json','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json']);
-  const boundedNames=new Set([...allowed,...expectedIntegrationKitFiles('both')]);
+  const boundedNames=new Set([...allowed,'publisher-integration.csv',...expectedIntegrationKitFiles('both')]);
   const names = new Set();
   // Inspect only the bounded manifest first. A new managed pin can admit its
   // exact kit inventory; historical profiles retain their original flat list.
@@ -61,6 +61,7 @@ export async function verifyDeliveryZip(bytes, expected) {
   }});
   requireThat(metadata['manifest.json'] instanceof Uint8Array,'Delivery manifest is missing.');
   const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(metadata['manifest.json']));
+  if(hasPublisherIntegration(manifest.runtime))allowed.add('publisher-integration.csv');
   const managed=managedPackageFileNames(manifest.runtime,manifest.integrationKitFormat);
   if(managed)requireThat(same([...names].sort(),managed),'Managed package file inventory differs from its exact profile.');
   else requireThat(names.size<=allowed.size&&[...names].every(name=>allowed.has(name)),'Unexpected or duplicate ZIP entry.');
