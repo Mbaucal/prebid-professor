@@ -24,7 +24,7 @@
     "date": "2026-12-17",
     "title": "Existing publisher HTML and GAM integration",
     "sourceManifest": "scripts/prepare-runtime337.mjs",
-    "sourceCommit": "78cd8117dd836f0038702eb601cf39a72426a2d8",
+    "sourceCommit": "8cf7c2f474536810144f3078b6b002ea95f10ae5",
     "changes": [
       "Optional saved DOM IDs, GAM codes/paths, position targeting, lexical adsKeywords and legacy refresh buckets preserve publisher integration.",
       "Visible duplicate containers retain publisher IDs/classes/CSS and receive one unique native GPT child. Responsive switches retire old slots and reject stale callbacks.",
