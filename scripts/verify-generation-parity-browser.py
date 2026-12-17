@@ -450,7 +450,7 @@ def check(entry, errors, initial, final, slots):
     matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
     if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
-    if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4'):
+    if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0'):
         # Both libraries are mocks. The wrapper passes the feed to Prebid,
         # which is responsible for fetching it in a real integration.
         if final.get('outbound'):
@@ -462,6 +462,11 @@ def check(entry, errors, initial, final, slots):
                 problems.append('missing or incorrect Prebid currency feed')
         elif currencies or final['bids']:
             problems.append('GAM-only HTML invoked Prebid demand or currency conversion')
+    if entry.get('publisherCompatibilityCase'):
+        expected=entry['publisherCompatibility']['browser']
+        disabled=set(expected['domIds'])-set(expected['enabled'])
+        if disabled.intersection(final['defined']) or disabled.intersection(final['requests']):
+            problems.append('A publisher position disabled by its size map was defined or requested')
     if matched_keyword:
         if final['bids']:
             problems.append('matched rule started Prebid demand')
@@ -595,6 +600,11 @@ with sync_playwright() as pw:
             print('HANDOFF', entry['dir'], 'compiled/direct bytes only; native qualification pending')
             continue
         body, slots = containers((directory / 'implementation.html').read_text())
+        if entry.get('publisherCompatibilityCase'):
+            expected=entry['publisherCompatibility']['browser']
+            assert expected['width']==1440 and [slot for slot, _ in slots]==expected['domIds']
+            assert len(expected['domIds'])==28 and len(expected['enabled'])==26 and len(expected['eager'])==4
+            slots=[(slot, slot not in expected['eager']) for slot in expected['enabled']]
         if entry.get('managedDisplayCase'):
             body='<style>'+(directory/'min-height.css').read_text()+'</style>'+body
         row = {'dir': entry['dir'], 'identicalToDirect': entry['identical'], 'containers': [slot for slot, _ in slots], 'programs': {}}
@@ -640,7 +650,7 @@ with sync_playwright() as pw:
                     attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
                     advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
-                if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4'):
+                if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0'):
                     currencies = attempt('currency', lambda: page.evaluate(
                         '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
                     final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
@@ -649,7 +659,7 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
-            if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4'):
+            if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0'):
                 row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')

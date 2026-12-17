@@ -86,6 +86,45 @@ def run_viewport(browser, origin, width, out, expect):
         expect(save()).to_be_disabled()
         return state
 
+    def reload_and_wait(expected_value):
+        # A value already displayed before Reload cannot prove that its GET has
+        # completed. Make restoration observable, then hold this fixture's next
+        # GET until the real component's loading guards have been asserted.
+        if container().input_value() == expected_value:
+            container().fill(f'qa-unsaved-before-reload-{width}')
+        expect(save()).to_be_enabled()
+        expect(reload_saved()).to_be_enabled()
+        page.evaluate("""() => {
+          const original = window.fetch;
+          const hold = window.__publisherCompatibilityReloadHold = {started:false, release:null};
+          window.fetch = async function(...args) {
+            const [input, options = {}] = args;
+            const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+            if (path === '/api/publishers/novosti-fixture/publisher-compatibility'
+                && (!options.method || options.method === 'GET')) {
+              window.fetch = original;
+              const gate = new Promise(resolve => { hold.release = resolve; });
+              hold.started = true;
+              await gate;
+            }
+            return original.apply(this, args);
+          };
+        }""")
+        reload_saved().click()
+        page.wait_for_function('window.__publisherCompatibilityReloadHold.started === true')
+        try:
+            expect(container()).to_be_disabled()
+            expect(save()).to_be_disabled()
+            expect(reload_saved()).to_be_disabled()
+            expect(panel.get_by_role('status').filter(has_text='Loading publisher integration settings')).to_be_visible()
+        finally:
+            page.evaluate('window.__publisherCompatibilityReloadHold.release()')
+        expect(container()).to_have_value(expected_value)
+        expect(panel.get_by_role('status').filter(has_text='Loading publisher integration settings')).to_have_count(0)
+        expect(container()).to_be_enabled()
+        expect(reload_saved()).to_be_enabled()
+        expect(save()).to_be_disabled()
+
     try:
         page.goto(origin + '/?empty=1', wait_until='domcontentloaded')
         expect(enable()).to_be_visible()
@@ -129,14 +168,14 @@ def run_viewport(browser, origin, width, out, expect):
         assert state['saved']['units']['Billboard']['gamCode'] == 'Novosti_Billboard_QA'
         assert state['saved']['units']['Billboard']['position'] == f'qa-billboard-{width}'
         assert state['saved']['units']['Sticky']['position'] == 'sticky', 'Unedited mapping changed'
-        reload_saved().click()
-        expect(container()).to_have_value(dom_id)
+        reload_and_wait(dom_id)
         expect(source()).to_have_value('window')
-        expect(save()).to_be_disabled()
         record('save-and-reopen-preserve-options', screen('saved-roundtrip'))
 
         error_value = f'qa-error-{width}'
         container().fill(error_value)
+        expect(container()).to_have_value(error_value)
+        expect(save()).to_be_enabled()
         page.get_by_role('button', name='Fail next save', exact=True).click()
         save().click()
         expect(panel.get_by_role('alert')).to_contain_text('Synthetic save failure')
@@ -152,6 +191,8 @@ def run_viewport(browser, origin, width, out, expect):
 
         conflict_value = f'qa-conflict-{width}'
         container().fill(conflict_value)
+        expect(container()).to_have_value(conflict_value)
+        expect(save()).to_be_enabled()
         page.get_by_role('button', name='Conflict on next save', exact=True).click()
         save().click()
         expect(panel.get_by_role('alert')).to_contain_text('Site settings or ad units changed')
@@ -159,10 +200,8 @@ def run_viewport(browser, origin, width, out, expect):
         assert len(snapshot()['mutations']) == 2
         assert snapshot()['saved']['units']['Billboard']['domId'] == error_value
         record('409-preserves-input-without-writing', screen('save-conflict-409'))
-        reload_saved().click()
-        expect(container()).to_have_value(error_value)
+        reload_and_wait(error_value)
         expect(panel.get_by_role('alert')).to_have_count(0)
-        expect(save()).to_be_disabled()
         recovered_value = f'qa-recovered-{width}'
         container().fill(recovered_value)
         save().click()
@@ -176,7 +215,15 @@ def run_viewport(browser, origin, width, out, expect):
             page.screenshot(path=str(failure_image), full_page=True)
         except Exception:
             pass
-        return {'width': width, 'pass': False, 'cases': cases, 'error': str(error),
+        ui_state = {}
+        try:
+            ui_state = {'containerValue': container().input_value() if container().count() else None,
+                        'saveEnabled': save().is_enabled() if save().count() else None,
+                        'loadingMessages': panel.get_by_role('status').filter(has_text='Loading publisher integration settings').count(),
+                        'fixture': snapshot()}
+        except Exception:
+            pass
+        return {'width': width, 'pass': False, 'cases': cases, 'error': str(error), 'uiState': ui_state,
                 'pageErrors': errors, 'blockedRequests': blocked, 'resourceRequests': network,
                 'screenshot': failure_image.name}
     finally:

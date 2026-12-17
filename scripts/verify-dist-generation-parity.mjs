@@ -17,6 +17,10 @@ import {applyBidderAccountD1Schema} from '../tests/support/bidder-account-schema
  * script the Worker builds from functions (/geo/v1/client.js) must equal the
  * unbundled route's response byte for byte.
  *
+ * The active Novosti publisher-integration case additionally saves its explicit
+ * 3.37 selection and profile, then compares all 28 bindings, eight source maps
+ * and the immutable mapping CSV through Generate and saved-file downloads.
+ *
  * The Worker runs behind scripts/canonical-text-guard.mjs, with every module Vite
  * emitted for it: any Function.prototype.toString call on a non-native function
  * (a function serialized without installed canonical text, in any form) fails
@@ -48,6 +52,7 @@ import {buildArtifactCandidate as buildDefaultCandidate} from '../worker/runtime
 import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../worker/test-workspace/runtime-catalog.mjs';
 import {takeOverForBuild, defaultTakeOver} from '../worker/test-workspace/takeover-settings.mjs';
 import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
+import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -231,7 +236,7 @@ try {
   // Generate (SitePackagesPanel): save a package, then read its files as the dashboard does.
   async function savedPackage(site, entry) {
     try {
-      const before = entry.managedDisplayCase ? await readConfig(site) : null;
+      const before = entry.managedDisplayCase || entry.publisherCompatibilityCase ? await readConfig(site) : null;
       const state = await json(`/api/publishers/${site}/builtin-releases`);
       if (!state.ready) throw Error(`Generate is not ready: ${state.error}`);
       const generated = await json(`/api/publishers/${site}/builtin-releases`, {action: 'generate', notes: 'Generation parity', revision: state.revision,
@@ -310,7 +315,39 @@ try {
         assert.deepEqual(Object.keys(bundled).filter(name => name.startsWith('integration/')).sort(), expectedIntegrationKitFiles(entry.integrationKitFormat));
         assert.deepEqual(await readConfig(site), before, 'Choosing an integration kit must not rewrite publisher settings');
       }
-      await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp, entry.integrationKitFormat), REWRITTEN);
+      const direct = await directSiteRuntime(site, manifestOf(bundled).buildTimestamp, entry.integrationKitFormat);
+      if (entry.publisherCompatibilityCase) {
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/config.json`);
+        assert.equal(response.status, 200, 'Active publisher-integration saved config download');
+        const publicConfig = await response.json(), directConfig = JSON.parse(new TextDecoder().decode(direct['config.json']));
+        const expected = JSON.parse(novostiFixture().config.config_json).runtimeControls.publisherCompatibility;
+        assert.deepEqual(publicConfig.publisherCompatibility, expected, 'Compiled Generate must preserve the active publisher profile');
+        assert.deepEqual(publicConfig.publisherCompatibility, directConfig.publisherCompatibility, 'Active profile differs between direct and compiled generation');
+        assert.equal(Object.keys(publicConfig.publisherBindings).length, 28, 'All saved publisher positions must be compiled');
+        for (const unit of NOVOSTI_UNITS) {
+          assert.deepEqual(publicConfig.publisherBindings[unit.domId], {
+            code: unit.code, domId: unit.domId, gamPath: unit.gamPath, position: unit.position,
+          }, `Saved ${unit.code} must retain its DOM/GAM/position mapping`);
+        }
+        assert.deepEqual(publicConfig.publisherBindings, directConfig.publisherBindings, 'Publisher bindings differ between direct and compiled generation');
+        assert.deepEqual(publicConfig.core.sizeMapsRaw, NOVOSTI_MAPS, 'All eight effective Novosti source maps must survive saved generation');
+        assert.deepEqual(publicConfig.core.sizeMapsRaw, directConfig.core.sizeMapsRaw, 'Publisher size maps differ between direct and compiled generation');
+        assert.equal(publicConfig.options.sticky.bottomAdUnitId, 'Adhesion');
+        assert.equal(publicConfig.options.enablePrebid, false);
+        assert.equal(publicConfig.prebidBuild, null);
+        assert.equal(Object.hasOwn(publicConfig, 'countrySignal'), false);
+        assert.equal(Object.hasOwn(bundled, 'prebid.js'), false);
+        assert(bundled['publisher-integration.csv'], 'The saved mapping CSV must be downloaded from the compiled Worker');
+        assert(Buffer.from(bundled['publisher-integration.csv']).equals(Buffer.from(direct['publisher-integration.csv'])), 'Saved mapping CSV differs from direct generation');
+        assert.deepEqual(await readConfig(site), before, 'Generate must not rewrite the active publisher profile or selected pin');
+        entry.publisherCompatibility = {enabled: true, units: 28, sizeMaps: 8,
+          selectedRuntimeId: before.builtinRuntimeSelection.runtime.runtimeId,
+          selectedRuntimeVersion: before.builtinRuntimeSelection.runtime.runtimeVersion,
+          browser: {width: 1440, domIds: NOVOSTI_UNITS.map(unit=>unit.domId),
+            enabled: NOVOSTI_UNITS.filter(unit=>[...NOVOSTI_MAPS[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId),
+            eager: NOVOSTI_UNITS.filter(unit=>unit.type==='ATF'&&[...NOVOSTI_MAPS[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId)}};
+      }
+      await record(entry, bundled, direct, REWRITTEN);
     } catch (error) { failed(entry, error); }
   }
 
@@ -396,6 +433,40 @@ try {
     guard[configName] = describeCalls(calls);
     if (calls.length) failures.push(`${configName}: Function.prototype.toString ran on ${calls.length} non-native functions in the compiled Worker: ${guard[configName].join('; ')}`);
     console.log(`${calls.length ? 'GUARD    ' : 'guard ok '} ${configName}${calls.length ? ': ' + guard[configName].join('; ') : ''}`);
+  }
+  // The catalog matrix above leaves publisher compatibility dormant. Exercise
+  // the actual Novosti aliases and legacy targeting through the compiled
+  // authenticated settings, saved selection, Generate and download routes.
+  {
+    const site = 'parity-novosti-compat', configName = 'gam-novosti-compat', fixture = novostiFixture();
+    assert.equal((await call('/api/sites', {id: site, name: 'Novosti active publisher parity',
+      domain: fixture.site.domain, gamPath: fixture.site.gam_path})).status, 201);
+    for (const map of fixture.maps) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)')
+      .bind(`${site}-${map.name}`, site, map.name, map.map_json).run();
+    for (const [index, unit] of fixture.units.entries()) await db.prepare("INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,?,?,?,?)")
+      .bind(`${site}-${unit.code}`, site, unit.code, unit.type, unit.media_type, unit.size_map_key, unit.enabled, index).run();
+    for (const rule of fixture.rules) await db.prepare('INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES(?,?,?,?)')
+      .bind(`${site}-${rule.rule_key}`, site, rule.rule_key, rule.rule_json).run();
+    const sourceConfig = JSON.parse(fixture.config.config_json), profile = sourceConfig.runtimeControls.publisherCompatibility;
+    delete sourceConfig.runtimeControls.publisherCompatibility;
+    const originalConfig = await readConfig(site);
+    await writeConfig(site, {...originalConfig, ...sourceConfig,
+      runtimeControls: {...originalConfig.runtimeControls, ...sourceConfig.runtimeControls}});
+    const runtime = (await json(settingsPath(site))).runtimes.find(row => row.version === PUBLISHER_COMPAT_VERSION);
+    assert(runtime, 'The explicit publisher-integration runtime must be offered');
+    await select(site, runtime, false);
+    const compatibilityPath = `/api/publishers/${site}/publisher-compatibility`;
+    const current = await json(compatibilityPath);
+    const response = await mf.dispatchFetch(origin + compatibilityPath, {method: 'PUT', redirect: 'manual',
+      headers: {cookie, origin, 'content-type': 'application/json'},
+      body: JSON.stringify({expectedRevision: current.revision, settings: profile})});
+    assert.equal(response.status, 200, 'The compiled Worker must accept the explicit saved publisher profile');
+    assert.deepEqual((await response.json()).settings, profile);
+    assert.deepEqual((await json(settingsPath(site))).selected, runtime.pin, 'Saving mappings must retain the selected 3.37 pin');
+    await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
+      version: PUBLISHER_COMPAT_VERSION, publisherCompatibilityCase: true});
+    const calls = await guardCalls(mf, origin); guard[configName] = describeCalls(calls);
+    if (calls.length) failures.push(`${configName}: non-canonical function serialization: ${guard[configName].join('; ')}`);
   }
   // Exercise account compilation through the actual bundled save/download path,
   // with TakeOver timing as well as inherited, custom and omitted upstream chains.

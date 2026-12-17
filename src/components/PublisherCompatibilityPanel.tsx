@@ -46,7 +46,7 @@ function CompatibilityScope({publisherId,onChanged}:Props){
     });setDirty(true);setMessage('');
   }
   async function save(){
-    if(!payload||saving||payload.validationIssue&&!resetInvalid)return;
+    if(!payload||loading||saving||payload.validationIssue&&!resetInvalid)return;
     const current=++generation.current;
     setSaving(true);setError('');setMessage('');
     try{
@@ -75,7 +75,7 @@ function CompatibilityScope({publisherId,onChanged}:Props){
         <p>Saved integration settings need review. {payload.validationIssue} Other runtime controls can be saved independently.</p>
         {!resetInvalid?<button type="button" className="button secondary" disabled={saving} onClick={()=>{setForm(defaultPublisherCompatibility());setResetInvalid(true);setDirty(true);setMessage('');}}>Replace integration settings with defaults</button>:null}
       </div>:null}
-      <fieldset disabled={saving||blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
+      <fieldset disabled={loading||saving||blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.enabled} onChange={event=>change('enabled',event.target.checked)}/><span>
           <strong>Enable publisher compatibility</strong><small>Off by default. Apply these options only to packages generated with script 3.37.0.</small>
         </span></label>
@@ -109,8 +109,8 @@ function CompatibilityScope({publisherId,onChanged}:Props){
         </details>
       </fieldset>
       <div className="runtime-controls-actions">
-        <button type="button" className="button secondary" disabled={saving} onClick={()=>{setError('');setMessage('');setAttempt(value=>value+1);}}>Reload saved integration settings</button>
-        <button type="button" className="button primary" disabled={saving||blocked||!dirty} onClick={()=>void save()}>{saving?'Saving…':'Save publisher integration'}</button>
+        <button type="button" className="button secondary" disabled={loading||saving} onClick={()=>{setLoading(true);setError('');setMessage('');setAttempt(value=>value+1);}}>Reload saved integration settings</button>
+        <button type="button" className="button primary" disabled={loading||saving||blocked||!dirty} onClick={()=>void save()}>{saving?'Saving…':'Save publisher integration'}</button>
       </div>
     </>:null}
   </article>;

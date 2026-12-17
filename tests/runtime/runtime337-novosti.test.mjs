@@ -10,6 +10,8 @@ import {buildArtifactCandidate} from '../../worker/runtime-337/artifact-candidat
 import {descriptor as previous} from '../../.generated/runtime-3303-manifest.mjs';
 import {runtime3303Source} from '../../scripts/prepare-runtime3303.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
+import {describeCandidate,saveDraftRelease,readDraftRelease} from '../../worker/runtime/draft-release-store.mjs';
+import {isolatedStore} from '../support/isolated-draft-store.mjs';
 import {bidCachePage, decided} from './bid-cache323-page.mjs';
 import {NOVOSTI_STAMP, NOVOSTI_UNITS, NOVOSTI_MAPS, NOVOSTI_WIDTHS, NOVOSTI_REFRESH_BUCKETS,
   novostiFixture, novostiExpectedSizes} from '../support/novosti-compatibility-fixture.mjs';
@@ -204,6 +206,23 @@ test('the full package records truthful hashes without publisher libraries or co
   for(const[name,entry]of Object.entries(result.manifest.files))assert.equal(createHash('sha256').update(result.files[name]).digest('hex'),entry.sha256,name);
   for(const name of ['ads.js','ads.min.js','implementation.html'])assert.doesNotMatch(decode(result.files[name]),/\/geo\/v1\/country|prebid-professor|cdn\.id5-sync\.com/);
   assert(!result.files['prebid.js']);
+  const described=await describeCandidate(novostiFixture().site.id,result);
+  assert(described.descriptor.files.some(file=>file.name==='publisher-integration.csv'));
+  const missing={...result,files:{...result.files}};delete missing.files['publisher-integration.csv'];
+  await assert.rejects(describeCandidate(novostiFixture().site.id,missing),/Publisher integration contract/);
+  const old={...result,files:{...result.files}},manifest=JSON.parse(decode(old.files['manifest.json']));
+  manifest.runtime.runtimeId='ad-runtime-3.30.3';manifest.runtime.runtimeVersion='3.30.3';
+  old.files['manifest.json']=new TextEncoder().encode(JSON.stringify(manifest));
+  await assert.rejects(describeCandidate(novostiFixture().site.id,old),/Unexpected candidate file set/);
+});
+
+test('saved publisher packages reopen with exact mapping and program bytes',async(t)=>{
+  const snapshot=novostiFixture();snapshot.site.id='test-site';
+  const candidate=await buildArtifactCandidate({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:NOVOSTI_STAMP});
+  const fixture=isolatedStore();t.after(()=>fixture.close());
+  const saved=await saveDraftRelease(fixture.store,{siteId:'test-site',candidate,actor:'synthetic@example.invalid'});
+  const reopened=await readDraftRelease(fixture.store,{siteId:'test-site',releaseId:saved.draft.id});
+  assert(reopened);for(const[name,bytes]of Object.entries(candidate.files))assert.deepEqual(reopened.files[name],bytes,name);
 });
 
 for(const name of ['ads.js','ads.min.js']){
