@@ -1,5 +1,37 @@
 [
   {
+    "id": "ad-runtime-3.37.0",
+    "version": "3.37.0",
+    "codeSha256": "4e97f359b5ed64e40fc850d8902f0df230d13a8012e4958a00906bee867c41e8",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility"
+    ],
+    "date": "2026-12-17",
+    "title": "Existing publisher HTML and GAM integration",
+    "sourceManifest": "scripts/prepare-runtime337.mjs",
+    "sourceCommit": "78cd8117dd836f0038702eb601cf39a72426a2d8",
+    "changes": [
+      "Optional saved DOM IDs, GAM codes/paths, position targeting, lexical adsKeywords and legacy refresh buckets preserve publisher integration.",
+      "Visible duplicate containers retain publisher IDs/classes/CSS and receive one unique native GPT child. Responsive switches retire old slots and reject stale callbacks.",
+      "GAM / AdX only, no Prebid or GEO fetch. Placeholder and Sticky CSS are injected. Existing frozen versions, selections and saved packages remain unchanged."
+    ]
+  },
+  {
     "id": "ad-runtime-3.30.4",
     "version": "3.30.4",
     "codeSha256": "ce2b05a1b5d1719380cc3401793b528bfb1ff2162118cc7e105c26c2aafed3a3",

@@ -8,7 +8,7 @@ export function runtimeLabel(version: unknown) {
 }
 
 export function isHtmlWithoutCountryVersion(version: unknown) {
-  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4';
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4' || version === '3.37.0';
 }
 
 function htmlWithoutCountryVersion(pin: unknown) {
@@ -21,7 +21,13 @@ export function isReactDivRuntime(pin: unknown) {
   return htmlWithoutCountryVersion(pin) === '3.30.4';
 }
 
+function isPublisherCompatibilityRuntime(pin: unknown) {
+  return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.37.0' && pin.runtimeVersion === '3.37.0';
+}
+
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (isPublisherCompatibilityRuntime(pin)) return compact ? ' · Publisher integration' : ' · Publisher integration · GAM only';
   const version = htmlWithoutCountryVersion(pin);
   if (version === '3.30.4') return compact ? ' · React · HTML divs' : ' · React · HTML divs · GAM only · No GEO';
   if ((version === '3.30.2' || version === '3.30.3') && !compact) return ' · HTML · No GEO · Modular';
@@ -30,6 +36,8 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 }
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (isPublisherCompatibilityRuntime(pin)) return (prebid ? 'Switch to GAM / AdX only before generating this version. ' : '')
+    + 'Publisher integration uses existing HTML containers and the saved GAM mapping. Enable compatibility options under Sticky & floors → Publisher integration. Select this preview explicitly and verify the generated package on TEST.';
   const version = htmlWithoutCountryVersion(pin);
   if (!version) return '';
   if (version === '3.30.4') {

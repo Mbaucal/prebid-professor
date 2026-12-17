@@ -17,6 +17,7 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-337/browser-publisher.mjs': ['createPublisherIntegration'],
   'worker/runtime-335/browser-lifecycle.mjs': ['createAdLifecycle'],
   'worker/runtime-next/browser-functions.mjs': ['tesseraOverlayDevice', 'tesseraOverlayAllowed', 'tesseraRecordOverlayView',
     'tesseraStopOverlayAuction', 'tesseraRequestOverlay', 'tesseraConfirmOverlayRender', 'tesseraLazyRule', 'tesseraWireConfiguredLazy'],

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeDynamicFloors } from '../../shared/dynamic-floors/settings.mjs';
 import { normalizeKeywordGate } from '../../shared/keyword-gate/settings.mjs';
+import PublisherCompatibilityPanel from './PublisherCompatibilityPanel';
 
 type Props = {
   publisherId: string;
@@ -732,6 +733,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           {saving ? 'Saving…' : 'Save runtime controls'}
         </button>
       </div>
+      <PublisherCompatibilityPanel publisherId={publisherId} onChanged={onChanged}/>
     </section>
   );
 }

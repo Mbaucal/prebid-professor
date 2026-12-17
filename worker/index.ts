@@ -36,6 +36,7 @@ import {
   type DatabaseEnv,
 } from './publishers';
 import { moveSite, updateSite } from './site-management';
+import {getPublisherCompatibility,updatePublisherCompatibility} from './publisher-compatibility';
 import {
   createSizeMap,
   deleteSizeMap,
@@ -124,6 +125,14 @@ export default {
     }
 
     // Legacy endpoint: these rows are now sites, kept for config routes.
+    const publisherCompatibilityMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/publisher-compatibility$/);
+    if (publisherCompatibilityMatch) {
+      const siteId = decodeURIComponent(publisherCompatibilityMatch[1]);
+      if (request.method === 'GET') return getPublisherCompatibility(env, siteId);
+      if (request.method === 'PUT') return updatePublisherCompatibility(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
     if (pathname === '/api/publishers') {
       if (request.method === 'GET') return listPublishers(env);
       if (request.method === 'POST') return createPublisher(request, env);

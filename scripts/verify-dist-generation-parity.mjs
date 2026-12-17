@@ -69,6 +69,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
+const PUBLISHER_COMPAT_VERSION = '3.37.0';
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -361,7 +362,7 @@ try {
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
       if (GAM_MANAGED_VERSIONS.includes(runtime.version)) continue;
       // Exercise ordinary div generation on GAM and assert unsupported modes below.
-      if (runtime.version === REACT_DIV_VERSION && (demand !== 'gam' || frequency !== null)) continue;
+      if ([REACT_DIV_VERSION, PUBLISHER_COMPAT_VERSION].includes(runtime.version) && (demand !== 'gam' || frequency !== null)) continue;
       const entry = {config: configName, demand, takeover, path: 'saved-package', version: runtime.version};
       try {
         try { await select(site, runtime, demand === 'prebid'); }
