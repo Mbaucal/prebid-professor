@@ -104,7 +104,7 @@ export async function prepareNovosti3374({output,packageDirectory=null,controlDi
     frozen3373:{records:retained.length,recordsSha256:hash(JSON.stringify(retained)),files:frozen.files},
     originalTemplates:'tests/support/novosti-original-templates3372',
     diagnosticBridge:'Test-only read-through alias maps the previous native geometry helpers to the new generic inspector; generated programs are not edited.',
-    priorCoverage:'Reuses original template, branding, ordinary-size, lifecycle, Sticky, reference, transition and alias checks. Site-specific old CSS marker and identity-gate assertions are replaced by generic recovery checks and the separate universal QA suite.'};
+    priorCoverage:'Reuses original template, branding, ordinary-size, lifecycle, Sticky, reference and alias checks. A new transition harness retains the original CMP, stale-event, insertion and no-fill checks, and replaces destroy-while-hidden with initialized-slot retention, no hidden send/refresh and retirement on active-copy change. Site-specific old CSS marker and identity-gate assertions are replaced by generic recovery checks and the separate universal QA suite.'};
   await writeFile(join(output,'inputs.json'),JSON.stringify(inputs,null,2)+'\n');
   return inputs;
 }

@@ -22,8 +22,8 @@ jobs:
   publisher-compatibility:
     name: Publisher integration 3.37 / universal container readiness
     runs-on: ubuntu-24.04
-    # Retain every prior matrix and add three browser engines for universal recovery.
-    timeout-minutes: 75
+    # Retain every prior matrix; three engines and the saved-package suite need a larger budget.
+    timeout-minutes: 105
     env:
       WRANGLER_SEND_METRICS: 'false'
       TESSERA_TEST_TOOLCHAIN: isolated

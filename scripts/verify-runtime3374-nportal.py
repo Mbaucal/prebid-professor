@@ -14,6 +14,42 @@ SCRIPTS=[('test_width.py',32),('verify_nportal.py',38),('verify_nportal_flex.py'
 def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def files(directory):return {p.name:digest(p)for p in directory.iterdir()if p.is_file()}
 
+class RoutedFixturePage:
+    """Bootstrap static routed HTML, then restore offline before any program runs."""
+    def __init__(self,page,context):self.page=page;self.context=context;self.ready=False
+    def __getattr__(self,name):return getattr(self.page,name)
+    def goto(self,url,*args,**kwargs):
+        assert url=='https://offline.invalid/?adTest=nportal-check','Only the in-memory fixture may bootstrap'
+        assert self.context.has_catch_all_route,'Install the deny-all fixture route before navigation'
+        completed=False
+        self.context.raw.set_offline(False)
+        try:
+            response=self.page.goto(url,*args,**kwargs);completed=True
+        finally:
+            self.context.raw.set_offline(True)
+            self.ready=completed
+            self.context.result.setdefault('fixtureBootstrap',[]).append({'url':url,'catchAllRouteInstalled':True,
+                'completed':completed,'offlineRestoredBeforeProgram':True})
+        return response
+    def add_script_tag(self,*args,**kwargs):
+        assert self.ready,'The runtime must execute only after routed bootstrap restores offline'
+        return self.page.add_script_tag(*args,**kwargs)
+
+class RoutedFixtureContext:
+    """Firefox/WebKit reject offline goto before the fulfilled route can load.
+
+    Only fixture navigation temporarily enables browser networking. The existing
+    catch-all route fulfills its one static document and aborts every other URL;
+    offline is restored before the stub or either unmodified ad program executes.
+    """
+    def __init__(self,context,result):self.raw=context;self.result=result;self.has_catch_all_route=False
+    def __getattr__(self,name):return getattr(self.raw,name)
+    def route(self,url,*args,**kwargs):
+        result=self.raw.route(url,*args,**kwargs)
+        if url=='**/*':self.has_catch_all_route=True
+        return result
+    def new_page(self):return RoutedFixturePage(self.raw.new_page(),self)
+
 def launch(pw,engine):
     options={'headless':True};path=os.getenv(engine.upper()+'_PATH')
     if path:options['executable_path']=path
@@ -29,7 +65,7 @@ def supplemental(directory,report_path,engine='chromium'):
         for name in ['ads.js','ads.min.js']:
             for width in [390,768,1363]:
                 row={'engine':engine,'version':b.version,'file':name,'width':width,'networkAttempts':0,'passed':False}
-                ctx=b.new_context(offline=True,service_workers='block',viewport={'width':width,'height':950})
+                ctx=RoutedFixtureContext(b.new_context(offline=True,service_workers='block',viewport={'width':width,'height':950}),row)
                 try:
                     page=v.initial(ctx,(directory/name).read_text(),'pixel',('P1',),row)
                     page.evaluate("document.body.insertAdjacentHTML('afterbegin','<div class=bnr><div class=bnr-wrapper data-copy=active><div id=In_Text_2 class=\"wrapperAd lazyAd\"></div></div></div>')")
@@ -61,7 +97,7 @@ def additional_engines(directory,report_path,engines):
                 source=(directory/name).read_text()
                 for mode,width in cases:
                     row={'engine':engine,'version':b.version,'file':name,'case':mode,'width':width,'networkAttempts':0,'passed':False}
-                    ctx=b.new_context(offline=True,service_workers='block',viewport={'width':width,'height':950})
+                    ctx=RoutedFixtureContext(b.new_context(offline=True,service_workers='block',viewport={'width':width,'height':950}),row)
                     try:
                         if mode=='inventory':v.inventory(ctx,source,row)
                         elif mode=='threshold':v.threshold(ctx,source,row)

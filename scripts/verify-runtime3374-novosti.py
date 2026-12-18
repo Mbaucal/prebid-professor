@@ -1,8 +1,9 @@
 """Qualify unchanged 3374 bytes on captured original Novosti geometry.
 
 The previous native geometry/reference functions and captured templates remain
-unchanged. A test-only read-through diagnostic alias lets those functions read
-the generic inspector. It does not edit the tested generated programs.
+unchanged. A new responsive transition check validates retained hidden slots.
+A test-only read-through diagnostic alias lets the older functions read the
+generic inspector. It does not edit the tested generated programs.
 """
 import argparse,hashlib,importlib.util,json,os,sys
 from pathlib import Path
@@ -13,6 +14,8 @@ ROOT=Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode=True
 spec=importlib.util.spec_from_file_location('novosti3373',ROOT/'scripts/verify-runtime3373-branding.py')
 previous=importlib.util.module_from_spec(spec);spec.loader.exec_module(previous)
+transition_spec=importlib.util.spec_from_file_location('transitions3374',ROOT/'tests/support/novosti-layout-transitions3374.py')
+transitions3374=importlib.util.module_from_spec(transition_spec);transition_spec.loader.exec_module(transitions3374)
 qa=previous.qa
 BRIDGE=r'''(()=>{
   let prior;
@@ -30,18 +33,19 @@ def recovery_case(browser,source,program):
     ctx,page,attempts,errors=qa.native_context(browser,source=None)
     row={'file':program,'case':'generic-zero-width-recovery-and-publisher-style-ownership','passed':False}
     try:
-        check(page.evaluate("document.getElementById('Billboard').getBoundingClientRect().width===0"),'Original empty flex control did not start at zero width')
+        check(page.evaluate("()=>{window.__recoveryTarget=document.querySelector('.bnr[data-copy=shown] [id=Billboard]');return __recoveryTarget&&__recoveryTarget.getBoundingClientRect().width===0;}"),'Original shown empty flex control did not start at zero width')
         page.add_script_tag(content=source);advance(page,800)
         check(page.evaluate("!!window.__AD_LAYOUT_READINESS&&typeof window.__AD_LAYOUT_READINESS.inspect==='function'"),'New target is missing its generic readiness inspector')
         check(not qa.request_rows(page),'Zero-width recovery bypassed pending CMP')
-        check(page.evaluate("getComputedStyle(document.getElementById('Billboard')).minWidth==='1px'"),'Generic recovery did not reserve one pixel before dispatch')
+        check(page.evaluate("getComputedStyle(__recoveryTarget).minWidth==='1px'"),'Generic recovery did not reserve one pixel on the shown copy before dispatch')
+        check(page.evaluate("()=>{const hidden=document.querySelector('[data-copy=trap] [id=Billboard]');return getComputedStyle(hidden).minWidth==='0px'&&hidden.getBoundingClientRect().width===0;}"),'Recovery changed the hidden duplicate trap')
         page.evaluate('data=>__emitCmp(data)',qa.DECIDED);advance(page,1800)
         check(len(qa.request_rows(page,'Billboard'))==1,'Recovered empty flex container did not initialize exactly once')
         page.add_script_tag(content=source);advance(page,900)
         check(len(qa.request_rows(page,'Billboard'))==1,'Repeated script duplicated the initial request')
-        page.evaluate("()=>{document.getElementById('Billboard').style.setProperty('min-width','3px','important');dispatchEvent(new Event('resize'));}")
+        page.evaluate("()=>{__recoveryTarget.style.setProperty('min-width','3px','important');dispatchEvent(new Event('resize'));}")
         advance(page,900)
-        check(page.evaluate("()=>{const s=document.getElementById('Billboard').style;return s.getPropertyValue('min-width')==='3px'&&s.getPropertyPriority('min-width')==='important';}"),'Recovery overwrote a later publisher style')
+        check(page.evaluate("()=>{const s=__recoveryTarget.style;return s.getPropertyValue('min-width')==='3px'&&s.getPropertyPriority('min-width')==='important';}"),'Recovery overwrote a later publisher style')
         check(len(qa.request_rows(page,'Billboard'))==1,'Resize/style edit created an extra auction')
         previous.clean(page,attempts,errors)
         row.update(passed=True,requests=len(qa.request_rows(page,'Billboard')))
@@ -61,7 +65,7 @@ def reservation_case(browser,current,baseline):
     row={'case':'reserved-heights-preserved','passed':False,'comparisons':0,'viewports':[]}
     try:
         page.set_content('<!doctype html><div>'+''.join('<div class="wrapperAd"id="'+id+'"></div>'for id in ids)+'</div>')
-        style=page.add_style_tag(content='');old_css=(baseline/'min-height.css').read_text();new_css=(current/'min-height.css').read_text()
+        style=page.add_style_tag(content='/* reservation comparison */');old_css=(baseline/'min-height.css').read_text();new_css=(current/'min-height.css').read_text()
         read="ids=>Object.fromEntries(ids.map(id=>[id,getComputedStyle(document.getElementById(id)).minHeight]))"
         for width in sorted(set(previous.WIDTHS)|{469}):
             page.set_viewport_size({'width':width,'height':950})
@@ -81,6 +85,7 @@ def main():
     parser.add_argument('--inputs',type=Path,required=True);parser.add_argument('--json',type=Path,required=True)
     parser.add_argument('--original-templates',type=Path,default=ROOT/'tests/support/novosti-original-templates3372')
     parser.add_argument('--skip-ordinary',action='store_true');parser.add_argument('--skip-original',action='store_true')
+    parser.add_argument('--focused-readiness',action='store_true',help='Run only responsive retention, recovered-copy ownership and reservation comparisons')
     args=parser.parse_args();inputs=json.loads(args.inputs.read_text());templates=previous.Templates(args.original_templates)
     names=list(inputs['files']);before=file_identity(args.directory,names);check(before==inputs['files'],'Package bytes differ from prepared inputs')
     old_manifest=json.loads((args.control_dir/'manifest.json').read_text())
@@ -91,8 +96,9 @@ def main():
     groups=['baseline3373','branding','ordinary','reference','transitions','original','lifecycle','sticky','aliases','recovery','reservedHeights']
     report={'schemaVersion':1,'scope':__doc__,'origin':inputs['packageOrigin'],'runtime':inputs['runtime'],'files':before,
         'diagnosticBridge':inputs['diagnosticBridge'],'priorCoverage':inputs['priorCoverage'],
+        'transitionContract':'New3374 check: retain the initialized slot while all copies are hidden; forbid hidden sends/refresh; retire it on the next active-copy change. The original frozen transition file is unchanged.',
         'referencePackageOrigin':inputs['referencePackageOrigin'],'referenceFiles':reference_before,
-        'frozen3373':inputs['frozen3373'],'originalZipSha256':zip_before,'passed':False,**{name:[]for name in groups}}
+        'frozen3373':inputs['frozen3373'],'originalZipSha256':zip_before,'focusedReadiness':args.focused_readiness,'passed':False,**{name:[]for name in groups}}
     try:
         with sync_playwright()as playwright:
             browser=playwright.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu'])
@@ -100,23 +106,24 @@ def main():
             report['reservedHeights'].append(reservation_case(browser,args.directory,args.control_dir))
             for program in ['ads.js','ads.min.js']:
                 source=(args.directory/program).read_text();old=(args.control_dir/program).read_text();reference_source=(reference_directory/program).read_text()
-                # The previous approved3373 is a positive geometry baseline.
-                baseline=previous.branding_matrix(browser,old,program,templates)
-                report['baseline3373']+=baseline
-                report['branding']+=previous.branding_matrix(browser,source,program,templates,baseline=baseline)
-                report['sticky']+=previous.sticky_cases(browser,source,program,templates)
-                report['lifecycle']+=previous.lifecycle_cases(browser,source,program,templates)
-                report['lifecycle']+=previous.life.run(browser,source,program,SimpleNamespace(qa=qa,check=check,advance=advance,nested_stub=previous.nested_stub,replace_once=previous.replace_once,clean=previous.clean))
-                report['aliases'].append(previous.alias_case(browser,(Path(inputs['aliasCollision'])/program).read_text(),program))
-                if not args.skip_ordinary:report['ordinary']+=previous.ordinary_matrix(browser,source,program,templates)
-                for width in qa.WIDTHS:
-                    row=qa.reference.test_case(browser,reference_source,width)
-                    report['reference'].append({'file':program,'profile':'separate-saved-centered-reference','scriptSha256':sha(reference_source.encode()),**row})
-                report['transitions'].append({'file':program,'profile':'separate-saved-centered-reference','scriptSha256':sha(reference_source.encode()),**qa.transitions.run(browser,reference_source)})
+                if not args.focused_readiness:
+                    # The previous approved3373 is a positive geometry baseline.
+                    baseline=previous.branding_matrix(browser,old,program,templates)
+                    report['baseline3373']+=baseline
+                    report['branding']+=previous.branding_matrix(browser,source,program,templates,baseline=baseline)
+                    report['sticky']+=previous.sticky_cases(browser,source,program,templates)
+                    report['lifecycle']+=previous.lifecycle_cases(browser,source,program,templates)
+                    report['lifecycle']+=previous.life.run(browser,source,program,SimpleNamespace(qa=qa,check=check,advance=advance,nested_stub=previous.nested_stub,replace_once=previous.replace_once,clean=previous.clean))
+                    report['aliases'].append(previous.alias_case(browser,(Path(inputs['aliasCollision'])/program).read_text(),program))
+                    if not args.skip_ordinary:report['ordinary']+=previous.ordinary_matrix(browser,source,program,templates)
+                    for width in qa.WIDTHS:
+                        row=qa.reference.test_case(browser,reference_source,width)
+                        report['reference'].append({'file':program,'profile':'separate-saved-centered-reference','scriptSha256':sha(reference_source.encode()),**row})
+                report['transitions'].append({'file':program,'profile':'separate-saved-centered-reference','scriptSha256':sha(reference_source.encode()),**transitions3374.run(browser,reference_source)})
                 original_stub=qa.native_context.__globals__['mapped_stub']
                 qa.native_context.__globals__['mapped_stub']=lambda:previous.nested_stub(nested=False)
                 try:
-                    if not args.skip_original:report['original']+=qa.original_cases(browser,source,program,args.original_templates)
+                    if not args.focused_readiness and not args.skip_original:report['original']+=qa.original_cases(browser,source,program,args.original_templates)
                     report['recovery'].append(recovery_case(browser,source,program))
                 finally:qa.native_context.__globals__['mapped_stub']=original_stub
             browser.close()
