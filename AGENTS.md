@@ -17,6 +17,7 @@ Use the current Linear [START HERE](https://linear.app/mbaucal/document/tessera-
 
 ## Runtime and data
 
+- New runtime behavior must not be restricted by publisher identity, domain, GAM network, root path or hardcoded placement names. General fixes apply to every publisher supported by the selected profile. Express layout-specific behavior as optional, reusable configuration available to any publisher. Preserve immutable historical versions rather than rewriting their old exceptions.
 - Existing frozen runtime sources, release entries, saved ZIP bytes, hashes and configuration snapshots are immutable. New behavior uses a new explicitly selected version. Never rewrite old signatures, remove lockfile inputs or auto-switch sites to make a build pass.
 - Preserve CMP authority and Prebid enforcement. Unknown consent scope is not false; a timeout is not permission. Verify actual generated output and late/error paths.
 - Use synthetic demand and local/isolated resources for automated checks. Do not generate live paid ad traffic, modify publisher configuration or send notifications as incidental test effects.

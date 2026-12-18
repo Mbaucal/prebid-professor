@@ -10,6 +10,9 @@ import {previewInput as emptyWidthInput} from '../../worker/runtime-3372/snapsho
 import {descriptor as emptyWidthDescriptor} from '../../.generated/runtime-3372-manifest.mjs';
 import {previewInput as brandingInput} from '../../worker/runtime-3373/snapshot.mjs';
 import {descriptor as brandingDescriptor} from '../../.generated/runtime-3373-manifest.mjs';
+import {previewInput as containerInput} from '../../worker/runtime-3374/snapshot.mjs';
+import {descriptor as containerDescriptor} from '../../.generated/runtime-3374-manifest.mjs';
+import {novostiReferenceLayoutSnapshot} from '../support/novosti-layout3374.mjs';
 
 const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
 
@@ -38,7 +41,8 @@ test('corrected publisher parity keeps the same 28 physical IDs, current-viewpor
     assert.deepEqual(publisherParityExpectations(config,{width,runtimeVersion:'3.37.1'}),
       publisherParityExpectations(normalized(),{width}));
     assert.throws(()=>publisherParityExpectations(config),/generatorProfileId|ad-runtime-3\.37/,'an old profile expectation cannot silently qualify a new profile');
-    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.4'}),/Unknown publisher parity runtime/);
+    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.4'}),/generatorProfileId|ad-runtime-3\.37\.4/,'an older input cannot qualify as the new registered profile');
+    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.5'}),/Unknown publisher parity runtime/);
   }
 });
 
@@ -78,6 +82,17 @@ test('branding profile preserves scoped parity definitions and maps without chan
   assert.deepEqual(expected,publisherParityExpectations(emptyWidthInput(snapshot,emptyWidthDescriptor,'20261217_170000'),{runtimeVersion:'3.37.2'}));
 });
 
+test('generic publisher reference keeps all eight corrected saved maps instead of the historical fixture maps',()=>{
+  const snapshot=novostiReferenceLayoutSnapshot(),expectedMaps=Object.fromEntries(snapshot.maps.map(map=>[map.name,JSON.parse(map.map_json)]));
+  assert.equal(Object.keys(expectedMaps).length,8);
+  assert.notDeepEqual(expectedMaps,normalized().core.sizeMapsRaw,'the new reference uses the corrected saved inventory');
+  assert.deepEqual(expectedMaps.Billboard.map(row=>row.viewport[0]),[0,469,1024,1060]);
+  for(const name of ['P','P5_P6','InText'])assert.deepEqual(expectedMaps[name].map(row=>row.viewport[0]),[0,336,469,1024]);
+  const config=containerInput(snapshot,containerDescriptor,'20261217_170000');
+  assert.deepEqual(config.core.sizeMapsRaw,expectedMaps);
+  assert.equal(publisherParityExpectations(config,{runtimeVersion:'3.37.4'}).domIds.length,28);
+});
+
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{
   const config={core:{generatorProfileId:'ad-runtime-3.37.0',sizeMapsRaw:{},explicitUnits:[
     {id:'Billboard',type:'ATF',sizes:[[300,250]]},{id:'P1',type:'BTF',sizes:[[300,250]]}
@@ -98,4 +113,13 @@ test('publisher parity metadata refuses an old runtime, demand, missing binding 
     const config=normalized();mutate(config);
     assert.throws(()=>publisherParityExpectations(config));
   }
+});
+
+test('universal parity derives inactive definitions from saved sizes without publisher identities',()=>{
+  const config={core:{generatorProfileId:'ad-runtime-3.37.4',sizeMapsRaw:{NoSizes:[{viewport:[0,0],sizes:[]}]},explicitUnits:[
+    {id:'AnyVisible',type:'ATF',sizes:[[300,250]]},{id:'AnyInactive',type:'BTF',sizeMapName:'NoSizes'}]},options:{enablePrebid:false},
+    publisherBindings:{AnyVisible:{gamPath:'/any/visible'},AnyInactive:{gamPath:'/any/inactive'}}};
+  const expected=publisherParityExpectations(config,{runtimeVersion:'3.37.4'});
+  assert.deepEqual(expected.containerLayout,{inactiveDomIds:['AnyInactive'],definedDomIds:['AnyVisible']});
+  assert.equal(Object.hasOwn(expected,'novostiLayout'),false);assert.deepEqual(expected.eager,['AnyVisible']);
 });

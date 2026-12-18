@@ -1,0 +1,9 @@
+export type AvailableSpacePolicy={enabled:boolean;anchor:'center'|'carrier-left';carrierSelector:string;intrinsicCapSelector:string};
+export type ContentAlignmentPolicy={enabled:boolean;side:'left'|'right';containerSelector:string;referenceOuterWidth:number;minViewportWidth:number;gapPx:number};
+export type LayoutPolicy={availableSpace:AvailableSpacePolicy;contentAlignment:ContentAlignmentPolicy};
+export type ContainerLayoutSettings={containerRecovery:{enabled:boolean};layoutPolicies:Record<string,LayoutPolicy>};
+export function defaultLayoutPolicy():LayoutPolicy;
+export function defaultContainerLayoutSettings():ContainerLayoutSettings;
+export function normalizeContainerLayoutSettings(runtimeControls:unknown,units?:Array<string|{code:string}>):ContainerLayoutSettings;
+export function hasContainerLayoutSettings(config:unknown):boolean;
+export function readSavedContainerLayoutSettings(config:unknown,units?:Array<string|{code:string}>):{settings:ContainerLayoutSettings;validationIssue:string|null};

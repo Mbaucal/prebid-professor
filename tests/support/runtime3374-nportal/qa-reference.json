@@ -1,0 +1,76 @@
+{
+  "label": "QA-01, offline Nportal flex correction, not a Tessera native release",
+  "siteId": "nportal-novosti-rs",
+  "referenceRelease": "builtin-release-7cd23faa2b46d31f8016ba91ff8496d344746b72709767fd96198e0487334747",
+  "version": "20261218_123231",
+  "runtime": "3.37.3",
+  "adUnits": 12,
+  "maps": 5,
+  "globalRefresh": {
+    "enabled": true,
+    "minSeconds": 30,
+    "minViewPct": 70,
+    "requirePreviousViewable": false,
+    "checkEveryMs": 1000,
+    "exitViewPct": 69,
+    "accumulateViewTime": false,
+    "minGapSeconds": 30,
+    "maxRefreshes": 20,
+    "schedule": {
+      "mode": "fixed",
+      "fixedSeconds": 30,
+      "firstSeconds": 30,
+      "nextSeconds": 30,
+      "growthPercent": 20,
+      "maxSeconds": 120,
+      "sequenceSeconds": [
+        20,
+        30
+      ],
+      "repeatLast": true
+    }
+  },
+  "inText2": {
+    "refresh": {
+      "enabled": false,
+      "minSeconds": 30,
+      "minViewPct": 70,
+      "requirePreviousViewable": false,
+      "checkEveryMs": 1000,
+      "exitViewPct": 69,
+      "accumulateViewTime": false,
+      "minGapSeconds": 30,
+      "maxRefreshes": 20,
+      "schedule": {
+        "mode": "fixed",
+        "fixedSeconds": 30,
+        "firstSeconds": 30,
+        "nextSeconds": 30,
+        "growthPercent": 20,
+        "maxSeconds": 120,
+        "sequenceSeconds": [
+          20,
+          30
+        ],
+        "repeatLast": true
+      }
+    }
+  },
+  "lazy": {
+    "__BTF__": {
+      "enabled": true,
+      "fetchMarginPx": 350,
+      "renderMarginPx": 350
+    }
+  },
+  "sticky": {
+    "bottomAdUnitId": "Adhesion",
+    "topAdUnitId": "",
+    "refreshSeconds": 30
+  },
+  "sourceZipSha256": "098c13b19a1a6c799219efd07bc9879f542e2f6d933eea881a1cbbc1249a9c26",
+  "modifiedFileHashes": {
+    "ads.js": "27696a9129eea13bfdc40fc0d6ea9a9b4d721575666978714032858a8ca15e2f",
+    "ads.min.js": "66c129ef6ce3d30e50f66da272f365237e6b7caa32b24608139d285c8f6b14de"
+  }
+}

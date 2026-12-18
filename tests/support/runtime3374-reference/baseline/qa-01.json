@@ -1,0 +1,634 @@
+{
+  "scope": "Local model only. Synthetic GPT/CMP. Positive cases use one ATF banner, visible-only mode.",
+  "dom": "P1",
+  "gamPath": "/34670701/nportal.rs/P1",
+  "results": [
+    {
+      "file": "ads.js",
+      "test": "ordinary-block",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "original-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "different-class-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "no-class-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "hidden-then-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "prefer-natural-copy",
+      "expected": [
+        [
+          "natural"
+        ],
+        [
+          "natural"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "natural"
+      ],
+      "beforeResize": [
+        "natural"
+      ],
+      "after": [
+        "natural"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "hidden-ancestor",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "opacity-zero",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "hidden-attribute",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "blocked-width",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "blocked-max-width",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "media-query-zero",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "collapsed-parent",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.js",
+      "test": "reveal-parent",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "parent-resize-only",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.js",
+      "test": "late-element",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "ordinary-block",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "original-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "different-class-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "no-class-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "hidden-then-flex",
+      "expected": [
+        [
+          "active"
+        ],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "prefer-natural-copy",
+      "expected": [
+        [
+          "natural"
+        ],
+        [
+          "natural"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [
+        "natural"
+      ],
+      "beforeResize": [
+        "natural"
+      ],
+      "after": [
+        "natural"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "hidden-ancestor",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "opacity-zero",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "hidden-attribute",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": true,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "blocked-width",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "blocked-max-width",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "media-query-zero",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "collapsed-parent",
+      "expected": [
+        [],
+        []
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [
+        "active"
+      ],
+      "beforeResize": [
+        "active"
+      ],
+      "after": [
+        "active"
+      ],
+      "paths": [
+        "/34670701/nportal.rs/P1"
+      ]
+    },
+    {
+      "file": "ads.min.js",
+      "test": "reveal-parent",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "parent-resize-only",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    },
+    {
+      "file": "ads.min.js",
+      "test": "late-element",
+      "expected": [
+        [],
+        [
+          "active"
+        ]
+      ],
+      "networkAttempts": 0,
+      "passed": false,
+      "before": [],
+      "beforeResize": [],
+      "after": [],
+      "paths": []
+    }
+  ],
+  "hashes": {
+    "ads.js": "27696a9129eea13bfdc40fc0d6ea9a9b4d721575666978714032858a8ca15e2f",
+    "ads.min.js": "66c129ef6ce3d30e50f66da272f365237e6b7caa32b24608139d285c8f6b14de"
+  },
+  "chromium": "138.0.7204.0",
+  "passed": 12,
+  "total": 32
+}

@@ -125,6 +125,13 @@ export function inspectSlotHeights(options) {
       warnings.push('Choose top in the DevTools Console context menu and rerun. No slot was inspected.');
       return report;
     }
+    var readiness = read(function () {
+      var runtime = window.__AD_CONTAINER_READINESS;
+      return runtime && typeof runtime.inspect === 'function' ? runtime.inspect() : null;
+    }, null);
+    var containerCandidates = readiness && Array.isArray(readiness.candidates) ? readiness.candidates : [];
+    report.containerReadiness = readiness ? { version: text(readiness.version) || null,
+      evidence: 'cached-runtime-detection', enabled: typeof readiness.enabled === 'boolean' ? readiness.enabled : null } : null;
     var gptSlots = [];
     var gt = read(function () { return window.googletag; }, null);
     if (gt && typeof gt.pubads === 'function') {
@@ -164,6 +171,15 @@ export function inspectSlotHeights(options) {
       var ownedGpt = gptSlots.filter(function (slot) { return read(function () { return slot.getSlotElementId(); }, null) === id; });
       var slotReport = { id: id, present: matches.length > 0, domMatchCount: matches.length,
         duplicateId: matches.length > 1, elements: [], gpt: [], renderedCreative: recordedCreative(id), notes: [] };
+      slotReport.containerDetection = containerCandidates.filter(function (candidate) {
+        return candidate && (candidate.domId === id || candidate.code === id);
+      }).slice(0, limits.instancesPerId).map(function (candidate) {
+        return { domId: text(candidate.domId) || null, code: text(candidate.code) || null,
+          index: number(candidate.index), state: text(candidate.state) || null, reason: text(candidate.reason) || null,
+          ownedMinWidth: typeof candidate.ownedMinWidth === 'boolean' ? candidate.ownedMinWidth : null,
+          width: number(candidate.width), current: typeof candidate.current === 'boolean' ? candidate.current : null };
+      });
+      if (slotReport.containerDetection.length) slotReport.notes.push('Container detection is cached runtime evidence; DOM measurements in this report are current. Logical GAM codes and physical DOM IDs may differ.');
       if (matches.length > 1) slotReport.notes.push('Duplicate DOM ID: saved GPT render evidence belongs to the slot ID and cannot identify which duplicate element was used.');
       ownedGpt.forEach(function (slot) {
         var sizes = read(function () { return slot.getSizes(report.page.viewport.width, report.page.viewport.height); }, null);
@@ -206,7 +222,9 @@ export function inspectSlotHeights(options) {
     var rows = [];
     report.slots.forEach(function (slot) {
       if (!slot.elements.length) rows.push({ slot: slot.id, instance: null, present: false,
-        computedMinHeight: null, inlineMinHeight: null, slotHeight: null, iframeHeights: null, recordedCreative: null });
+        computedMinHeight: null, inlineMinHeight: null, slotHeight: null, iframeHeights: null, recordedCreative: null,
+        containerState: slot.containerDetection.map(function (candidate) { return candidate.state; }).join(', ') || null,
+        containerReason: slot.containerDetection.map(function (candidate) { return candidate.reason; }).join(', ') || null });
       slot.elements.forEach(function (element) {
         rows.push({ slot: slot.id, instance: element.instance + '/' + slot.domMatchCount, present: true,
           computedMinHeight: element.computed && element.computed.minHeight.raw,
@@ -216,7 +234,9 @@ export function inspectSlotHeights(options) {
           recordedCreative: Array.isArray(slot.renderedCreative.size) ? slot.renderedCreative.size.join('x') : null,
           hasLayout: element.layout.hasClientRects, hiddenByAncestor: element.layout.hiddenByAncestor,
           display: element.computed && element.computed.display, visibility: element.computed && element.computed.visibility,
-          duplicateId: slot.duplicateId });
+          duplicateId: slot.duplicateId,
+          containerState: slot.containerDetection.map(function (candidate) { return candidate.state; }).join(', ') || null,
+          containerReason: slot.containerDetection.map(function (candidate) { return candidate.reason; }).join(', ') || null });
       });
     });
     console.group('[PP Debug] Slot height and CSS reservation');

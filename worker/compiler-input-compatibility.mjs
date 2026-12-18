@@ -9,6 +9,7 @@ import * as full3352Guards from './runtime-3352/settings-guard.mjs';
 import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 import * as full3354Guards from './runtime-3354/settings-guard.mjs';
 import {requirePublisherCompatibilityRuntime} from './runtime-3373/settings-guard.mjs';
+import {requireContainerLayoutRuntime} from './runtime-3374/settings-guard.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -41,6 +42,7 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
+  requireContainerLayoutRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   requirePublisherCompatibilityRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   const managedInput=id==='ad-runtime-3.34.0'&&version==='3.34.0'?managedDisplayInput
     :id==='ad-runtime-3.34.1'&&version==='3.34.1'?correctedManagedDisplayInput:null;

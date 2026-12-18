@@ -53,6 +53,7 @@ import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../
 import {takeOverForBuild, defaultTakeOver} from '../worker/test-workspace/takeover-settings.mjs';
 import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
+import {novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout3374.mjs';
 import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -75,7 +76,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
-const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3'];
+const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -325,6 +326,11 @@ try {
         assert.equal(response.status, 200, 'Active publisher-integration saved config download');
         const publicConfig = await response.json(), directConfig = JSON.parse(new TextDecoder().decode(direct['config.json']));
         const expected = JSON.parse(novostiFixture().config.config_json).runtimeControls.publisherCompatibility;
+        // 3.37.4 keeps the saved 3.37.3 corrected 336/1060 maps. Earlier
+        // profiles intentionally retain their original literal fixture maps.
+        const expectedMaps = entry.version==='3.37.4'
+          ? Object.fromEntries(novostiReferenceLayoutSnapshot().maps.map(map=>[map.name,JSON.parse(map.map_json)])) : NOVOSTI_MAPS;
+        assert.equal(Object.keys(expectedMaps).length,8,'The publisher fixture must retain eight explicit source maps');
         assert.deepEqual(publicConfig.publisherCompatibility, expected, 'Compiled Generate must preserve the active publisher profile');
         assert.deepEqual(publicConfig.publisherCompatibility, directConfig.publisherCompatibility, 'Active profile differs between direct and compiled generation');
         assert.equal(Object.keys(publicConfig.publisherBindings).length, 28, 'All saved publisher positions must be compiled');
@@ -334,7 +340,7 @@ try {
           }, `Saved ${unit.code} must retain its DOM/GAM/position mapping`);
         }
         assert.deepEqual(publicConfig.publisherBindings, directConfig.publisherBindings, 'Publisher bindings differ between direct and compiled generation');
-        assert.deepEqual(publicConfig.core.sizeMapsRaw, NOVOSTI_MAPS, 'All eight effective Novosti source maps must survive saved generation');
+        assert.deepEqual(publicConfig.core.sizeMapsRaw, expectedMaps, 'All eight effective Novosti source maps must survive saved generation');
         assert.deepEqual(publicConfig.core.sizeMapsRaw, directConfig.core.sizeMapsRaw, 'Publisher size maps differ between direct and compiled generation');
         assert.equal(publicConfig.options.sticky.bottomAdUnitId, 'Adhesion');
         assert.equal(publicConfig.options.enablePrebid, false);
@@ -348,8 +354,8 @@ try {
           selectedRuntimeId: before.builtinRuntimeSelection.runtime.runtimeId,
           selectedRuntimeVersion: before.builtinRuntimeSelection.runtime.runtimeVersion,
           browser: {width: 1440, domIds: NOVOSTI_UNITS.map(unit=>unit.domId),
-            enabled: NOVOSTI_UNITS.filter(unit=>[...NOVOSTI_MAPS[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId),
-            eager: NOVOSTI_UNITS.filter(unit=>unit.type==='ATF'&&[...NOVOSTI_MAPS[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId)}};
+            enabled: NOVOSTI_UNITS.filter(unit=>[...expectedMaps[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId),
+            eager: NOVOSTI_UNITS.filter(unit=>unit.type==='ATF'&&[...expectedMaps[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId)}};
       }
       await record(entry, bundled, direct, REWRITTEN);
       if(entry.publisherCompatibilityCase){
@@ -449,7 +455,11 @@ try {
   let scopedPublisherPackage;
   for (const version of PUBLISHER_COMPAT_VERSIONS) {
     const suffix=version==='3.37.0'?'':'-'+version.replaceAll('.','-');
-    const site = 'parity-novosti-compat'+(version==='3.37.3'?'-3-37-2':suffix), configName = 'gam-novosti-compat'+suffix, fixture = novostiFixture();
+    // This browser fixture uses implementation.html, which has no Owl carrier.
+    // Save the explicit centered reference policy separately from the target
+    // Novosti package qualified against original templates and native GPT.
+    const site = 'parity-novosti-compat'+(version==='3.37.3'?'-3-37-2':suffix), configName = version==='3.37.4'?'gam-novosti-reference-layout'+suffix:'gam-novosti-compat'+suffix,
+      fixture = version==='3.37.4'?novostiReferenceLayoutSnapshot():novostiFixture();
     // www is normalized by the API. Re-select the same real Novosti publisher
     // for its next profile, retaining both separately reported saved packages.
     if(version!=='3.37.3'){
