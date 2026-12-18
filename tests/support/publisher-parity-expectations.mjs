@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
  * classes; a missing lazyAd class does not change a saved BTF/lazy policy.
  */
 export function publisherParityExpectations(config, {width=1440,height=900,runtimeVersion='3.37.0'}={}) {
-  assert(['3.37.0','3.37.1','3.37.2'].includes(runtimeVersion),'Unknown publisher parity runtime');
+  assert(['3.37.0','3.37.1','3.37.2','3.37.3'].includes(runtimeVersion),'Unknown publisher parity runtime');
   assert.equal(config.core.generatorProfileId,`ad-runtime-${runtimeVersion}`);
   assert.equal(config.options.enablePrebid,false);
-  const novostiLayout=runtimeVersion==='3.37.2'&&config.novostiLayout?.enabled===true;
+  const novostiLayout=['3.37.2','3.37.3'].includes(runtimeVersion)&&config.novostiLayout?.enabled===true;
   const rules=config.lazyRules??{},maps=config.core.sizeMapsRaw??{};
   const units=config.core.explicitUnits.map(unit=>{
     const type=String(unit.type).toUpperCase(),binding=config.publisherBindings[unit.id];

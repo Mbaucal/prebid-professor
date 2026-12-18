@@ -4,6 +4,7 @@
  */
 import {canonicalSources} from '../../.generated/browser-canonical-source.mjs';
 import {runtimeFunctions} from './functions.mjs';
+import * as novosti3373 from '../runtime-3373/browser-layout.mjs';
 import * as publisher337 from '../runtime-337/browser-publisher.mjs';
 import * as publisher3371 from '../runtime-3371/snapshot.mjs';
 import * as managed335 from '../runtime-335/browser-lifecycle.mjs';
@@ -31,6 +32,7 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-3373/browser-layout.mjs': novosti3373,
   'worker/runtime-337/browser-publisher.mjs': publisher337,
   'worker/runtime-3371/snapshot.mjs': publisher3371,
   'worker/runtime-335/browser-lifecycle.mjs': managed335,

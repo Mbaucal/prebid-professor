@@ -8,6 +8,8 @@ import {previewInput as correctedInput} from '../../worker/runtime-3371/snapshot
 import {descriptor as correctedDescriptor} from '../../.generated/runtime-3371-manifest.mjs';
 import {previewInput as emptyWidthInput} from '../../worker/runtime-3372/snapshot.mjs';
 import {descriptor as emptyWidthDescriptor} from '../../.generated/runtime-3372-manifest.mjs';
+import {previewInput as brandingInput} from '../../worker/runtime-3373/snapshot.mjs';
+import {descriptor as brandingDescriptor} from '../../.generated/runtime-3373-manifest.mjs';
 
 const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
 
@@ -36,7 +38,7 @@ test('corrected publisher parity keeps the same 28 physical IDs, current-viewpor
     assert.deepEqual(publisherParityExpectations(config,{width,runtimeVersion:'3.37.1'}),
       publisherParityExpectations(normalized(),{width}));
     assert.throws(()=>publisherParityExpectations(config),/generatorProfileId|ad-runtime-3\.37/,'an old profile expectation cannot silently qualify a new profile');
-    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.3'}),/Unknown publisher parity runtime/);
+    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.4'}),/Unknown publisher parity runtime/);
   }
 });
 
@@ -60,6 +62,20 @@ test('another publisher keeps the earlier strict definition contract on the new 
   const expected=publisherParityExpectations(config,{runtimeVersion:'3.37.2'});
   assert.equal(Object.hasOwn(expected,'novostiLayout'),false);
   assert.deepEqual(expected,publisherParityExpectations(correctedInput(snapshot,correctedDescriptor,'20261217_170000'),{runtimeVersion:'3.37.1'}));
+});
+
+test('branding profile preserves scoped parity definitions and maps without changing earlier runtime expectations',()=>{
+  for(const width of NOVOSTI_WIDTHS){
+    const snapshot=novostiFixture();snapshot.site.domain='www.novosti.rs';
+    const config=brandingInput(snapshot,brandingDescriptor,'20261217_170000');
+    const expected=publisherParityExpectations(config,{width,runtimeVersion:'3.37.3'});
+    assert.deepEqual(expected,publisherParityExpectations(emptyWidthInput(snapshot,emptyWidthDescriptor,'20261217_170000'),{width,runtimeVersion:'3.37.2'}));
+    assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.37.2'}),/generatorProfileId|ad-runtime-3\.37/);
+  }
+  const snapshot=novostiFixture();snapshot.site.domain='another.example.invalid';
+  const expected=publisherParityExpectations(brandingInput(snapshot,brandingDescriptor,'20261217_170000'),{runtimeVersion:'3.37.3'});
+  assert.equal(Object.hasOwn(expected,'novostiLayout'),false);
+  assert.deepEqual(expected,publisherParityExpectations(emptyWidthInput(snapshot,emptyWidthDescriptor,'20261217_170000'),{runtimeVersion:'3.37.2'}));
 });
 
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{

@@ -1,0 +1,3023 @@
+{
+  "script": "ads.js",
+  "sha256": "bf35414f1870d4c5d73847a212869709efee84bb760ee0dd8dbe609bd0b8f789",
+  "experimentalCss": "@media(min-width:1600px){\n  .big-banner.banner-left:has(> #Branding_Left.wrapperAd iframe){\n    transform:translateX(calc(486px - 100%));\n  }\n}",
+  "method": "Offline Chromium. Simulated GPT and CMP. CSS pixels intersecting viewport and clipping ancestors, horizontal only.",
+  "cases": [
+    {
+      "template": "homepage",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 66,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 66,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 66,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 66,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1454,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 26,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 26,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 26,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 26,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1434,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1600,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 300,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -294,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 186
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1418,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 182
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 270,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 458,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1108,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 215.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 215.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 215.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        120,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 0
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 607.5,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 215.5,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1678.25,
+          "width": 120,
+          "height": 600,
+          "visibleWidth": 120
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 607.5,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 15.5
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 175.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 15.5
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 175.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 15.5
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 175.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1899,
+      "preferredBranding": [
+        160,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 15.5
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 607.5,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 449.5,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 175.5,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1658.25,
+          "width": 160,
+          "height": 600,
+          "visibleWidth": 160
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 419.5,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 607.5,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1257.5,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1900,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 156
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 36,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1900,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 156
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 36,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1900,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 156
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 36,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1900,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -144,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 156
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 608,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 450,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 36,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1589,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 420,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 608,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1258,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 166
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 46,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 166
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 46,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 166
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 46,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        300,
+        600
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 166
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 618,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": 46,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1604,
+          "width": 300,
+          "height": 600,
+          "visibleWidth": 300
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 618,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1920,
+      "preferredBranding": [
+        480,
+        1080
+      ],
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 618,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "afterExperiment": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 460,
+          "width": 1000,
+          "height": 100,
+          "visibleWidth": 1000
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Left",
+          "x": -134,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 346
+        },
+        {
+          "path": "/34670701/novosti.rs/Branding_Right",
+          "x": 1578,
+          "width": 480,
+          "height": 1080,
+          "visibleWidth": 342
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 430,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1060
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 618,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 1268,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 1024,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 137,
+          "width": 750,
+          "height": 100,
+          "visibleWidth": 750
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": -18,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1024
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 680,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 1024,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 137,
+          "width": 750,
+          "height": 100,
+          "visibleWidth": 750
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": -18,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1024
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 680,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 1024,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 137,
+          "width": 750,
+          "height": 100,
+          "visibleWidth": 750
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": -18,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1024
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 680,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 1024,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 137,
+          "width": 750,
+          "height": 100,
+          "visibleWidth": 750
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": -18,
+          "width": 1060,
+          "height": 250,
+          "visibleWidth": 1024
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": 101,
+          "width": 580,
+          "height": 280,
+          "visibleWidth": 580
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 680,
+          "width": 300,
+          "height": 250,
+          "visibleWidth": 300
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "homepage",
+      "viewportWidth": 320,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 0,
+          "width": 320,
+          "height": 50,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 0,
+          "width": 320,
+          "height": 80,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": -8,
+          "width": 336,
+          "height": 280,
+          "visibleWidth": 320
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "category",
+      "viewportWidth": 320,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 0,
+          "width": 320,
+          "height": 50,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 14,
+          "width": 320,
+          "height": 80,
+          "visibleWidth": 306
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": 6,
+          "width": 336,
+          "height": 280,
+          "visibleWidth": 314
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "short-article",
+      "viewportWidth": 320,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 0,
+          "width": 320,
+          "height": 50,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 0,
+          "width": 320,
+          "height": 80,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": -8,
+          "width": 336,
+          "height": 280,
+          "visibleWidth": 320
+        }
+      ],
+      "externalAttempts": 0
+    },
+    {
+      "template": "long-article",
+      "viewportWidth": 320,
+      "preferredBranding": null,
+      "baseline": [
+        {
+          "path": "/34670701/novosti.rs/Sticky",
+          "x": 0,
+          "width": 320,
+          "height": 50,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/Billboard",
+          "x": 0,
+          "width": 320,
+          "height": 80,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/P1",
+          "x": -8,
+          "width": 336,
+          "height": 280,
+          "visibleWidth": 320
+        },
+        {
+          "path": "/34670701/novosti.rs/InText_1",
+          "x": -8,
+          "width": 336,
+          "height": 280,
+          "visibleWidth": 320
+        }
+      ],
+      "externalAttempts": 0
+    }
+  ],
+  "chromium": "138.0.7204.0"
+}

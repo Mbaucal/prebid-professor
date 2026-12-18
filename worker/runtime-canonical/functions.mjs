@@ -17,6 +17,7 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-3373/browser-layout.mjs': ['createNovostiReadiness'],
   'worker/runtime-337/browser-publisher.mjs': ['createPublisherIntegration'],
   'worker/runtime-3371/snapshot.mjs': ['escapePublisherDomId'],
   'worker/runtime-335/browser-lifecycle.mjs': ['createAdLifecycle'],
