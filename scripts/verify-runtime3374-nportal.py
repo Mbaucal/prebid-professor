@@ -7,12 +7,83 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 ROOT=Path(__file__).resolve().parents[1]
 REFERENCE=ROOT/'tests/support/runtime3374-reference'
 SCRIPTS=[('test_width.py',32),('verify_nportal.py',38),('verify_nportal_flex.py',38),('check_templates.py',18),('check_late.py',6)]
 def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def files(directory):return {p.name:digest(p)for p in directory.iterdir()if p.is_file()}
+
+LAZY_TRACE=r'''() => {
+ const state=window.__qaNportalLazy={events:[],pending:{}};
+ const record=(kind,data)=>{state.events.push({kind,at:Date.now(),...data});if(state.events.length>200)state.events.shift();};
+ const rect=r=>r?({top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height}):null;
+ const Native=IntersectionObserver;
+ window.IntersectionObserver=class extends Native{
+  constructor(callback,options){super((entries,observer)=>{
+   for(const e of entries)if(e.target.id==='In_Text_2')record('io',{target:e.target.id,isIntersecting:e.isIntersecting,ratio:e.intersectionRatio,
+    rootMargin:observer.rootMargin,rootBounds:rect(e.rootBounds),targetBounds:rect(e.boundingClientRect),intersection:rect(e.intersectionRect),nativeTime:e.time});
+   callback.call(observer,entries,observer);
+  },options);}
+ };
+ const schedule=window.setTimeout,cancel=window.clearTimeout;
+ window.setTimeout=function(fn,ms,...args){
+  if(Number(ms||0)!==0||typeof fn!=='function')return schedule.call(window,fn,ms,...args);
+  let id;id=schedule.call(window,function(){delete state.pending[id];record('zero-fired',{id});return fn.apply(window,args);},ms);
+  state.pending[id]={id,at:Date.now()};record('zero-queued',{id});return id;
+ };
+ window.clearTimeout=function(id){delete state.pending[id];return cancel.call(window,id);};
+ googletag.pubads().addEventListener('slotRequested',e=>{if(e.slot.getAdUnitPath().endsWith('/In_Text_2'))record('request',{id:e.slot.getSlotElementId()});});
+}'''
+LAZY_STATE=r'''() => {
+ const node=document.getElementById('In_Text_2'),r=node?.getBoundingClientRect(),trace=window.__qaNportalLazy;
+ const slot=__fixture.slots.find(s=>s.getAdUnitPath().endsWith('/In_Text_2'));
+ return {at:Date.now(),scrollY,innerWidth,innerHeight,sameTarget:!window.__qaNportalFixedTarget||node===__qaNportalFixedTarget,
+  distance:r?r.top-innerHeight:null,rect:r?{top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height}:null,
+  requestCount:__fixture.wire.filter(r=>r.path.endsWith('/In_Text_2')).length,
+  wire:__fixture.wire.map(({slot,...row})=>row),nativeSlot:slot?{id:slot.id,path:slot.path,lazyWired:slot.__AD_LAZY_WIRED}:null,
+  readiness:window.__AD_READINESS?.snapshot(),container:window.__AD_CONTAINER_READINESS?.inspect('In_Text_2'),
+  pendingZero:trace?Object.values(trace.pending):[],events:trace?.events.slice(-60)||[],
+  preceding:[...document.querySelectorAll('.wrapperAd')].filter(e=>e!==node&&e.compareDocumentPosition(node)&Node.DOCUMENT_POSITION_FOLLOWING)
+   .map(e=>({id:e.id,top:e.getBoundingClientRect().top,height:e.getBoundingClientRect().height,minHeight:getComputedStyle(e).minHeight}))};
+}'''
+
+def inventory_with_native_settlement(v,ctx,source,result):
+    """Preserve the reference 370/330px actions; drain native callbacks in place."""
+    original=v.below_fold
+    def measured(page,distance):
+        before=page.evaluate(LAZY_STATE)
+        page.evaluate("if(!window.__qaNportalFixedTarget)window.__qaNportalFixedTarget=document.getElementById('In_Text_2')")
+        original(page,distance)
+        state=page.evaluate(LAZY_STATE);phase={'distanceRequested':distance,'before':before,'firstCheckpoint':state,'samples':[]}
+        result.setdefault('lazyThresholds',[]).append(phase)
+        assert distance in [370,330],'Unexpected reference lazy boundary'
+        fixed_scroll=state['scrollY'];fixed_distance=state['distance'];started=time.monotonic()
+        assert fixed_distance is not None and abs(fixed_distance-distance)<=1,'Fixture did not hold the requested lazy distance'
+        deadline=started+(0.25 if distance==370 else 1.5)
+        while True:
+            r=state['rect']
+            assert state['sameTarget']and abs(state['scrollY']-fixed_scroll)<=1,'Lazy fixture changed target or scroll while settling'
+            assert r and abs(state['distance']-fixed_distance)<=1,'Lazy target moved while settling'
+            if distance==370:
+                assert state['distance']>350 and state['requestCount']==0,'Premature lazy request outside350px'
+                if time.monotonic()>=deadline:
+                    phase['elapsedRealMs']=round((time.monotonic()-started)*1000);return
+            else:
+                assert r['width']>0 and r['bottom']>=-350 and r['top']<=state['innerHeight']+350 and r['right']>=-350 and r['left']<=state['innerWidth']+350,'Lazy target is outside the actual350px render range'
+                assert state['requestCount']<=1,'Duplicate lazy requests'
+                assert time.monotonic()<=deadline,'Native lazy callback/consent delivery exceeded1.5s'
+                if state['requestCount']==1:
+                    phase['elapsedRealMs']=round((time.monotonic()-started)*1000);return
+            if distance==330:assert time.monotonic()<deadline,'Native lazy callback/consent delivery did not settle within1.5s'
+            # No scroll, resize, source patch or DOM write: service native IO, then
+            # its queued consent-ready timeout through the same virtual clock.
+            page.wait_for_timeout(35);state=page.evaluate(LAZY_STATE);phase['samples'].append({'stage':'native-idle',**state})
+            page.clock.run_for(80);state=page.evaluate(LAZY_STATE);phase['samples'].append({'stage':'clock-drain',**state})
+    v.below_fold=measured
+    try:v.inventory(ctx,source,result)
+    finally:v.below_fold=original
 
 class RoutedFixturePage:
     """Bootstrap static routed HTML, then restore offline before any program runs."""
@@ -33,7 +104,10 @@ class RoutedFixturePage:
         return response
     def add_script_tag(self,*args,**kwargs):
         assert self.ready,'The runtime must execute only after routed bootstrap restores offline'
-        return self.page.add_script_tag(*args,**kwargs)
+        value=self.page.add_script_tag(*args,**kwargs)
+        if self.context.result.get('case')=='inventory'and'const log=window.__fixture='in kwargs.get('content',''):
+            self.page.evaluate(LAZY_TRACE)
+        return value
 
 class RoutedFixtureContext:
     """Firefox/WebKit reject offline goto before the fulfilled route can load.
@@ -99,7 +173,7 @@ def additional_engines(directory,report_path,engines):
                     row={'engine':engine,'version':b.version,'file':name,'case':mode,'width':width,'networkAttempts':0,'passed':False}
                     ctx=RoutedFixtureContext(b.new_context(offline=True,service_workers='block',viewport={'width':width,'height':950}),row)
                     try:
-                        if mode=='inventory':v.inventory(ctx,source,row)
+                        if mode=='inventory':inventory_with_native_settlement(v,ctx,source,row)
                         elif mode=='threshold':v.threshold(ctx,source,row)
                         else:v.sustained(ctx,source,mode,row)
                         row['passed']=True
