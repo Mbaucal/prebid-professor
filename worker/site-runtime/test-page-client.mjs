@@ -84,7 +84,7 @@ export function testPageClient() {
         const nodes = dom.get(unit.id) || [], found = slots.get(unit.id) || [], path = found[0]?.getAdUnitPath() || null;
         const node = nodes[0], rect = node?.getBoundingClientRect(), style = node && getComputedStyle(node), sizes = sizesFor(unit);
         return {id:unit.id, type:unit.type, sticky:unit.sticky, lazy:unit.lazy, domCount:nodes.length, wrapper:!!node?.classList.contains('wrapperAd'),
-          slotCount:found.length, path, pathOk:path === model.adUnitPath + unit.id, active:sizes.length > 0, sizes,
+          slotCount:found.length, path, expectedGamPath:unit.expectedGamPath, pathOk:path === unit.expectedGamPath, active:sizes.length > 0, sizes,
           requests:requests[unit.id] || 0, response:replies[unit.id] || null, width:Math.round(rect?.width || 0),height:Math.round(rect?.height || 0),
           visible:!!(rect?.width && rect?.height && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0),
           ...(unit.sticky ? {layout:style ? {position:style.position,top:style.top,bottom:style.bottom,display:style.display,visibility:style.visibility,opacity:style.opacity,
@@ -194,7 +194,7 @@ export function testPageClient() {
       const cells = rows.get(unit.id).children;
       badge(cells[1],unit.domCount === 1 && unit.wrapper ? 'Present' : unit.domCount > 1 ? 'Duplicate ID' : 'Missing / class',unit.domCount === 1 && unit.wrapper ? 'ok' : 'bad');
       badge(cells[2],unit.slotCount === 1 && unit.pathOk ? 'Registered' : unit.slotCount > 1 ? 'Duplicate slot' : unit.slotCount ? 'Wrong GAM path' : s.gptReady ? 'Waiting' : 'Waiting for GPT',unit.slotCount === 1 && unit.pathOk ? 'ok' : unit.slotCount ? 'bad' : 'wait');
-      cells[2].title = unit.path || ''; setText(cells[3], unit.active ? unit.sizes.map(size => Array.isArray(size) ? size.join('×') : size).join(', ') : 'Disabled at this width');
+      cells[2].title = 'Expected GAM path: ' + unit.expectedGamPath + '\nObserved GAM path: ' + (unit.path || 'Not registered'); setText(cells[3], unit.active ? unit.sizes.map(size => Array.isArray(size) ? size.join('×') : size).join(', ') : 'Disabled at this width');
       setText(cells[4], String(unit.requests)); setText(cells[5], unit.response || (!unit.active ? 'Not required' : !started ? 'Not started' : !s.gptReady ? 'Waiting for GPT' : unit.lazy.enabled ? 'Waiting for scroll' : 'Waiting for request'));
       labels.get(unit.id).textContent = (unit.active ? 'Active' : 'Disabled at this width') + ' · ' + unit.width + ' × ' + unit.height + ' px';
       const view = stickyViews.get(unit.id);

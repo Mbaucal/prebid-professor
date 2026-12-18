@@ -35,9 +35,14 @@ try{
   // Preserve conditional writes while adapting Node's Headers to the proxy's
   // supported Headers class. This adapter exists only in the local fixture.
   const bucket={get:key=>rawBucket.get(key),put:(key,bytes,options)=>rawBucket.put(key,bytes,{...options,onlyIf:new MiniflareHeaders(options.onlyIf)})};
-  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true]]) {
+  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true],['publisher-paths','3.10.0-tessera.preview.1']]) {
     const descriptor=runtimeCatalog.find(runtime=>runtime.version===version);assert(descriptor);
     const current=structuredClone(snapshot),buildTimestamp='20261001_170000';
+    if(name==='publisher-paths') {
+      current.units.find(unit=>unit.code==='Sticky').code='Adhesion';
+      current.units.find(unit=>unit.code==='P1').code='Citulje_P1';
+      const config=JSON.parse(current.config.config_json);config.runtimeControls.sticky.bottomAdUnitId='Adhesion';current.config.config_json=JSON.stringify(config);
+    }
     let prebid=null;
     if(withPrebid) {
       const config=JSON.parse(current.config.config_json);config.enablePrebid=true;current.config.config_json=JSON.stringify(config);
@@ -49,6 +54,20 @@ try{
         build:{id:'test-page-prerequisite-fixture',version:'11.34.0',sha256:await sha256(bytes),byteSize:bytes.byteLength}}};
     }
     const candidate=await buildArtifactCandidate({snapshot:current,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp,prebid});
+    if(name==='publisher-paths') {
+      // Historical TEST engines do not generate publisher bindings. Archive only
+      // this metadata in an isolated fixture; keep their generated ad bytes intact.
+      const encoder=new TextEncoder(),decoder=new TextDecoder(),files=candidate.files;
+      const archived=JSON.parse(decoder.decode(files['config.json']));
+      archived.publisherBindings={
+        Adhesion:{domId:'Adhesion',gamPath:'/34670701/novosti.rs/Sticky'},
+        Citulje_P1:{domId:'Citulje_P1',gamPath:'/34670701/citulje.novosti.rs/P1'},
+      };
+      files['config.json']=encoder.encode(JSON.stringify(archived));
+      const manifest=JSON.parse(decoder.decode(files['manifest.json']));
+      manifest.files['config.json']={byteSize:files['config.json'].byteLength,sha256:await sha256(files['config.json'])};
+      files['manifest.json']=encoder.encode(JSON.stringify(manifest));
+    }
     const saved=await saveDraftRelease({isolation:'explicit-test-store',db:await mf.getD1Database('DB'),bucket},
       {siteId:'test-site',candidate,actor:'tester@example.invalid',note:'Compiled Worker browser test'});
     const response=await mf.dispatchFetch(origin+'/test-api/site-test-page/'+saved.draft.id+'?googfc',{headers:{cookie}});
