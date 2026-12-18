@@ -1,5 +1,40 @@
 [
   {
+    "id": "ad-runtime-3.37.4",
+    "version": "3.37.4",
+    "codeSha256": "bd45a6333b311e4b873d650ee359d230e48c75d7bfd938aa2e59776f141e5cf8",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility",
+      "container-recovery",
+      "layout-policies"
+    ],
+    "date": "2026-12-18",
+    "title": "Recover empty containers with reusable layout policies",
+    "sourceManifest": "scripts/prepare-runtime3374.mjs",
+    "sourceCommit": "d96c2e379a40990a6f535a2b3e662c17417ffae2",
+    "changes": [
+      "Recover eligible empty intrinsic-width display containers in standard and Publisher integration modes for every publisher identity. Hidden, closed, clipped, deliberately constrained and ambiguous layouts wait with diagnostics.",
+      "Offer reusable per-unit content alignment and available-space policies without domain, network, root-path, placement-name or publisher-class gates. Existing special layouts require explicitly saved policies.",
+      "Keep request history and delivery timing per native slot instance through responsive replacement; revalidate ownership, geometry and consent before sends, and retain one initial request for an unchanged active slot.",
+      "Preserve configured IDs and legacy configured wrapper markers, existing minimum heights, CMP/lazy/refresh rules and immutable historical packages. GAM / AdX only; no automatic site version or channel changes."
+    ]
+  },
+  {
     "id": "ad-runtime-3.37.3",
     "version": "3.37.3",
     "codeSha256": "c0eab4c7b1f227bbc2b83855510ad678d68217a1d739554e6cf9628ca6b4f12d",
