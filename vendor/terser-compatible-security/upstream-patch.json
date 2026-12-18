@@ -1,0 +1,17 @@
+{
+  "commit": "bab93bde6e2156cdd2fdd27eadc4dffd7362dee3",
+  "url": "https://github.com/terser/terser/commit/bab93bde6e2156cdd2fdd27eadc4dffd7362dee3",
+  "message": "fix source code leak through sourceMap.content (input sourcemap)",
+  "files": [
+    {
+      "filename": "lib/minify.js",
+      "sha": "12c3d6b172571049f3f71c3ed10301d6c2ecb714",
+      "patch": "@@ -319,6 +319,7 @@ function* minify_sync_or_async(files, options, _fs_module) {\n                 orig: options.sourceMap.content,\n                 root: options.sourceMap.root,\n                 files: options.sourceMap.includeSources ? files : null,\n+                includeSources: options.sourceMap.includeSources,\n             });\n         }\n         delete format_options.ast;"
+    },
+    {
+      "filename": "lib/sourcemap.js",
+      "sha": "e8397471f08ffd8d575c65fcd69178b5e1e5eee0",
+      "patch": "@@ -62,16 +62,18 @@ function* SourceMap(options) {\n     });\n \n     let sourcesContent = {__proto__: null};\n-    let files = options.files;\n-    for (var name in files) if (HOP(files, name)) {\n-        sourcesContent[name] = files[name];\n+    if (options.includeSources) {\n+        let files = options.files;\n+        for (var name in files) if (HOP(files, name)) {\n+            sourcesContent[name] = files[name];\n+        }\n     }\n     if (options.orig) {\n         // We support both @jridgewell/source-map (which has a sync\n         // SourceMapConsumer) and source-map (which has an async\n         // SourceMapConsumer).\n         orig_map = yield new SourceMapConsumer(options.orig);\n-        if (orig_map.sourcesContent) {\n+        if (orig_map.sourcesContent && options.includeSources) {\n             orig_map.sources.forEach(function(source, i) {\n                 var content = orig_map.sourcesContent[i];\n                 if (content) {"
+    }
+  ]
+}

@@ -42,6 +42,9 @@ const faults = [
   ['plaintext test password', (c) => { c.vars.TEST_ADMIN_PASSWORD = 'synthetic-secret-must-not-be-in-config'; }],
   ['production credential fallback', (c) => { c.vars.ADMIN_PASSWORD = 'synthetic-secret-must-not-be-in-config'; }],
   ['unexpected initialization command', (c) => { c.build = { command: 'npm run db:migrate:remote' }; }],
+  ['missing verified compiler alias', (c) => { delete c.alias; }],
+  ['historical compiler alias', (c) => { c.alias.terser = '../../node_modules/terser/main.js'; }],
+  ['missing compiler patch verification', (c) => { delete c.build; }],
 ];
 for (const [label, change] of faults) {
   test('refuses ' + label + ' in both test configurations', () => {

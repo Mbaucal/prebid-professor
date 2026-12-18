@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {classifyActiveRootAudit} from '../../scripts/active-compiler-audit-policy.mjs';
+const fixture=path=>readFile(new URL('../../vendor/terser-compatible-security/'+path,import.meta.url),'utf8').then(JSON.parse);
+const advisory=await fixture('advisory.json'),npmAdvisory=await fixture('npm-advisory.json');
+const proof={sourceVerified:true,bundleVerified:true,patchVerified:true,executor:{name:'fixture'},bundleSha256:'fixture'};
+const payload=()=>({metadata:{vulnerabilities:{total:1}},vulnerabilities:{terser:{name:'terser',nodes:['node_modules/terser'],effects:[],via:[structuredClone(npmAdvisory)]}}});
+const run=(data=payload(),options={})=>classifyActiveRootAudit(data,{npmAdvisory,upstreamAdvisory:advisory,reviewedAdvisory:advisory,proof,...options});
+test('only the exact source/PoC/module-proven fixed advisory is recognized; raw finding remains visible',()=>{const result=run();assert.equal(result.rawFindingCount,1);assert.equal(result.recognizedFixedFindings.length,1);assert.equal(result.effectiveActiveVulnerabilities,0);assert.equal(payload().metadata.vulnerabilities.total,1);});
+test('missing actual source/module/PoC proof fails closed',()=>{for(const key of ['sourceVerified','bundleVerified','patchVerified'])assert.throws(()=>run(payload(),{proof:{...proof,[key]:false}}));});
+test('future root or embedded dependency findings fail',()=>{const value=payload();value.vulnerabilities.acorn={name:'acorn'};value.metadata.vulnerabilities.total++;assert.throws(()=>run(value),/Unknown active/);});
+test('future base/fork advisory and changed same-ID advisory fail',()=>{let value=payload();value.vulnerabilities.terser.via.push({...npmAdvisory,url:'https://github.com/advisories/UNKNOWN'});assert.throws(()=>run(value));value=payload();value.vulnerabilities.terser.via[0].range='*';assert.throws(()=>run(value));});
+test('same-ID upstream update or impact change forces a fresh review',()=>{for(const delta of [{updated_at:'2099-01-01'},{description:'changed impact'},{withdrawn_at:'2099-01-01'}])assert.throws(()=>run(payload(),{upstreamAdvisory:{...advisory,...delta}}),/requires review/);});
+test('incomplete or disguised audit graph fails',()=>{let value=payload();value.vulnerabilities.terser.nodes.push('node_modules/other');assert.throws(()=>run(value));value=payload();value.metadata.vulnerabilities.total=0;assert.throws(()=>run(value));});
