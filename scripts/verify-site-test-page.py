@@ -19,9 +19,10 @@ results=[]
 clipboard_fallback="Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('Fixture clipboard unavailable');}}})"
 prerequisites_only="--consent-prerequisites-only" in sys.argv
 manual_only="--manual-consent-only" in sys.argv
+paths_only="--publisher-paths-only" in sys.argv
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['SITE_TEST_PAGE_CHROMIUM']} if os.environ.get('SITE_TEST_PAGE_CHROMIUM') else {}))
- for width in (() if prerequisites_only or manual_only else (1440,390)):
+ for width in (() if prerequisites_only or manual_only or paths_only else (1440,390)):
     context=browser.new_context(viewport={'width':width,'height':900})
     context.add_init_script(clipboard_fallback)
     context.add_cookies([{'name':'admin-fixture','value':'must-not-be-readable','url':'https://tessera.fixture.invalid'}])
@@ -120,13 +121,96 @@ with sync_playwright() as p:
      print(json.dumps({'width':width,'pageErrors':errors,'scriptErrors':page.locator('[data-errors]').inner_text(),'summary':page.locator('[data-summary]').inner_text()}))
      raise
     context.close()
+ # Use the actual compiled Worker response, including archived binding data and
+ # the rebuilt browser bundle. Only synthetic GPT observations are changed.
+ for width in (() if prerequisites_only or manual_only else (1440,390)):
+  for kind in ('publisher-paths','legacy-root'):
+   context=browser.new_context(viewport={'width':width,'height':900})
+   context.add_init_script(clipboard_fallback)
+   if kind=='publisher-paths':
+    context.add_init_script("window.__tcfapi=(command,version,callback)=>{if(command==='addEventListener'||command==='getTCData')callback({gdprApplies:true,cmpStatus:'loaded',eventStatus:'cmpuishown',listenerId:1},true)}")
+   page=context.new_page();errors=[];http=[];blocked=[]
+   page.on('pageerror',lambda error:errors.append(str(error)))
+   document_url='https://tessera.fixture.invalid/path-test'
+   fixture=out/('publisher-paths.html' if kind=='publisher-paths' else 'page.html')
+   path_gpt=gpt.replace('const pending=','const fixtureCMP=window.__tcfapi;const pending=').replace('googletag.apiReady=true;','if(fixtureCMP)window.__tcfapi=fixtureCMP;googletag.apiReady=true;')
+   def route_paths(r):
+    http.append(r.request.url)
+    if r.request.url==document_url:r.fulfill(status=200,headers=headers,body=fixture.read_text())
+    elif r.request.url=='https://securepubads.g.doubleclick.net/tag/js/gpt.js':r.fulfill(status=200,headers={'content-type':'application/javascript','access-control-allow-origin':'*'},body=path_gpt)
+    else:blocked.append(r.request.url);r.abort('blockedbyclient')
+   context.route('**/*',route_paths)
+   def path_row(id):return page.locator('[data-rows] tr').filter(has=page.get_by_role('button',name=id,exact=True))
+   def path_report():
+    page.locator('[data-action="copy"]').focus();page.keyboard.press('Enter')
+    field=page.locator('[data-report]');expect(field).to_be_visible()
+    return json.loads(field.input_value())
+   def refresh_paths():page.evaluate("dispatchEvent(new Event('resize'))")
+   try:
+    page.goto(document_url)
+    model=page.locator('[data-test-model]').evaluate('(n)=>JSON.parse(n.textContent)');count=len(model['units'])
+    expected={u['id']:u['expectedGamPath']for u in model['units']}
+    if kind=='publisher-paths':
+     assert expected=={'Billboard':'/34670701/novosti.rs/Billboard','Adhesion':'/34670701/novosti.rs/Sticky','Citulje_P1':'/34670701/citulje.novosti.rs/P1'}
+    else:assert all(path==model['adUnitPath']+id for id,path in expected.items())
+    for id in expected:expect(path_row(id).locator('td').nth(2)).to_have_text('Waiting for GPT')
+    assert len(http)==1,'Saved scripts must not run before Start'
+    page.get_by_role('button',name='Start test',exact=True).click()
+    expect(page.locator('[data-metric="gpt"]')).to_have_text(f'{count} / {count}',timeout=15000)
+    for id,path in expected.items():
+     cell=path_row(id).locator('td').nth(2);expect(cell).to_have_text('Registered')
+     expect(cell).to_have_attribute('title',f'Expected GAM path: {path}\nObserved GAM path: {path}')
+    correct=path_report();assert all(u['pathOk']and u['path']==u['expectedGamPath']==expected[u['id']]for u in correct['units'])
+    # Freeze timer-driven runtime scans after real initialization. Resizing now
+    # refreshes the diagnostic table synchronously without replacing SDK slots.
+    page.clock.install()
+    if kind=='publisher-paths':
+     expect(page.locator('[data-summary]')).to_contain_text('waiting for a CMP decision')
+     assert not page.evaluate('__testAds.observations.requests.length')
+     page.evaluate("()=>{for(const s of __testAds.slots)s.__savedPath=s.getAdUnitPath;for(const id of ['Adhesion','Citulje_P1'])__testAds.slots.find(s=>s.id===id).getAdUnitPath=()=>'/34670701/novosti.rs/'+id;}");refresh_paths()
+     for id in ('Adhesion','Citulje_P1'):
+      cell=path_row(id).locator('td').nth(2);expect(cell).to_have_text('Wrong GAM path')
+      expect(cell).to_have_attribute('title',f'Expected GAM path: {expected[id]}\nObserved GAM path: /34670701/novosti.rs/{id}')
+     expect(page.locator('[data-metric="gpt"]')).to_have_text('1 / 3')
+     wrong=path_report();assert all(not u['pathOk']for u in wrong['units']if u['id']!='Billboard')
+     page.evaluate("()=>{for(const s of __testAds.slots)s.getAdUnitPath=s.__savedPath;window.__pathBaseSlots=__testAds.slots.slice();window.__pathGetSlots=__testAds.service.getSlots;window.__extraPathSlot=googletag.defineSlot('/34670701/novosti.rs/Adhesion',[[320,50]],'Adhesion');}")
+     duplicate_states=[]
+     for reverse in (False,True):
+      page.evaluate("reverse=>{__testAds.service.getSlots=()=>reverse?[__extraPathSlot,...__pathBaseSlots]:[...__pathBaseSlots,__extraPathSlot]}",reverse);refresh_paths()
+      expect(path_row('Adhesion').locator('td').nth(2)).to_have_text('Duplicate slot')
+      duplicate=next(u for u in path_report()['units']if u['id']=='Adhesion');assert duplicate['slotCount']==2 and duplicate['pathOk']is(not reverse)
+      duplicate_states.append(duplicate)
+     page.evaluate("()=>{googletag.destroySlots([__extraPathSlot]);__testAds.service.getSlots=()=>__pathBaseSlots.filter(s=>s.id!=='Citulje_P1')}");refresh_paths()
+     cell=path_row('Citulje_P1').locator('td').nth(2);expect(cell).to_have_text('Waiting')
+     expect(cell).to_have_attribute('title',f"Expected GAM path: {expected['Citulje_P1']}\nObserved GAM path: Not registered")
+     waiting=next(u for u in path_report()['units']if u['id']=='Citulje_P1');assert waiting['slotCount']==0 and waiting['path']is None and not waiting['pathOk']
+     page.evaluate('__testAds.service.getSlots=__pathGetSlots');refresh_paths()
+     expect(page.locator('[data-metric="gpt"]')).to_have_text('3 / 3')
+     expect(page.locator('[data-summary]')).to_contain_text('Registered positions do not confirm consent')
+     assert not page.evaluate('__testAds.observations.requests.length')
+    else:
+     id=model['units'][0]['id']
+     page.evaluate("id=>{const e=document.createElement('div');e.id=id;e.className='wrapperAd';e.dataset.pathDuplicate='';document.body.appendChild(e)}",id);refresh_paths()
+     expect(path_row(id).locator('td').nth(1)).to_have_text('Duplicate ID')
+     expect(path_row(id).locator('td').nth(2)).to_have_text('Registered')
+     assert 'All 'not in page.locator('[data-summary]').inner_text()
+     page.evaluate("document.querySelector('[data-path-duplicate]').remove()");refresh_paths()
+    final=path_report();assert all(u['pathOk']and u['slotCount']==1 for u in final['units'])
+    assert not errors and not blocked and not final['errors'],(errors,blocked,final['errors'])
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    page.screenshot(path=str(out/f'publisher-paths-{kind}-{width}.png'),full_page=True)
+    results.append({'scenario':'saved-publisher-paths','kind':kind,'width':width,'passed':True,'expectedPaths':expected,'correct':correct,'wrong':wrong if kind=='publisher-paths'else None,'duplicates':duplicate_states if kind=='publisher-paths'else [],'waiting':waiting if kind=='publisher-paths'else None,'final':final,'savedAdsSha256':hashlib.sha256(base64.b64decode(model['assets']['ads'])).hexdigest(),'httpRequests':http,'networkPassThrough':0,'liveAdRequests':0})
+   except Exception:
+    page.screenshot(path=str(out/f'failure-publisher-paths-{kind}-{width}.png'),full_page=True)
+    print(json.dumps({'kind':kind,'width':width,'errors':errors,'blocked':blocked,'summary':page.locator('[data-summary]').inner_text()}));raise
+   finally:context.close()
  # Consent UI uses the unchanged 3.14 GAM-only archive from the compiled Worker.
  # The existing generic GPT double includes a CMP; remove that synthetic CMP
  # synchronously, before queued callbacks, so missing really means missing.
  consent_gpt=gpt.replace('const pending=','const fixtureCMP=window.__tcfapi;const pending=').replace(
     'googletag.apiReady=true;',
     "if(fixtureCMP)window.__tcfapi=fixtureCMP;else delete window.__tcfapi;googletag.apiReady=true;")
- for width in (() if manual_only else (1440,390)):
+ for width in (() if manual_only or paths_only else (1440,390)):
   for scenario in (('prebid-error','prebid-timeout') if prerequisites_only else ('missing-late-decision','script-error','gpt-error','prebid-error','prebid-timeout')):
    context=browser.new_context(viewport={'width':width,'height':900})
    context.add_init_script(clipboard_fallback)
@@ -260,7 +344,7 @@ with sync_playwright() as p:
     raise
    finally:
     context.close()
- if not prerequisites_only:
+ if not prerequisites_only and not paths_only:
   # Unmodified native GPT proves serialized paths/sizes. Every HTTP exchange is
   # fulfilled locally or aborted; no Google, bidder or publisher writes occur.
   pin_dir=root/'vendor/gpt/m202611120201'
@@ -379,5 +463,5 @@ with sync_playwright() as p:
      raise
     finally:context.close()
  browser.close()
-(out/('prerequisite-result.json' if prerequisites_only else 'manual-result.json' if manual_only else 'result.json')).write_text(json.dumps(results,indent=2))
-print('PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS isolated HTML tester at 1440/390; manual override, native pinned GAM wire, explicit managed signals and restart/error state; zero live ads')
+(out/('paths-result.json' if paths_only else 'prerequisite-result.json' if prerequisites_only else 'manual-result.json' if manual_only else 'result.json')).write_text(json.dumps(results,indent=2))
+print('PASS saved publisher paths, legacy fallback, true mismatches, duplicate/waiting precedence at 1440/390; zero live ads' if paths_only else 'PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS isolated HTML tester at 1440/390; manual override, native pinned GAM wire, explicit managed signals and restart/error state; zero live ads')
