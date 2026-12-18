@@ -44,6 +44,18 @@ export function packageTestModel(files, siteId, releaseId) {
   const sticky = [config.options?.sticky?.bottomAdUnitId, config.options?.sticky?.topAdUnitId].filter(Boolean);
   const lazyRules = config.lazyRules || {};
   const lazyFor = unit => ({enabled:unit.type === 'BTF', ...lazyRules.__DEFAULT__, ...lazyRules[unit.type === 'ATF' ? '__ATF__' : '__BTF__'], ...lazyRules[unit.id]});
+  // The physical publisher DIV may differ from its GAM unit or even its root.
+  // Read the archived generator binding, never the current site editor state.
+  const publisherBindings = config.publisherBindings;
+  check(publisherBindings === undefined || (publisherBindings && typeof publisherBindings === 'object' && !Array.isArray(publisherBindings)),
+    'Package publisher GAM mapping is invalid.');
+  const expectedGamPath = unit => {
+    if (!Object.hasOwn(publisherBindings || {},unit.id)) return adUnitPath + unit.id;
+    const binding = publisherBindings[unit.id];
+    check(binding && binding.domId === unit.id && typeof binding.gamPath === 'string' && binding.gamPath.startsWith('/') && binding.gamPath.length > 1,
+      'Package publisher GAM mapping is invalid.');
+    return binding.gamPath;
+  };
   const integrationProfile=integrationRuntimeProfile(config.runtime),managedDisplay=integrationProfile!==null;
   const reactPreview=savedReactPreview(files,managedDisplay,integrationProfile?.kitVersion);
   let prebidAsset=null;
@@ -57,7 +69,7 @@ export function packageTestModel(files, siteId, releaseId) {
     ...(reactPreview ? {reactPreview} : {}),
     ...(reactPreview ? {previewPolicy:{keywordGate:config.keywordGate||config.managedDisplay?.keywordGate||{enabled:false,key:'',values:[],pauseRefresh:true}}} : {}),
     ...(reactPreview&&prebidAsset ? {prebidAsset} : {}),
-    adUnitPath, units: normal.map(u => ({id:u.id, type:u.type, sizes:u.sizes || [], sizeMapName:u.sizeMapName, sticky:sticky.includes(u.id), lazy:managedDisplay ? config.managedDisplay?.units?.find(unit=>unit.id===u.id)?.lazy || lazyFor(u) : lazyFor(u)})),
+    adUnitPath, units: normal.map(u => ({id:u.id, expectedGamPath:expectedGamPath(u), type:u.type, sizes:u.sizes || [], sizeMapName:u.sizeMapName, sticky:sticky.includes(u.id), lazy:managedDisplay ? config.managedDisplay?.units?.find(unit=>unit.id===u.id)?.lazy || lazyFor(u) : lazyFor(u)})),
     maps: config.core.sizeMapsRaw, overlay, prebidVersion: config.prebidBuild?.version || null,
     assets: {ads:base64(files['ads.min.js']), css:base64(files['min-height.css']), stickyCss:files['sticky.css'] ? base64(files['sticky.css']) : null, prebid:files['prebid.js'] ? base64(files['prebid.js']) : null},
   };

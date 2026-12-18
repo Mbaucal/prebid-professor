@@ -30,6 +30,69 @@ test('saved configuration supplies all standard/sticky DIVs and excludes the run
   assert.match(html,/\[data-slot-card\] \.wrapperAd\{outline/);
   const legacy=input();delete legacy['sticky.css'];assert.equal(packageTestModel(legacy,'site-a','old').assets.stickyCss,null);
 });
+function publisherPathsInput() {
+  const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+  config.core.gamPath=' 34670701/novosti.rs ';
+  config.core.explicitUnits=[
+    {id:'Billboard',type:'ATF',sizes:[[300,250]],sizeMapName:'Text'},
+    {id:'Adhesion',type:'ATF',sizeMapName:'Sticky'},
+    {id:'Citulje_P1',type:'BTF',sizes:[[300,250]],sizeMapName:'Text'},
+  ];
+  config.options.sticky.bottomAdUnitId='Adhesion';
+  config.publisherBindings={
+    Adhesion:{code:'Sticky',domId:'Adhesion',gamCode:'Sticky',gamPath:'/34670701/novosti.rs/Sticky',position:'Adhesion'},
+    Citulje_P1:{code:'Citulje_P1',domId:'Citulje_P1',gamCode:'P1',gamPath:'/34670701/citulje.novosti.rs/P1',position:'citulje'},
+  };
+  files['config.json']=text.encode(JSON.stringify(config));
+  return files;
+}
+test('archived publisher bindings keep physical DIV IDs separate from exact GAM paths',()=>{
+  const files=publisherPathsInput(),before=files['config.json'].slice();
+  const model=packageTestModel(files,'site-a','saved-publisher-bindings');
+  assert.equal(model.adUnitPath,'/34670701/novosti.rs/');
+  assert.deepEqual(model.units.map(unit=>[unit.id,unit.expectedGamPath]),[
+    ['Billboard','/34670701/novosti.rs/Billboard'],
+    ['Adhesion','/34670701/novosti.rs/Sticky'],
+    ['Citulje_P1','/34670701/citulje.novosti.rs/P1'],
+  ]);
+  assert.equal(model.units[1].sticky,true);
+  assert.deepEqual(files['config.json'],before,'Reading archived mappings must not rewrite the saved configuration');
+  const html=renderPackageTestPage(model),embedded=JSON.parse(html.match(/data-test-model>(.*?)<\/script>/s)[1]);
+  assert.deepEqual(embedded.units,model.units);assert.match(html,/id="Adhesion" class="wrapperAd"/);assert.doesNotMatch(html,/id="Sticky" class="wrapperAd"/);
+  assert.deepEqual(Buffer.from(embedded.assets.ads,'base64'),Buffer.from(files['ads.min.js']));
+});
+test('legacy packages and individually unbound units use the normalized root plus physical ID',()=>{
+  for(const root of ['/123/site-a/','123/site-a',' /123/site-a ']){
+    const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));config.core.gamPath=root;
+    files['config.json']=text.encode(JSON.stringify(config));
+    const model=packageTestModel(files,'site-a','legacy');
+    assert.deepEqual(model.units.map(unit=>unit.expectedGamPath),model.units.map(unit=>'/123/site-a/'+unit.id));
+  }
+  const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+  delete config.publisherBindings.Adhesion;files['config.json']=text.encode(JSON.stringify(config));
+  const units=packageTestModel(files,'site-a','partial-bindings').units;
+  assert.equal(units.find(unit=>unit.id==='Adhesion').expectedGamPath,'/34670701/novosti.rs/Adhesion');
+  assert.equal(units.find(unit=>unit.id==='Citulje_P1').expectedGamPath,'/34670701/citulje.novosti.rs/P1');
+});
+test('a malformed saved binding is rejected instead of silently accepting a fallback path',()=>{
+  for(const binding of [null,false,'/34670701/novosti.rs/Sticky',[],{},
+    {domId:'Sticky',gamPath:'/34670701/novosti.rs/Sticky'},
+    {domId:'Adhesion'}, {domId:'Adhesion',gamPath:''},
+    {domId:'Adhesion',gamPath:'34670701/novosti.rs/Sticky'},
+    {domId:'Adhesion',gamPath:123},
+  ]){
+    const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+    config.publisherBindings.Adhesion=binding;files['config.json']=text.encode(JSON.stringify(config));
+    assert.throws(()=>packageTestModel(files,'site-a','invalid-binding'),/publisher GAM mapping is invalid/i,JSON.stringify(binding));
+  }
+});
+test('a present malformed publisher bindings container fails closed',()=>{
+  for(const bindings of [null,[],false,'archived-path']){
+    const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+    config.publisherBindings=bindings;files['config.json']=text.encode(JSON.stringify(config));
+    assert.throws(()=>packageTestModel(files,'site-a','invalid-container'),/Package publisher GAM mapping is invalid\./,JSON.stringify(bindings));
+  }
+});
 test('original Prebid bytes are included only when the archived package requires them',() => {
   const files=input(true),model=packageTestModel(files,'site-a','saved-one');
   assert.equal(model.prebidVersion,'11.34.0');assert.deepEqual(Buffer.from(model.assets.prebid,'base64'),Buffer.from(files['prebid.js']));

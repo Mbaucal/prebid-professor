@@ -8,6 +8,7 @@ import { pinRuntime } from '../worker/runtime/version-pin.mjs';
 import { saveDraftRelease } from '../worker/runtime/draft-release-store.mjs';
 import { prebidRequirements, sha256 } from '../worker/runtime/prebid-artifact-check.mjs';
 import { testPageScript } from '../.generated/test-page-client.mjs';
+import {brandingSnapshot} from '../tests/support/novosti-branding3373.mjs';
 const out=new URL('../.generated/test-page-evidence/',import.meta.url);await mkdir(out,{recursive:true});
 const snapshot=positionFixture(false),config=JSON.parse(snapshot.config.config_json);
 delete config.runtimeControls.adPositions;config.runtimeControls.sticky.bottomAdUnitId='Sticky';snapshot.config.config_json=JSON.stringify(config);
@@ -35,9 +36,15 @@ try{
   // Preserve conditional writes while adapting Node's Headers to the proxy's
   // supported Headers class. This adapter exists only in the local fixture.
   const bucket={get:key=>rawBucket.get(key),put:(key,bytes,options)=>rawBucket.put(key,bytes,{...options,onlyIf:new MiniflareHeaders(options.onlyIf)})};
-  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true]]) {
+  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true],['publisher-paths','3.37.3']]) {
     const descriptor=runtimeCatalog.find(runtime=>runtime.version===version);assert(descriptor);
-    const current=structuredClone(snapshot),buildTimestamp='20261001_170000';
+    const current=name==='publisher-paths'?brandingSnapshot():structuredClone(snapshot),buildTimestamp='20261001_170000';
+    if(name==='publisher-paths'){
+      current.site.id='test-site';
+      const codes=new Set(['Billboard','Sticky','Citulje_P1']);
+      current.units=current.units.filter(unit=>codes.has(unit.code));
+      current.rules=current.rules.filter(rule=>rule.rule_key.startsWith('__')||codes.has(rule.rule_key));
+    }
     let prebid=null;
     if(withPrebid) {
       const config=JSON.parse(current.config.config_json);config.enablePrebid=true;current.config.config_json=JSON.stringify(config);
@@ -55,6 +62,13 @@ try{
     assert.equal(response.status,200);const html=await response.text();
     assert(html.includes('<script>'+testPageScript+'</script>'),'Compiled Worker must return the complete browser bundle unchanged.');
     assert.equal(outbound,0);
+    if(name==='publisher-paths'){
+      const model=JSON.parse(html.match(/data-test-model>(.*?)<\/script>/s)[1]);
+      assert.deepEqual(model.units.map(unit=>[unit.id,unit.expectedGamPath]),[
+        ['Billboard','/34670701/novosti.rs/Billboard'],['Adhesion','/34670701/novosti.rs/Sticky'],['Citulje_P1','/34670701/citulje.novosti.rs/P1'],
+      ]);
+      assert.equal(Buffer.from(model.assets.ads,'base64').compare(Buffer.from(candidate.files['ads.min.js'])),0,'Test page must execute the unchanged saved script');
+    }
     await writeFile(new URL(name+'.html',out),html);
     await writeFile(new URL('headers.json',out),JSON.stringify(Object.fromEntries(response.headers)));
   }
