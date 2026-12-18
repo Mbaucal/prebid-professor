@@ -8,7 +8,7 @@ import * as full3351Guards from './runtime-3351/settings-guard.mjs';
 import * as full3352Guards from './runtime-3352/settings-guard.mjs';
 import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 import * as full3354Guards from './runtime-3354/settings-guard.mjs';
-import {requirePublisherCompatibilityRuntime} from './runtime-3372/settings-guard.mjs';
+import {requirePublisherCompatibilityRuntime} from './runtime-3373/settings-guard.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {

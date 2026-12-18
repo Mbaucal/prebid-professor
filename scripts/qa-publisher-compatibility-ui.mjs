@@ -24,7 +24,7 @@ let saved=new URLSearchParams(location.search).has('empty')?defaultPublisherComp
 let revision=1,nextFailure=null,mutations=[];
 const token=()=>String(revision).padStart(64,'0');
 const payload=()=>({ok:true,settings:structuredClone(saved),saved:structuredClone(saved),validationIssue:null,
-  siteGamPath:'/123456/Novosti.rs/',adUnits:units,revision:token(),changed:false,requiredScriptVersion:'3.37.2'});
+  siteGamPath:'/123456/Novosti.rs/',adUnits:units,revision:token(),changed:false,requiredScriptVersion:'3.37.3'});
 const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 window.fetch=async (input,options={})=>{
   const url=new URL(typeof input==='string'?input:input.url,location.href);

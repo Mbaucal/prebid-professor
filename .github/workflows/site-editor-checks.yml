@@ -22,8 +22,8 @@ jobs:
   publisher-compatibility:
     name: Publisher integration 3.37 / synthetic Novosti
     runs-on: ubuntu-24.04
-    # 72 original-template/browser combinations plus the synthetic legacy controls.
-    timeout-minutes: 40
+    # Retain prior matrices plus new branding controls and ordinary-size boundaries.
+    timeout-minutes: 60
     env:
       WRANGLER_SEND_METRICS: 'false'
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -45,13 +45,14 @@ jobs:
       - run: node scripts/bootstrap-toolchain.mjs
       - run: node scripts/isolated-toolchain.mjs prepare
       - name: Preserve paths, lexical targeting, responsive ownership and saved settings
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/runtime3373-branding.test.mjs tests/runtime/runtime3373-unconfigured-lazy.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
       - name: Verify publisher parity eligibility and failure controls
         run: python tests/runtime/publisher-parity-browser.test.py
       - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
         run: |
           node scripts/isolated-toolchain.mjs build
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3372-workerd.mjs .generated/runtime3372-workerd
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3373-workerd.mjs .generated/runtime3373-workerd
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
@@ -65,6 +66,15 @@ jobs:
         run: |
           node scripts/verify-runtime3372-zero-width.mjs --package-dir .generated/runtime3372-workerd/downloaded-package --out .generated/runtime3372-zero-width --prepare-only
           python scripts/verify-runtime3372-zero-width.py .generated/runtime3372-workerd/downloaded-package --control-dir .generated/runtime3372-workerd/control-3371 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3372-zero-width/inputs.json --json .generated/runtime3372-zero-width/report.json
+      - name: Verify Novosti branding and size admission using the new downloaded package
+        run: |
+          node scripts/verify-runtime3373-branding.mjs --package-dir .generated/runtime3373-workerd/downloaded-package --out .generated/runtime3373-branding --prepare-only
+          python scripts/verify-runtime3373-branding.py .generated/runtime3373-workerd/downloaded-package --control-dir .generated/runtime3373-workerd/control-3372 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3373-branding/inputs.json --json .generated/runtime3373-branding/report.json
+      - name: Verify downloaded Novosti request sizes and targeting with pinned native GPT
+        run: python scripts/verify-runtime3373-gpt-wire.py .generated/runtime3373-workerd/downloaded-package --json .generated/runtime3373-gpt-wire.json
+      - name: Verify optional lazy paths and centered containers in native Chromium
+        run: |
+          python -B scripts/verify-runtime3373-optional-lazy.py --json .generated/runtime3373-branding/optional-lazy.json
       - name: Verify corrected publisher DOM escaping and late page type in native DOM
         run: node scripts/verify-runtime3371-publisher-regressions.mjs
       - name: Verify duplicate Sticky, close events and empty-retry teardown in native DOM
@@ -91,6 +101,9 @@ jobs:
             .generated/runtime3372-native-selftest/**
             .generated/runtime3372-zero-width/**
             .generated/runtime3372-workerd/**
+            .generated/runtime3373-branding/**
+            .generated/runtime3373-workerd/**
+            .generated/runtime3373-gpt-wire.json
             .generated/runtime337-novosti-browser-report.json
             .generated/runtime3371-novosti-browser-report.json
             .generated/runtime3372-novosti-browser-report.json

@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const version=process.argv[3]??'3.37.0';
-if(!['3.37.0','3.37.1','3.37.2'].includes(version))throw Error('Select exact publisher runtime 3.37.0, 3.37.1 or 3.37.2.');
+if(!['3.37.0','3.37.1','3.37.2','3.37.3'].includes(version))throw Error('Select exact publisher runtime 3.37.0, 3.37.1, 3.37.2 or 3.37.3.');
 const stem=version==='3.37.0'?'337':version.replaceAll('.','');
 const {descriptor}=await import(`../.generated/runtime-${stem}-manifest.mjs`);
 const {buildArtifactCandidate}=await import(`../worker/runtime-${stem}/artifact-candidate.mjs`);

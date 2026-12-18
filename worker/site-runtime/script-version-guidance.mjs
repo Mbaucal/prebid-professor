@@ -52,7 +52,7 @@ function savedCapabilities(capability,snapshot){
  * narrows the versions named here; a script without it is refused by the Generate cache check. */
 export function scriptGuidance(needs,descriptor,history){
   const has=capability=>descriptor?.capabilities?.includes(capability)===true;
-  if(needs.publisherCompatibility&&!has('publisher-compatibility'))return 'Publisher integration requires script 3.37.2 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.';
+  if(needs.publisherCompatibility&&!has('publisher-compatibility'))return 'Publisher integration requires script 3.37.3 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.';
   const accountsLacking=needs.accounts.length>0&&!has('bidder-accounts'),rulesLacking=needs.rules&&!has('bidder-rules');
   const lacking=[...(accountsLacking?[`bidder accounts (${named(needs.accounts)})`]:[]),...(rulesLacking?['enabled bidder rules']:[])];
   if(!lacking.length)return null;

@@ -75,7 +75,7 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
-const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2'];
+const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -352,6 +352,11 @@ try {
             eager: NOVOSTI_UNITS.filter(unit=>unit.type==='ATF'&&[...NOVOSTI_MAPS[unit.map]].sort((a,b)=>b.viewport[0]-a.viewport[0]).find(row=>row.viewport[0]<=1440)?.sizes.length).map(unit=>unit.domId)}};
       }
       await record(entry, bundled, direct, REWRITTEN);
+      if(entry.publisherCompatibilityCase){
+        const response=await call(`/api/publishers/${site}/builtin-releases`,{action:'download',releaseId:generated.release.id});
+        assert.equal(response.status,200,'Saved publisher ZIP download');
+        return {id:generated.release.id,bytes:new Uint8Array(await response.arrayBuffer())};
+      }
     } catch (error) { failed(entry, error); }
   }
 
@@ -441,11 +446,13 @@ try {
   // The catalog matrix above leaves publisher compatibility dormant. Exercise
   // the actual Novosti aliases and legacy targeting through the compiled
   // authenticated settings, saved selection, Generate and download routes.
+  let scopedPublisherPackage;
   for (const version of PUBLISHER_COMPAT_VERSIONS) {
     const suffix=version==='3.37.0'?'':'-'+version.replaceAll('.','-');
-    const site = 'parity-novosti-compat'+suffix, configName = 'gam-novosti-compat'+suffix, fixture = novostiFixture();
-    // Both immutable profiles run in one isolated DB; site domains are unique.
-    // GAM destinations remain the original Novosti paths from the fixture.
+    const site = 'parity-novosti-compat'+(version==='3.37.3'?'-3-37-2':suffix), configName = 'gam-novosti-compat'+suffix, fixture = novostiFixture();
+    // www is normalized by the API. Re-select the same real Novosti publisher
+    // for its next profile, retaining both separately reported saved packages.
+    if(version!=='3.37.3'){
     assert.equal((await call('/api/sites', {id: site, name: 'Novosti active publisher parity',
       domain: version==='3.37.2'?fixture.site.domain:`${site}.example.invalid`, gamPath: fixture.site.gam_path})).status, 201);
     for (const map of fixture.maps) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)')
@@ -454,6 +461,7 @@ try {
       .bind(`${site}-${unit.code}`, site, unit.code, unit.type, unit.media_type, unit.size_map_key, unit.enabled, index).run();
     for (const rule of fixture.rules) await db.prepare('INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES(?,?,?,?)')
       .bind(`${site}-${rule.rule_key}`, site, rule.rule_key, rule.rule_json).run();
+    }else assert(scopedPublisherPackage,'The prior scoped publisher package must exist before upgrading');
     const sourceConfig = JSON.parse(fixture.config.config_json), profile = sourceConfig.runtimeControls.publisherCompatibility;
     delete sourceConfig.runtimeControls.publisherCompatibility;
     const originalConfig = await readConfig(site);
@@ -470,8 +478,16 @@ try {
     assert.equal(response.status, 200, 'The compiled Worker must accept the explicit saved publisher profile');
     assert.deepEqual((await response.json()).settings, profile);
     assert.deepEqual((await json(settingsPath(site))).selected, runtime.pin, 'Saving mappings must retain the selected 3.37 pin');
-    await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
+    const currentPublisherPackage=await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
       version, publisherCompatibilityCase: true});
+    if(version==='3.37.2')scopedPublisherPackage=currentPublisherPackage;
+    if(version==='3.37.3'){
+      assert(currentPublisherPackage,'The new scoped publisher package must be generated');
+      const retained=await call(`/api/publishers/${site}/builtin-releases`,{action:'download',releaseId:scopedPublisherPackage.id});
+      assert.equal(retained.status,200,'The previous scoped publisher ZIP remains downloadable');
+      assert.deepEqual(new Uint8Array(await retained.arrayBuffer()),scopedPublisherPackage.bytes,'Selecting and saving 3.37.3 must retain the exact 3.37.2 ZIP');
+      console.log('retained  scoped Novosti 3.37.2 ZIP after explicit 3.37.3 selection/save');
+    }
     const calls = await guardCalls(mf, origin); guard[configName] = describeCalls(calls);
     if (calls.length) failures.push(`${configName}: non-canonical function serialization: ${guard[configName].join('; ')}`);
   }

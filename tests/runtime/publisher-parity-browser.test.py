@@ -102,6 +102,13 @@ class EmptyWidthPublisherParityMutations(PublisherParityMutations):
         self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
+class BrandingPublisherParityMutations(PublisherParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.37.3'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
 class ScopedEmptyWidthParityMutations(unittest.TestCase):
     def setUp(self):
         PublisherParityMutations.setUp(self)
@@ -139,6 +146,13 @@ class ScopedEmptyWidthParityMutations(unittest.TestCase):
                 else: self.entry['version']='3.37.1'
                 with self.assertRaises(AssertionError): namespace['publisher_containers'](self.entry,self.html_slots)
                 self.entry=copy.deepcopy(before)
+
+
+class ScopedBrandingParityMutations(ScopedEmptyWidthParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.37.3'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
 if __name__=='__main__': unittest.main()

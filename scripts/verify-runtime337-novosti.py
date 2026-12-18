@@ -80,7 +80,7 @@ HTML = """<!doctype html><html><head><meta name="viewport" content="width=device
 def main():
     directory = pathlib.Path(sys.argv[1])
     version = sys.argv[2] if len(sys.argv) > 2 else "3.37.0"
-    assert version in ("3.37.0", "3.37.1", "3.37.2"), "Exact publisher runtime required"
+    assert version in ("3.37.0", "3.37.1", "3.37.2", "3.37.3"), "Exact publisher runtime required"
     results = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_PATH"),
