@@ -333,6 +333,51 @@ with sync_playwright() as p:
     raise
    finally:
     context.close()
+ # Archived publisher aliases are metadata on an otherwise unchanged old TEST
+ # engine. Synthetic GPT supplies observations; no 3.37.x engine is imported.
+ for width in (() if prerequisites_only else (1440,390)):
+  for scenario in ('correct','wrong-and-recover'):
+   context=browser.new_context(viewport={'width':width,'height':900})
+   page=context.new_page();errors=[];external=[]
+   page.on('pageerror',lambda error:errors.append(str(error)))
+   paths={'Adhesion':'/34670701/novosti.rs/Sticky','Citulje_P1':'/34670701/citulje.novosti.rs/P1'}
+   observed={**paths}
+   if scenario=='wrong-and-recover': observed['Adhesion']='/34670701/novosti.rs/Adhesion'
+   mapped_gpt=gpt.replace('pending.forEach(fn=>fn());',
+     'const paths='+json.dumps(observed)+';const define=googletag.defineSlot;googletag.defineSlot=(path,sizes,id)=>define(paths[id]||path,sizes,id);pending.forEach(fn=>fn());')
+   def publisher_route(route):
+    if route.request.url=='https://tessera.fixture.invalid/publisher-paths':
+     route.fulfill(status=200,headers=headers,body=(out/'publisher-paths.html').read_text())
+    elif route.request.url=='https://securepubads.g.doubleclick.net/tag/js/gpt.js':
+     external.append(route.request.url)
+     route.fulfill(status=200,headers={'content-type':'application/javascript','access-control-allow-origin':'*'},body=mapped_gpt)
+    else: raise AssertionError('Unexpected request: '+route.request.url)
+   page.route('**/*',publisher_route)
+   try:
+    page.goto('https://tessera.fixture.invalid/publisher-paths')
+    assert not external
+    rows={unit:page.locator('[data-rows] tr').filter(has=page.get_by_role('button',name=unit,exact=True)) for unit in paths}
+    for row in rows.values(): expect(row.locator('td').nth(2)).to_have_text('Waiting for GPT')
+    page.get_by_role('button',name='Start test',exact=True).click()
+    for unit,row in rows.items():
+     cell=row.locator('td').nth(2)
+     expect(cell).to_have_text('Wrong GAM path' if scenario=='wrong-and-recover' and unit=='Adhesion' else 'Registered')
+     expect(cell).to_have_attribute('title','Expected GAM path: '+paths[unit]+'\nObserved GAM path: '+observed[unit])
+    page.get_by_role('button',name='Copy report',exact=True).click()
+    page.locator('[data-report]').wait_for(state='visible')
+    report=json.loads(page.locator('[data-report]').input_value())
+    bound={unit['id']:unit for unit in report['units'] if unit['id'] in paths}
+    assert all(bound[unit]['expectedGamPath']==paths[unit] and bound[unit]['path']==observed[unit] for unit in paths)
+    assert bound['Citulje_P1']['pathOk']
+    assert bound['Adhesion']['pathOk']==(scenario=='correct')
+    page.screenshot(path=str(out/f'publisher-paths-{scenario}-{width}.png'),full_page=True)
+    if scenario=='wrong-and-recover':
+     page.evaluate("()=>{__testAds.slots.find(slot=>slot.getSlotElementId()==='Adhesion').getAdUnitPath=()=>'/34670701/novosti.rs/Sticky';}")
+     expect(rows['Adhesion'].locator('td').nth(2)).to_have_text('Registered')
+    assert len(external)==1 and not errors,(external,errors)
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    results.append({'width':width,'scenario':'publisher-paths-'+scenario,'passed':True,'liveAdRequests':0,'report':report})
+   finally: context.close()
  browser.close()
 (out/('prerequisite-result.json' if prerequisites_only else 'result.json')).write_text(json.dumps(results,indent=2))
 print('PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS saved 3.10 / 3.14 packages; consent and prerequisite errors/recovery, keyboard/report; responsive slots/Sticky; zero live ads')
