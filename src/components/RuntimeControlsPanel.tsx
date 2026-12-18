@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { normalizeDynamicFloors } from '../../shared/dynamic-floors/settings.mjs';
 import { normalizeKeywordGate } from '../../shared/keyword-gate/settings.mjs';
 import PublisherCompatibilityPanel from './PublisherCompatibilityPanel';
+import ContainerLayoutPanel from './ContainerLayoutPanel';
 
 type Props = {
   publisherId: string;
@@ -734,6 +735,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
         </button>
       </div>
       <PublisherCompatibilityPanel publisherId={publisherId} onChanged={onChanged}/>
+      <ContainerLayoutPanel publisherId={publisherId} onChanged={onChanged}/>
     </section>
   );
 }

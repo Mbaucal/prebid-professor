@@ -155,4 +155,43 @@ class ScopedBrandingParityMutations(ScopedEmptyWidthParityMutations):
         self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
+class UniversalContainerParityMutations(unittest.TestCase):
+    def setUp(self):
+        self.units=[{'id':name,'sizes':sizes,'gamPath':'/arbitrary/'+name} for name,sizes in [
+            ('TopAny',[[728,90]]),('FeedAny',[[300,250]]),('OffAny',[])]]
+        expected={'schemaVersion':1,'width':1440,'height':900,'domIds':[u['id'] for u in self.units],
+                  'eager':['TopAny'],'enabled':['TopAny','FeedAny'],'units':self.units,
+                  'containerLayout':{'inactiveDomIds':['OffAny'],'definedDomIds':['TopAny','FeedAny']}}
+        self.entry={'version':'3.37.4','demand':'gam','takeover':'none','publisherBrowser':expected}
+        self.html_slots=[(u['id'],False) for u in self.units]
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+        self.initial={'requests':['TopAny']}
+        self.final={'defined':['TopAny','FeedAny'],'requests':['TopAny'],'bids':0,
+                    'publisherSlots':{'width':1440,'height':900,'slots':copy.deepcopy(self.units[:2])}}
+    def verify(self): return namespace['check'](self.entry,[],self.initial,self.final,self.slots)
+    def test_only_saved_map_inactive_definitions_are_omitted(self):
+        self.assertEqual(self.slots,[('TopAny',False),('FeedAny',True)])
+        self.assertEqual(self.verify(),[])
+    def test_active_definition_and_eager_request_remain_required(self):
+        self.final['defined'].remove('FeedAny')
+        self.assertIn('no GPT slot for FeedAny',self.verify())
+        self.initial['requests']=[]
+        self.assertIn('no initial ad request for TopAny',self.verify())
+    def test_inactive_request_and_wrong_path_remain_rejected(self):
+        self.final['requests'].append('OffAny')
+        self.assertIn('A publisher position disabled by its size map was requested',self.verify())
+        self.final['publisherSlots']['slots'][0]['gamPath']='/wrong/path'
+        self.assertIn('Publisher GPT path or current-viewport map differs: TopAny',self.verify())
+    def test_new_metadata_cannot_hide_an_active_unit_or_admit_an_inactive_unit(self):
+        original=copy.deepcopy(self.entry)
+        for mutation in ['active-hidden','inactive-defined','empty-inactive']:
+            with self.subTest(mutation=mutation):
+                layout=self.entry['publisherBrowser']['containerLayout']
+                if mutation=='active-hidden':layout['inactiveDomIds'].append('TopAny')
+                elif mutation=='inactive-defined':layout['definedDomIds'].append('OffAny')
+                else:layout['inactiveDomIds']=[]
+                with self.assertRaises(AssertionError):namespace['publisher_containers'](self.entry,self.html_slots)
+                self.entry=copy.deepcopy(original)
+
+
 if __name__=='__main__': unittest.main()

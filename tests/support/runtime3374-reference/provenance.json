@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "archive": "Tessera-0px-Dev-QA(1).zip",
+  "archiveSha256": "99aaa08ac56083c5f084232052804e582e89343c8580a881008f385aa29e8a99",
+  "unmodifiedFiles": {
+    "README.md": "db01ab8e331819d6765a844519d4a2b2c044d8e6c10a60b4bd941adcf40c43f6",
+    "Tessera-0px-Nalog-za-razvoj.md": "84ec870ed579adda2f74e26e425e36ab1ce9a2169411e7ca7b87cfa5b7756cb3",
+    "tests/verify_nportal_flex.py": "d1a5f571572969aec987d9ca9ae85f4b7cda463cef0980f7733724a05ed2c037",
+    "tests/check_templates.py": "35c1c0bf234a540d25800c835c13df0e0556e8ea776ab49a82989ef415e6ffc5",
+    "tests/check_late.py": "c1dd169f6dd81ab8befc08e5631f2db2865f82f0e0488fd8907c35eddb4dadca",
+    "tests/verify_nportal.py": "162c6928378baac1bcbeca24729e1d09b4daa76a4ca4b855ef24e265ead52cac",
+    "tests/test_width.py": "3184088bab0f1bba33a4f6bc02b2ca2e791ccfae7549f3a24dfcaebaf986c1c5",
+    "baseline/qa-templates.json": "f236c4b6962cf1cccbcecf1b68bcc244618fbe061ff232c996ccedc0d3709566",
+    "baseline/qa-01.json": "0781b0d88ac312d52879a5b59b94736612d9a69f5ecaab041f4012a7c085101f",
+    "baseline/draft-3373.json": "ecfc150186464d1cc75707c87146abb07dc4913f0c36dd7fe397efa24383e587",
+    "baseline/release-templates.json": "d31f52cfbdad26b01e7175364478164f22d6eaccf07191a6628452181d7feee3"
+  }
+}

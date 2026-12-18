@@ -5,11 +5,18 @@ All demand is the local GPT double. Tests change publisher layout constraints,
 not generated code or creative dimensions.
 """
 
+import time
+
 PATH = '/34670701/novosti.rs/P1'
 
 RESIZE_LOG = r"""(() => {
   const Native=window.ResizeObserver;
   window.__lifeRO={instances:[],log:[]};
+  window.__lifeRenders=[];
+  googletag.pubads().addEventListener('slotRenderEnded',event=>{
+    __lifeRenders.push({slot:event.slot,size:event.size,isEmpty:event.isEmpty,
+      current:window.adSlots?.P1===event.slot&&__fixture.slots.includes(event.slot),at:Date.now()});
+  });
   window.ResizeObserver=class extends Native {
     constructor(callback){super(callback);this.__lifeId=__lifeRO.instances.length;this.__lifeActive=new Set();this.__lifeDisconnected=false;__lifeRO.instances.push(this);}
     observe(node,options){this.__lifeActive.add(node);__lifeRO.log.push({op:'observe',observer:this.__lifeId,node});return super.observe(node,options);}
@@ -28,6 +35,25 @@ CAPTURE = r"""path => {
   Object.assign(window,{__lifeSlot:slot,__lifeHost:host,__lifeFrame:frame,__lifeRoot:root,__lifeOuter:outer,__lifeParent:outer.parentElement,
     __lifeInitialKeys:JSON.stringify([...slot.keys])});
   return {nativeId:slot.id,frameWidth:frame.getBoundingClientRect().width,rootId:root.id};
+}"""
+
+LIFECYCLE_STATE = r"""() => {
+  const constraint=document.getElementById('life-constraint'),rect=constraint.getBoundingClientRect();
+  const render=__lifeRenders.filter(event=>event.slot===__lifeSlot&&event.current&&!event.isEmpty).at(-1);
+  return {nativeId:__lifeSlot.id,current:window.adSlots?.P1===__lifeSlot&&__fixture.slots.includes(__lifeSlot),
+    sameOuter:__lifeOuter.isConnected&&__lifeOuter.parentElement===__lifeParent,
+    sameHost:document.getElementById(__lifeSlot.id)===__lifeHost&&__lifeOuter.contains(__lifeHost),
+    sameRoot:__lifeHost.querySelector('[data-synthetic-gpt-wrapper]')===__lifeRoot,
+    sameFrame:__lifeFrame.isConnected&&__lifeRoot.contains(__lifeFrame),
+    frameWidth:Number(__lifeFrame.width),rootWidth:parseFloat(__lifeRoot.style.width),
+    rootDisplay:__lifeRoot.style.getPropertyValue('display'),
+    keys:JSON.stringify([...__lifeSlot.keys]),initialKeys:__lifeInitialKeys,
+    wires:__fixture.wire.filter(row=>row.path==='/34670701/novosti.rs/P1').length,
+    constraint:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},scroll:[scrollX,scrollY],
+    readiness:__AD_NOVOSTI_READINESS.inspect('P1'),
+    render:render?{size:render.size,at:render.at,current:render.current}:null,
+    renderEvents:__lifeRenders.map(event=>({id:event.slot.id,current:event.current,size:event.size,isEmpty:event.isEmpty,at:event.at})),
+    observerEvents:__lifeRO.log.slice(-12).map(event=>({op:event.op,id:event.node?.id,observer:event.observer}))};
 }"""
 
 
@@ -98,6 +124,39 @@ def run(browser, source, file_name, qa):
           __lifeRoot.contains(__lifeFrame)&&__fixture.slots.includes(__lifeSlot)&&
           getComputedStyle(__lifeRoot).display!=='none'&&
           JSON.stringify([...__lifeSlot.keys])===__lifeInitialKeys"""), 'Refit failed to reveal the same original creative/slot/counters')
+
+    def settle_lifecycle(page, checkpoint, *, hidden):
+        # A wire/frame can precede the GPT double's asynchronous render event.
+        # Native observers can also enqueue a40ms fake-clock timer after a
+        # previous advance. Wait for the exact state, without changing layout.
+        started = time.monotonic()
+        deadline = started + 1.5
+        first = page.evaluate(LIFECYCLE_STATE)
+        polls = 0
+        while True:
+            state = page.evaluate(LIFECYCLE_STATE)
+            detail = checkpoint + ': ' + str(state)
+            check(time.monotonic() <= deadline, 'Lifecycle settlement deadline exceeded at ' + detail)
+            check(all(state[key] for key in ('current', 'sameOuter', 'sameHost', 'sameRoot', 'sameFrame')),
+                  'Lifecycle settlement changed publisher/native/creative identity at ' + detail)
+            check(state['nativeId'] == first['nativeId'] and state['keys'] == first['keys'] == state['initialKeys']
+                  and state['wires'] == first['wires'] == 2,
+                  'Lifecycle settlement changed requests or counters at ' + detail)
+            check(state['constraint'] == first['constraint'] and state['scroll'] == first['scroll'],
+                  'Lifecycle settlement changed publisher geometry or scroll at ' + detail)
+            check(state['frameWidth'] == state['rootWidth'] == 300,
+                  'Lifecycle replacement must be the actual300px creative at ' + detail)
+            expected_budget = 250 if hidden else 350
+            check(abs(state['readiness']['budget'] - expected_budget) < .5,
+                  'Lifecycle settlement has the wrong available space at ' + detail)
+            rendered = state['render'] and state['render']['size'] == [300, 250]
+            visible_state = state['rootDisplay'] == 'none' if hidden else state['rootDisplay'] != 'none'
+            if rendered and visible_state:
+                return {'checkpoint': checkpoint, 'waitRealMs': round((time.monotonic()-started)*1000),
+                        'polls': polls, **state}
+            page.wait_for_timeout(35)
+            page.clock.run_for(80)
+            polls += 1
 
     def hide_refit():
         ctx, page, attempts, errors, initial = open_page(largest=True)
@@ -206,7 +265,9 @@ def run(browser, source, file_name, qa):
             advance(page, 1400)
             check(len(base.request_rows(page, 'P1')) == 2, 'Replacement physical publisher div did not initialize once')
             page.evaluate(CAPTURE, PATH)
+            settlements = [settle_lifecycle(page, 'replacement-current300-render-before-shrink', hidden=False)]
             constrain(page, 250)
+            settlements.append(settle_lifecycle(page, 'replacement-shrink250', hidden=True))
             assert_hidden_root_only(page)
             page.evaluate("window.__lifeHelperObservers=__lifeRO.instances.filter(o=>o.__lifeActive.has(__lifeRoot));window.__lifeDisconnects=__lifeRO.log.filter(r=>r.op==='disconnect').length;dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))")
             advance(page, 350)
@@ -214,6 +275,7 @@ def run(browser, source, file_name, qa):
             constrain(page, 350)
             assert_same_revealed(page)
             constrain(page, 250)
+            settlements.append(settle_lifecycle(page, 'persisted-pagehide-refit-shrink250', hidden=True))
             assert_hidden_root_only(page)
             page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))")
             advance(page, 350)
@@ -222,7 +284,8 @@ def run(browser, source, file_name, qa):
             check(page.evaluate("getComputedStyle(__lifeRoot).display!=='none'"), 'Stopped readiness helper reacted after final pagehide')
             diagnostics = page.evaluate("()=>({observes:__lifeRO.log.filter(r=>r.op==='observe').length,unobserves:__lifeRO.log.filter(r=>r.op==='unobserve').length,disconnects:__lifeRO.log.filter(r=>r.op==='disconnect').length,helperObservers:__lifeHelperObservers.length})")
             qa.clean(page, attempts, errors)
-            return {'initial': initial, 'observerLifecycle': diagnostics, 'requests': len(base.request_rows(page, 'P1'))}
+            return {'initial': initial, 'observerLifecycle': diagnostics, 'settlements': settlements,
+                    'requests': len(base.request_rows(page, 'P1'))}
         finally:
             ctx.close()
     case('observer-replacement-removal-and-persisted-final-pagehide', observers_pagehide)

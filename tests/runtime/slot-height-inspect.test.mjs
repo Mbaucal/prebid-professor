@@ -61,6 +61,37 @@ test('selected missing slot remains missing/null without GPT or any publisher mu
   assert.doesNotMatch(JSON.stringify(report), /private=excluded/);
 });
 
+test('container detection reads cached runtime evidence once and preserves physical/logical identity', () => {
+  const f = fixture({ nodes: [element('physical-rail', { width: 1 })] });
+  let reads = 0;
+  f.window.__AD_CONTAINER_READINESS = { inspect() {
+    reads++;
+    return { version:'3.37.4', enabled:true, candidates:[
+      {code:'Rail',domId:'physical-rail',index:1,state:'Zero width recovered',reason:'intrinsic-collapse',ownedMinWidth:true,width:1,current:true},
+      {code:'Other',domId:'unrelated',index:1,state:'Hidden parent',reason:'display-none',width:0,current:false},
+    ] };
+  } };
+  const report = plain(f.run({ adUnit:'physical-rail' }));
+  assert.equal(reads,1);
+  assert.equal(report.containerReadiness.evidence,'cached-runtime-detection');
+  assert.deepEqual(report.slots[0].containerDetection,[{code:'Rail',domId:'physical-rail',index:1,state:'Zero width recovered',reason:'intrinsic-collapse',ownedMinWidth:true,width:1,current:true}]);
+  assert.equal(report.slots[0].elements[0].rect.width,1);
+  assert.ok(report.slots[0].notes.some(note=>note.includes('cached runtime evidence')));
+  const row=f.logs.find(([kind])=>kind==='table')[1][0];
+  assert.equal(row.containerState,'Zero width recovered');
+  assert.deepEqual(f.writes,[]);
+});
+
+test('unavailable runtime detection cannot block the independent DOM snapshot', () => {
+  const f=fixture({nodes:[element('P1')]});
+  f.window.__AD_CONTAINER_READINESS={inspect(){throw Error('Runtime unavailable');}};
+  const report=plain(f.run({adUnit:'P1'}));
+  assert.equal(report.containerReadiness,null);
+  assert.deepEqual(report.slots[0].containerDetection,[]);
+  assert.equal(report.slots[0].present,true);
+  assert.deepEqual(f.writes,[]);
+});
+
 test('inline 250px reservation, real border box, parent spacing and iframe bounds remain separate', () => {
   const parent = element('outer', { min: '400px', height: 422, padding: '10px', border: '1px', boxSizing: 'border-box' });
   const frame = element('creative-frame', { min: '0px', width: 600, height: 400, tag: 'IFRAME' });

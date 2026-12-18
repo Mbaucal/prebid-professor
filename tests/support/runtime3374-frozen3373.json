@@ -1,0 +1,74 @@
+{
+  "baseCommit": "350031b2fc569711e3e1ac852c8fbdba9eb0c764",
+  "priorReleaseRecords": 50,
+  "priorReleaseRecordsSha256": "1304daf3b6c8389cb64f7db32316615b1e7eb5b62c16733b0df0e036411a6c18",
+  "runtime": {
+    "schemaVersion": 1,
+    "runtimeId": "ad-runtime-3.37.3",
+    "runtimeVersion": "3.37.3",
+    "runtimeSha256": "c0eab4c7b1f227bbc2b83855510ad678d68217a1d739554e6cf9628ca6b4f12d",
+    "configSchemaVersion": 1,
+    "capabilities": [
+      "advanced-refresh",
+      "conditional-size-maps",
+      "config-preview",
+      "consent-readiness",
+      "gam-code-compatibility",
+      "gam-page-request-marker",
+      "gam-request-reporting",
+      "gam-request-timing",
+      "gpt-only",
+      "neutral-publisher-output",
+      "per-unit-lazy",
+      "publisher-compatibility",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps"
+    ]
+  },
+  "files": {
+    "ads.js": {
+      "sha256": "0da01c088c1332aad72422af1ea0c651eb539e84d1982aa645b9acdaa69643c1",
+      "byteSize": 234849
+    },
+    "ads.min.js": {
+      "sha256": "13d81c7a08a898a63050b0822f3f251f7ce11ed56d25ada8341bbb74c6ffad04",
+      "byteSize": 155796
+    },
+    "min-height.css": {
+      "sha256": "3e2c486b646bebf93526c77122c9d4cedb25c2afb35694a28522eb91ffd5161e",
+      "byteSize": 14511
+    },
+    "sticky.css": {
+      "sha256": "299fdf81e7415e1e3b0744fe060b1b01b5dd986d1cd77f650e22788494112f00",
+      "byteSize": 1207
+    },
+    "config.json": {
+      "sha256": "97d86134b38540ca3a62486ec58b0d901e519c12c449b54de8816398d81aa863",
+      "byteSize": 68003
+    },
+    "publisher-integration.csv": {
+      "sha256": "e238f24bd9751d1133236760032306725b38b7c23bc6f52e10bb10186620ecd8",
+      "byteSize": 1730
+    },
+    "div-export.csv": {
+      "sha256": "9ca63028ae4d9ebd1e79972e25e4b5958d2ffc898be690deb8cbd670222eb9f4",
+      "byteSize": 1834
+    },
+    "implementation.html": {
+      "sha256": "57b4617d8f6d2c6f3923a3e7b41eaa76270b030614b1e77aa5d73f085cc78226",
+      "byteSize": 1835
+    },
+    "gam-reporting.json": {
+      "sha256": "2edee25e6362a1f3de290c96a68341a0a509cdd777c6c9b20fc92237e2866467",
+      "byteSize": 612
+    },
+    "README.txt": {
+      "sha256": "17da19ce0af8db08cc21ba248a334a4cb7631aef449c751d4f4a66004838a682",
+      "byteSize": 2218
+    },
+    "manifest.json": {
+      "sha256": "918d47563ff06e1dab707eee3d5461a00e50e0ed87ed5f69203059a155a4283e",
+      "byteSize": 10816
+    }
+  }
+}

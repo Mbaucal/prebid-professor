@@ -93,6 +93,10 @@ export function configurationErrorMessage(error) {
   if (message === 'Publisher integration 3.37.2 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
   if (message === 'Saved publisher integration settings require script 3.37.2. Select it explicitly before generating; existing packages stay unchanged.') return message;
   if (message === 'Publisher integration requires script 3.37.2 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'Container recovery 3.37.4 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Container recovery 3.37.4 requires GAM / AdX only.') return message;
+  if (message === 'Container recovery 3.37.4 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved container layout settings require script 3.37.4. Select it explicitly before generating; existing packages stay unchanged.') return message;
   if (message === 'Publisher integration 3.37.3 requires GAM / AdX only. Disable Prebid explicitly.') return message;
   if (message === 'Publisher integration 3.37.3 requires GAM / AdX only.') return message;
   if (message === 'Publisher integration 3.37.3 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;

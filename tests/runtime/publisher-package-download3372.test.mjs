@@ -72,7 +72,7 @@ async function assertRejected(value, expected = /publisher|saved file|inventory|
   return result;
 }
 
-for (const version of ['3.37.0', '3.37.1', '3.37.2', '3.37.3']) for (const main of [true, false]) test(`${version} ${main ? 'MAIN' : 'TEST'} publisher download includes exact saved mapping CSV and all immutable bytes`, async () => {
+for (const version of ['3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4']) for (const main of [true, false]) test(`${version} ${main ? 'MAIN' : 'TEST'} publisher download includes exact saved mapping CSV and all immutable bytes`, async () => {
   const value = fixture({version, main}), result = await runDownload(value);
   assert.equal(result.error, null); assert(result.clicked); assert.equal(result.filename, value.id + '.zip');
   assert.equal(result.blob.type, 'application/zip');
@@ -101,7 +101,7 @@ test('publisher CSV retains quoted physical IDs and null positions without narro
 test('publisher capability alone, unknown versions and mismatched version pairs never admit the CSV', async () => {
   for (const mutateRuntime of [
     runtime => {runtime.runtimeId = 'ad-runtime-3.36.0'; runtime.runtimeVersion = '3.36.0';},
-    runtime => {runtime.runtimeId = 'ad-runtime-3.37.4'; runtime.runtimeVersion = '3.37.4';},
+    runtime => {runtime.runtimeId = 'ad-runtime-3.37.5'; runtime.runtimeVersion = '3.37.5';},
     runtime => {runtime.runtimeId = 'ad-runtime-3.37.1';},
     runtime => {runtime.runtimeVersion = '3.37.1';},
     runtime => {runtime.capabilities = ['config-preview'];},

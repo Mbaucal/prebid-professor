@@ -28,6 +28,7 @@ export async function inspectViewabilitySite(){return {compatible:true,reason:nu
 const stubViewabilitySite = 'export async function inspectViewabilitySite(){return {compatible:true,reason:null};}';
 const compiled = await build({stdin: {contents: `export {getRuntimeControls,updateRuntimeControls} from './worker/runtime-controls.ts';
 export {getPublisherCompatibility} from './worker/publisher-compatibility.ts';
+export {getContainerLayout} from './worker/container-layout.ts';
 export {withAuthenticatedActor} from './worker/http.ts';`, resolveDir: process.cwd(), loader: 'ts'},
   bundle: true, write: false, platform: 'node', format: 'esm', plugins: [{name: 'explicit-dynamic-controls-contract-fixtures', setup(builder) {
     builder.onResolve({filter: /runtime-catalog\.mjs$/}, () => ({path: 'catalog', namespace: 'dynamic-controls-fixture'}));

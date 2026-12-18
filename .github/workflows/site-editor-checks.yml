@@ -20,10 +20,10 @@ permissions:
   contents: read
 jobs:
   publisher-compatibility:
-    name: Publisher integration 3.37 / synthetic Novosti
+    name: Publisher integration 3.37 / universal container readiness
     runs-on: ubuntu-24.04
-    # Retain prior matrices plus new branding controls and ordinary-size boundaries.
-    timeout-minutes: 60
+    # Retain every prior matrix; three engines and the saved-package suite need a larger budget.
+    timeout-minutes: 105
     env:
       WRANGLER_SEND_METRICS: 'false'
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -46,38 +46,63 @@ jobs:
       - run: node scripts/isolated-toolchain.mjs prepare
       - name: Preserve paths, lexical targeting, responsive ownership and saved settings
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/runtime3373-branding.test.mjs tests/runtime/runtime3373-unconfigured-lazy.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+      - name: Verify reusable layout settings, cached diagnostics and universal readiness contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*3374*.test.mjs tests/runtime/slot-height-inspect.test.mjs
       - name: Verify publisher parity eligibility and failure controls
         run: python tests/runtime/publisher-parity-browser.test.py
       - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
+        id: publisher_packages
         run: |
           node scripts/isolated-toolchain.mjs build
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3372-workerd.mjs .generated/runtime3372-workerd
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3373-workerd.mjs .generated/runtime3373-workerd
-      - name: Install pinned Chromium verification tools
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3374-workerd.mjs .generated/runtime3374-workerd
+      - name: Install pinned Chromium, Firefox and WebKit verification tools
+        id: publisher_browsers
         run: |
           python -m pip install playwright==1.55.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium firefox webkit
+      - name: Verify unchanged saved 3.37.4 packages across publisher identities and browser engines
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: python -B scripts/verify-runtime3374-zero-width.py --packages-manifest .generated/runtime3374-workerd/receipt.json --engines chromium,firefox,webkit --json .generated/runtime3374-zero-width/report.json
+      - name: Verify unchanged saved Nportal sizes, refresh overrides and late containers
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: python -B scripts/verify-runtime3374-nportal.py .generated/runtime3374-workerd/nportal --engines chromium,firefox,webkit --json .generated/runtime3374-zero-width/nportal-report.json
+      - name: Verify saved reusable Novosti policies, frozen reference behavior and actual GPT serialization
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-runtime3374-novosti.mjs --package-dir .generated/runtime3374-workerd/novosti --control-dir .generated/runtime3374-workerd/control-3373 --reference-dir .generated/runtime3374-workerd/novosti-reference --out .generated/runtime3374-novosti --prepare-only
+          python -B scripts/verify-runtime3374-novosti.py .generated/runtime3374-workerd/novosti --control-dir .generated/runtime3374-workerd/control-3373 --inputs .generated/runtime3374-novosti/inputs.json --json .generated/runtime3374-novosti/report.json
+          python -B scripts/verify-runtime3374-gpt-wire.py .generated/runtime3374-workerd/novosti --inputs .generated/runtime3374-novosti/inputs.json --include-no-fill-refit --json .generated/runtime3374-novosti/real-gpt-wire.json
+          python -B scripts/verify-runtime3374-layout-policies.py --json .generated/runtime3374-novosti/layout-policies.json
       - name: Run exact readable and minified publisher programs with synthetic GPT and native CSS
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           node scripts/verify-runtime337-novosti.mjs 3.37.0
           node scripts/verify-runtime337-novosti.mjs 3.37.1
           node scripts/verify-runtime337-novosti.mjs 3.37.2
       - name: Verify empty flex hosts, responsive copies and original templates using downloaded Tessera files
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           node scripts/verify-runtime3372-zero-width.mjs --package-dir .generated/runtime3372-workerd/downloaded-package --out .generated/runtime3372-zero-width --prepare-only
           python scripts/verify-runtime3372-zero-width.py .generated/runtime3372-workerd/downloaded-package --control-dir .generated/runtime3372-workerd/control-3371 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3372-zero-width/inputs.json --json .generated/runtime3372-zero-width/report.json
       - name: Verify Novosti branding and size admission using the new downloaded package
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           node scripts/verify-runtime3373-branding.mjs --package-dir .generated/runtime3373-workerd/downloaded-package --out .generated/runtime3373-branding --prepare-only
           python scripts/verify-runtime3373-branding.py .generated/runtime3373-workerd/downloaded-package --control-dir .generated/runtime3373-workerd/control-3372 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3373-branding/inputs.json --json .generated/runtime3373-branding/report.json
       - name: Verify downloaded Novosti request sizes and targeting with pinned native GPT
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: python scripts/verify-runtime3373-gpt-wire.py .generated/runtime3373-workerd/downloaded-package --json .generated/runtime3373-gpt-wire.json
       - name: Verify optional lazy paths and centered containers in native Chromium
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           python -B scripts/verify-runtime3373-optional-lazy.py --json .generated/runtime3373-branding/optional-lazy.json
       - name: Verify corrected publisher DOM escaping and late page type in native DOM
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: node scripts/verify-runtime3371-publisher-regressions.mjs
       - name: Verify duplicate Sticky, close events and empty-retry teardown in native DOM
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           node scripts/verify-runtime337-selftest.mjs
           python scripts/verify-runtime337-selftest.py .generated/runtime337-native-selftest/index.html
@@ -86,9 +111,15 @@ jobs:
           node scripts/verify-runtime337-selftest.mjs .generated/runtime3372-native-selftest/index.html 3.37.2
           python scripts/verify-runtime337-selftest.py .generated/runtime3372-native-selftest/index.html
       - name: Save, error and conflict recovery in the actual desktop and narrow publisher form
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
         run: |
           node scripts/qa-publisher-compatibility-ui.mjs
           python scripts/verify-publisher-compatibility-ui.py
+      - name: Save, remove and recover reusable layout settings on desktop and narrow screens
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/qa-container-layout-ui3374.mjs
+          python -B scripts/verify-container-layout-ui3374.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -104,6 +135,9 @@ jobs:
             .generated/runtime3373-branding/**
             .generated/runtime3373-workerd/**
             .generated/runtime3373-gpt-wire.json
+            .generated/runtime3374-workerd/**
+            .generated/runtime3374-zero-width/**
+            .generated/runtime3374-novosti/**
             .generated/runtime337-novosti-browser-report.json
             .generated/runtime3371-novosti-browser-report.json
             .generated/runtime3372-novosti-browser-report.json

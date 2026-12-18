@@ -26,6 +26,8 @@ for await (const line of createInterface({input: process.stdin})) {
     else if (input.path === base && input.method === 'GET') response = await f.read();
     else if (input.path === '/api/publishers/audit-site/publisher-compatibility' && input.method === 'GET')
       response = await keywordControlsApi.getPublisherCompatibility(f.env, 'audit-site');
+    else if (input.path === '/api/publishers/audit-site/container-layout' && input.method === 'GET')
+      response = await keywordControlsApi.getContainerLayout(f.env, 'audit-site');
     else throw Error('Unknown fixture route: ' + input.path);
     console.log(JSON.stringify({status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()).toString('base64')}));
   } catch (error) {console.log(JSON.stringify({error: error.message}));}

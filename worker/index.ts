@@ -37,6 +37,7 @@ import {
 } from './publishers';
 import { moveSite, updateSite } from './site-management';
 import {getPublisherCompatibility,updatePublisherCompatibility} from './publisher-compatibility';
+import {getContainerLayout,updateContainerLayout,deleteContainerLayout} from './container-layout';
 import {
   createSizeMap,
   deleteSizeMap,
@@ -125,6 +126,15 @@ export default {
     }
 
     // Legacy endpoint: these rows are now sites, kept for config routes.
+    const containerLayoutMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/container-layout$/);
+    if (containerLayoutMatch) {
+      const siteId = decodeURIComponent(containerLayoutMatch[1]);
+      if (request.method === 'GET') return getContainerLayout(env, siteId);
+      if (request.method === 'PUT') return updateContainerLayout(request, env, siteId);
+      if (request.method === 'DELETE') return deleteContainerLayout(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
     const publisherCompatibilityMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/publisher-compatibility$/);
     if (publisherCompatibilityMatch) {
       const siteId = decodeURIComponent(publisherCompatibilityMatch[1]);
