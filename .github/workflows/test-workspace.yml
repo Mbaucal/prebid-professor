@@ -122,6 +122,10 @@ jobs:
           path: |
             .generated/geo-evidence/workspace-results.json
             .generated/toolchain-evidence/*.json
+            .generated/test-workspace-dry-run/metafile.json
+            .generated/test-workspace-dry-run/active-compiler-receipt.json
+            .generated/test-workspace-active-dry-run/metafile.json
+            .generated/test-workspace-active-dry-run/active-compiler-receipt.json
             .generated/test-workspace-evidence/*.json
             .generated/test-workspace-evidence/*.png
             .generated/tanjug-pilot-evidence/*.json
