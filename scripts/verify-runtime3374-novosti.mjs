@@ -5,7 +5,6 @@ import {resolve,join} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {candidate3373} from './verify-runtime3373-branding.mjs';
 import {novostiLayoutSnapshot,novostiReferenceLayoutSnapshot,NOVOSTI_ORIGINAL_ZIP_SHA256} from '../tests/support/novosti-layout3374.mjs';
 import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 
@@ -16,9 +15,10 @@ async function writeCandidate(directory,candidate){
   for(const [name,bytes]of Object.entries(candidate.files))await writeFile(join(directory,name),bytes);
 }
 export async function prepareNovosti3374({output,packageDirectory=null,controlDirectory=null,referenceDirectory=null,originalZip=null,runtimeRoot=fileURLToPath(new URL('..',import.meta.url))}){
-  const [{descriptor},{buildArtifactCandidate},{normalizeContainerLayoutSettings}]=await Promise.all([
+  const [{descriptor},{buildArtifactCandidate},{normalizeContainerLayoutSettings},{candidate3373}]=await Promise.all([
     import(pathToFileURL(join(runtimeRoot,'.generated/runtime-3374-manifest.mjs')).href),import(pathToFileURL(join(runtimeRoot,'worker/runtime-3374/artifact-candidate.mjs')).href),
     import(pathToFileURL(join(runtimeRoot,'shared/container-layout/settings.mjs')).href),
+    import(pathToFileURL(join(runtimeRoot,'scripts/verify-runtime3373-branding.mjs')).href),
   ]);
   await mkdir(output,{recursive:true});
   const frozen=JSON.parse(await readFile(new URL('../tests/support/runtime3374-frozen3373.json',import.meta.url),'utf8'));
