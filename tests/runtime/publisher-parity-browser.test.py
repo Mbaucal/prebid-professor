@@ -8,6 +8,11 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 tree=ast.parse((ROOT/'scripts/verify-generation-parity-browser.py').read_text())
 namespace={'re':re,'TAKEOVER_SLOT':'adsx-takeover-slot'}
+constant_names={'PUBLISHER_COMPAT_VERSIONS','GENERIC_CONTAINER_VERSIONS','CLASSIC_HTML_VERSIONS'}
+constants=[node for node in tree.body if isinstance(node,ast.Assign) and
+           any(isinstance(target,ast.Name) and target.id in constant_names for target in node.targets)]
+assert {target.id for node in constants for target in node.targets if isinstance(target,ast.Name)}==constant_names
+exec(compile(ast.Module(body=constants,type_ignores=[]),'<publisher parity versions>','exec'),namespace)
 functions=[node for node in tree.body if isinstance(node,ast.FunctionDef) and node.name in ['containers','publisher_containers','check']]
 exec(compile(ast.Module(body=functions,type_ignores=[]),'<publisher parity>','exec'),namespace)
 
@@ -192,6 +197,13 @@ class UniversalContainerParityMutations(unittest.TestCase):
                 else:layout['inactiveDomIds']=[]
                 with self.assertRaises(AssertionError):namespace['publisher_containers'](self.entry,self.html_slots)
                 self.entry=copy.deepcopy(original)
+
+
+class CmpPublisherParityMutations(UniversalContainerParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.38.0'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
 if __name__=='__main__': unittest.main()

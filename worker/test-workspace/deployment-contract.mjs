@@ -62,7 +62,7 @@ export async function verifyDeliveryZip(bytes, expected) {
   requireThat(metadata['manifest.json'] instanceof Uint8Array,'Delivery manifest is missing.');
   const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(metadata['manifest.json']));
   if(hasPublisherIntegration(manifest.runtime))allowed.add('publisher-integration.csv');
-  const managed=managedPackageFileNames(manifest.runtime,manifest.integrationKitFormat);
+  const managed=managedPackageFileNames(manifest.runtime,manifest.integrationKitFormat,{prebidEnabled:Boolean(manifest.prebidBuild)});
   if(managed)requireThat(same([...names].sort(),managed),'Managed package file inventory differs from its exact profile.');
   else requireThat(names.size<=allowed.size&&[...names].every(name=>allowed.has(name)),'Unexpected or duplicate ZIP entry.');
   const files = unzipSync(bytes, {filter(entry) {

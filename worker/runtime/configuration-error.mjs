@@ -3,6 +3,12 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
  * database and storage failures retain the generic public message. Historical
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
+const CMP_LIFECYCLE_DIAGNOSTICS = new Set([
+  'Saved CMP recovery settings require script 3.38.0, 3.38.1 or 3.38.2. Select a compatible script explicitly before generating, or use the selected script default in Supply chain & consent.',
+  'CMP recovery settings must be an object.',
+  'CMP recovery mode must be recover or observe.',
+  'CMP diagnostic wait must be a whole number between 1000 and 120000 ms.',
+]);
 const MANAGED_DISPLAY_DIAGNOSTICS = new Set([
   'Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.',
   'Managed display 3.34.0 does not support TakeOver or special ad positions.',
@@ -96,7 +102,9 @@ export function configurationErrorMessage(error) {
   if (message === 'Container recovery 3.37.4 requires GAM / AdX only. Disable Prebid explicitly.') return message;
   if (message === 'Container recovery 3.37.4 requires GAM / AdX only.') return message;
   if (message === 'Container recovery 3.37.4 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
-  if (message === 'Saved container layout settings require script 3.37.4. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Saved container layout settings require script 3.37.4. Select it explicitly before generating; existing packages stay unchanged.'
+    || message === 'Saved container layout settings require script 3.37.4 or 3.38.0. Select it explicitly before generating; existing packages stay unchanged.')
+    return 'Saved container layout settings require script 3.37.4 or 3.38.0. Select it explicitly before generating; existing packages stay unchanged.';
   if (message === 'Publisher integration 3.37.3 requires GAM / AdX only. Disable Prebid explicitly.') return message;
   if (message === 'Publisher integration 3.37.3 requires GAM / AdX only.') return message;
   if (message === 'Publisher integration 3.37.3 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
@@ -109,7 +117,7 @@ export function configurationErrorMessage(error) {
   if (message === 'HTML 3.30.1 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
-  return MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  return CMP_LIFECYCLE_DIAGNOSTICS.has(message) || MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

@@ -91,6 +91,17 @@
   min-width: 0;
 }
 
+.supply-consent-basics.cmp-recovery-setting {
+  grid-template-columns: minmax(0, 420px);
+}
+
+.cmp-recovery-help {
+  margin: 12px 0 0;
+  color: #687486;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .supply-consent-basics label > span,
 .schain-node label > span {
   display: block;

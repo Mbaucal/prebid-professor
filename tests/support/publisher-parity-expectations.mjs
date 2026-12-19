@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
  * classes; a missing lazyAd class does not change a saved BTF/lazy policy.
  */
 export function publisherParityExpectations(config, {width=1440,height=900,runtimeVersion='3.37.0'}={}) {
-  assert(['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'].includes(runtimeVersion),'Unknown publisher parity runtime');
+  assert(['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0'].includes(runtimeVersion),'Unknown publisher parity runtime');
   assert.equal(config.core.generatorProfileId,`ad-runtime-${runtimeVersion}`);
   assert.equal(config.options.enablePrebid,false);
   const novostiLayout=['3.37.2','3.37.3'].includes(runtimeVersion)&&config.novostiLayout?.enabled===true;
@@ -26,9 +26,10 @@ export function publisherParityExpectations(config, {width=1440,height=900,runti
   const domIds=units.map(unit=>unit.id);
   assert.equal(new Set(domIds).size,domIds.length);
   const hiddenDomIds=novostiLayout&&width<1600?units.filter(unit=>['Branding_Left','Branding_Right'].includes(unit.logicalCode)).map(unit=>unit.id):[];
-  const inactiveDomIds=runtimeVersion==='3.37.4'?units.filter(unit=>!unit.sizes.length).map(unit=>unit.id):[];
+  const genericContainer=['3.37.4','3.38.0'].includes(runtimeVersion);
+  const inactiveDomIds=genericContainer?units.filter(unit=>!unit.sizes.length).map(unit=>unit.id):[];
   return {schemaVersion:1,width,height,domIds,enabled:units.filter(unit=>unit.sizes.length&&!hiddenDomIds.includes(unit.id)).map(unit=>unit.id),
     eager:units.filter(unit=>unit.sizes.length&&!unit.lazy&&!hiddenDomIds.includes(unit.id)).map(unit=>unit.id),units,
-    ...(runtimeVersion==='3.37.4'?{containerLayout:{inactiveDomIds,definedDomIds:domIds.filter(id=>!inactiveDomIds.includes(id))}}:{}),
+    ...(genericContainer?{containerLayout:{inactiveDomIds,definedDomIds:domIds.filter(id=>!inactiveDomIds.includes(id))}}:{}),
     ...(novostiLayout?{novostiLayout:{hiddenDomIds,definedDomIds:domIds.filter(id=>!hiddenDomIds.includes(id))}}:{})};
 }

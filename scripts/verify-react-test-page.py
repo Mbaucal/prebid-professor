@@ -238,6 +238,16 @@ with sync_playwright() as p:
   page.get_by_role('button',name='Start React test',exact=True).click()
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.phase==='signals-pending'")
   assert report(page)['runtime']['runtimeVersion']==FIXTURE['runtimeVersion']
+  if FIXTURE['runtimeVersion']=='3.38.1':
+   assert MODEL.get('cmpLifecycleStartup') is True and MODEL['reactPreview']['profile']=='kit-v2-cmp3381'
+   startup=[row for row in report(page)['events'] if row['type'] in ('script-ready','synthetic-prebid','synthetic-gpt')]
+   wrapper=next(i for i,row in enumerate(startup) if row['type']=='script-ready' and row['detail']=='Saved ads.js')
+   gpt=next(i for i,row in enumerate(startup) if row['type']=='synthetic-gpt')
+   assert wrapper<gpt,startup
+   if MODEL['assets'].get('prebid'):
+    prebid=next(i for i,row in enumerate(startup) if row['type']=='synthetic-prebid')
+    assert wrapper<prebid<gpt,startup
+   page.evaluate('window.__previewInitialCmp=window.__tcfapi')
   assert report(page)['runtime']['siteId']==MODEL['siteId']
   assert report(page)['runtime']['protocol']=='managed-display-v1'
   assert report(page)['requests']==[]
@@ -256,6 +266,7 @@ with sync_playwright() as p:
    context.close()
    continue
   page.get_by_label('Synthetic CMP state',exact=True).select_option('not-applicable')
+  if FIXTURE['runtimeVersion']=='3.38.1':assert page.evaluate('window.__previewInitialCmp===window.__tcfapi'), 'Changing a synthetic decision must retain its CMP API identity'
   page.wait_for_function("()=>window.__REACT_PACKAGE_PREVIEW_REPORT().requests.length>0")
   page.locator('[data-react-route="A"] [data-simulated-creative]').first.wait_for()
   if any(unit.get('sticky') for unit in MODEL['units']):
@@ -267,7 +278,7 @@ with sync_playwright() as p:
   assert report(page)['requests'][0]['slots'][0]['targeting']['route_name']==['A']
   assert report(page)['requestStats']['firstMarkers']==1
   queued_ack_proof=None
-  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
+  if FIXTURE['runtimeVersion'] in ['3.35.2','3.35.3','3.35.4','3.38.1'] or os.environ.get('REACT_PREVIEW_QUEUED_ACK_CHECK')=='1':
    page.get_by_label('Render only the first configured position',exact=True).check()
    page.wait_for_function('()=>window.__REACT_PACKAGE_PREVIEW_REPORT().runtime?.resources?.activeSlots===1')
    page.get_by_label('Synthetic GPT request delay (ms)',exact=True).fill('2000')

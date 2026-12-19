@@ -34,7 +34,7 @@ function LayoutScope({publisherId,onChanged}:Props){
     try{
       const settings=normalizeContainerLayoutSettings(form,payload.adUnits),next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
-      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Choose script 3.37.4 explicitly before generating.');
+      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Choose script 3.37.4 or 3.38.0 explicitly before generating.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Container layout settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Container layout settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
@@ -54,7 +54,7 @@ function LayoutScope({publisherId,onChanged}:Props){
   return <article className="runtime-controls-card runtime-controls-floors runtime-container-layout" aria-label="Container layout">
     <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading</span><h3>Container layout</h3>
       <p>Recover eligible ad containers and add optional rules for the existing page layout.</p></div></div>
-    <p className="runtime-controls-compatibility" role="status">Requires script 3.37.4. Saving these settings does not select a script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Requires script 3.37.4 or 3.38.0. Saving these settings does not select a script or publish a package.</p>
     {loading?<p role="status">Loading container layout settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}
@@ -64,9 +64,9 @@ function LayoutScope({publisherId,onChanged}:Props){
         {!resetInvalid?<button type="button" className="button secondary" disabled={saving} onClick={()=>{setForm(defaultContainerLayoutSettings());setResetInvalid(true);setDirty(true);setMessage('');}}>Replace layout settings with defaults</button>:null}</div>:null}
       <fieldset disabled={loading||saving||blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.containerRecovery.enabled} onChange={event=>{setForm(previous=>({...previous,containerRecovery:{enabled:event.target.checked}}));edited();}}/><span>
-          <strong>Recover empty ad containers</strong><small>Enabled by default in 3.37.4. Recheck when an existing container becomes visible or gains space. Hidden containers stay inactive.</small></span></label>
+          <strong>Recover empty ad containers</strong><small>Enabled by default in 3.37.4 and 3.38.0. Recheck when an existing container becomes visible or gains space. Hidden containers stay inactive.</small></span></label>
         <details><summary>Optional layout rules ({payload.adUnits.length} ad units)</summary>
-          <p>Rules are off by default and work with any publisher. Choosing 3.37.4 does not import layout adjustments from older publisher integrations.</p>
+          <p>Rules are off by default and work with any publisher. Choosing 3.37.4 or 3.38.0 does not import layout adjustments from older publisher integrations.</p>
           <p>Selectors support elements, classes, IDs and attributes, separated by spaces, &gt; or commas.</p>
           {payload.adUnits.map(unit=>{const policy=form.layoutPolicies[unit.code]??defaultLayoutPolicy();return <details key={unit.code} className="runtime-controls-card">
             <summary>{unit.code} · {unit.type}{unit.enabled?'':' · disabled'}</summary>

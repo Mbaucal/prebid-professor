@@ -6,6 +6,8 @@ import { workspaceStore, ORIGIN, TEST_EMAIL, TEST_PASSWORD } from '../support/te
 import { packageTestModel, renderPackageTestPage, packageTestPageResponse, testPageHeaders } from '../../worker/site-runtime/test-page.mjs';
 import { testPageClient, readTestPageConsent } from '../../worker/site-runtime/test-page-client.mjs';
 import { build } from 'esbuild';
+import {descriptor as cmpPublisher,fullDescriptor as cmpManaged,staticDescriptor as cmpStatic} from '../../.generated/runtime-338-manifest.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 const fixtures = [];
 test.afterEach(() => { while(fixtures.length) fixtures.pop().close(); });
 const text = new TextEncoder();
@@ -99,6 +101,17 @@ test('original Prebid bytes are included only when the archived package requires
   delete files['prebid.js'];assert.throws(()=>packageTestModel(files,'site-a','saved-one'),/dependency/);
   assert.throws(()=>packageTestModel(input(),'another-site','saved-one'),/match this site/);
 });
+test('only exact registered CMP profiles select wrapper-first test startup',()=>{
+ for(const descriptor of [cmpPublisher,cmpManaged,cmpStatic]){
+  const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime=pinRuntime(descriptor,{allowPreview:true});files['config.json']=text.encode(JSON.stringify(config));
+  const model=packageTestModel(files,'site-a','cmp-startup');assert.equal(model.cmpLifecycleStartup,true);assert.equal(model.runtimeVersion,descriptor.version);
+  for(const runtime of [{...config.runtime,runtimeSha256:'e'.repeat(64)},{...config.runtime,runtimeId:'other'},{...config.runtime,runtimeVersion:'3.35.4'}]){
+   const changed={...files,'config.json':text.encode(JSON.stringify({...config,runtime}))};
+   assert.throws(()=>packageTestModel(changed,'site-a','cmp-stale'),error=>error.status===409);
+  }
+ }
+ assert.equal(Object.hasOwn(packageTestModel(input(),'site-a','historical'),'cmpLifecycleStartup'),false,'Historical model and startup stay unchanged');
+});
 test('manual CMP choice is off before Start and is marked only on the isolated HTML document',() => {
   const html=renderPackageTestPage(packageTestModel(input(true),'site-a','saved-one'));
   assert.equal((html.match(/<main data-manual-gam-test-page>/g)||[]).length,1);
@@ -134,6 +147,15 @@ test('missing, malformed and throwing consent diagnostics remain unknown',() => 
     {snapshot:()=>({consent:{ready:false,phase:'unknown-private-tc-string'}})}, {snapshot:()=>{throw Error('private-tc-string');}}]) {
     assert.deepEqual(readTestPageConsent(runtime,available),{status:'unavailable',phase:null,ready:null,epoch:null});
   }
+});
+test('CMP API replacement diagnostics remain held and expose no arbitrary consent fields',()=>{
+ for(const phase of ['cmp-api-changed','reload-required','cmp-no-response','startup-verifying']){
+  const state={ready:false,phase,epoch:2,tcString:'private-tc',vendor:{consents:{1:true}},identity:'private-identity'};
+  const runtime={snapshot:()=>({consent:state,consentLifecycle:{api:'private-api'}})};
+  assert.deepEqual(readTestPageConsent(runtime,{started:true,ads:'ready'}),{status:'available',ready:false,phase,epoch:2});
+  state.ready=true;assert.equal(readTestPageConsent(runtime,{started:true,ads:'ready'}).status,'unavailable','A replacement status cannot claim ready');
+  state.ready=false;state.phase=phase+'-unknown';assert.equal(readTestPageConsent(runtime,{started:true,ads:'ready'}).status,'unavailable','Unknown phases stay unavailable');
+ }
 });
 test('lazy labels honor saved ATF/BTF and per-position overrides',() => {
   const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));

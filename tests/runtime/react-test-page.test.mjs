@@ -6,6 +6,9 @@ import {buildIntegrationKit as buildV2} from '../../shared/integration-kit-v2/bu
 import {reactTestClients} from '../../.generated/react-test-page-clients.mjs';
 import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from '../../worker/site-runtime/react-test-page.mjs';
 import {packageTestModel,renderPackageTestPage,testPageHeaders} from '../../worker/site-runtime/test-page.mjs';
+import {fullDescriptor as cmpDescriptor} from '../../.generated/runtime-338-manifest.mjs';
+import {startupManagedLoader} from '../../worker/runtime-338/artifact-candidate.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 const encode=new TextEncoder(),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function fixture(){return{...buildIntegrationKit({format:'react',units:[{id:'P1'}],siteName:'Original saved site'}),'config.json':encode.encode(JSON.stringify({siteId:'site-a',runtime:{runtimeId:'ad-runtime-3.34.0',runtimeVersion:'3.34.0'},core:{gamPath:'/123/site-a/',explicitUnits:[{id:'P1',type:'ATF',sizes:[[300,250]],sizeMapName:'display'}],sizeMapsRaw:{display:[{viewport:[0,0],sizes:[[300,250]]}]}},prebidBuild:null})),'ads.min.js':encode.encode('/* Original saved ads */'),'min-height.css':encode.encode('#P1{min-height:250px}')};}
 test('React preview uses an exact archived adapter, loader and public-types source profile',()=>{
@@ -39,6 +42,23 @@ test('new managed and full-capability versions use their archived v2 source prof
   assert.equal(packageTestModel(files,'site-a','new-release').reactPreview.profile,'kit-v2');
  }
  const mismatched={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'Wrong runtime pairing'})};assert.equal(packageTestModel(mismatched,'site-a','wrong-pair').reactPreview,undefined,'A known helper from another integration generation is not substituted');
+});
+test('CMP managed preview requires its own exact source profile and registered runtime pin',()=>{
+ const files={...fixture(),...buildV2({format:'react',units:[{id:'P1'}],siteName:'CMP saved site'})};
+ const config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime=pinRuntime(cmpDescriptor,{allowPreview:true});files['config.json']=encode.encode(JSON.stringify(config));
+ assert.equal(packageTestModel(files,'site-a','cmp-parent-helper').reactPreview,undefined,'The old loader does not establish wrapper-first startup');
+ const loader='integration/shared/ad-runtime-loader.js';files[loader]=encode.encode(startupManagedLoader(new TextDecoder().decode(files[loader])));
+ const model=packageTestModel(files,'site-a','cmp-saved');assert.equal(model.cmpLifecycleStartup,true);assert.equal(model.reactPreview.profile,'kit-v2-cmp3381');
+ assert.equal(savedReactPreview(files,true,2),null,'A new helper never substitutes for an old saved runtime');
+ for(const source of Object.values(model.reactPreview.sources)){
+  const altered={...files,[source.name]:encode.encode(new TextDecoder().decode(files[source.name])+'\n/* changed */')};
+  assert.equal(packageTestModel(altered,'site-a','cmp-changed').reactPreview,undefined,'Changed archived '+source.name+' must not use a current helper');
+ }
+ for(const runtime of [{...config.runtime,runtimeSha256:'e'.repeat(64)},{...config.runtime,runtimeVersion:'3.35.4'},{...config.runtime,runtimeId:'other'}]){
+  const altered={...files,'config.json':encode.encode(JSON.stringify({...config,runtime}))};
+  assert.throws(()=>packageTestModel(altered,'site-a','cmp-stale'),error=>error.status===409&&/runtime pin/.test(error.message));
+ }
+ assert.equal(model.reactPreview.sources.loader.sha256,sha(files[loader]));
 });
 test('document-only packages preserve their saved profile without inventing React display containers',()=>{
  const files={...fixture(),...buildV2({format:'react',units:[],siteName:'Document formats only'})},config=JSON.parse(new TextDecoder().decode(files['config.json']));

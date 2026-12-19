@@ -1,3 +1,4 @@
+import {requireConsentLifecycleRuntime} from '../shared/consent-lifecycle/settings.mjs';
 import { requireBidderAccounts } from './site-runtime/bidder-account-settings.mjs';
 import {requireAdaptiveTimeoutRuntime} from '../shared/auction-timeout/settings.mjs';
 import {requireDynamicFloorsRuntime,requireKeywordGateRuntime} from './runtime-333/settings-guard.mjs';
@@ -42,6 +43,7 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
+  requireConsentLifecycleRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   requireContainerLayoutRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   requirePublisherCompatibilityRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   const managedInput=id==='ad-runtime-3.34.0'&&version==='3.34.0'?managedDisplayInput
@@ -50,7 +52,10 @@ export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
     managedInput(snapshot, descriptor, '20000101_000000');
     return;
   }
-  const fullGuards=id==='ad-runtime-3.35.0'&&version==='3.35.0'?full335Guards
+  // Use the selected child's exact parent policy. Static HTML requires Prebid
+  // for its keyword gate; managed GAM can instead pause its owned refresh.
+  const cmpStatic=id==='ad-runtime-3.38.2'&&version==='3.38.2'?{...descriptor,id:'ad-runtime-3.33.0',version:'3.33.0'}:null;
+  const fullGuards=id==='ad-runtime-3.38.1'&&version==='3.38.1'?{requireDynamicFloorsRuntime:(config)=>full3354Guards.requireDynamicFloorsRuntime(config,{...descriptor,id:'ad-runtime-3.35.4',version:'3.35.4'}),requireKeywordGateRuntime:(config)=>full3354Guards.requireKeywordGateRuntime(config,{...descriptor,id:'ad-runtime-3.35.4',version:'3.35.4'})}:id==='ad-runtime-3.35.0'&&version==='3.35.0'?full335Guards
     :id==='ad-runtime-3.35.1'&&version==='3.35.1'?full3351Guards
     :id==='ad-runtime-3.35.2'&&version==='3.35.2'?full3352Guards
     :id==='ad-runtime-3.35.3'&&version==='3.35.3'?full3353Guards
@@ -63,8 +68,8 @@ export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
     fullGuards.requireDynamicFloorsRuntime(config,descriptor);
     fullGuards.requireKeywordGateRuntime(config,descriptor);
   }else{
-    requireDynamicFloorsRuntime(config,runtime);
-    requireKeywordGateRuntime(config,runtime);
+    requireDynamicFloorsRuntime(config,cmpStatic??runtime);
+    requireKeywordGateRuntime(config,cmpStatic??runtime);
   }
   for (const row of snapshot.bidders ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder ${row.bidder}.params`);
   for (const row of snapshot.overrides ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder override ${row.bidder}/${row.scope_key}.params`);

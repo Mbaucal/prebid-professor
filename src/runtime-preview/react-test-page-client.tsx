@@ -11,7 +11,7 @@ import type {ManualTestConsentReceipt} from '../../worker/site-runtime/test-page
 
 type Keywords=Record<string,string|readonly string[]>;
 type Unit={id:string;type:string;sizes:unknown[];sizeMapName:string;sticky?:boolean};
-type PreviewModel={siteId:string;releaseId:string;runtimeVersion:string;deliveryMode:'simulation'|'gam';prebidVersion:string|null;prebidAsset?:{version:string;sha256:string|null;byteSize:number};previewPolicy?:{keywordGate:{enabled:boolean;key:string;values:string[];pauseRefresh:boolean}};units:Unit[];maps:Record<string,{viewport:number[];sizes:unknown[]}[]>;assets:{ads:string;css:string;prebid:string|null};reactPreview:{profile:string;reactVersion:string;sourceSetSha256:string;sources:Record<string,{name:string;sha256:string}>}};
+type PreviewModel={siteId:string;releaseId:string;runtimeVersion:string;cmpLifecycleStartup?:boolean;deliveryMode:'simulation'|'gam';prebidVersion:string|null;prebidAsset?:{version:string;sha256:string|null;byteSize:number};previewPolicy?:{keywordGate:{enabled:boolean;key:string;values:string[];pauseRefresh:boolean}};units:Unit[];maps:Record<string,{viewport:number[];sizes:unknown[]}[]>;assets:{ads:string;css:string;prebid:string|null};reactPreview:{profile:string;reactVersion:string;sourceSetSha256:string;sources:Record<string,{name:string;sha256:string}>}};
 type RuntimeState={phase?:string;resources?:Record<string,number>;totals?:Record<string,number>;pageEpoch?:number;events?:unknown[];[key:string]:unknown};
 type Runtime={protocol:string;inspect():RuntimeState};
 type Targets=Record<string,string[]>;
@@ -51,6 +51,7 @@ function normalized(value:unknown):string[]{return(Array.isArray(value)?value:[v
 function changeTarget(target:Targets,key:string,value:unknown){if(value===null||value===undefined)delete target[key];else target[key]=normalized(value);}
 function applyConfig(target:Targets,value:unknown){if(value===null){Object.keys(target).forEach(key=>delete target[key]);return;}if(value&&typeof value==='object')for(const[key,item]of Object.entries(value))changeTarget(target,key,item);}
 function installSyntheticGpt(){
+ const queued=Array.isArray(win.googletag?.cmd)?win.googletag.cmd.slice():[];
  const pageTargets:Targets={},slots:SimSlot[]=[],listeners=new Map<string,Set<(e:Record<string,unknown>)=>void>>(),config:Record<string,unknown>={disableInitialLoad:false};
  type PendingRequest={row:RequestRow;timer:ReturnType<typeof setTimeout>|null;active:boolean};
  const pendingBySlot=new Map<SimSlot,Set<PendingRequest>>();
@@ -101,7 +102,7 @@ function installSyntheticGpt(){
    }
   },
  };
- const gt={
+ const gt=Object.assign(win.googletag||{}, {
   apiReady:true,pubadsReady:false,cmd:{push:(callback:()=>void)=>callback()},pubads:()=>service,
   enums:{OutOfPageFormat:{INTERSTITIAL:1,TOP_ANCHOR:2,BOTTOM_ANCHOR:3}},defineOutOfPageSlot(){event('native-format-required','Synthetic GPT does not qualify out-of-page formats; the SDK returned no out-of-page slot.');return null;},
   getConfig(...keys:string[]){const result={...config,targeting:structuredClone(pageTargets)};return keys.length?Object.fromEntries(keys.map(key=>[key,result[key as keyof typeof result]])):result;},
@@ -118,18 +119,19 @@ function installSyntheticGpt(){
    slots.push(slot);return slot;
   },
   destroySlots(selected:SimSlot[]=slots.slice()){for(const slot of selected){slot.dead=true;for(const pending of Array.from(pendingBySlot.get(slot)||[]))if(finishPending(slot,pending,true)){pending.row.canceledSlots++;pending.row.response='Canceled before synthetic SDK request';requestStats.canceledRequestSlots++;event('simulated-queued-request-canceled',slot.id+'#'+slot.instance);}slot.element?.querySelector('[data-simulated-creative]')?.remove();const at=slots.indexOf(slot);if(at>=0)slots.splice(at,1);event('simulated-destroy',slot.id+'#'+slot.instance);}return true;},
- };
- win.googletag=gt;return{snapshot:()=>({config:gt.getConfig(),requestDelayMs:gptRequestDelay,pendingRequestEvents:Math.max(0,requestStats.slots-requestStats.requestEvents-requestStats.canceledRequestSlots),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
+ });
+ win.googletag=gt;for(const callback of queued)if(typeof callback==='function')callback();event('synthetic-gpt','Synthetic GPT is ready; queued wrapper callbacks were replayed.');return{snapshot:()=>({config:gt.getConfig(),requestDelayMs:gptRequestDelay,pendingRequestEvents:Math.max(0,requestStats.slots-requestStats.requestEvents-requestStats.canceledRequestSlots),slots:slots.map(slot=>({id:slot.id,instance:slot.instance,targeting:{...pageTargets,...slot.targeting}}))})};
 }
 
 /** Synthetic SDK surface exercises saved wrapper lifecycle only. It is not a
  * bidder adapter, native Prebid/cache implementation or demand-quality proof. */
 function installSyntheticPrebid(version:string){
+ const queued=Array.isArray(win.pbjs?.que)?win.pbjs.que.slice():[];
  const listeners=new Map<string,Set<(data:unknown)=>void>>(),configuration:Record<string,unknown>={},responses:Record<string,{bids:SimBid[]}>=Object.create(null),targeting:Record<string,Record<string,string>>=Object.create(null),units=new Map<string,Record<string,unknown>>(),history:{eventType:string;args:unknown}[]=[];
  let serial=0;
  function emit(type:string,value:unknown){cap(history,{eventType:type,args:value});for(const callback of listeners.get(type)||[])callback(value);}
  function merge(target:Record<string,unknown>,source:Record<string,unknown>){for(const[key,value]of Object.entries(source)){if(value&&typeof value==='object'&&!Array.isArray(value)&&typeof target[key]==='object'&&target[key]!==null&&!Array.isArray(target[key]))merge(target[key] as Record<string,unknown>,value as Record<string,unknown>);else target[key]=value;}}
- const sdk={version,installedModules:['synthetic-sdk-no-network'],que:{push:(callback:()=>void)=>callback()},bidderSettings:{},aliasRegistry:{},
+ const sdk=Object.assign(win.pbjs||{}, {version,installedModules:['synthetic-sdk-no-network'],que:{push:(callback:()=>void)=>callback()},bidderSettings:{},aliasRegistry:{},
   onEvent(type:string,callback:(data:unknown)=>void){if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type)!.add(callback);},offEvent(type:string,callback:(data:unknown)=>void){listeners.get(type)?.delete(callback);},
   setConfig(value:Record<string,unknown>){merge(configuration,value);},getConfig(key?:string){return key?key.split('.').reduce<unknown>((value,part)=>value&&typeof value==='object'?(value as Record<string,unknown>)[part]:undefined,configuration):configuration;},
   setBidderConfig(){},aliasBidder(){},addAdUnits(values:Record<string,unknown>|Record<string,unknown>[]){for(const unit of Array.isArray(values)?values:[values])units.set(String(unit.code),unit);},removeAdUnit(code:string){units.delete(code);delete responses[code];delete targeting[code];},
@@ -147,8 +149,8 @@ function installSyntheticPrebid(version:string){
     row.completed=true;row.completedAtMs=now();row.bidAdIds=Object.values(bidsBack).flatMap(row=>row.bids.map(bid=>bid.adId));if(mode==='timeout')emit('bidTimeout',[]);emit('auctionEnd',{auctionId:id,timestamp:Date.now(),adUnitCodes:row.codes,bidsReceived:Object.values(bidsBack).flatMap(row=>row.bids)});event('simulated-auction-end',id+' · '+mode);options.bidsBackHandler?.(bidsBack,mode==='timeout',id);resolve();
    },delay));
   },
- };
- win.pbjs=sdk;event('synthetic-prebid','Synthetic API reports saved version '+version+'; native SDK and adapter transport are not executing.');
+ });
+ win.pbjs=sdk;for(const callback of queued)if(typeof callback==='function')callback();event('synthetic-prebid','Synthetic API reports saved version '+version+'; native SDK and adapter transport are not executing.');
 }
 function markArchivedPrebidMapping(){const marker=document.createElement('script');marker.type='application/x-ad-preview-archive';marker.src=archivedPrebidUrl;marker.dataset.archivedSdkMapping=simulation?'synthetic-sdk':'saved-byte-execution';if(model.prebidAsset?.sha256)marker.dataset.sha256=model.prebidAsset.sha256;document.head.appendChild(marker);}
 
@@ -158,15 +160,16 @@ function syntheticConsent(initial:CmpMode){
  const decision=()=>({gdprApplies:mode!=='not-applicable',cmpStatus:mode==='pending'?'loading':'loaded',eventStatus:mode==='pending'?'cmpuishown':'tcloaded',
   // A synthetic gate fixture, not publisher consent and never sent to a network.
   tcString:mode==='pending'?'':'SIMULATION-NOT-FOR-NETWORK',purpose:{consents:{1:mode==='eu-allow'}},vendor:{consents:{}}});
- const install=()=>{if(mode==='missing'){delete win.__tcfapi;return;}win.__tcfapi=(command:string,_version:number,callback:(data:unknown,success:boolean)=>void,parameter?:number)=>{
+ const api=(command:string,_version:number,callback:(data:unknown,success:boolean)=>void,parameter?:number)=>{
   if(command==='addEventListener'){const id=++serial;listeners.set(id,callback);queueMicrotask(()=>mode==='error'?callback(null,false):callback({...decision(),listenerId:id},true));}
   else if(command==='removeEventListener'){callback(listeners.delete(parameter||0),true);}
   else if(command==='ping')callback({cmpLoaded:mode!=='pending',cmpStatus:mode==='pending'?'loading':'loaded',apiVersion:'2.2'},true);
- };};
+ };
+ const install=()=>{if(mode==='missing')delete win.__tcfapi;else win.__tcfapi=api;};
  install();return(next:CmpMode)=>{mode=next;install();for(const[id,callback]of listeners)mode==='error'||mode==='missing'?callback(null,false):callback({...decision(),listenerId:id},true);event('simulated-cmp',mode);};
 }
 
-function loadScript(source:string,label:string){return new Promise<void>((resolve,reject)=>{const tag=document.createElement('script');tag.src=source;tag.onload=()=>resolve();tag.onerror=()=>reject(Error(label+' could not load.'));document.head.appendChild(tag);});}
+function loadScript(source:string,label:string){return new Promise<void>((resolve,reject)=>{const tag=document.createElement('script');tag.src=source;tag.onload=()=>{event('script-ready',label);resolve();};tag.onerror=()=>reject(Error(label+' could not load.'));document.head.appendChild(tag);});}
 function runtimeMatches(value:RuntimeState|undefined):value is RuntimeState&{protocol:'managed-display-v1';runtimeVersion:string;siteId:string}{return!!value&&value.protocol==='managed-display-v1'&&value.runtimeVersion===model.runtimeVersion&&value.siteId===model.siteId;}
 function readRuntime(){try{const value=win.adRuntime?.inspect();if(!runtimeMatches(value))return null;return{protocol:value.protocol,runtimeVersion:value.runtimeVersion,siteId:value.siteId,phase:value.phase,pageEpoch:value.pageEpoch,resources:value.resources,totals:value.totals,waitingMs:value.waitingMs,stalled:value.stalled};}catch{return null;}}
 function readPositions(){
@@ -213,17 +216,19 @@ function App(){
   if(!simulation){manualStartAttempted=true;setAttempted(true);}
   setLoading(true);setStatus('Loading the saved runtime…');
   try{
-   if(simulation){sim.current=installSyntheticGpt();changeCmp.current=syntheticConsent(cmp);}
+   if(simulation){if(!model.cmpLifecycleStartup)sim.current=installSyntheticGpt();changeCmp.current=syntheticConsent(cmp);}
    else{
     if(manualConsentRequested){manualConsentReceipt=installManualTestConsent(window,true);event('manual-cmp-override',manualConsentWarning+' · artificial non-EEA decision; publisher consent is not verified.');setSnapshot(report());}
-    await loadScript('https://securepubads.g.doubleclick.net/tag/js/gpt.js','Google GPT');
+    if(!model.cmpLifecycleStartup)await loadScript('https://securepubads.g.doubleclick.net/tag/js/gpt.js','Google GPT');
    }
+   if(model.cmpLifecycleStartup)await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
    if(model.assets.prebid){
     if(simulation)installSyntheticPrebid(model.prebidVersion!);
     else await loadScript('data:application/javascript;base64,'+model.assets.prebid,'Saved Prebid');
     markArchivedPrebidMapping();
    }
-   await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
+   if(model.cmpLifecycleStartup){if(simulation)sim.current=installSyntheticGpt();else await loadScript('https://securepubads.g.doubleclick.net/tag/js/gpt.js','Google GPT');}
+   else await loadScript('data:application/javascript;base64,'+model.assets.ads,'Saved ads.js');
    if(win.adRuntime?.protocol!=='managed-display-v1'||!runtimeMatches(win.adRuntime.inspect()))throw Error('The saved runtime API does not match this package version, site and integration protocol.');
    setStarted(true);setMounted(true);setStatus('Started. Business readiness and CMP are independent.');
   }catch(e){if(!simulation){manualRestartRequired=true;setRestartRequired(true);}showError(e);}finally{setLoading(false);setSnapshot(report());}

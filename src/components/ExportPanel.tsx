@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { zipSync } from 'fflate';
 import { api } from '../api';
 import { formatMinimumHeightCss } from '../export/min-height-css';
+import { downloadStoredPackage } from '../download/saved-package.mjs';
 import MinimumHeightCssExport from './MinimumHeightCssExport';
 import type { AdUnit, Site } from '../shared/types';
 
@@ -73,6 +74,8 @@ type BuildsPayload = {
 };
 
 type ExportSource = 'current' | 'staging' | 'release';
+type SavedExportSetup = {key:string;cmp:boolean;runtimeVersion:string|null;implementation:string;prebidEnabled:boolean};
+type SavedExportConfig = {runtime?:{runtimeId?:string;runtimeVersion?:string;capabilities?:string[]};options?:{enablePrebid?:boolean}};
 
 type ApiFailure = {
   error?: string;
@@ -215,6 +218,9 @@ export default function ExportPanel({ publisherId, site }: Props) {
   const [buildingZip, setBuildingZip] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [savedSetup,setSavedSetup] = useState<SavedExportSetup|null>(null);
+  const [setupError,setSetupError] = useState('');
+  const [packageMessage,setPackageMessage] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -286,11 +292,41 @@ export default function ExportPanel({ publisherId, site }: Props) {
     : source === 'staging'
       ? stagingRelease?.version ?? 'staging'
       : selectedRelease?.version ?? 'draft';
+  const setupArtifacts=useMemo(()=>{
+    const release=source==='current'?productionRelease:source==='staging'?stagingRelease:selectedRelease;
+    return release?releaseArtifacts(release):artifacts;
+  },[source,productionRelease,stagingRelease,selectedRelease,artifacts]);
+  const setupKey=JSON.stringify([publisherId,sourceVersion,setupArtifacts['config.json'],setupArtifacts['implementation.html']]);
+
+  useEffect(()=>{
+    const url=setupArtifacts['config.json'];let cancelled=false;
+    setSavedSetup(null);setSetupError('');setPackageMessage('');
+    if(!url)return;
+    void (async()=>{
+      try{
+        const config=await requestJson<SavedExportConfig>(url,{cache:'no-store'}),runtime=config.runtime;
+        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
+        let html='';
+        if(cmp){
+          if(typeof config.options?.enablePrebid!=='boolean'||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');
+          const response=await fetch(setupArtifacts['implementation.html'],{cache:'no-store'});
+          if(!response.ok)throw Error('The selected CMP implementation could not be loaded. Refresh and try again.');
+          html=await response.text();if(!html.trim())throw Error('The selected CMP implementation is empty. Reopen its saved package.');
+        }
+        if(!cancelled)setSavedSetup({key:setupKey,cmp,runtimeVersion:runtime?.runtimeVersion??null,implementation:html,prebidEnabled:config.options?.enablePrebid??prebidEnabled});
+      }catch(reason){if(!cancelled)setSetupError(reason instanceof Error?reason.message:'The selected package setup could not be loaded.');}
+    })();
+    return()=>{cancelled=true;};
+  },[setupArtifacts,setupKey,prebidEnabled]);
+  const setupReady=Boolean(setupArtifacts['config.json']&&savedSetup?.key===setupKey);
+  const cmpSetup=setupReady&&savedSetup?.cmp===true;
+  const effectivePrebidEnabled=cmpSetup?savedSetup!.prebidEnabled:prebidEnabled;
 
   const divs = useMemo(() => divMarkup(activeUnits), [activeUnits]);
   const csv = useMemo(() => divCsv(activeUnits), [activeUnits]);
 
   const scriptTags = useMemo(() => {
+    if(!setupReady||cmpSetup)return '';
     const lines: string[] = [];
     if (artifacts['min-height.css']) {
       lines.push(`<link rel="stylesheet" href="${artifacts['min-height.css']}">`);
@@ -305,11 +341,11 @@ export default function ExportPanel({ publisherId, site }: Props) {
       lines.push(`<script src="${artifacts['ads.min.js']}"></script>`);
     }
     return lines.join('\n');
-  }, [artifacts, prebidEnabled]);
+  }, [artifacts, prebidEnabled,setupReady,cmpSetup]);
 
   const implementation = useMemo(
-    () => `${scriptTags}${scriptTags && divs ? '\n\n' : ''}${divs}\n`,
-    [divs, scriptTags],
+    () => !setupReady?'':cmpSetup?savedSetup!.implementation:`${scriptTags}${scriptTags && divs ? '\n\n' : ''}${divs}\n`,
+    [divs, scriptTags,setupReady,cmpSetup,savedSetup],
   );
 
   const prebidConfig = useMemo(
@@ -390,10 +426,15 @@ export default function ExportPanel({ publisherId, site }: Props) {
       setError('Generate a release before downloading an implementation package.');
       return;
     }
+    if(!setupReady){setError(setupError||'Wait for the selected package setup to load before downloading.');return;}
 
     setBuildingZip(true);
     setError(null);
     try {
+      if(cmpSetup){
+        await downloadStoredPackage(sourceVersion,setPackageMessage,{siteId:publisherId});
+        return;
+      }
       const files: Record<string, Uint8Array> = {};
       for (const name of ARTIFACT_ORDER) {
         const url = artifacts[name];
@@ -453,19 +494,22 @@ export default function ExportPanel({ publisherId, site }: Props) {
         </div>
         <div className="export-toolbar-actions">
           <button className="button secondary" onClick={() => void load()} type="button">Refresh</button>
-          <button className="button primary" disabled={buildingZip || !Object.values(artifacts).some(Boolean)} onClick={() => void downloadPackage()} type="button">
+          <button className="button primary" disabled={buildingZip || !setupReady || !Object.values(artifacts).some(Boolean)} onClick={() => void downloadPackage()} type="button">
             {buildingZip ? 'Building ZIP…' : 'Download full ZIP'}
           </button>
         </div>
       </div>
 
       {error ? <div className="form-error config-error">{error}</div> : null}
+      {setupError?<div role="alert" className="form-error config-error">{setupError} Use Refresh to reload the selected package.</div>:null}
+      {artifacts['config.json']&&!setupReady&&!setupError?<p role="status">Loading the selected package setup…</p>:null}
+      {packageMessage?<p role="status">{packageMessage}</p>:null}
 
       <div className="export-source-panel">
         <div>
           <span className="panel-kicker">Artifact source</span>
           <h3 title={sourceVersion}>{releaseLabel(sourceVersion)}</h3>
-          <p>{prebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'} · {activeUnits.length} active ad unit(s)</p>
+          <p>{effectivePrebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'} · {activeUnits.length} active ad unit(s)</p>
         </div>
         <div className="export-source-options" role="radiogroup" aria-label="Export source">
           <label className={source === 'current' ? 'selected' : ''}>
@@ -513,10 +557,11 @@ export default function ExportPanel({ publisherId, site }: Props) {
           <div className="export-card-heading">
             <div><span className="panel-kicker">Publisher implementation</span><h3>Full HTML handoff</h3></div>
             <div className="export-card-actions">
-              <button onClick={() => void copyText(implementation, 'implementation')} type="button">{copied === 'implementation' ? '✓ Copied' : 'Copy'}</button>
-              <button onClick={() => downloadText(implementation, `implementation-${safeFileName(site.id)}.html`, 'text/html')} type="button">Download</button>
+              <button disabled={!setupReady} onClick={() => void copyText(implementation, 'implementation')} type="button">{copied === 'implementation' ? '✓ Copied' : 'Copy'}</button>
+              <button disabled={!setupReady} onClick={() => downloadText(implementation, `implementation-${safeFileName(site.id)}.html`, 'text/html')} type="button">Download</button>
             </div>
           </div>
+          {cmpSetup?<p>Saved CMP startup instructions for script {savedSetup?.runtimeVersion}. Keep the approved CMP stub first, then the wrapper before native ad libraries. The full ZIP preserves this package's original instructions and integration files.</p>:null}
           <pre className="export-code">{implementation || 'Generate a release to create implementation tags.'}</pre>
         </article>
 

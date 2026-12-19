@@ -30,6 +30,12 @@ function isPublisherCompatibilityRuntime(pin: unknown) {
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.0' && pin.runtimeVersion === '3.38.0') return compact ? ' · CMP recovery' : ' · CMP recovery · GAM only';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.1' && pin.runtimeVersion === '3.38.1') return compact ? ' · CMP recovery' : ' · CMP recovery · HTML + React';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.2' && pin.runtimeVersion === '3.38.2') return compact ? ' · CMP recovery' : ' · CMP recovery · Standard HTML';
   if (htmlWithoutCountryVersion(pin) === '3.37.4') return compact ? ' · Container recovery' : ' · Container recovery · GAM only';
   if (isPublisherCompatibilityRuntime(pin)) return compact ? ' · Publisher integration' : ' · Publisher integration · GAM only';
   const version = htmlWithoutCountryVersion(pin);
@@ -40,6 +46,8 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 }
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && ['3.38.0','3.38.1','3.38.2'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`) return 'CMP detection and safe recovery are available for every publisher. Choose recovery behavior under Supply chain & consent. A pending decision keeps ads waiting; replacing the CMP after ad libraries start requires a page reload. Select this preview explicitly and verify the generated package on TEST.';
   if (htmlWithoutCountryVersion(pin) === '3.37.4') return (prebid ? 'Switch to GAM / AdX only before generating this version. ' : '') + 'Recover existing ad containers on any publisher. Optional layout rules are off by default under Sticky & floors → Container layout; selecting this version does not copy older layout adjustments. Keep GPT and the approved CMP in place and verify the package on TEST.';
   if (isPublisherCompatibilityRuntime(pin)) return (prebid ? 'Switch to GAM / AdX only before generating this version. ' : '')
     + 'Publisher integration uses existing HTML containers and the saved GAM mapping. Enable compatibility options under Sticky & floors → Publisher integration. Select this preview explicitly and verify the generated package on TEST.';

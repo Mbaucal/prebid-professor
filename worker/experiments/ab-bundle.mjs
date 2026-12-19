@@ -320,14 +320,17 @@ const neutralVersion=v=>v.runtime.capabilities?.includes('neutral-publisher-outp
   v.runtime.runtimeId==='ad-runtime-3.31.0'&&v.runtime.runtimeVersion==='3.31.0'&&v.runtime.capabilities?.includes('bid-viewability')||
   v.runtime.runtimeId==='ad-runtime-3.32.0'&&v.runtime.runtimeVersion==='3.32.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')||
   v.runtime.runtimeId==='ad-runtime-3.33.0'&&v.runtime.runtimeVersion==='3.33.0'&&v.runtime.capabilities?.includes('bid-viewability')&&v.runtime.capabilities?.includes('dynamic-price-floors')&&v.runtime.capabilities?.includes('keyword-prebid-gate')||
+  v.runtime.runtimeId==='ad-runtime-3.38.2'&&v.runtime.runtimeVersion==='3.38.2'&&['consent-lifecycle','bid-viewability','dynamic-price-floors','keyword-prebid-gate'].every(capability=>v.runtime.capabilities?.includes(capability))||
   fullManagedRuntime(v.runtime)&&['managed-display','keyword-gam-control','bid-viewability','dynamic-price-floors','keyword-prebid-gate'].every(capability=>v.runtime.capabilities?.includes(capability)));
 function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   // Mixed original/generated sources belong to the source compatibility gate,
   // before comparing the generated arm's public runtime format.
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
+  if([A,B].some(v=>['3.38.0','3.38.1','3.38.2'].includes(v.runtime.runtimeVersion)&&v.runtime.runtimeId==='ad-runtime-'+v.runtime.runtimeVersion))
+    refuse('cmp-compatible-loader-required','CMP lifecycle scripts 3.38.0, 3.38.1 and 3.38.2 require an A/B loader that starts the wrapper before native ad libraries. The current A/B loader waits for GPT first. Use these packages individually; existing saved A/B packages stay unchanged.','startup');
   const a=neutralVersion(A),b=neutralVersion(B);
   const neutralVersions=[A,B].filter(neutralVersion).map(v=>v.runtime.runtimeVersion);
-  const versionLabel=['3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1']
+  const versionLabel=['3.38.2','3.38.1','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1']
     .find(version=>neutralVersions.includes(version))??'3.30.0';
   if(a!==b)refuse('public-script-formats-differ',`Choose two legacy versions, or generate both versions with script ${versionLabel} before preparing the A/B package. Existing saved packages are kept.`,'startup');
   if(a&&b){

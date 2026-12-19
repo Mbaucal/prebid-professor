@@ -13,7 +13,7 @@ export async function keywordGateAvailability(_env, _siteId, config) {
     const descriptor = runtimeCatalog.find(row => row.id === pin?.runtimeId && row.version === pin?.runtimeVersion);
     const profile = integrationRuntimeProfile(pin);
     managed = profile?.demand === 'gam' || profile?.demand === 'full' && config.enablePrebid === false;
-    const prebid = descriptor?.id === 'ad-runtime-3.33.0' && descriptor.version === '3.33.0' || profile?.demand === 'full';
+    const prebid = ['3.33.0','3.38.2'].some(version => descriptor?.id === 'ad-runtime-' + version && descriptor.version === version) || profile?.demand === 'full';
     if (!managed && !prebid) throw new Error('unsupported');
     assertPinnedRuntime(pin, descriptor, {configSchemaVersion: 1, capabilities: [managed ? 'keyword-gam-control' : 'keyword-prebid-gate']});
   } catch {

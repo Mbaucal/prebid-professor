@@ -20,9 +20,10 @@ clipboard_fallback="Object.defineProperty(navigator,'clipboard',{value:{writeTex
 prerequisites_only="--consent-prerequisites-only" in sys.argv
 manual_only="--manual-consent-only" in sys.argv
 paths_only="--publisher-paths-only" in sys.argv
+cmp_only="--cmp-startup-only" in sys.argv
 with sync_playwright() as p:
  browser=p.chromium.launch(headless=True,**({'executable_path':os.environ['SITE_TEST_PAGE_CHROMIUM']} if os.environ.get('SITE_TEST_PAGE_CHROMIUM') else {}))
- for width in (() if prerequisites_only or manual_only or paths_only else (1440,390)):
+ for width in (() if prerequisites_only or manual_only or paths_only or cmp_only else (1440,390)):
     context=browser.new_context(viewport={'width':width,'height':900})
     context.add_init_script(clipboard_fallback)
     context.add_cookies([{'name':'admin-fixture','value':'must-not-be-readable','url':'https://tessera.fixture.invalid'}])
@@ -123,7 +124,7 @@ with sync_playwright() as p:
     context.close()
  # Use the actual compiled Worker response, including archived binding data and
  # the rebuilt browser bundle. Only synthetic GPT observations are changed.
- for width in (() if prerequisites_only or manual_only else (1440,390)):
+ for width in (() if prerequisites_only or manual_only or cmp_only else (1440,390)):
   for kind in ('publisher-paths','legacy-root'):
    context=browser.new_context(viewport={'width':width,'height':900})
    context.add_init_script(clipboard_fallback)
@@ -210,7 +211,7 @@ with sync_playwright() as p:
  consent_gpt=gpt.replace('const pending=','const fixtureCMP=window.__tcfapi;const pending=').replace(
     'googletag.apiReady=true;',
     "if(fixtureCMP)window.__tcfapi=fixtureCMP;else delete window.__tcfapi;googletag.apiReady=true;")
- for width in (() if manual_only or paths_only else (1440,390)):
+ for width in (() if manual_only or paths_only or cmp_only else (1440,390)):
   for scenario in (('prebid-error','prebid-timeout') if prerequisites_only else ('missing-late-decision','script-error','gpt-error','prebid-error','prebid-timeout')):
    context=browser.new_context(viewport={'width':width,'height':900})
    context.add_init_script(clipboard_fallback)
@@ -344,7 +345,7 @@ with sync_playwright() as p:
     raise
    finally:
     context.close()
- if not prerequisites_only and not paths_only:
+ if not prerequisites_only and not paths_only and not cmp_only:
   # Unmodified native GPT proves serialized paths/sizes. Every HTTP exchange is
   # fulfilled locally or aborted; no Google, bidder or publisher writes occur.
   pin_dir=root/'vendor/gpt/m202611120201'
@@ -462,6 +463,55 @@ with sync_playwright() as p:
      print(json.dumps({'kind':kind,'checked':checked,'width':width,'errors':errors,'wire':wire,'summary':page.locator('[data-summary]').inner_text(),'scriptErrors':page.locator('[data-errors]').inner_text()}))
      raise
     finally:context.close()
+ if cmp_only or not (prerequisites_only or manual_only or paths_only):
+  # Actual compiled saved-package HTML, with the original wrapper bytes. SDKs
+  # are local doubles; this proves prerequisite order and fail-closed loading,
+  # not native consent processing or publisher ad delivery.
+  for width in (1440,390):
+   for name in ('cmp-gam','cmp-managed','cmp-static','readiness-prebid'):
+    for fail_prebid in ((False,) if name=='cmp-gam' else (False,True)):
+     context=browser.new_context(viewport={'width':width,'height':900})
+     context.add_init_script('''window.__cmpStartupOrder=[];window.__fixtureStartupApi=(command,version,callback)=>{
+       if(command==='addEventListener'||command==='getTCData')callback({gdprApplies:true,cmpStatus:'loaded',eventStatus:'cmpuishown',listenerId:1},true);
+       else if(command==='ping')callback({cmpStatus:'loaded',cmpLoaded:true,apiVersion:'2.2'},true);else callback(true);
+      };window.__tcfapi=window.__fixtureStartupApi;''')
+     context.add_init_script('''(()=>{const append=HTMLHeadElement.prototype.appendChild;HTMLHeadElement.prototype.appendChild=function(tag){
+       if(tag.tagName==='SCRIPT'){
+        const source=tag.src||'',model=JSON.parse(document.querySelector('[data-test-model]').textContent);
+        const kind=source==='data:application/javascript;base64,'+model.assets.ads?'wrapper':source==='data:application/javascript;base64,'+model.assets.prebid?'prebid':source.includes('/tag/js/gpt.js')?'gpt':null;
+        if(kind)window.__cmpStartupOrder.push(kind);
+        if(kind==='prebid'&&window.__failStartupPrebid){setTimeout(()=>tag.onerror(new Event('error')),0);return tag;}
+       }return append.call(this,tag);};})();''')
+     page=context.new_page();errors=[];external=[]
+     page.on('pageerror',lambda error:errors.append(str(error)))
+     document_url='https://tessera.fixture.invalid/cmp-startup-test'
+     def startup_route(request):
+      if request.request.url==document_url:request.fulfill(status=200,headers=headers,body=(out/(name+'.html')).read_text())
+      elif request.request.url=='https://securepubads.g.doubleclick.net/tag/js/gpt.js':
+       external.append(request.request.url)
+       request.fulfill(status=200,headers={'content-type':'application/javascript','access-control-allow-origin':'*'},body=consent_gpt)
+      else:request.abort('blockedbyclient')
+     page.route('**/*',startup_route)
+     try:
+      page.goto(document_url);page.evaluate('value=>window.__failStartupPrebid=value',fail_prebid)
+      assert page.evaluate('__cmpStartupOrder')==[]
+      page.get_by_role('button',name='Start test',exact=True).click()
+      if fail_prebid:
+       expect(page.locator('[data-asset="prebid"]')).to_have_text('prebid: failed')
+       page.wait_for_timeout(100)
+       expected=['prebid'] if name=='readiness-prebid' else ['wrapper','prebid']
+       assert not external and page.evaluate('__cmpStartupOrder')==expected
+       assert page.evaluate('typeof window.__fixturePrebidLoaded')=='undefined'
+      else:
+       page.wait_for_function("()=>window.__cmpStartupOrder.includes('gpt')&&googletag.apiReady===true")
+       expected=['prebid','wrapper','gpt'] if name=='readiness-prebid' else ['wrapper','gpt'] if name=='cmp-gam' else ['wrapper','prebid','gpt']
+       assert page.evaluate('__cmpStartupOrder')==expected
+       assert page.evaluate('window.__tcfapi===window.__fixtureStartupApi')
+       assert page.evaluate('__testAds.observations.requests.length')==0,'A visible user decision must not dispatch an ad'
+       if name.startswith('cmp-'):assert page.evaluate('!!window.__AD_CMP&&window.__AD_CMP.snapshot().ready===false')
+      assert not errors,errors
+      results.append({'scenario':'saved-cmp-startup','archive':name,'width':width,'prebidFailure':fail_prebid,'order':expected,'passed':True,'networkPassThrough':0,'liveAdRequests':0})
+     finally:context.close()
  browser.close()
-(out/('paths-result.json' if paths_only else 'prerequisite-result.json' if prerequisites_only else 'manual-result.json' if manual_only else 'result.json')).write_text(json.dumps(results,indent=2))
-print('PASS saved publisher paths, legacy fallback, true mismatches, duplicate/waiting precedence at 1440/390; zero live ads' if paths_only else 'PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS isolated HTML tester at 1440/390; manual override, native pinned GAM wire, explicit managed signals and restart/error state; zero live ads')
+(out/('startup-result.json' if cmp_only else 'paths-result.json' if paths_only else 'prerequisite-result.json' if prerequisites_only else 'manual-result.json' if manual_only else 'result.json')).write_text(json.dumps(results,indent=2))
+print('PASS CMP wrapper-first saved HTML startup, legacy order and Prebid failure at 1440/390; zero live ads' if cmp_only else 'PASS saved publisher paths, legacy fallback, true mismatches, duplicate/waiting precedence at 1440/390; zero live ads' if paths_only else 'PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS isolated HTML tester at 1440/390; manual override, native pinned GAM wire, explicit managed signals and restart/error state; zero live ads')

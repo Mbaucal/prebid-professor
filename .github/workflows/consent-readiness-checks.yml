@@ -15,6 +15,12 @@ on:
       - src/components/ScriptSetupPanel.tsx
       - src/components/UnitRulesPanel.tsx
       - src/components/SiteRuntimePanel.tsx
+      - src/components/SupplyChainConsentPanel.tsx
+      - src/components/DebugConsolePanel.tsx
+      - src/components/ExportPanel.tsx
+      - src/components/ContainerLayoutPanel.tsx
+      - src/debug/**
+      - src/runtime-preview/**
       - src/site-workspace/**
       - scripts/**
       - tests/**
@@ -68,6 +74,10 @@ jobs:
           node --experimental-strip-types scripts/qa-runtime3201-fixtures.mjs
       - name: Consent, deadline, reporting and pending-slot regressions
         run: node --experimental-strip-types --test tests/runtime/consent-readiness.test.mjs
+      - name: CMP lifecycle, operator settings and generated request boundaries
+        run: |
+          node scripts/prepare-runtime338-cmp-fixtures.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime338-*.test.mjs
       - name: Country signal, deadlines and actual compiled public routes
         run: |
           node --test tests/runtime/geo-country.test.mjs
@@ -89,6 +99,20 @@ jobs:
         run: |
           python -m pip install playwright==1.55.0
           python -m playwright install --with-deps chromium
+      - name: CMP lifecycle on generated scripts, native Prebid and intercepted GPT
+        run: |
+          node scripts/prepare-runtime338-cmp-fixtures.mjs
+          python scripts/verify-runtime338-cmp.py
+          python scripts/verify-runtime338-cmp.py --gpt-wire
+          python scripts/verify-runtime338-consent-ui.py
+      - name: CMP saved React preview startup and export delivery
+        run: |
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.38.1 --gam-only
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-338-gam python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.38.1
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-338 python scripts/verify-react-test-page.py
+          node scripts/qa-export-cmp338.mjs
+          python scripts/verify-export-cmp338.py
       - name: Independent viewport-map parity on generated readable and compact scripts
         run: |
           python scripts/qa-size-map-browser.py 320 --require-pass
@@ -157,6 +181,12 @@ jobs:
         with:
           name: consent-readiness-evidence
           path: |
+            .generated/runtime338-cmp/
+            .generated/runtime338-ui/*.json
+            .generated/runtime338-ui/*.png
+            .generated/react-test-page-evidence-full-338*/
+            .generated/export-cmp338/*.json
+            .generated/export-cmp338/*.png
             .generated/qa-size-map-320/
             .generated/qa-size-map-3201/
             .generated/qa-runtime3201/

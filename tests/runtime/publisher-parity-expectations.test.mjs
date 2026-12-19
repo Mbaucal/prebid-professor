@@ -13,6 +13,8 @@ import {descriptor as brandingDescriptor} from '../../.generated/runtime-3373-ma
 import {previewInput as containerInput} from '../../worker/runtime-3374/snapshot.mjs';
 import {descriptor as containerDescriptor} from '../../.generated/runtime-3374-manifest.mjs';
 import {novostiReferenceLayoutSnapshot} from '../support/novosti-layout3374.mjs';
+import {previewInput as cmpInput} from '../../worker/runtime-338/snapshot.mjs';
+import {descriptor as cmpDescriptor} from '../../.generated/runtime-338-manifest.mjs';
 
 const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
 
@@ -91,6 +93,17 @@ test('generic publisher reference keeps all eight corrected saved maps instead o
   const config=containerInput(snapshot,containerDescriptor,'20261217_170000');
   assert.deepEqual(config.core.sizeMapsRaw,expectedMaps);
   assert.equal(publisherParityExpectations(config,{runtimeVersion:'3.37.4'}).domIds.length,28);
+});
+
+test('CMP publisher parity retains current container eligibility and refuses its parent pin',()=>{
+  const snapshot=novostiReferenceLayoutSnapshot();
+  const current=cmpInput(snapshot,cmpDescriptor,'20261219_150000');
+  const parent=containerInput(snapshot,containerDescriptor,'20261219_150000');
+  for(const width of NOVOSTI_WIDTHS){
+    assert.deepEqual(publisherParityExpectations(current,{width,runtimeVersion:'3.38.0'}),
+      publisherParityExpectations(parent,{width,runtimeVersion:'3.37.4'}));
+  }
+  assert.throws(()=>publisherParityExpectations(current,{runtimeVersion:'3.37.4'}),/generatorProfileId|ad-runtime-3\.37\.4/);
 });
 
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{

@@ -23,12 +23,12 @@ test('old versions cannot silently ignore active country/fallback rules; disable
      ? {message:'React 3.30.4 has no GEO lookup. Remove active geo_country conditions or choose another version.'}
      : ['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(old.id)
      ? {message:`HTML ${old.version} has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.`}
-     : ['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4'].includes(old.id)
+     : ['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(old.id)
      ? {message:'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.'}
      : ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(old.id)
        ? {message:`Managed display ${old.version} does not support active conditional or country size-map rules.`}
        : /Country.*3.19.0/;
-   assert.throws(()=>catalogInput(s,old,stamp),reason);
+   assert.throws(()=>catalogInput(s,old,stamp),reason,old.id);
  }
  const old=runtimeCatalog.find(d=>d.version==='3.18.0');s.rules=s.rules.map(r=>{const rule=JSON.parse(r.rule_json);rule.conditionalMappings?.forEach(m=>m.enabled=false);return {...r,rule_json:JSON.stringify(rule)};});
  assert.doesNotThrow(()=>catalogInput(s,old,stamp));

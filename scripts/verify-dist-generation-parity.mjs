@@ -58,6 +58,11 @@ import {publisherParityExpectations} from '../tests/support/publisher-parity-exp
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
+const extra = process.argv.slice(3);
+assert(extra.length === 0 || extra.length === 2 && extra[0] === '--versions', 'Optional focused check: OUTPUT --versions VERSION,VERSION');
+const selectedVersions = extra.length ? new Set(extra[1].split(',')) : null;
+if (selectedVersions) for (const version of selectedVersions) assert(runtimeCatalog.some(runtime => runtime.version === version), 'Unknown parity version: ' + version);
+const includesVersion = version => !selectedVersions || selectedVersions.has(version);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const dist = resolve(root, 'dist/prebid_professor');
 const script = await readFile(join(dist, 'index.js'), 'utf8');
@@ -76,9 +81,10 @@ const PREBID_FILE = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${
 const DYNAMIC_MODEL_ENDPOINT = 'https://floor-model.example.invalid/prices.json';
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
-const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'];
+const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0'];
+const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
-const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'];
+const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
 // A TakeOver unit's map has one size per width.
 const MAPS = {display: [{viewport: [0, 0], sizes: [[300, 250]]}, {viewport: [768, 0], sizes: [[728, 90], [300, 250]]}],
@@ -328,7 +334,7 @@ try {
         const expected = JSON.parse(novostiFixture().config.config_json).runtimeControls.publisherCompatibility;
         // 3.37.4 keeps the saved 3.37.3 corrected 336/1060 maps. Earlier
         // profiles intentionally retain their original literal fixture maps.
-        const expectedMaps = entry.version==='3.37.4'
+        const expectedMaps = GENERIC_CONTAINER_VERSIONS.includes(entry.version)
           ? Object.fromEntries(novostiReferenceLayoutSnapshot().maps.map(map=>[map.name,JSON.parse(map.map_json)])) : NOVOSTI_MAPS;
         assert.equal(Object.keys(expectedMaps).length,8,'The publisher fixture must retain eight explicit source maps');
         assert.deepEqual(publicConfig.publisherCompatibility, expected, 'Compiled Generate must preserve the active publisher profile');
@@ -381,10 +387,14 @@ try {
   }
 
   for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
+    if (selectedVersions && !runtimeCatalog.some(runtime => includesVersion(runtime.version)
+      && !GAM_MANAGED_VERSIONS.includes(runtime.version)
+      && (!([REACT_DIV_VERSION, ...PUBLISHER_COMPAT_VERSIONS].includes(runtime.version)) || demand === 'gam' && frequency === null)
+      && (runtime.version !== reference || frequency === null))) continue;
     const configName = `${demand}-${takeover}`, site = `parity-${configName}`;
     await createSite(site, demand, frequency);
     // No saved selection: the 3.9.1 default candidate, with and without the legacy TakeOver.
-    if (takeover === 'none') for (const enabled of [false, true]) {
+    if (includesVersion(reference) && takeover === 'none') for (const enabled of [false, true]) {
       const entry = {config: `${demand}-${enabled ? 'legacy-takeover' : 'none'}`, demand, takeover: enabled ? 'legacy' : 'none', path: 'default-bundle', version: reference};
       try {
         const preview = await json(`/api/publishers/${site}/builtin-runtime-preview`);
@@ -402,13 +412,14 @@ try {
     // The first saved selection (setup) starts from 3.9.1, as in the dashboard.
     await select(site, runtimes.find(r => r.version === reference), demand === 'prebid');
     // 3.9.1 saved with the legacy TakeOver (it predates ad positions).
-    if (takeover === 'none') {
+    if (includesVersion(reference) && takeover === 'none') {
       await setLegacyTakeOver(site, true);
       await savedPackage(site, {config: `${demand}-legacy-takeover`, demand, takeover: 'legacy', path: 'saved-package', version: reference});
       await setLegacyTakeOver(site, false);
     }
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
+      if (!includesVersion(runtime.version)) continue;
       // This opt-in GAM-only managed program has its own positive format matrix
       // and explicit Prebid/special-format refusal checks below. All older
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
@@ -453,13 +464,13 @@ try {
   // the actual Novosti aliases and legacy targeting through the compiled
   // authenticated settings, saved selection, Generate and download routes.
   let scopedPublisherPackage;
-  for (const version of PUBLISHER_COMPAT_VERSIONS) {
+  for (const version of PUBLISHER_COMPAT_VERSIONS.filter(includesVersion)) {
     const suffix=version==='3.37.0'?'':'-'+version.replaceAll('.','-');
     // This browser fixture uses implementation.html, which has no Owl carrier.
     // Save the explicit centered reference policy separately from the target
     // Novosti package qualified against original templates and native GPT.
-    const site = 'parity-novosti-compat'+(version==='3.37.3'?'-3-37-2':suffix), configName = version==='3.37.4'?'gam-novosti-reference-layout'+suffix:'gam-novosti-compat'+suffix,
-      fixture = version==='3.37.4'?novostiReferenceLayoutSnapshot():novostiFixture();
+    const site = 'parity-novosti-compat'+(version==='3.37.3'?'-3-37-2':suffix), configName = GENERIC_CONTAINER_VERSIONS.includes(version)?'gam-novosti-reference-layout'+suffix:'gam-novosti-compat'+suffix,
+      fixture = GENERIC_CONTAINER_VERSIONS.includes(version)?novostiReferenceLayoutSnapshot():novostiFixture();
     // www is normalized by the API. Re-select the same real Novosti publisher
     // for its next profile, retaining both separately reported saved packages.
     if(version!=='3.37.3'){
@@ -503,7 +514,7 @@ try {
   }
   // Exercise account compilation through the actual bundled save/download path,
   // with TakeOver timing as well as inherited, custom and omitted upstream chains.
-  for (const version of ['3.22.1','3.22.2','3.24.0','3.25.0','3.25.1','3.26.0']) {
+  for (const version of ['3.22.1','3.22.2','3.24.0','3.25.0','3.25.1','3.26.0'].filter(includesVersion)) {
     const site='parity-accounts-'+version.replaceAll('.','-');
     await createSite(site,'prebid',5);
     for (const [bidder,mid,schain] of [
@@ -539,7 +550,7 @@ try {
   // Generate and saved downloads as well. The header-only Prebid artifact is
   // verified configuration input, never an executed native library or network
   // acceptance claim. Neither compilation path may fetch the model endpoint.
-  {
+  if (includesVersion('3.32.0')) {
     const site = 'parity-native-dynamic-floors', configName = 'native-dynamic-floors';
     await createSite(site, 'prebid', null);
     const config = await readConfig(site);
@@ -562,6 +573,7 @@ try {
   // Exercise the new optional program through real compiled Worker selection,
   // authenticated Generate and saved-file downloads, not just a direct compile.
   for(const [label,enabled,pauseRefresh]of[['off',false,true],['pause',true,true],['refresh',true,false]]){
+    if (!includesVersion('3.33.0')) continue;
     const site='parity-keyword-'+label,configName='keyword-'+label;
     await createSite(site,'prebid',null);
     const config=await readConfig(site);
@@ -579,7 +591,7 @@ try {
   // Managed HTML and React examples share their explicitly selected runtime. Exercise all
   // operator format choices through the actual compiled selection/save/download
   // boundary, comparing every immutable integration file as well as ads bytes.
-  for (const version of MANAGED_VERSIONS) for (const demand of GAM_MANAGED_VERSIONS.includes(version) ? ['gam'] : ['gam', 'prebid']) for (const format of ['html', 'react', 'both']) {
+  for (const version of MANAGED_VERSIONS.filter(includesVersion)) for (const demand of GAM_MANAGED_VERSIONS.includes(version) ? ['gam'] : ['gam', 'prebid']) for (const format of ['html', 'react', 'both']) {
     const configName = 'managed-' + version.replaceAll('.', '-') + '-' + demand + '-' + format, site = 'parity-' + configName;
     await createSite(site, demand, null);
     await db.prepare('UPDATE ad_units SET enabled=0 WHERE publisher_id=? AND code=?').bind(site, 'Overlay').run();
@@ -596,7 +608,7 @@ try {
   }
   // Refusal is a positive requirement: neither compiled Generate nor a direct
   // compile may silently accept Prebid or a special format in this pilot.
-  for (const version of [...GAM_MANAGED_VERSIONS, REACT_DIV_VERSION]) {
+  for (const version of [...GAM_MANAGED_VERSIONS, REACT_DIV_VERSION].filter(includesVersion)) {
     const reactDivs = version === REACT_DIV_VERSION;
     const label = 'managed-refusals-' + version, site = 'parity-' + label.replaceAll('.', '-');
     await createSite(site, 'prebid', null); // A real checked fixture build exists; missing SDK is not the refusal.
@@ -633,10 +645,12 @@ try {
   await rm(directory, {recursive: true, force: true});
 }
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; compiled production Worker (dist) vs unbundled Node compile; NOT hosted',
+  selectedVersions: selectedVersions ? [...selectedVersions] : null,
   compiledSha256: sha(script), chunks: Object.fromEntries(chunkModules.map(chunk => [chunk.path, sha(chunk.contents)])), outbound,
   runtimes: runtimeCatalog.map(r => r.version), served, guard, entries, refusals, failures, passed: failures.length === 0 && outbound === 0};
 await writeFile(join(output, 'manifest.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({entries: entries.length, identical: entries.filter(e => e.identical).length, served: served.filter(e => e.identical).length,
   guardCalls: Object.values(guard).flat().length, refusals: refusals.length, failures: failures.length, outbound}));
 assert.equal(outbound, 0, 'The Worker attempted an outbound request');
+if (selectedVersions) for (const version of selectedVersions) assert(entries.some(entry => entry.version === version && entry.identical), 'Requested parity version was not generated: ' + version);
 assert.deepEqual(failures, [], `${failures.length} checks failed: output differs from the direct compile, a function was serialized without canonical text, or generation failed`);

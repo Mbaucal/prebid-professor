@@ -548,6 +548,7 @@ function consentCommand(scope: DebugScope): string {
     generatedAt: new Date().toISOString(),
     cmpModeHint: window.ADOPS_CMP_MODE || window.CMP_MODE || null,
     consentTimeout: window.__PP_CONSENT_TIMEOUT || null,
+    lifecycle: window.__AD_CMP && typeof window.__AD_CMP.snapshot === 'function' ? window.__AD_CMP.snapshot() : null,
     apis: {
       tcf: typeof window.__tcfapi === 'function',
       gpp: typeof window.__gpp === 'function',

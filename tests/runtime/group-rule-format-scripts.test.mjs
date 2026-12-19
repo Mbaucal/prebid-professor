@@ -15,7 +15,7 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
  * version, with no capability, so the list is static and checked here against generated packages, for
  * both formats. Every numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0', '3.30.4', '3.34.0', '3.34.1', '3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4'];
+const REJECTS = ['3.21.0', '3.22.0', '3.30.4', '3.34.0', '3.34.1', '3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
 const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
@@ -39,7 +39,7 @@ const FORMATS = {
 async function excludes(descriptor, scope, format) {
   const {site, code, refusal} = FORMATS[format], snapshot = site(), label = `${descriptor.version} ${scope} ${format}`;
   // 3.30.1 through 3.30.4 explicitly reject country rules. Exercise the same slot action with a page keyword.
-  const condition = ['ad-runtime-3.30.1', 'ad-runtime-3.30.2', 'ad-runtime-3.30.3', 'ad-runtime-3.30.4', 'ad-runtime-3.37.0', 'ad-runtime-3.37.1', 'ad-runtime-3.37.2', 'ad-runtime-3.37.3', 'ad-runtime-3.37.4'].includes(descriptor.id)
+  const condition = ['ad-runtime-3.30.1', 'ad-runtime-3.30.2', 'ad-runtime-3.30.3', 'ad-runtime-3.30.4', 'ad-runtime-3.37.0', 'ad-runtime-3.37.1', 'ad-runtime-3.37.2', 'ad-runtime-3.37.3', 'ad-runtime-3.37.4', 'ad-runtime-3.38.0'].includes(descriptor.id)
     ? {key: 'category', operator: 'notEquals', value: 'News'}
     : {key: 'geo_country', operator: 'notEquals', value: 'RS'};
   snapshot.rules = [...snapshot.rules.filter(rule => rule.rule_key !== scope), {rule_key: scope, rule_json: JSON.stringify({conditionalMappings: [
@@ -52,7 +52,7 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    assert.match(error.message, descriptor.id==='ad-runtime-3.37.4'?/^Container recovery 3\.37\.4 requires GAM \/ AdX only\./:['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3'].includes(descriptor.id) ? new RegExp('^Publisher integration '+descriptor.version.replaceAll('.','\\.')+' requires GAM / AdX only\\.') : descriptor.id==='ad-runtime-3.30.4'
+    assert.match(error.message, ['ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(descriptor.id)?/^Container recovery 3\.37\.4 requires GAM \/ AdX only\./:['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3'].includes(descriptor.id) ? new RegExp('^Publisher integration '+descriptor.version.replaceAll('.','\\.')+' requires GAM / AdX only\\.') : descriptor.id==='ad-runtime-3.30.4'
       ? /^React 3\.30\.4 supports standard GAM display slots only\./
       : ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)?new RegExp('^Managed display '+descriptor.version.replaceAll('.','\\.')+' supports GAM/AdX only\\.'):refusal, label);
     return false;
@@ -68,12 +68,12 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
     for (const format of Object.keys(FORMATS)) for (const scope of ['__DEFAULT__', '__ATF__'])
       assert.equal(await excludes(descriptor, scope, format), GROUP_RULE_FORMAT_SCRIPTS.includes(release.version), `${release.version} ${scope} ${format}`);
   }
-  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.30.1', '3.30.2', '3.30.3', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4']);
+  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.30.1', '3.30.2', '3.30.3', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1', '3.38.2']);
 });
 
 test('the help text names every listed script and 3.22.0 explicitly, never "and later"', () => {
   const text = groupRuleFormatText();
-  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3 and 3.35.4, Default, ATF and BTF conditions apply only to those formats; '
+  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4, 3.38.1 and 3.38.2, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
 });
