@@ -270,16 +270,43 @@ test('R08 a stale empty-retry cannot refresh an already-filled Sticky outside th
   assert.equal(g.calls.length,1);
 });
 
-test('M02 all 21 bucket boundaries and a failed attempt preserve counts and planned intervals',()=>{
-  const f=fixture({box:{refreshBatchWindowMs:0}});
-  const slot=f.add('box',{maxRefreshes:21});
-  for(let i=1;i<=21;i++){
-    f.clock(30000);
-    assert.equal(slot.getTargeting('refresh_count')[0],String(i));
-    assert.equal(slot.getTargeting('refresh_bucket')[0],i<=3?'r1_3':'r4_plus');
-    assert.equal(slot.getTargeting('refresh_interval')[0],'30');
-    f.render('box');
+test('M02 the original publisher bucket and both default bucket boundaries survive a failed send',()=>{
+  const publisher=functions.find(n=>n.id?.name==='createPublisherIntegration');
+  const bucket=publisher.body.body.find(n=>n.id?.name==='bucket');
+  const label=vm.runInNewContext('('+source.slice(bucket.start,bucket.end)+')');
+  for(const legacy of [true,false]){
+    const f=fixture({box:{refreshBatchWindowMs:0}});
+    f.ctx.AD_PUBLISHER_SETTINGS={enabled:true,legacyRefreshBucket:legacy};
+    f.ctx._adPublisher.bucket=label;
+    const slot=f.add('box',{maxRefreshes:21});
+    const expected=i=>legacy ? (i<=3?String(i):i<=5?'4_5':i<=10?'6_10':i<=20?'11_20':'21_plus')
+                            : (i<=3?'r1_3':'r4_plus');
+    for(let i=1;i<=21;i++){
+      if(i===4) f.service.fail=true;
+      f.clock(30000);
+      if(i===4){
+        assert.equal(slot.getTargeting('refresh_count')[0],'3');
+        assert.equal(slot.getTargeting('refresh_bucket')[0],expected(3));
+        f.clock(500);
+      }
+      assert.equal(slot.getTargeting('refresh_count')[0],String(i));
+      assert.equal(slot.getTargeting('refresh_bucket')[0],expected(i));
+      assert.equal(slot.getTargeting('refresh_interval')[0],'30');
+      f.render('box');
+    }
+    f.clock(60000);
+    assert.equal(f.calls.length,22);
   }
-  f.clock(60000);
-  assert.equal(f.calls.length,22);
+});
+
+test('R09 campaign details distinguish advertiser and line item, unknown metadata is diagnosed once',()=>{
+  const f=fixture({a:{advertiserIds:[9]},b:{lineItemIds:[8]},c:{lineItemIds:[8]}});
+  f.add('a');f.add('b');f.add('c',{},{lineItemId:null});
+  f.clock(40000);
+  assert.deepEqual(f.calls.at(-1).ids,['c']);
+  assert.equal(f.notes.filter(n=>n.id==='c'&&n.reason==='refresh-campaign-unknown').length,1);
+  const blocked=f.notes.filter(n=>n.reason==='refresh-blocked-campaign');
+  assert.equal(blocked.length,2);
+  assert(f.notes.some(n=>n.id==='a'&&n.reason==='refresh-excluded-advertiser'));
+  assert(f.notes.some(n=>n.id==='b'&&n.reason==='refresh-excluded-line-item'));
 });

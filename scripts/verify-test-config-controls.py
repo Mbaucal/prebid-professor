@@ -51,10 +51,18 @@ try:
       revenue.get_by_label('Refresh batch window').select_option('250')
       revenue.get_by_label('Exclude advertiser IDs').fill('12345')
       revenue.get_by_label('Apply to').select_option('Billboard')
+      revenue.get_by_label('Exclude advertiser IDs').fill('65432')
+      revenue.get_by_label('Exclude line item IDs').fill('45678')
+      revenue.get_by_label('Apply to').select_option('__ATF__')
+      revenue.get_by_label('Exclude advertiser IDs').fill('56789')
+      revenue.get_by_label('Exclude line item IDs').fill('33333, 45678')
       revenue.get_by_label('Refresh batch window').select_option('0')
       revenue.get_by_role('combobox',name='Device',exact=True).select_option('mobile')
       revenue.get_by_label('Load mode').select_option('lazy')
       revenue.get_by_label('GAM request distance').fill('500')
+      revenue.get_by_text('Copy these overrides to selected ad units',exact=True).click()
+      revenue.get_by_role('checkbox',name='Billboard',exact=True).check()
+      revenue.get_by_role('button',name='Preview copy (1)',exact=True).click()
       revenue.get_by_role('button',name='Save revenue settings').click()
       expect(revenue.get_by_role('status')).to_contain_text('Revenue settings saved')
       screen(page,'revenue-desktop.png')
@@ -68,6 +76,8 @@ try:
       expect(revenue.get_by_label('Exclude advertiser IDs')).to_have_value('12345')
       revenue.get_by_label('Apply to').select_option('Billboard')
       expect(revenue.get_by_label('Refresh batch window')).to_have_value('0')
+      expect(revenue.get_by_label('Exclude advertiser IDs')).to_have_value('56789, 65432')
+      expect(revenue.get_by_label('Exclude line item IDs')).to_have_value('33333, 45678')
       revenue.get_by_role('combobox',name='Device',exact=True).select_option('mobile')
       expect(revenue.get_by_label('GAM request distance')).to_have_value('500')
       screen(page,'revenue-mobile.png')
@@ -115,7 +125,10 @@ try:
           policy=config['revenueOptimization']
           assert policy['scopes']['__DEFAULT__']=={'refreshBatchWindowMs':250,'advertiserIds':[12345]}
           assert policy['units']['Billboard']['refreshBatchWindowMs']==0
-          assert policy['units']['Billboard']['advertiserIds']==[12345]
+          assert policy['scopes']['Billboard']['advertiserIds']==[56789,65432]
+          assert policy['scopes']['Billboard']['lineItemIds']==[33333,45678]
+          assert policy['units']['Billboard']['advertiserIds']==[12345,56789,65432]
+          assert policy['units']['Billboard']['lineItemIds']==[33333,45678]
           assert policy['units']['Billboard']['mobile']=={'mode':'lazy','distancePx':500}
           assert 'prebid.js' not in archive.namelist()
         if name.endswith('change'):assert config['publisherCompatibility']['legacyRefreshBucket']is True

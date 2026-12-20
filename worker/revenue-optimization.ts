@@ -37,12 +37,19 @@ async function payload(saved:Saved,changedValue=false){
   try{settings=normalizeRevenue(runtime.revenueOptimization,saved.units);}
   catch(error){validationIssue=error instanceof Error?error.message:'Review the saved optimization settings.';}
   const rules=new Map(saved.rules.map(r=>[r.rule_key,JSON.parse(r.rule_json) as JsonObject]));
-  const sticky=plain(runtime.sticky)?runtime.sticky.bottomAdUnitId:null;
+  const advanced=plain(config.advancedUnitRules)?config.advancedUnitRules:{};
+  const sticky=plain(runtime.sticky)&&Object.hasOwn(runtime.sticky,'bottomAdUnitId')
+    ?runtime.sticky.bottomAdUnitId:saved.units.find(u=>u.code==='Sticky'&&u.enabled===1)?.code;
   const adUnits=saved.units.map(unit=>{
     const lazy:JsonObject={};
     for(const key of ['__DEFAULT__',unit.type==='ATF'?'__ATF__':'__BTF__',unit.code]){
-      const value=rules.get(key)?.lazy;
-      if(plain(value))Object.assign(lazy,value);
+      // Match the compiler's same-scope overlay before resolving site, group and unit.
+      // A saved null clears only this scope and leaves parent rules in effect.
+      const basic=rules.get(key)?.lazy,overlay=Object.hasOwn(advanced,key)?advanced[key]:null;
+      const override=plain(overlay)?overlay.lazy:undefined;
+      if(override===null||(!plain(basic)&&!plain(override)))continue;
+      const effective={...(plain(basic)?basic:{}),...(plain(override)?override:{})};
+      Object.assign(lazy,{renderMarginPx:200},effective);
     }
     return {...unit,enabled:unit.enabled===1,sticky:unit.code===sticky,
       baseLazy:typeof lazy.enabled==='boolean'?lazy.enabled:null,

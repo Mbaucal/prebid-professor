@@ -55,6 +55,23 @@ test('three real configuration handlers save/reopen independently and reject sta
   assert.deepEqual(config(f),saved);assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
   layout=await read(f,cookie,'container-layout');r=await call(f,api('container-layout'),cookie,{expectedRevision:layout.revision},'DELETE');assert.equal(r.status,200);assert.equal(Object.hasOwn(config(f).runtimeControls,'containerRecovery'),false);
 });
+test('3.40 inherited preview follows advanced site, group and unit lazy rules including zero and explicit clear',async()=>{
+  const {f,cookie}=await ready(),site=config(f);
+  const unit=()=>read(f,cookie,'revenue-optimization').then(value=>value.adUnits.find(u=>u.code==='Billboard'));
+  const save=()=>f.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(site));
+  const group=(await unit()).type==='ATF'?'__ATF__':'__BTF__';
+  f.sqlite.prepare("INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES('lazy-test','test-site','Billboard',?) ON CONFLICT(publisher_id,rule_key) DO UPDATE SET rule_json=excluded.rule_json")
+    .run(JSON.stringify({lazy:{enabled:false,renderMarginPx:450}}));
+  site.advancedUnitRules={__DEFAULT__:{lazy:{enabled:false}},[group]:{lazy:{enabled:true,renderMarginPx:750}},Billboard:{lazy:{enabled:true}}};save();
+  const merged=await unit();
+  assert.equal(merged.baseLazy,true);assert.equal(merged.baseDistance,450);
+  site.advancedUnitRules.Billboard.lazy.renderMarginPx=0;save();assert.equal((await unit()).baseDistance,0);
+  site.advancedUnitRules.Billboard.lazy=null;save();const cleared=await unit();
+  assert.equal(cleared.baseLazy,true);assert.equal(cleared.baseDistance,750);
+  site.advancedUnitRules[group].lazy=null;save();const inherited=await unit();
+  assert.equal(inherited.baseLazy,false);assert.equal(inherited.baseDistance,200);
+  assert.deepEqual(config(f),site);
+});
 test('3.40 revenue controls use authenticated TEST storage, stale revision checks and explicit reset',async()=>{
   const {f,cookie}=await ready(),name='revenue-optimization',path=api(name),before=config(f);
   const initial=await read(f,cookie,name);

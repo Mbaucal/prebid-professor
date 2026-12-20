@@ -113,10 +113,18 @@ function Editor({publisherId,endpoint,onChanged}:Props){
       </div>
       <p>Zero pixels waits for screen entry. Adaptive loading advances lazy BTF requests up to the maximum (default 1,000 px). With no timing samples or estimate it keeps the base distance. Sticky uses its existing loading flow.</p>
       <details><summary>Copy these overrides to selected ad units</summary>
-        <p>This replaces the selected positions’ own overrides, including exclusions. Review changes below before saving.</p>
+        <p>This replaces timing and loading overrides. Protected advertiser and line item IDs are combined. Review changes below before saving.</p>
         {data.adUnits.filter(u=>u.code!==scope).map(u=><label className="revenue340-check" key={u.code}><input type="checkbox" checked={copies.includes(u.code)} onChange={e=>setCopies(e.target.checked?[...copies,u.code]:copies.filter(c=>c!==u.code))}/>{u.code}</label>)}
         <button type="button" className="button secondary" disabled={!copies.length} onClick={()=>{
-          const scopes={...form.scopes};for(const code of copies)scopes[code]=structuredClone(value);
+          const scopes={...form.scopes};
+          for(const code of copies){
+            const target=structuredClone(value);
+            for(const key of ['advertiserIds','lineItemIds'] as const){
+              const keep=[...new Set([...(scopes[code]?.[key]??[]),...(target[key]??[])])];
+              if(keep.length)target[key]=keep;
+            }
+            scopes[code]=target;
+          }
           change({...form,scopes});setCopies([]);setIdText({});
         }}>Preview copy ({copies.length})</button>
       </details>
