@@ -27,7 +27,7 @@ jobs:
       - name: Verify exact active compiler source, exploit policy and module-graph guards
         run: |
           node scripts/verify-active-compiler.mjs
-          node --test tests/security/active-compiler-audit.mjs tests/security/active-compiler-build.test.mjs
+          node --test tests/security/active-compiler-audit.mjs tests/security/active-compiler-build.test.mjs tests/security/compiler-advisory-transport.test.mjs
 
       - name: Check browser, Worker and build-tool types
         run: node scripts/isolated-toolchain.mjs typecheck --profile test
@@ -40,7 +40,11 @@ jobs:
           # Negative guards temporarily mutate shared checkout files; do not race the bootstrap copy.
           node --test --test-concurrency=1 tests/runtime/toolchain-isolation.test.mjs tests/runtime/bootstrap-history-import.test.mjs
           node tests/security/active-compiler-parity.mjs
-          node scripts/audit-isolated-toolchain.mjs --profile test
+
+      - name: Verify installed audits against the current upstream advisory
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/audit-isolated-toolchain.mjs --profile test
 
       - name: Keep isolated toolchain evidence
         if: always()
