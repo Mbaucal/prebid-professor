@@ -87,7 +87,9 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const selected = state?.runtimes.find(item => samePin(item.pin, selection));
   const integration = integrationRuntimeProfile(selection);
   const reactDivs = isReactDivRuntime(selection);
-  const deliveryNote = htmlDeliveryNote(selection, prebid);
+  const deliveryNote = state?.selected && !savedRuntime && samePin(selection,state.selected)
+    ? state.validationIssue || 'This saved script version is unavailable for new packages. Choose an available version explicitly; existing packages remain available.'
+    : htmlDeliveryNote(selection, prebid);
   const notice = runtimeNotice(selection);
   const unavailable = Boolean(state && !current);
   const isCurrent = Boolean(current && samePin(selection, current.pin));

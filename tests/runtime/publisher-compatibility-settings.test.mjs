@@ -54,7 +54,7 @@ test('schema, booleans, enum values, GAM destinations and DOM identifiers are st
   assert.equal(normalizePublisherCompatibility({...defaultPublisherCompatibility(),units:{Billboard:{gamCode:'folder/leaf'}}},inventory).units.Billboard.gamCode,'folder/leaf');
 });
 test('GET/PUT/reopen roundtrip keeps unrelated fields and exact old script selection',async()=>{
-  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,apiDefaults());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0','3.39.0']);
+  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,apiDefaults());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0']);
   const response=await put(f,initial.revision);assert.equal(response.status,200);const result=await response.json();assert.equal(result.changed,true);assert.notEqual(result.revision,initial.revision);
   const after=stored(f);assert.deepEqual(after.runtimeControls.publisherCompatibility,apiSettings());delete after.runtimeControls.publisherCompatibility;assert.deepEqual(after,f.config);
   const reopened=await get(f);assert.deepEqual(reopened.settings,apiSettings());assert.deepEqual(reopened.saved,apiSettings());assert.equal(reopened.validationIssue,null);

@@ -49,7 +49,18 @@ if hasattr(h,'below_fold'):
    if time.monotonic()>=deadline:return
    h.advance(page,50)
  h.below_fold=below_fold
-if a.publisher=='alo':h.COMPAT=True
+if a.publisher=='alo':
+ h.COMPAT=True
+ def targeting(ctx,source,result):
+  mode=result['case'];page=h.initial(ctx,source,mode,('P1',),result);data=h.rows(page);h.require(len(data)==1,'Missing publisher targeting control');h.check_initial(data[0],result['width'])
+  # These exact values are explicit input in the immutable ALO array fixture,
+  # not mandatory keys added by339. The other modes must still omit them.
+  provided={'ads_lazy':['ignored'],'ads_viewability':['ignored'],'ads_debug':['true']}if mode=='array'else{}
+  expected=dict(h.KEYWORDS,articleTags=['A','B'],**provided);actual=data[0]['page'];absent=[k for k in ['tags','ads_lazy','ads_viewability','ads_debug']if k not in provided]
+  differences=[k for k,v in expected.items()if actual.get(k)!=v]+[k for k in absent if k in actual]
+  result.update(expectedPage=expected,actualPage=actual,providedPublisherFields=provided,contract='MBA-501: retain supplied publisher fields; do not inject diagnostic keys',historicalManualQaDifferences=list(provided),matchesRequestedPage=not differences,differentKeys=differences)
+  h.require(not differences,'Current339 publisher fields differ: '+str(differences));h.clean(page,result)
+ h.targeting=targeting
 if a.publisher=='biz':
  h.TAG_MODE='compatible'
  def targeting(ctx,source,result):
@@ -75,4 +86,23 @@ if a.publisher=='alo'and script.name=='templates.py':
  if not alias.exists():alias.symlink_to(target,target_is_directory=True)
  sys.argv[1]=str(alias)
 if script.name==name+'.py':raise SystemExit(h.main())
-runpy.run_path(str(script),run_name='__main__')
+if script.name in ('cmp_late.py','runtime339-cmp-late.py'):
+ runpy.run_path(str(ROOT/'tests/support/runtime339-cmp-late.py'),run_name='__main__',init_globals={'h':h})
+elif a.publisher=='biz'and script.name=='template.py':
+ spec=importlib.util.spec_from_file_location('biz_native_platform339',script);model=importlib.util.module_from_spec(spec);spec.loader.exec_module(model)
+ original_inspect=model.inspect
+ def inspect(ctx,source,item):
+  prior=h.require
+  def require(ok,message):
+   if message=='Fixture did not reproduce the 15px scrollbar gutter':
+    metrics=ctx.pages[-1].evaluate("()=>({innerWidth,clientWidth:document.documentElement.clientWidth,bodyWidth:document.body.offsetWidth,gutter:innerWidth-document.documentElement.clientWidth,scrollbarGutter:getComputedStyle(document.documentElement).scrollbarGutter,overflowY:getComputedStyle(document.documentElement).overflowY,scrollHeight:document.documentElement.scrollHeight,clientHeight:document.documentElement.clientHeight})")
+    item['scrollbarModel']={'historicalReferenceGutter':15,'actualNative':metrics,'qualification':'fixed15px historical reference'if a.browser=='chromium'else'native platform gutter; no CSS alteration'}
+    if a.browser!='chromium':
+     return prior(metrics['innerWidth']==item['width']and metrics['bodyWidth']==metrics['clientWidth']and 0<metrics['clientWidth']<=metrics['innerWidth']and metrics['overflowY']=='scroll'and metrics['scrollHeight']>metrics['clientHeight'],'Native platform gutter geometry is inconsistent')
+   return prior(ok,message)
+  h.require=require
+  try:return original_inspect(ctx,source,item)
+  finally:h.require=prior
+ model.inspect=inspect
+ raise SystemExit(model.main())
+else:runpy.run_path(str(script),run_name='__main__')

@@ -1,5 +1,43 @@
 [
   {
+    "id": "ad-runtime-3.39.0",
+    "version": "3.39.0",
+    "sourceCommit": "734aa7c79497e6b48dfffbfb4d710a86d7306ea9",
+    "codeSha256": "24b6ed7172b87ced22d43c10c3015b3a91a85c7c3b7ca37423866b2ab075d761",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility",
+      "container-recovery",
+      "layout-policies",
+      "consent-lifecycle",
+      "per-unit-centering",
+      "fixed-parent-recovery",
+      "article-tags-values"
+    ],
+    "date": "2026-12-20",
+    "title": "Branding, article tags and CMP recovery / GAM",
+    "sourceManifest": "scripts/prepare-runtime339.mjs",
+    "changes": [
+      "Choose centering and controlled empty fixed-parent measurement independently for each saved ad unit on any publisher; existing layout and size maps remain authoritative.",
+      "Choose separate articleTags values and optional tags fallback per site, preserving publisher keyword sources, ordered values and other targeting.",
+      "Includes shared CMP detection and safe recovery in this GAM / AdX-only profile. Select explicitly; saved packages and active publisher scripts stay unchanged."
+    ]
+  },
+  {
     "id": "ad-runtime-3.38.2",
     "version": "3.38.2",
     "sourceCommit": "3b7aae843e73d2df5a8b1b219838c66a97e1fbe5",

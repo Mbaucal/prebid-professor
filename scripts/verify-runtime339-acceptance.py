@@ -10,10 +10,15 @@ def jobs(name,folder):
   yield 'width',['biz_qa/test_width.py',str(folder),'--json','{out}']
   yield 'models',['biz_templates/template.py',str(folder),'{out}']
   yield 'fixed',['biz_compat/fixed.py',str(folder),'{out}']
+  yield 'load-order',['biz/load_order.py',str(folder),'{out}']
+  yield 'cmp-api-hold',[str(ROOT/'tests/support/runtime339-cmp-late.py'),str(folder),'{out}','--preloaded-native']
  else:
   for group in ['flex','block','additional','targeting']:yield group,['tests/verify_alo.py',str(folder),'--compat','--group',group,'--json','{out}']
+  for group in ['cmp_repeat','cmp_late','resize']:yield group,['tests/'+group+'.py',str(folder),'{out}']
+  yield 'width',['tests/test_width.py',str(folder),'--dom','P1','--gam-path','/21952471017/Alo.rs/P1','--json','{out}']
   yield 'fixed',['tests/fixed.py',str(folder),'{out}']
   yield 'models',['tests/templates.py',str(folder),'{out}']
+  yield 'cmp-api-hold',[str(ROOT/'tests/support/runtime339-cmp-late.py'),str(folder),'{out}','--preloaded-native']
 def rows(data):
  if isinstance(data,list):return data
  if 'scripts'in data:return[c for s in data['scripts']for c in s['checks']]

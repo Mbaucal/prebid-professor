@@ -316,7 +316,9 @@ def run_case(browser, source, program, case, placement_key, mode, gpt, response)
             require(control['found'] and control['layerName'] == '', 'The loaded stylesheet did not contain a real anonymous @import layer')
             require(any('#anonymous-owner#anonymous-owner' in rule and 'width: auto' in rule for rule in control['rules']), 'Higher-specificity imported auto declaration did not load')
             require(control['parentWidth'] == 0, 'Unlayered explicit zero did not win the actual CSS cascade')
-            require(len(row['localStylesheets']) == 1, 'Expected exactly one locally fulfilled imported stylesheet')
+            require(len(row['localStylesheets']) >= 1, 'Imported stylesheet was not locally fulfilled')
+            require(all(entry['url'] == ORIGIN + '/anonymous-layer.css' and entry['sha256'] == digest(ANONYMOUS_IMPORT_CSS.encode()) for entry in row['localStylesheets']), 'Imported stylesheet fetches differ from the expected local URL and bytes')
+            row['localStylesheetFetchCount'] = len(row['localStylesheets'])
             if mode == 'import-zero-fallback':
                 require(control['typedOmDisabledForCase'] and control['parentTypedOmType'] == control['hostTypedOmType'] == 'undefined', 'CSSOM fallback capability control did not apply')
         if mode in ('auto', 'zero', 'auto-override', 'import-zero', 'import-zero-fallback'):

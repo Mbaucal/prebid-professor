@@ -57,7 +57,7 @@ function LayoutScope({publisherId,onChanged,endpoint}:Props){
   return <article className="runtime-controls-card runtime-controls-floors runtime-container-layout" aria-label="Container layout">
     <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading</span><h3>Container layout</h3>
       <p>Recover eligible ad containers and add optional rules for the existing page layout.</p></div></div>
-    <p className="runtime-controls-compatibility" role="status">Centering overrides and fixed parent recovery require script 3.39.0. Existing layout rules also support 3.37.4 and 3.38.0. Saving does not select a script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Centering overrides and fixed parent recovery require script 3.39.0. Existing layout rules also support 3.37.4. Saving does not select a script or publish a package.</p>
     {loading?<p role="status">Loading container layout settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}

@@ -22,7 +22,7 @@ const put=(f,revision,value=settings(),extra={})=>updateContainerLayout(withAuth
 const stored=f=>JSON.parse(f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get('generic-site').config_json);
 
 test('default GET is read-only and names the explicitly selected new version requirement',async()=>{
- const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.deepEqual(p.requiredScriptVersions,['3.37.4','3.38.0','3.39.0']);assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
+ const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.deepEqual(p.requiredScriptVersions,['3.37.4','3.39.0']);assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
 });
 test('GET/PUT/reopen preserves the exact selected pin, compatibility and unrelated controls',async()=>{
  const f=setup(),p=await get(f),r=await put(f,p.revision);assert.equal(r.status,200);const result=await r.json();assert.equal(result.changed,true);

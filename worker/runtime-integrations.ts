@@ -276,8 +276,8 @@ async function responsePayload(state: ConfigState) {
     integrations: state.integrations,
     inheritedFromTemplate: state.inheritedFromTemplate,
     consentLifecycleValidationIssue: state.consentLifecycleValidationIssue ?? null,
-    consentLifecycleRequiredScriptVersion: '3.38.0',
-    consentLifecycleRequiredScriptVersions: ['3.38.0', '3.38.1', '3.38.2', '3.39.0'],
+    consentLifecycleRequiredScriptVersion: '3.39.0',
+    consentLifecycleRequiredScriptVersions: ['3.39.0'],
     consentGuard: {
       contextualTestIsStagingOnly: true,
       contextualTestDisablesDeviceAccess: true,

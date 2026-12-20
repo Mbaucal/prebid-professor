@@ -190,6 +190,9 @@ jobs:
       - name: Verify twenty tag inputs through pinned native GPT and serialized requests
         if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python -B scripts/verify-runtime339-wire.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/wire.json
+      - name: Verify native GPT ownership across lifecycle and centering changes
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-ownership.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/ownership.json
       - name: Preserve Novosti and Nportal regressions on the combined runtime
         if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python -B scripts/verify-runtime339-legacy.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}

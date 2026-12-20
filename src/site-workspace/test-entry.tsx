@@ -22,7 +22,7 @@ function ConfigControls(){
   const [section,setSection]=useState<'layout'|'publisher'|'consent'>('layout');
   return <section className="site-runtime-panel" aria-labelledby="test-config-heading">
     <h2 id="test-config-heading">Config</h2><p>Save the isolated TEST site's delivery and consent settings. Script selection and Generate and releases remain separate steps.</p>
-    <nav className="runtime-actions" aria-label="Config sections"><button onClick={()=>setSection('layout')}>Container layout</button><button onClick={()=>setSection('publisher')}>Publisher integration</button><button onClick={()=>setSection('consent')}>Supply chain &amp; consent</button></nav>
+    <nav className="runtime-actions" aria-label="Config sections"><button aria-current={section==='layout'?'page':undefined} style={{background:section==='layout'?'#fa8a40':'#fff'}} onClick={()=>setSection('layout')}>Container layout</button><button aria-current={section==='publisher'?'page':undefined} style={{background:section==='publisher'?'#fa8a40':'#fff'}} onClick={()=>setSection('publisher')}>Publisher integration</button><button aria-current={section==='consent'?'page':undefined} style={{background:section==='consent'?'#fa8a40':'#fff'}} onClick={()=>setSection('consent')}>Supply chain &amp; consent</button></nav>
     {section!=='consent'?<h3>Delivery</h3>:null}
     {section==='layout'?<ContainerLayoutPanel publisherId="test-site" endpoint="/test-api/config-controls/container-layout"/>:section==='publisher'?<PublisherCompatibilityPanel publisherId="test-site" endpoint="/test-api/config-controls/publisher-compatibility"/>:<SupplyChainConsentPanel publisherId="test-site" endpoint="/test-api/config-controls/runtime-integrations"/>}
   </section>;

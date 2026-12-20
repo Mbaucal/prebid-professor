@@ -16,6 +16,7 @@ import { assertPinnedRuntime } from '../runtime/version-pin.mjs';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegrationKitFormat,managedPackageInventory} from '../../shared/integration-kit/profiles.mjs';
 import {assertManagedPackagePin,assertManagedIntegrationMetadata} from '../managed-display-package.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
+import {requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const ID=/^builtin-release-[a-f0-9]{64}$/;
@@ -29,9 +30,9 @@ const type=name=>name.endsWith('.js')?'application/javascript':name.endsWith('.j
 const zip=files=>zipSync(Object.fromEntries(Object.entries(files).map(([n,b])=>[n,[b,{level:0,mtime:new Date(1980,0,1)}]])),{level:0});
 const payload=row=>({id:row.id,version:row.version,status:row.status,notes:row.notes,createdAt:row.created_at,publishedAt:row.published_at});
 export async function packageState(env,site,{testOnly=false}={}){
- const saved=await snapshot(env,site),revision=await digest(saved);let error=null,selected=null,refused=false;
- try{selected=await readPinnedSiteRuntime({siteId:site,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);}
- catch(e){error=e.message;const pin=JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime;refused=(e?.code==='unsupported_configuration'&&knownConfigurationError(e))||isManagedIntegrationRuntime(pin);}
+ const saved=await snapshot(env,site),revision=await digest(saved);let error=null,selected=null,refused=false,publicBlocked=false;
+ try{if(!testOnly)requirePublicMainRuntime(JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime);selected=await readPinnedSiteRuntime({siteId:site,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);}
+ catch(e){error=testOnly?e.message:publicMainRuntimeMessage(e);const pin=JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime;publicBlocked=e?.code==='main_runtime_unavailable';refused=publicBlocked||(e?.code==='unsupported_configuration'&&knownConfigurationError(e))||isManagedIntegrationRuntime(pin);}
  // A configuration error does not erase a valid saved script choice. Display
  // only a catalog-verified pin; readiness still requires the complete check.
  let displayPin=selected?.pin??null;
@@ -42,7 +43,7 @@ export async function packageState(env,site,{testOnly=false}={}){
   displayPin=pin;
  }catch{}}
  const reviewScriptSetup=isManagedIntegrationRuntime(displayPin)||isReactDivPackage(displayPin);
- const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup)error=setup.setupMessage;
+ const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup&&!publicBlocked)error=setup.setupMessage;
  const warnings=selected?refreshSummary(previewInput(selected.snapshot,selected.descriptor,'20000101_000000'),saved.units,selected.pin,saved.rules).warnings:[];
  if(setup.userSyncWarning&&!isReactDivPackage(displayPin))warnings.push(setup.userSyncWarning);
  // Generate checks the saved settings against the selected script (an adaptive auction timeout, bidder accounts,
@@ -61,10 +62,11 @@ export async function packageState(env,site,{testOnly=false}={}){
      (a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id))) AS was_production
    FROM releases r WHERE r.publisher_id=? AND r.id NOT LIKE 'builtin-%' AND r.version NOT LIKE 'builtin-%'
    ORDER BY CASE WHEN r.status='production' OR EXISTS(SELECT 1 FROM audit_log a WHERE a.publisher_id=r.publisher_id AND a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id) THEN 0 ELSE 1 END,was_production DESC,r.created_at DESC,r.id DESC LIMIT 50`).bind(site).all();
- return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
+ return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:publicBlocked?'versions':cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
 }
 async function build(env,site,revision,stamp,testOnly,integrationKitFormat){
  const saved=await snapshot(env,site);check(await digest(saved)===revision,'Settings changed. Reload before generating.');
+ if(!testOnly)requirePublicMainRuntime(JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime);
  const selected=await readPinnedSiteRuntime({siteId:site,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);
  let generationSnapshot=selected.snapshot;
  if(isManagedIntegrationRuntime(selected.pin)){
@@ -248,5 +250,5 @@ export async function packageResponse(request,env,site,actor,options={}){
   if(body.action==='generate')return json(await generatePackage(env,site,actor,{notes:body.notes,revision:body.revision,...(Object.prototype.hasOwnProperty.call(body,'integrationKitFormat')?{integrationKitFormat:body.integrationKitFormat}:{})},options),201);
   if(body.action==='download')return await packageDownload(env,site,body.releaseId,options);
   return json(await changePackageChannel(env,site,body.releaseId,actor,body.action,body,options));
- }catch(e){return json({error:e.message},e.status??422);}
+ }catch(e){return json({error:options.testOnly?e.message:publicMainRuntimeMessage(e)},e.status??422);}
 }
