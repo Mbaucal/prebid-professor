@@ -8,6 +8,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -87,6 +88,32 @@ def check(browser, raw, case, arm=None):
         page.wait_for_timeout(45)
         page.clock.run_for(32)
 
+    def rendered_frame():
+        # Native resize/IO delivery runs on the compositor, independently of
+        # Playwright's paused clock. Wait for a real layout observation without
+        # advancing any slot timers, issuing demand or testing for an ad call.
+        page.evaluate("""() => {
+          window.__layoutProbeDone = false;
+          const probe = new IntersectionObserver(() => {
+            probe.disconnect();
+            window.__layoutProbeDone = true;
+          });
+          probe.observe(document.documentElement);
+        }""")
+        deadline = time.monotonic() + 3
+        while not page.evaluate('window.__layoutProbeDone'):
+            assert time.monotonic() < deadline, 'Browser did not complete a layout observation'
+            page.wait_for_timeout(10)
+
+    def resize(width):
+        before = page.evaluate('Date.now()')
+        page.set_viewport_size({'width': width, 'height': 800})
+        rendered_frame()
+        advance(900)
+        rendered_frame()
+        assert page.evaluate('Date.now()') - before == 932
+        assert page.evaluate('innerWidth') == width
+
     def scroll(y):
         page.evaluate('y=>{scrollTo(0,y);dispatchEvent(new Event("scroll"))}', y)
         advance(32)
@@ -133,8 +160,7 @@ def check(browser, raw, case, arm=None):
             # The >=1600 map intentionally admits no sizes. Wait for a real
             # viewport transition, then resume once, even with no ATF at boot.
             assert requests() == [], requests()
-            page.set_viewport_size({'width':1366, 'height':800})
-            advance(900)
+            resize(1366)
             assert set(requests()) == {ATF, STORY, 'switch'}, requests()
         initial = debug()
         state = {row['id']: row for row in initial['positions']}
@@ -167,11 +193,9 @@ def check(browser, raw, case, arm=None):
             assert requests().count(STORY) == 1
         elif case == 'resize':
             assert requests() == [ATF]
-            page.set_viewport_size({'width': 1366, 'height': 800})
-            advance(900)
+            resize(1366)
             assert set(requests()) == {ATF, STORY, 'switch'}, (requests(), debug()['positions'])
-            page.set_viewport_size({'width': 390, 'height': 800})
-            advance(900)
+            resize(390)
             assert len(requests()) == 3
         elif case == 'adaptive':
             assert requests() == [ATF]
