@@ -3,6 +3,10 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
  * database and storage failures retain the generic public message. Historical
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
+const COMBINED_PREVIEW_DIAGNOSTICS = new Set([
+  'Saved centering, fixed parent measurement or articleTags options require GAM / AdX layout and tags 3.39.0. Select a compatible script explicitly or disable those options before generating; existing packages stay unchanged.',
+  'GAM / AdX layout and tags 3.39.0 does not support Prebid.',
+]);
 const CMP_LIFECYCLE_DIAGNOSTICS = new Set([
   'Saved CMP recovery settings require script 3.38.0, 3.38.1 or 3.38.2. Select a compatible script explicitly before generating, or use the selected script default in Supply chain & consent.',
   'CMP recovery settings must be an object.',
@@ -117,7 +121,7 @@ export function configurationErrorMessage(error) {
   if (message === 'HTML 3.30.1 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
-  return CMP_LIFECYCLE_DIAGNOSTICS.has(message) || MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  return COMBINED_PREVIEW_DIAGNOSTICS.has(message) || CMP_LIFECYCLE_DIAGNOSTICS.has(message) || MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

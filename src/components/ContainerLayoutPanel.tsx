@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {defaultContainerLayoutSettings,defaultLayoutPolicy,normalizeContainerLayoutSettings} from '../../shared/container-layout/settings.mjs';
-import type {ContainerLayoutSettings,LayoutPolicy} from '../../shared/container-layout/settings.mjs';
+import {defaultContainerLayoutSettings,defaultLayoutPolicy,normalizeContainerLayoutSettings} from '../../shared/container-layout/settings-v2.mjs';
+import type {ContainerLayoutSettings,LayoutPolicy} from '../../shared/container-layout/settings-v2.mjs';
 
-type Props={publisherId:string;onChanged?:()=>void|Promise<void>};
+type Props={publisherId:string;onChanged?:()=>void|Promise<void>;endpoint?:string};
 type Payload={ok:true;settings:ContainerLayoutSettings;saved:unknown;validationIssue:string|null;
   adUnits:Array<{code:string;type:string;enabled:boolean}>;revision:string;changed:boolean};
 async function request(url:string,init?:RequestInit):Promise<Payload>{
@@ -10,12 +10,12 @@ async function request(url:string,init?:RequestInit):Promise<Payload>{
   if(!response.ok)throw new Error(body.error||'Container layout settings could not be loaded.');
   return body;
 }
-export default function ContainerLayoutPanel(props:Props){return <LayoutScope key={props.publisherId} {...props}/>;}
-function LayoutScope({publisherId,onChanged}:Props){
+export default function ContainerLayoutPanel(props:Props){return <LayoutScope key={`${props.publisherId}:${props.endpoint??''}`} {...props}/>;}
+function LayoutScope({publisherId,onChanged,endpoint}:Props){
   const [payload,setPayload]=useState<Payload|null>(null),[form,setForm]=useState<ContainerLayoutSettings>(defaultContainerLayoutSettings);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[attempt,setAttempt]=useState(0),[dirty,setDirty]=useState(false);
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[resetInvalid,setResetInvalid]=useState(false);
-  const alive=useRef(true),generation=useRef(0),url=`/api/publishers/${encodeURIComponent(publisherId)}/container-layout`;
+  const alive=useRef(true),generation=useRef(0),url=endpoint??`/api/publishers/${encodeURIComponent(publisherId)}/container-layout`;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;};},[]);
   useEffect(()=>{
     const current=++generation.current;setLoading(true);setError('');
@@ -24,8 +24,11 @@ function LayoutScope({publisherId,onChanged}:Props){
       .finally(()=>{if(alive.current&&generation.current===current)setLoading(false);});
   },[url,attempt]);
   function edited(){setDirty(true);setMessage('');}
-  function policyField<K extends keyof LayoutPolicy,F extends keyof LayoutPolicy[K]>(code:string,group:K,field:F,value:LayoutPolicy[K][F]){
+  function policyField<K extends 'availableSpace'|'contentAlignment',F extends keyof LayoutPolicy[K]>(code:string,group:K,field:F,value:LayoutPolicy[K][F]){
     setForm(previous=>{const policy=previous.layoutPolicies[code]??defaultLayoutPolicy();return {...previous,layoutPolicies:{...previous.layoutPolicies,[code]:{...policy,[group]:{...policy[group],[field]:value}}}};});edited();
+  }
+  function policyOption<K extends 'centering'|'recoverEmptyFixedParent'>(code:string,field:K,value:LayoutPolicy[K]){
+    setForm(previous=>({...previous,layoutPolicies:{...previous.layoutPolicies,[code]:{...(previous.layoutPolicies[code]??defaultLayoutPolicy()),[field]:value}}}));edited();
   }
   function removePolicy(code:string){setForm(previous=>{const policies={...previous.layoutPolicies};delete policies[code];return {...previous,layoutPolicies:policies};});edited();}
   async function save(){
@@ -34,7 +37,7 @@ function LayoutScope({publisherId,onChanged}:Props){
     try{
       const settings=normalizeContainerLayoutSettings(form,payload.adUnits),next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
-      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Choose script 3.37.4 or 3.38.0 explicitly before generating.');
+      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Select 3.39.0 to apply centering overrides or fixed parent recovery.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Container layout settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Container layout settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
@@ -54,7 +57,7 @@ function LayoutScope({publisherId,onChanged}:Props){
   return <article className="runtime-controls-card runtime-controls-floors runtime-container-layout" aria-label="Container layout">
     <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading</span><h3>Container layout</h3>
       <p>Recover eligible ad containers and add optional rules for the existing page layout.</p></div></div>
-    <p className="runtime-controls-compatibility" role="status">Requires script 3.37.4 or 3.38.0. Saving these settings does not select a script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Centering overrides and fixed parent recovery require script 3.39.0. Existing layout rules also support 3.37.4 and 3.38.0. Saving does not select a script or publish a package.</p>
     {loading?<p role="status">Loading container layout settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}
@@ -64,12 +67,16 @@ function LayoutScope({publisherId,onChanged}:Props){
         {!resetInvalid?<button type="button" className="button secondary" disabled={saving} onClick={()=>{setForm(defaultContainerLayoutSettings());setResetInvalid(true);setDirty(true);setMessage('');}}>Replace layout settings with defaults</button>:null}</div>:null}
       <fieldset disabled={loading||saving||blocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.containerRecovery.enabled} onChange={event=>{setForm(previous=>({...previous,containerRecovery:{enabled:event.target.checked}}));edited();}}/><span>
-          <strong>Recover empty ad containers</strong><small>Enabled by default in 3.37.4 and 3.38.0. Recheck when an existing container becomes visible or gains space. Hidden containers stay inactive.</small></span></label>
+          <strong>Recover empty ad containers</strong><small>Enabled by default. Recheck when an existing container becomes visible or gains space. Hidden containers stay inactive.</small></span></label>
         <details><summary>Optional layout rules ({payload.adUnits.length} ad units)</summary>
-          <p>Rules are off by default and work with any publisher. Choosing 3.37.4 or 3.38.0 does not import layout adjustments from older publisher integrations.</p>
+          <p>Set each logical ad unit independently. Inherit keeps the selected script's centering behavior. Available-space and side-placement rules remain independent.</p>
           <p>Selectors support elements, classes, IDs and attributes, separated by spaces, &gt; or commas.</p>
           {payload.adUnits.map(unit=>{const policy=form.layoutPolicies[unit.code]??defaultLayoutPolicy();return <details key={unit.code} className="runtime-controls-card">
-            <summary>{unit.code} · {unit.type}{unit.enabled?'':' · disabled'}</summary>
+            <summary style={{overflowWrap:'anywhere'}}>{unit.code} · {unit.type}{unit.enabled?'':' · disabled'} · Centering: {policy.centering==='inherit'?'Inherit (3.39.0 default: Center)':policy.centering==='center'?'Center':'Publisher CSS'}</summary>
+            <div className="runtime-controls-fields two-columns">
+              <label><span>Centering for {unit.code}</span><select value={policy.centering} onChange={event=>policyOption(unit.code,'centering',event.target.value as LayoutPolicy['centering'])}><option value="inherit">Inherit (script default)</option><option value="center">Center</option><option value="publisher-css">Publisher CSS</option></select><small>3.39.0 only. Apply to this ad unit's selected page container.</small></label>
+            </div>
+            <label className="runtime-controls-check"><input type="checkbox" checked={policy.recoverEmptyFixedParent} disabled={!form.containerRecovery.enabled} onChange={event=>policyOption(unit.code,'recoverEmptyFixedParent',event.target.checked)}/><span><strong>Recover empty fixed parent for {unit.code}</strong><small>3.39.0 only. Measure an empty fixed parent while keeping publisher styles. Requires Recover empty ad containers; the saved choice stays inactive while it is off.</small></span></label>
             <label className="runtime-controls-check"><input type="checkbox" checked={policy.availableSpace.enabled} onChange={event=>policyField(unit.code,'availableSpace','enabled',event.target.checked)}/><span><strong>Only request sizes that fit {unit.code}</strong><small>Use measured available space and clipping boundaries around this position.</small></span></label>
             <div className="runtime-controls-fields two-columns">
               <label><span>Ad alignment for {unit.code}</span><select value={policy.availableSpace.anchor} onChange={event=>policyField(unit.code,'availableSpace','anchor',event.target.value as 'center'|'carrier-left')}><option value="center">Centered in container</option><option value="carrier-left">Starts at carrier's left edge</option></select></label>

@@ -1,3 +1,4 @@
+import {descriptor as unified339} from '../../.generated/runtime-339-manifest.mjs';
 import { validateAdUnitCode } from '../../shared/gam/ad-unit-code.mjs';
 import { readPackage } from './releases.mjs';
 import { testPageScript } from '../../.generated/test-page-client.mjs';
@@ -15,7 +16,7 @@ function base64(bytes) {
   return btoa(result);
 }
 const check = (ok, message, status = 409) => { if (!ok) throw Object.assign(new Error(message), { status }); };
-const cmpProfiles=[cmpPublisher,cmpManaged,cmpStatic];
+const cmpProfiles=[unified339,cmpPublisher,cmpManaged,cmpStatic];
 function cmpStartup(runtime){
   if(!cmpProfiles.some(profile=>profile.id===runtime?.runtimeId||profile.version===runtime?.runtimeVersion))return false;
   const profile=cmpProfiles.find(profile=>profile.id===runtime?.runtimeId&&profile.version===runtime?.runtimeVersion);

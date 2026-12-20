@@ -326,7 +326,8 @@
 }
 
 @media (max-width: 720px) {
-  .runtime-container-layout .runtime-controls-actions {
+  .runtime-container-layout .runtime-controls-actions,
+  .runtime-publisher-integration .runtime-controls-actions {
     flex-direction: column;
     align-items: stretch;
   }

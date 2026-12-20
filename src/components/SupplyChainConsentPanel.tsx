@@ -4,6 +4,7 @@ import type { ConsentLifecycleSettings } from '../../shared/consent-lifecycle/se
 type Props = {
   publisherId: string;
   onChanged?: () => void | Promise<void>;
+  endpoint?: string;
 };
 
 type SchainNode = {
@@ -104,7 +105,11 @@ function emptyNode(): SchainNode {
   return { id: rowId(), asi: '', sid: '', hp: '1', rid: '', name: '', domain: '' };
 }
 
-export default function SupplyChainConsentPanel({ publisherId, onChanged }: Props) {
+export default function SupplyChainConsentPanel(props: Props) {
+  return <ConsentScope key={`${props.publisherId}:${props.endpoint ?? ''}`} {...props} />;
+}
+
+function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -118,6 +123,10 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
     siteGeneration.current += 1;
   }
   const loadSequence = useRef(0);
+  useEffect(() => () => {
+    siteGeneration.current += 1;
+    loadSequence.current += 1;
+  }, []);
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
@@ -127,7 +136,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
     setError(null);
     try {
       const next = await requestJson<Payload>(
-        `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
+        endpoint ?? `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
       );
       if (!current()) return;
       setPayload(next);
@@ -141,7 +150,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
     } finally {
       if (current()) setLoading(false);
     }
-  }, [publisherId]);
+  }, [publisherId, endpoint]);
 
   useEffect(() => {
     void load();
@@ -176,7 +185,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
 
     try {
       const next = await requestJson<Payload>(
-        `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
+        endpoint ?? `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
         {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
@@ -397,7 +406,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
         <div className="supply-consent-card-heading">
           <div>
             <h3 id="cmp-recovery-title">CMP detection & recovery</h3>
-            <p>Choose 3.38.0 for GAM / AdX only, 3.38.2 for standard HTML with Prebid, or 3.38.1 for the full React integration. Save your choice, then select the script before generating a new release.</p>
+            <p>Choose 3.39.0 for GAM / AdX with layout and article tag options. Earlier profiles: 3.38.0 for GAM / AdX, 3.38.2 for standard HTML with Prebid, or 3.38.1 for the full React integration. Save your choice, then select the script before generating a new release.</p>
           </div>
         </div>
         {payload.consentLifecycleValidationIssue ? <p className="form-error" role="alert">{payload.consentLifecycleValidationIssue} Choose a recovery setting before saving.</p> : null}
@@ -412,7 +421,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
             </select>
           </label>
         </div>
-        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. All three scripts use recovery by default.</p>
+        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. These scripts use recovery by default.</p>
         <p className="cmp-recovery-help">Load the CMP stub first, this wrapper next, and ad libraries after it to support safe startup recovery.</p>
         <p className="cmp-recovery-help">Both choices wait for the CMP’s actual decision. Loading after {form.consentStallAfterMs / 1000} seconds appears in diagnostics; an open banner means the user is still choosing. Later CMP replacements can require a page reload.</p>
       </article>

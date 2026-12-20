@@ -1,0 +1,28 @@
+code,type,mediaType,sizeMapKey,enabled,sortOrder,notes
+Sticky,ATF,banner,Sticky,true,1,DOM and position Adhesion. 30s AdX refresh. Source 20s.
+Billboard,ATF,banner,Billboard,true,2,30s AdX refresh. Source 20s.
+Billboard_2,BTF,banner,Billboard,true,3,
+Branding_Left,ATF,banner,Branding,true,4,Above 1200 px. 2x1. Refresh off.
+Branding_Right,ATF,banner,Branding,true,5,Above 1200 px. 2x1. Refresh off.
+P1,ATF,banner,P1_P3,true,6,
+P2,BTF,banner,P1_P3,true,7,
+P3,BTF,banner,P1_P3,true,8,
+P4,BTF,banner,P4_P7,true,9,
+P5,BTF,banner,P4_P7,true,10,
+P6,BTF,banner,P4_P7,true,11,
+P7,BTF,banner,P4_P7,true,12,
+P8,BTF,banner,P8_P12,true,13,Below 1000 px.
+P9,BTF,banner,P8_P12,true,14,Below 1000 px.
+P10,BTF,banner,P8_P12,true,15,Below 1000 px.
+P11,BTF,banner,P8_P12,true,16,Below 1000 px.
+P12,BTF,banner,P8_P12,true,17,Below 1000 px.
+InFeed_1,ATF,banner,InFeed,true,18,Above 1000 px.
+InFeed_2,BTF,banner,InFeed,true,19,Above 1000 px.
+InFeed_3,BTF,banner,InFeed,true,20,Above 1000 px.
+InFeed_4,BTF,banner,InFeed,true,21,Above 1000 px.
+InFeed_5,BTF,banner,InFeed,true,22,Above 1000 px.
+InText_1,ATF,banner,InText,true,23,
+InText_2,BTF,banner,InText,true,24,
+InText_3,BTF,banner,InText,true,25,
+InText_4,BTF,banner,InText,true,26,
+InText_5,BTF,banner,InText,true,27,

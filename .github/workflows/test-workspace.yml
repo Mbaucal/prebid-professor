@@ -6,6 +6,12 @@ on:
       - src/components/BuiltinRuntimePreviewPanel.tsx
       - src/builtin-runtime-preview.css
       - src/preview/**
+      - src/site-workspace/**
+      - src/components/ContainerLayoutPanel.tsx
+      - src/components/PublisherCompatibilityPanel.tsx
+      - src/components/SupplyChainConsentPanel.tsx
+      - src/runtime-controls.css
+      - src/supply-chain-consent.css
       - worker/**
       - shared/outstream/**
       - shared/size-maps/**
@@ -63,6 +69,8 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-workspace.test.mjs tests/runtime/test-workspace-schema-guards.test.mjs tests/runtime/draft-release-store.test.mjs tests/runtime/test-workspace-activation.test.mjs tests/runtime/standalone-bundle-guard.test.mjs tests/runtime/site-runtime-selection.test.mjs tests/runtime/runtime-selection-cas.test.mjs tests/runtime/test-runtime-selection.test.mjs tests/runtime/runtime-release-history.test.mjs tests/runtime/runtime-lineage.test.mjs tests/runtime/runtime-allow-list-parity.test.mjs tests/runtime/tanjug-pilot.test.mjs
       - name: Verify read-only ads version UI routes
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ads-versions-preview.test.mjs
+      - name: Preserve TEST Config authentication, site scope, CAS and original ZIP flow
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-config-controls.test.mjs
       - name: Verify current-auction reporting and GAM-only omission
         run: node --experimental-strip-types --test tests/runtime/gam-reporting.test.mjs
       - name: Compile disabled and explicit active TEST configurations without deploying
@@ -87,6 +95,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Browser settings, stale-tab protection, Generate, Save, reopen and exact download
         run: python scripts/verify-test-workspace.py
+      - name: Shared Config panels save and reopen through isolated TEST handlers
+        run: python scripts/verify-test-config-controls.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
         run: |
           node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
@@ -104,6 +114,8 @@ jobs:
           path: |
             .generated/test-workspace-evidence/*.json
             .generated/test-workspace-evidence/*.png
+            .generated/test-config-controls/*.json
+            .generated/test-config-controls/*.png
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png
             .generated/delivery-evidence/*.json

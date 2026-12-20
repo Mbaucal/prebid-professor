@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
-import {defaultPublisherCompatibility,normalizePublisherCompatibility} from '../../shared/publisher-compatibility/settings.mjs';
-import type {PublisherCompatibility,PublisherUnitIntegration} from '../../shared/publisher-compatibility/settings.mjs';
+import {defaultPublisherCompatibility,normalizePublisherCompatibility} from '../../shared/publisher-compatibility/settings-v2.mjs';
+import type {PublisherCompatibility,PublisherUnitIntegration} from '../../shared/publisher-compatibility/settings-v2.mjs';
 
-type Props={publisherId:string;onChanged?:()=>void|Promise<void>};
+type Props={publisherId:string;onChanged?:()=>void|Promise<void>;endpoint?:string};
 type Payload={ok:true;settings:PublisherCompatibility;saved:unknown;validationIssue:string|null;siteGamPath:string;
   adUnits:Array<{code:string;type:string;enabled:boolean}>;revision:string;changed:boolean};
 type ErrorBody={error?:string};
@@ -14,16 +14,16 @@ async function request(url:string,init?:RequestInit):Promise<Payload>{
 }
 
 export default function PublisherCompatibilityPanel(props:Props){
-  return <CompatibilityScope key={props.publisherId} {...props}/>;
+  return <CompatibilityScope key={`${props.publisherId}:${props.endpoint??''}`} {...props}/>;
 }
-function CompatibilityScope({publisherId,onChanged}:Props){
+function CompatibilityScope({publisherId,onChanged,endpoint}:Props){
   const [payload,setPayload]=useState<Payload|null>(null);
   const [form,setForm]=useState<PublisherCompatibility>(defaultPublisherCompatibility);
   const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false);
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[resetInvalid,setResetInvalid]=useState(false);
   const [attempt,setAttempt]=useState(0),[dirty,setDirty]=useState(false);
   const alive=useRef(true),generation=useRef(0);
-  const url=`/api/publishers/${encodeURIComponent(publisherId)}/publisher-compatibility`;
+  const url=endpoint??`/api/publishers/${encodeURIComponent(publisherId)}/publisher-compatibility`;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++;};},[]);
   useEffect(()=>{
     const current=++generation.current;
@@ -54,18 +54,18 @@ function CompatibilityScope({publisherId,onChanged}:Props){
       const next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
       setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);
-      setMessage('Publisher integration settings saved. Choose a compatible script explicitly before generating a package.');
+      setMessage('Publisher integration settings saved. Select 3.39.0 to apply article tag formatting and fallback.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Publisher integration settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Publisher integration settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
   }
   const blocked=Boolean(payload?.validationIssue&&!resetInvalid);
-  return <article className="runtime-controls-card runtime-controls-floors" aria-label="Publisher integration">
+  return <article className="runtime-controls-card runtime-controls-floors runtime-publisher-integration" aria-label="Publisher integration">
     <div className="runtime-controls-card-heading"><div>
       <span className="panel-kicker">Existing publisher setup</span><h3>Publisher integration</h3>
       <p>Match existing page containers to their GAM inventory and keep the publisher's targeting values.</p>
     </div></div>
-    <p className="runtime-controls-compatibility" role="status">Requires a script with publisher compatibility. Saving these options does not change the selected script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Article tag formatting and fallback require script 3.39.0. Saving does not change the selected script or publish a package.</p>
     {loading?<p role="status">Loading publisher integration settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}
@@ -87,6 +87,12 @@ function CompatibilityScope({publisherId,onChanged}:Props){
             <option value="first">First matching container</option><option value="visible-only">Visible matching container</option>
           </select><small>Visible matching supports separate desktop and mobile containers using the same ID.</small></label>
         </div>
+        <div className="runtime-controls-fields two-columns">
+          <label><span>Article tag values</span><select value={form.articleTagsMode} onChange={event=>change('articleTagsMode',event.target.value as PublisherCompatibility['articleTagsMode'])}><option value="legacy">Legacy formatting</option><option value="multiple">Separate GAM values</option></select><small>Separate values splits comma-separated strings and keeps array entries intact, in their original order.</small></label>
+        </div>
+        <p>Article tag options work independently of Enable publisher compatibility.</p>
+        <label className="runtime-controls-check"><input type="checkbox" checked={form.fallbackToTags} onChange={event=>change('fallbackToTags',event.target.checked)}/><span><strong>Use tags when articleTags is missing</strong><small>Fall back only when articleTags is missing or null. Empty values do not trigger fallback. Send the result as articleTags only.</small></span></label>
+        <button type="button" className="button secondary" disabled={form.articleTagsMode==='legacy'&&!form.fallbackToTags} onClick={()=>{setForm(previous=>({...previous,articleTagsMode:'legacy',fallbackToTags:false}));setDirty(true);setMessage('');}}>Reset article tag settings</button>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.sendPosition} onChange={event=>change('sendPosition',event.target.checked)}/><span><strong>Send position targeting</strong><small>Send the configured position value with this slot's GAM requests.</small></span></label>
         <label className="runtime-controls-check"><input type="checkbox" checked={form.legacyRefreshBucket} onChange={event=>change('legacyRefreshBucket',event.target.checked)}/><span><strong>Keep legacy refresh_bucket targeting</strong><small>Use this when existing GAM campaigns target the publisher's refresh buckets.</small></span></label>
         <details><summary>Ad unit mapping ({payload.adUnits.length})</summary>

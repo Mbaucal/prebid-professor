@@ -171,11 +171,11 @@ async function audit(
     .run();
 }
 
-async function updateSiteSelection(db: D1Database, siteId: string, profileId: string | null): Promise<void> {
+async function updateSiteSelection(db: D1Database, siteId: string, profileId: string | null, actor: string): Promise<boolean> {
   const row = await db
-    .prepare('SELECT config_json FROM publisher_configs WHERE publisher_id = ? LIMIT 1')
+    .prepare('SELECT id, config_json, updated_at FROM publisher_configs WHERE publisher_id = ? LIMIT 1')
     .bind(siteId)
-    .first<{ config_json: string }>();
+    .first<{ id: string; config_json: string; updated_at: string }>();
 
   if (!row) throw new Error('Publisher config was not found.');
 
@@ -190,10 +190,18 @@ async function updateSiteSelection(db: D1Database, siteId: string, profileId: st
   if (profileId) config.generatorProfileId = profileId;
   else delete config.generatorProfileId;
 
-  await db
-    .prepare('UPDATE publisher_configs SET config_json = ?, updated_at = ? WHERE publisher_id = ?')
-    .bind(JSON.stringify(config), new Date().toISOString(), siteId)
-    .run();
+  const now = new Date().toISOString();
+  const result = await db.batch([
+    db.prepare(`UPDATE publisher_configs SET config_json = ?, updated_at = ?
+      WHERE publisher_id = ? AND id = ? AND config_json = ? AND updated_at = ?
+        AND EXISTS (SELECT 1 FROM publishers WHERE id = ?)`)
+      .bind(JSON.stringify(config), now, siteId, row.id, row.config_json, row.updated_at, siteId),
+    db.prepare(`INSERT INTO audit_log (
+      id, actor, action, publisher_id, entity_type, entity_id, details_json, created_at
+    ) SELECT ?, ?, 'generator_profile.selected', ?, 'generator_profile', ?, ?, ? WHERE changes() = 1`)
+      .bind(crypto.randomUUID(), actor, siteId, profileId ?? 'none', JSON.stringify({profileId}), now),
+  ]);
+  return result[0]?.meta?.changes === 1;
 }
 
 export async function listGeneratorProfiles(env: GeneratorProfileEnv): Promise<Response> {
@@ -535,7 +543,12 @@ export async function setGeneratorSelection(
     return apiError('Generator profile was not found.', 404);
   }
 
-  await updateSiteSelection(env.DB, siteId, profileId);
-  await audit(env.DB, getActor(request), 'generator_profile.selected', profileId ?? 'none', { profileId }, siteId);
+  try {
+    if (!await updateSiteSelection(env.DB, siteId, profileId, getActor(request))) {
+      return apiError('Site settings changed in another tab. Reload before saving.', 409);
+    }
+  } catch {
+    return apiError('Generator selection could not be saved.', 500);
+  }
   return json({ ok: true, profileId });
 }

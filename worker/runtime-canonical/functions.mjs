@@ -17,6 +17,9 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-339/browser-container.mjs': ['createContainerRecovery'],
+  'worker/runtime-339/browser-layout.mjs': ['createLayoutReadiness'],
+  'worker/runtime-339/browser-publisher.mjs': ['readPublisherKeywords'],
   'worker/runtime-338/browser-readiness.mjs': ['createConsentLifecycle'],
   'worker/runtime-3374/browser-container.mjs': ['createContainerRecovery'],
   'worker/runtime-3374/browser-layout.mjs': ['createLayoutReadiness'],

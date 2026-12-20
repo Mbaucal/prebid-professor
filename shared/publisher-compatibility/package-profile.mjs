@@ -1,6 +1,6 @@
 /** Exact stored-package families; capabilities alone never admit extra files. */
 export function hasPublisherIntegration(runtime){
-  return [['ad-runtime-3.38.0','3.38.0'],['ad-runtime-3.37.0','3.37.0'],['ad-runtime-3.37.1','3.37.1'],['ad-runtime-3.37.2','3.37.2'],['ad-runtime-3.37.3','3.37.3'],['ad-runtime-3.37.4','3.37.4']]
+  return [['ad-runtime-3.39.0','3.39.0'],['ad-runtime-3.38.0','3.38.0'],['ad-runtime-3.37.0','3.37.0'],['ad-runtime-3.37.1','3.37.1'],['ad-runtime-3.37.2','3.37.2'],['ad-runtime-3.37.3','3.37.3'],['ad-runtime-3.37.4','3.37.4']]
     .some(([id,version])=>runtime?.runtimeId===id&&runtime?.runtimeVersion===version)
     && Array.isArray(runtime?.capabilities)&&runtime.capabilities.includes('publisher-compatibility');
 }

@@ -1,3 +1,6 @@
+import * as container339 from '../runtime-339/browser-container.mjs';
+import * as layout339 from '../runtime-339/browser-layout.mjs';
+import * as publisher339 from '../runtime-339/browser-publisher.mjs';
 /** Canonical source text for functions that compilers embed in generated code.
  * Imported first by every Worker entry; see ./functions.mjs for why.
  * Only toString changes: the functions still run unchanged in the Worker.
@@ -35,6 +38,9 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-339/browser-container.mjs': container339,
+  'worker/runtime-339/browser-layout.mjs': layout339,
+  'worker/runtime-339/browser-publisher.mjs': publisher339,
   'worker/runtime-338/browser-readiness.mjs': cmp338,
   'worker/runtime-3374/browser-container.mjs': container3374,
   'worker/runtime-3374/browser-layout.mjs': layout3374,

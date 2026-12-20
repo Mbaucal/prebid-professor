@@ -32,6 +32,7 @@ import { tanjugPilotResponse } from './tanjug-pilot.mjs';
 import { deploymentResponse, runnerPath, runnerResponse } from './deployments.mjs';
 import { adsVersionsPreviewResponse } from './ads-versions-preview.mjs';
 import { siteWorkspaceResponse } from './site-workspace.mjs';
+import {configControlsResponse,configControlsMethodAllowed} from './config-controls.mjs';
 import { isTestUnitRuleItemPath, unitRulesResponse } from './unit-rules.mjs';
 
 // HTML form navigation under no-referrer sends Origin:null. same-origin keeps
@@ -73,6 +74,7 @@ async function list(env) {
 async function route(request,env) {
   const {origin,auth}=workspaceBoundary(request,env);
   if (!['GET','POST'].includes(request.method)
+    && !configControlsMethodAllowed(request)
     && !(['PATCH','DELETE'].includes(request.method) && isTestUnitRuleItemPath(new URL(request.url).pathname))) throw new WorkspaceError(405,'Method not allowed.');
   if (runnerPath(new URL(request.url).pathname)) return runnerResponse(request,env,headers);
   sameOrigin(request,origin);
@@ -110,6 +112,8 @@ async function route(request,env) {
   if (!actor) return path.startsWith('/test-api/')||path.startsWith('/api/') ? json({error:'Test sign-in required.'},401)
     : new Response(null,{status:303,headers:{...headers,location:'/login'}});
   if (path==='/api/auth/logout' && request.method==='POST') return handleLogout(request);
+  const configControls=await configControlsResponse(request,env,actor,headers);
+  if(configControls)return configControls;
   const unitRules = await unitRulesResponse(request,env,actor,headers);
   if (unitRules) return unitRules;
   const agencies = await agenciesResponse(request,env,actor,headers);

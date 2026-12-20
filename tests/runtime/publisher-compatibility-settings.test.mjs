@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {defaultPublisherCompatibility,normalizePublisherCompatibility,hasPublisherCompatibility} from '../../shared/publisher-compatibility/settings.mjs';
+import {defaultPublisherCompatibility as apiDefaults,normalizePublisherCompatibility as normalizeApiSettings} from '../../shared/publisher-compatibility/settings-v2.mjs';
 import {getPublisherCompatibility,updatePublisherCompatibility} from '../../worker/publisher-compatibility.ts';
 import {withAuthenticatedActor} from '../../worker/http.ts';
 import {workspaceStore} from '../support/test-workspace-store.mjs';
@@ -10,6 +11,7 @@ import baseWorker from '../../worker/index.ts';
 const inventory=[{code:'Billboard'},{code:'P1'},{code:'Draft'}];
 const settings=()=>({...defaultPublisherCompatibility(),enabled:true,keywordSource:'global-binding',duplicateDomIds:'visible-only',sendPosition:true,legacyRefreshBucket:true,
   units:{Billboard:{domId:'legacy-top',gamPath:'/1234/legacy/display',position:'top'},Draft:{gamCode:'legacy-draft'}}});
+const apiSettings=()=>normalizeApiSettings(settings(),inventory);
 const fixtures=[];test.afterEach(()=>{while(fixtures.length)fixtures.pop().close();});
 function setup(){
   const f=workspaceStore();fixtures.push(f);
@@ -52,10 +54,10 @@ test('schema, booleans, enum values, GAM destinations and DOM identifiers are st
   assert.equal(normalizePublisherCompatibility({...defaultPublisherCompatibility(),units:{Billboard:{gamCode:'folder/leaf'}}},inventory).units.Billboard.gamCode,'folder/leaf');
 });
 test('GET/PUT/reopen roundtrip keeps unrelated fields and exact old script selection',async()=>{
-  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,defaultPublisherCompatibility());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0']);
+  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,apiDefaults());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0','3.39.0']);
   const response=await put(f,initial.revision);assert.equal(response.status,200);const result=await response.json();assert.equal(result.changed,true);assert.notEqual(result.revision,initial.revision);
-  const after=stored(f);assert.deepEqual(after.runtimeControls.publisherCompatibility,settings());delete after.runtimeControls.publisherCompatibility;assert.deepEqual(after,f.config);
-  const reopened=await get(f);assert.deepEqual(reopened.settings,settings());assert.deepEqual(reopened.saved,settings());assert.equal(reopened.validationIssue,null);
+  const after=stored(f);assert.deepEqual(after.runtimeControls.publisherCompatibility,apiSettings());delete after.runtimeControls.publisherCompatibility;assert.deepEqual(after,f.config);
+  const reopened=await get(f);assert.deepEqual(reopened.settings,apiSettings());assert.deepEqual(reopened.saved,apiSettings());assert.equal(reopened.validationIssue,null);
   const audit=f.sqlite.prepare('SELECT actor,action FROM audit_log WHERE publisher_id=?').get('site-one');assert.equal(audit.actor,'verified@example.invalid');assert.equal(audit.action,'publisher_compatibility.updated');
   const count=f.sqlite.prepare('SELECT count(*) n FROM audit_log WHERE publisher_id=?').get('site-one').n;
   const repeated=await put(f,result.revision);assert.equal(repeated.status,200);assert.equal((await repeated.json()).changed,false);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log WHERE publisher_id=?').get('site-one').n,count);assert.equal(f.log.puts.length,0);
@@ -81,7 +83,7 @@ test('malformed saved values remain visible for explicit recovery, not normalize
   const f=setup(),value={schemaVersion:1,enabled:true,units:{Deleted:{domId:'old'}}},config={...f.config,runtimeControls:{...f.config.runtimeControls,publisherCompatibility:value}};
   const raw=JSON.stringify(config);f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(raw,'site-one');
   const current=await get(f);assert.match(current.validationIssue,/not saved/);assert.deepEqual(current.saved,value);assert.equal(f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get('site-one').config_json,raw);
-  assert.equal((await put(f,current.revision,defaultPublisherCompatibility())).status,200);assert.deepEqual((await get(f)).settings,defaultPublisherCompatibility());
+  assert.equal((await put(f,current.revision,apiDefaults())).status,200);assert.deepEqual((await get(f)).settings,apiDefaults());
 });
 test('missing binding/site and malformed/oversized HTTP bodies are bounded errors',async()=>{
   assert.equal((await getPublisherCompatibility({},'site-one')).status,503);
@@ -94,9 +96,27 @@ test('both inventory route aliases reach the settings handlers and reject unsupp
   for(const group of['sites','publishers']){
     const url=`https://example.invalid/api/${group}/site-one/publisher-compatibility`;
     const response=await baseWorker.fetch(new Request(url),f.env);assert.equal(response.status,200);const current=await response.json();
-    assert.deepEqual(current.settings,defaultPublisherCompatibility());
+    assert.deepEqual(current.settings,apiDefaults());
     assert.equal((await baseWorker.fetch(new Request(url,{method:'DELETE'}),f.env)).status,405);
     const write=await baseWorker.fetch(new Request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:current.revision,settings:defaultPublisherCompatibility()})}),f.env);
     assert.equal(write.status,200);
   }
+});
+
+test('3.39 article tag options persist independently, preserve legacy callers and explicitly reset',async()=>{
+  const f=setup(),p=await get(f),value={...apiSettings(),enabled:false,articleTagsMode:'multiple',fallbackToTags:true};
+  const r=await put(f,p.revision,value);assert.equal(r.status,200);const saved=await r.json();
+  assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0']);assert.deepEqual((await get(f)).settings,value);
+  const older=settings();older.sendPosition=false;assert.equal((await put(f,saved.revision,older)).status,200);
+  const fresh=await get(f);assert.equal(fresh.settings.articleTagsMode,'multiple');assert.equal(fresh.settings.fallbackToTags,true);assert.equal(fresh.settings.sendPosition,false);
+  assert.equal((await put(f,saved.revision,value)).status,409);
+  const reset={...fresh.settings,articleTagsMode:'legacy',fallbackToTags:false};assert.equal((await put(f,fresh.revision,reset)).status,200);
+  const reopened=await get(f);assert.deepEqual(reopened.settings,reset);assert.equal(reopened.requiredScriptVersion,'3.37.3');
+  assert.deepEqual(stored(f).builtinRuntimeSelection,f.config.builtinRuntimeSelection);assert.deepEqual(stored(f).unrelated,f.config.unrelated);
+});
+
+test('invalid article tag options are bounded and do not alter saved compatibility',async()=>{
+  const f=setup(),p=await get(f),before=stored(f);
+  for(const patch of [{articleTagsMode:'csv'},{articleTagsMode:null},{fallbackToTags:'true'},{fallbackToTags:null},{unknownTagsMode:true}])assert.equal((await put(f,p.revision,{...apiSettings(),...patch})).status,422);
+  assert.deepEqual(stored(f),before);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log').get().n,0);
 });
