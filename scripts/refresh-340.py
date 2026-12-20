@@ -114,20 +114,26 @@ def scenario(browser, source, case, threshold, report):
         origin = page.evaluate('()=>moveAd("creative",100)')
         assert origin['creative']['pct'] == 100
         report['t0'] = origin['at']
-        if case in ('reserve', 'threshold'):
+        if case in ('reserve', 'threshold', 'after-exit', 'within-band'):
             kind = 'reserve' if case == 'reserve' else 'creative'
+            if case == 'after-exit':
+                report['exit'] = page.evaluate('()=>moveAd("creative",0)')
+                assert report['exit']['creative']['pct'] == 0
+                page.clock.run_for(1500)
             report['below'] = page.evaluate('([kind,pct])=>moveAd(kind,pct)', [kind, threshold-1])
+            if case in ('within-band', 'after-exit'):
+                assert 10 < report['below']['creative']['pct'] < threshold
             page.clock.run_for(40000)
             assert page.evaluate('delivery.length===1')
             at = report['threshold'] = page.evaluate('([kind,pct])=>moveAd(kind,pct)', [kind, threshold])
-            if case == 'threshold':
+            if case != 'reserve':
                 assert abs(at['creative']['pct']-threshold) < 0.01
             else:
                 assert abs(at['host']['pct']-threshold) < 0.01
                 assert at['host']['height'] == 600 and at['creative']['height'] == 250
                 assert at['creative']['pct'] < threshold
             page.clock.run_for(36000)
-            expected = 2 if case == 'threshold' else 1
+            expected = 1 if case == 'reserve' else 3 if case == 'within-band' else 2
         else:
             elapsed = 0
             if case != 'stay':
@@ -145,6 +151,15 @@ def scenario(browser, source, case, threshold, report):
         assert all(r['creative']['pct'] >= threshold for r in report['sent'][1:])
         if case == 'stay':
             assert 32000 <= report['sent'][1]['at'] - origin['at'] <= 32030
+        if case in ('within-band', 'after-exit'):
+            # An active timer continues between exit and entry. A fresh one
+            # must first reach entry. Both must meet entry at the actual send.
+            first = report['sent'][1]['at'] - report['threshold']['at']
+            if case == 'within-band':
+                assert 2000 <= first <= 3100
+                assert 32000 <= report['sent'][2]['at'] - report['sent'][1]['at'] <= 32100
+            else:
+                assert 31900 <= first <= 32100
         h.clean(page, report)
         assert not report['errors'] and report['networkAttempts'] == 0
     finally:
@@ -192,6 +207,8 @@ def additional(browser, engine, name, script, publisher):
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=Path)
+    parser.add_argument('--inherited-hysteresis', action='store_true',
+                        help='Bizportal TEST defaults: enter 70, exit 10, accumulate, 2s batch. Test warm and cold entry.')
     parser.add_argument('--also-additional', action='store_true',
                         help='Include 30 unchanged historical non-threshold cases for this publisher')
     parser.add_argument('--out', type=Path, required=True)
@@ -207,8 +224,12 @@ def run():
         executable = os.getenv('CHROMIUM_PATH') if args.browser == 'chromium' else kind.executable_path
         browser = kind.launch(headless=True, executable_path=executable or None)
         output['version'] = browser.version
+        cases = ['stay', 'early', 'late', 'silent', 'side', 'reserve', 'threshold']
+        if args.inherited_hysteresis:
+            assert args.publisher == 'biz'
+            cases[-1:] = ['after-exit', 'within-band']
         for name, script in data.items():
-            for case in ['stay', 'early', 'late', 'silent', 'side', 'reserve', 'threshold']:
+            for case in cases:
                 result = {'file': name, 'sha256': digest(script), 'scenario': case, 'networkAttempts': 0,
                           'errors': [], 'passed': False}
                 reports.append(result)
@@ -223,7 +244,7 @@ def run():
                 reports.extend(additional(browser, args.browser, name, script, args.publisher))
                 args.out.write_text(json.dumps(output, indent=2))
         browser.close()
-    assert len(reports) == (44 if args.also_additional else 14)
+    assert len(reports) == (44 if args.also_additional else 14) + (2 if args.inherited_hysteresis else 0)
     assert programs(args.package) == data
     assert all(row['passed'] for row in reports)
 
