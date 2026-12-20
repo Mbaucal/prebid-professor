@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
@@ -169,17 +170,24 @@ def scenario(browser, source, case, threshold, report):
 def controlled_billboard(qa, ctx, source, result):
     """Keep the reference's visibility window independent of runner CPU time."""
     initialize = qa.initial
+    clock_type = type(ctx.clock)
+    install = clock_type.install
     page = None
+
+    def install_paused(timer):
+        # Pause before any wrapper, CMP or creative is loaded. Pausing after
+        # an iframe starts its own clock can race the host under CI load.
+        origin = dt.datetime(2026, 12, 20, 12, tzinfo=dt.timezone.utc)
+        install(timer, time=origin)
+        timer.pause_at(origin + dt.timedelta(minutes=1))
 
     def before_exposure(*args):
         nonlocal page
-        page = initialize(*args)
         # The historical fixture installs a running clock. Six 30s dwells,
         # 2s batches and 20ms simulated renders leave <1s of headroom in
-        # its 192.8s visible window. Pause before the first 100% signal so
-        # only the original run_for calls advance the exposure clock.
-        now = page.evaluate('Date.now()')
-        page.clock.pause_at(dt.datetime.fromtimestamp((now + 250) / 1000, dt.timezone.utc))
+        # its 192.8s visible window. Only run_for advances simulated time.
+        with patch.object(clock_type, 'install', install_paused):
+            page = initialize(*args)
         result['exposureStart'] = page.evaluate('Date.now()')
         return page
 
