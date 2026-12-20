@@ -138,7 +138,10 @@ test('release setup explains the missing file before version selection and keeps
 test('built-in Generate stores original package; channels and rollback reuse its exact bytes',async()=>{
  const f=await fixture(),settings=f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json;
  const a=await generate(f);assert.equal(a.status,'draft');assert.equal(f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json,settings);
- const original=await readPackage(f.env,'first',a.id);assert.deepEqual(original.files['ads.js'],original.files['ads.min.js']);
+ const original=await readPackage(f.env,'first',a.id);
+ // The package keeps both compiler outputs. Compare compact digests: the minifier
+ // deliberately produces different bytes, and channels must retain each form exactly.
+ assert.notEqual(await sha256(original.files['ads.js']),await sha256(original.files['ads.min.js']));
  const verified=await verifyPackage(original.files,{site_id:'first',release_id:a.id,release_version:a.id});assert.equal(verified.builtinDraft,false);
  assert.equal(await deploymentManifestPin(f.env.BUILDS,'first',original.release),verified.manifestSha256);
  await assert.rejects(promote(f,a.id,'production'),/Stage/);await promote(f,a.id,'staging');await promote(f,a.id,'production');
