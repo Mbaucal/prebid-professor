@@ -89,7 +89,8 @@ try{
     const path='/api/publishers/'+site+'/publisher-compatibility',current=await json(path);
     const selected=(await json(settings(site))).selected;
     await json(path,{expectedRevision:current.revision,settings:profile},200,'PUT');
-    assert.deepEqual((await json(path)).settings,profile);
+    // The shared control API now makes inactive 3.39 defaults explicit.
+    assert.deepEqual((await json(path)).settings,{...profile,articleTagsMode:'legacy',fallbackToTags:false});
     assert.deepEqual((await json(settings(site))).selected,selected,'Mapping save must retain selected script.');
   }
   async function clientZip(site,id){

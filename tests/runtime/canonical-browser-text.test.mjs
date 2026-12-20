@@ -588,22 +588,30 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const {pinRuntime} = await import('../../worker/runtime/version-pin.mjs');
   const {positionFixture} = await import('../support/position-runtime-fixture.mjs');
   const {configure} = await import('./artifact-fixture.mjs');
-  const refused = [];
+  const refused = [];let combinedOrdinary=false;
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(descriptor.id)&&frequency!==null)continue; // GAM-only display explicitly rejects TakeOver; its ordinary program is exercised below.
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0'].includes(descriptor.id)&&frequency!==null){
+        if(descriptor.id==='ad-runtime-3.39.0'){
+          const unsupported=configure(positionFixture(false),config=>{config.runtimeControls.adPositions.Overlay.frequencyMinutes=frequency;}),before=structuredClone(unsupported);
+          await assert.rejects(catalog.buildArtifactCandidate({snapshot:unsupported,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261114_000000',prebid:null}),/supports Banner, Branding and Sticky\. Disable TakeOver and Outstream/);
+          assert.deepEqual(unsupported,before,'rejecting TakeOver must not change the saved combined-profile fixture');
+        }
+        continue; // GAM-only display rejects TakeOver; its ordinary program is exercised below.
+      }
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;
       });
       if (frequency === null) snapshot.units = snapshot.units.filter(unit => unit.code !== 'Overlay');
-      try { await catalog.buildArtifactCandidate({snapshot, pin: pinRuntime(descriptor, {allowPreview: true}), buildTimestamp: '20261114_000000', prebid: null}); }
+      try { await catalog.buildArtifactCandidate({snapshot, pin: pinRuntime(descriptor, {allowPreview: true}), buildTimestamp: '20261114_000000', prebid: null});if(descriptor.id==='ad-runtime-3.39.0'&&frequency===null)combinedOrdinary=true; }
       catch (error) { refused.push(`${descriptor.version} TakeOver ${frequency ?? 'off'}: ${error.message}`); }
     }
   }
-  // Only the 3.9.1 reference takes neither fixture. Every other runtime must
-  // build both, so its TakeOver helpers really are serialized above.
+  // Only the 3.9.1 reference takes neither fixture. TakeOver-capable runtimes
+  // build both; GAM-only profiles still serialize their ordinary program.
   assert.deepEqual(refused.filter(line => !line.startsWith('3.9.1-')), []);
+  assert.equal(combinedOrdinary,true,'the ordinary 3.39 program must retain its canonical-source exercise');
   const {countryClientSource} = await import('../../shared/geo-country.mjs');
   countryClientSource('https://example.invalid/geo');
   // The route the production Worker serves it from, with anything it appends.

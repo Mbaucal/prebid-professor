@@ -6,6 +6,7 @@ import { readRuntimeSelectionSettings, saveRuntimeSelectionSettings, selectedWor
 import { readPreviewSnapshot } from '../../worker/runtime/builtin-preview-service.mjs';
 import { buildArtifactCandidate, runtimeCatalog } from '../../worker/test-workspace/runtime-catalog.mjs';
 import { pinRuntime } from '../../worker/runtime/version-pin.mjs';
+import {describeRuntimeReleases} from '../../worker/runtime/runtime-release-history.mjs';
 import { readPrebidUpload,storePrebidFile,listPrebidFiles,readPrebidFile,inspectUpload,MAX_PREBID_UPLOAD } from '../../worker/test-workspace/prebid-files.mjs';
 import { getPrebidSettings,preparePrebidSettings,commitPrebidSettings,savePrebidSettings,prebidStore } from '../../worker/test-workspace/prebid-settings.mjs';
 import { normalizePrebidDraft } from '../../worker/test-workspace/prebid-draft.mjs';
@@ -13,6 +14,8 @@ import { getSiteDraft,saveSiteDraft } from '../../worker/test-workspace/site-dra
 import { generatedLiteral } from '../support/generated-literal.mjs';
 import { scriptVersionLabels, noticedScriptVersionApplies } from '../../worker/site-runtime/script-version-guidance.mjs';
 import { digest } from '../../worker/runtime/preview-snapshot.mjs';
+// The TEST editor derives advice from its own selectable catalog, not MAIN's policy.
+const TEST_HISTORY=describeRuntimeReleases(runtimeCatalog).filter(release=>release.available);
 const modules=['consentManagementTcf','tcfControl','currency','adformBidAdapter'];
 const file=(extra='',names=modules)=>new TextEncoder().encode(`/* prebid.js v11.11.0\nModules: ${names.join(', ')} */\nwindow.prebidFixtureOnly=true; // ${extra}\n`);
 const active=[];const actor='tester@example.invalid';
@@ -65,12 +68,12 @@ test('the account note names the script versions from the server, narrowed by sa
     [{},'Account aliases and custom or no-upstream SChain require a script version that applies bidder accounts with your other saved options.'],
   ])assert.equal(accountNote(state),expected+tail,JSON.stringify(state));
   const f=await ready();await save(f,await proposal(f));
-  assert.deepEqual((await read(f)).accountScriptVersions,scriptVersionLabels(['bidder-accounts']));
+  assert.deepEqual((await read(f)).accountScriptVersions,scriptVersionLabels(['bidder-accounts'],TEST_HISTORY));
   const c=JSON.parse((await snap(f)).config.config_json);c.prebidBidCache={enabled:true,maxBidAgeSeconds:45};
   f.sqlite.prepare('UPDATE publisher_configs SET config_json=?').run(JSON.stringify(c));
-  assert.deepEqual((await read(f)).accountScriptVersions,scriptVersionLabels(['bidder-accounts','bid-cache']));
+  assert.deepEqual((await read(f)).accountScriptVersions,scriptVersionLabels(['bidder-accounts','bid-cache'],TEST_HISTORY));
   // Whether a version with a runtime notice (never named) applies them too.
-  assert.equal((await read(f)).accountNoticedScriptApplies,noticedScriptVersionApplies(['bidder-accounts','bid-cache']));
+  assert.equal((await read(f)).accountNoticedScriptApplies,noticedScriptVersionApplies(['bidder-accounts','bid-cache'],TEST_HISTORY));
   // Whether the saved script applies bidder accounts with saved bid caching: the first TEST runtime does not; 3.24.0
   // (with a runtime notice, never named) and 3.26.0 do. Only the registry release the exact pin names counts.
   assert.equal((await read(f)).selectedScriptAppliesAccounts,false);
@@ -81,5 +84,5 @@ test('the account note names the script versions from the server, narrowed by sa
     f.sqlite.prepare('UPDATE publisher_configs SET config_json=?').run(JSON.stringify({...c,builtinRuntimeSelection:{...c.builtinRuntimeSelection,runtime:{...pin,runtimeSha256:'0'.repeat(64)}}}));
     assert.equal((await read(f)).selectedScriptAppliesAccounts,false,version+' with another source checksum');
   }
-  assert.notDeepEqual(scriptVersionLabels(['bidder-accounts']),scriptVersionLabels(['bidder-accounts','bid-cache']),'saved bid caching narrows the versions');
+  assert.notDeepEqual(scriptVersionLabels(['bidder-accounts'],TEST_HISTORY),scriptVersionLabels(['bidder-accounts','bid-cache'],TEST_HISTORY),'saved bid caching narrows the versions');
 });

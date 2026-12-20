@@ -50,6 +50,7 @@ import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 import {prebidRequirements, inspectPrebidArtifact} from '../worker/runtime/prebid-artifact-check-v2.mjs';
 import {buildArtifactCandidate as buildDefaultCandidate} from '../worker/runtime/artifact-candidate.mjs';
 import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../worker/test-workspace/runtime-catalog.mjs';
+import {publicMainRuntimeCatalog} from '../worker/site-runtime/public-runtime-policy.mjs';
 import {takeOverForBuild, defaultTakeOver} from '../worker/test-workspace/takeover-settings.mjs';
 import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
@@ -60,9 +61,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
 const extra = process.argv.slice(3);
 assert(extra.length === 0 || extra.length === 2 && extra[0] === '--versions', 'Optional focused check: OUTPUT --versions VERSION,VERSION');
+// MAIN Generate covers offered versions; direct saved-pin/archive resolution below
+// deliberately retains the complete internal catalog. Its dependency profiles
+// have separate archive/native qualification and cannot create new MAIN packages.
+const publicCatalog = publicMainRuntimeCatalog(runtimeCatalog);
 const selectedVersions = extra.length ? new Set(extra[1].split(',')) : null;
-if (selectedVersions) for (const version of selectedVersions) assert(runtimeCatalog.some(runtime => runtime.version === version), 'Unknown parity version: ' + version);
-const includesVersion = version => !selectedVersions || selectedVersions.has(version);
+if (selectedVersions) for (const version of selectedVersions) assert(publicCatalog.some(runtime => runtime.version === version), 'Unknown or unavailable MAIN parity version: ' + version);
+const includesVersion = version => publicCatalog.some(runtime => runtime.version === version) && (!selectedVersions || selectedVersions.has(version));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const dist = resolve(root, 'dist/prebid_professor');
 const script = await readFile(join(dist, 'index.js'), 'utf8');
@@ -83,6 +88,8 @@ const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 const REACT_DIV_VERSION = '3.30.4';
 const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0'];
 const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
+// 3.39 keeps the ordinary GAM startup contract; it rejects Prebid/TakeOver.
+const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -387,9 +394,9 @@ try {
   }
 
   for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
-    if (selectedVersions && !runtimeCatalog.some(runtime => includesVersion(runtime.version)
+    if (selectedVersions && !publicCatalog.some(runtime => includesVersion(runtime.version)
       && !GAM_MANAGED_VERSIONS.includes(runtime.version)
-      && (!([REACT_DIV_VERSION, ...PUBLISHER_COMPAT_VERSIONS].includes(runtime.version)) || demand === 'gam' && frequency === null)
+      && (!([REACT_DIV_VERSION, ...GAM_AUTOSTART_VERSIONS].includes(runtime.version)) || demand === 'gam' && frequency === null)
       && (runtime.version !== reference || frequency === null))) continue;
     const configName = `${demand}-${takeover}`, site = `parity-${configName}`;
     await createSite(site, demand, frequency);
@@ -408,7 +415,7 @@ try {
       } catch (error) { failed(entry, error); }
     }
     const runtimes = (await json(settingsPath(site))).runtimes;
-    assert.deepEqual(runtimes.map(r => r.version), runtimeCatalog.map(r => r.version), 'The Worker offers a different runtime catalog');
+    assert.deepEqual(runtimes.map(r => r.version), publicCatalog.map(r => r.version), 'The Worker offers a different MAIN runtime catalog');
     // The first saved selection (setup) starts from 3.9.1, as in the dashboard.
     await select(site, runtimes.find(r => r.version === reference), demand === 'prebid');
     // 3.9.1 saved with the legacy TakeOver (it predates ad positions).
@@ -425,7 +432,7 @@ try {
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
       if (GAM_MANAGED_VERSIONS.includes(runtime.version)) continue;
       // Exercise ordinary div generation on GAM and assert unsupported modes below.
-      if ([REACT_DIV_VERSION, ...PUBLISHER_COMPAT_VERSIONS].includes(runtime.version) && (demand !== 'gam' || frequency !== null)) continue;
+      if ([REACT_DIV_VERSION, ...GAM_AUTOSTART_VERSIONS].includes(runtime.version) && (demand !== 'gam' || frequency !== null)) continue;
       const entry = {config: configName, demand, takeover, path: 'saved-package', version: runtime.version};
       try {
         try { await select(site, runtime, demand === 'prebid'); }
@@ -497,7 +504,8 @@ try {
       headers: {cookie, origin, 'content-type': 'application/json'},
       body: JSON.stringify({expectedRevision: current.revision, settings: profile})});
     assert.equal(response.status, 200, 'The compiled Worker must accept the explicit saved publisher profile');
-    assert.deepEqual((await response.json()).settings, profile);
+    // The shared control API now makes inactive 3.39 defaults explicit.
+    assert.deepEqual((await response.json()).settings, {...profile, articleTagsMode:'legacy', fallbackToTags:false});
     assert.deepEqual((await json(settingsPath(site))).selected, runtime.pin, 'Saving mappings must retain the selected 3.37 pin');
     const currentPublisherPackage=await savedPackage(site, {config: configName, demand: 'gam', takeover: 'none', path: 'saved-package',
       version, publisherCompatibilityCase: true});
@@ -647,7 +655,7 @@ try {
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; compiled production Worker (dist) vs unbundled Node compile; NOT hosted',
   selectedVersions: selectedVersions ? [...selectedVersions] : null,
   compiledSha256: sha(script), chunks: Object.fromEntries(chunkModules.map(chunk => [chunk.path, sha(chunk.contents)])), outbound,
-  runtimes: runtimeCatalog.map(r => r.version), served, guard, entries, refusals, failures, passed: failures.length === 0 && outbound === 0};
+  runtimes: publicCatalog.map(r => r.version), internalRuntimes: runtimeCatalog.map(r => r.version), served, guard, entries, refusals, failures, passed: failures.length === 0 && outbound === 0};
 await writeFile(join(output, 'manifest.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({entries: entries.length, identical: entries.filter(e => e.identical).length, served: served.filter(e => e.identical).length,
   guardCalls: Object.values(guard).flat().length, refusals: refusals.length, failures: failures.length, outbound}));

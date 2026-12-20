@@ -21,7 +21,10 @@ const LISTS = {
 };
 // Admin files whose runtime version literals are not feature allow-lists. Each is checked against
 // every registered release by its own test instead.
-const CHECKED_ELSEWHERE = {'src/site-workspace/group-rule-scripts.ts': 'tests/runtime/group-rule-format-scripts.test.mjs'};
+const CHECKED_ELSEWHERE = {
+  'src/site-workspace/group-rule-scripts.ts': 'tests/runtime/group-rule-format-scripts.test.mjs',
+  'worker/site-runtime/public-runtime-policy.mjs': 'tests/runtime/runtime339-public-policy.test.mjs',
+};
 const DEAL_LISTS = ['worker/runtime/draft-release-store.mjs:hasDealsPlan', 'worker/site-runtime/releases.mjs:hasDealsPlan', 'worker/site-runtime/deal-settings.mjs:servingAvailable'];
 // Version-owned sources and the registry itself are not admin allow-lists.
 const frozen = path => /^worker\/runtime-[^/]+\//.test(path) || path === 'worker/runtime/runtime-releases.json';
