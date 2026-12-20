@@ -166,6 +166,32 @@ def scenario(browser, source, case, threshold, report):
         ctx.close()
 
 
+def controlled_billboard(qa, ctx, source, result):
+    """Keep the reference's visibility window independent of runner CPU time."""
+    initialize = qa.initial
+    page = None
+
+    def before_exposure(*args):
+        nonlocal page
+        page = initialize(*args)
+        # The historical fixture installs a running clock. Six 30s dwells,
+        # 2s batches and 20ms simulated renders leave <1s of headroom in
+        # its 192.8s visible window. Pause before the first 100% signal so
+        # only the original run_for calls advance the exposure clock.
+        now = page.evaluate('Date.now()')
+        page.clock.pause_at(dt.datetime.fromtimestamp((now + 250) / 1000, dt.timezone.utc))
+        result['exposureStart'] = page.evaluate('Date.now()')
+        return page
+
+    qa.initial = before_exposure
+    try:
+        qa.billboard(ctx, source, result)
+        result['exposureMs'] = page.evaluate('Date.now()') - result['exposureStart']
+        assert result['exposureMs'] == 192800, result['exposureMs']
+    finally:
+        qa.initial = initialize
+
+
 def additional(browser, engine, name, script, publisher):
     """Replay all other preserved additional tests. The reserve + threshold pair replaces the old host-only check."""
     qa = h if publisher == 'biz' else reference('alo')
@@ -178,6 +204,7 @@ def additional(browser, engine, name, script, publisher):
         actions.update(empty=qa.empty, branding=qa.branding)
         refresh_layout = ('refresh', 'branding')
     else:
+        actions['billboard'] = lambda ctx, source, result: controlled_billboard(qa, ctx, source, result)
         refresh_layout = ('wide', 'pixel', 'banner', 'empty')
         cases += [(mode, w) for mode in refresh_layout for w in (1201, 1920)]
     assert len(cases) == 15
