@@ -7,8 +7,10 @@ literal commas from separators. That protocol limit is recorded, not hidden by a
 import argparse,hashlib,json,os,traceback
 from pathlib import Path
 from urllib.parse import parse_qs,urlsplit,unquote
+from html import escape
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
+TARGET_DOM='story-box';TARGET_CLASS='promo-carrier';TARGET_PATH=None;CMP_WAIT_MS=11000
 CASES=[
  ('string',{'articleTags':' Banke, Krediti, '},['Banke','Krediti']),
  ('array-boundaries',{'articleTags':['A,B',' C ','','C']},['A,B','C','C']),
@@ -39,7 +41,9 @@ def values_from_wire(request):
  # Outer query decode above leaves GPT's per-value escapes intact. Do not parse_qs the inner value.
  encoded=next((part.split('=',1)[1]for part in raw.split('&')if part.split('=',1)[0]=='articleTags'),None)
  values=None if encoded is None else unquote(encoded)
- return dict(method=request.method,rawTargeting=raw,encodedArticleTags=encoded,articleTags=values,query=q)
+ parts=q.get('iu_parts',[''])[0].split(',')
+ paths=['/'+'/'.join(parts[int(n)]for n in item.split('/')if n)for item in q.get('enc_prev_ius',[''])[0].split(',')]if'enc_prev_ius'in q else q.get('iu',[])
+ return dict(method=request.method,rawTargeting=raw,encodedArticleTags=encoded,articleTags=values,paths=paths,query=q)
 def run(browser,source,name,case,payload,expected,gpt):
  origin='https://renamed-publisher.fixture.invalid';row=dict(program=name,case=case,scriptSha256=sha(source),expected=expected,wire=[],blocked=[],errors=[],passed=False)
  ctx=browser.new_context(offline=False,service_workers='block',viewport=dict(width=1366,height=950));page=ctx.new_page();page.on('pageerror',lambda e:row['errors'].append(str(e)))
@@ -52,7 +56,7 @@ window.__tcfapi=(c,v,f)=>{if(c==='ping')f({cmpLoaded:true,gdprApplies:false,cmpS
 window.__decide=()=>{__cmpReady=true;for(const f of __cmpListeners)f({gdprApplies:false,cmpStatus:'loaded',eventStatus:'tcloaded',listenerId:1},true)};
 window.pbjs={que:{push(){__forbidden.push('queue')}},requestBids(){__forbidden.push('auction')}};
 window.__targetingCalls=[];window.googletag={cmd:[()=>{const p=googletag.pubads(),set=p.setTargeting;p.setTargeting=function(k,v){__targetingCalls.push({key:k,value:JSON.parse(JSON.stringify(v))});return set.apply(this,arguments)}}]};'''.replace('READY','false'if case=='late-cmp'else'true')
- html='<!doctype html><link rel="icon"href="data:,"><style>body{margin:0}.promo-carrier{display:block;width:300px}</style><div class="promo-carrier"id="story-box"></div><script>'+assign+'window.__before=JSON.stringify(adsKeywords);Object.values(adsKeywords).forEach(v=>Array.isArray(v)&&Object.freeze(v));Object.freeze(adsKeywords);'+setup+'</script><script src="/ads.js"></script><script src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>'
+ html='<!doctype html><link rel="icon"href="data:,"><style>body{margin:0}.'+TARGET_CLASS+'{display:block;width:300px}</style><div class="'+escape(TARGET_CLASS,quote=True)+'"id="'+escape(TARGET_DOM,quote=True)+'"></div><script>'+assign+'window.__before=JSON.stringify(adsKeywords);Object.values(adsKeywords).forEach(v=>Array.isArray(v)&&Object.freeze(v));Object.freeze(adsKeywords);'+setup+'</script><script src="/ads.js"></script><script src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"></script>'
  def route(r):
   u=r.request.url
   if u==origin+'/':r.fulfill(content_type='text/html',body=html)
@@ -67,12 +71,13 @@ window.__targetingCalls=[];window.googletag={cmd:[()=>{const p=googletag.pubads(
  try:
   page.goto(origin+'/',wait_until='domcontentloaded')
   if case=='late-cmp':
-   page.wait_for_timeout(11000);assert not row['wire'],'Request bypassed loading CMP';page.evaluate('__decide()')
+   row['cmpWaitMs']=CMP_WAIT_MS;page.wait_for_timeout(CMP_WAIT_MS);assert not row['wire'],'Request bypassed loading CMP';page.evaluate('__decide()')
   if case=='duplicate-start':page.add_script_tag(content=source.decode())
   for _ in range(150):
    if row['wire']:break
    page.wait_for_timeout(100)
   assert len(row['wire'])==1,'Expected exactly one native GPT serialized request'
+  if TARGET_PATH is not None:assert row['wire'][0]['paths']==[TARGET_PATH],'Actual native GAM binding differs'
   row['nativeGetter']=page.evaluate("googletag.pubads().getTargeting('articleTags')")
   assert row['nativeGetter']==(expected or []),'Native GPT values mismatch'
   row['nativeCalls']=page.evaluate("__targetingCalls.filter(x=>x.key==='articleTags')")
@@ -94,7 +99,9 @@ window.__targetingCalls=[];window.googletag={cmd:[()=>{const p=googletag.pubads(
  finally:ctx.close()
  print(name,case,'PASS'if row['passed']else'FAIL '+row.get('error',''),flush=True);return row
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('package',type=Path);p.add_argument('--json',type=Path,required=True);p.add_argument('--browser',choices=['chromium','firefox','webkit'],default='chromium');p.add_argument('--case');args=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('package',type=Path);p.add_argument('--json',type=Path,required=True);p.add_argument('--browser',choices=['chromium','firefox','webkit'],default='chromium');p.add_argument('--case');p.add_argument('--dom',default='story-box');p.add_argument('--container-class',default='promo-carrier');p.add_argument('--gam-path');p.add_argument('--cmp-wait-ms',type=int,default=11000);args=p.parse_args()
+ TARGET_DOM=args.dom;TARGET_CLASS=args.container_class;TARGET_PATH=args.gam_path;CMP_WAIT_MS=args.cmp_wait_ms
+ assert TARGET_DOM and TARGET_CLASS.replace('-','').replace('_','').isalnum()and CMP_WAIT_MS>=1000,'Invalid local fixture parameters'
  pin=ROOT/'vendor/gpt/m202611120201';gpt={}
  for f in json.loads((pin/'manifest.json').read_text())['files']:
   b=(pin/f['file']).read_bytes();assert sha(b)==f['sha256'];gpt[f['url']]=b

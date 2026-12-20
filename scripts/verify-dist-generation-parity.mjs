@@ -123,7 +123,7 @@ async function record(entry, bundled, direct, skip = new Set()) {
   const differing = names.filter(name => !bundled[name] || !direct[name] || !Buffer.from(bundled[name]).equals(Buffer.from(direct[name])));
   for (const name of ['ads.js', 'ads.min.js']) if (!names.includes(name)) differing.push(`${name} (missing)`);
   const manifest = manifestOf(bundled);
-  if (PUBLISHER_COMPAT_VERSIONS.includes(entry.version)) {
+  if (GAM_AUTOSTART_VERSIONS.includes(entry.version)) {
     entry.publisherBrowser = publisherParityExpectations(JSON.parse(new TextDecoder().decode(direct['config.json'])),{runtimeVersion:entry.version});
   }
   if (MANAGED_VERSIONS.includes(entry.version)) {

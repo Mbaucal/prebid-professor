@@ -15,6 +15,10 @@ import {descriptor as containerDescriptor} from '../../.generated/runtime-3374-m
 import {novostiReferenceLayoutSnapshot} from '../support/novosti-layout3374.mjs';
 import {previewInput as cmpInput} from '../../worker/runtime-338/snapshot.mjs';
 import {descriptor as cmpDescriptor} from '../../.generated/runtime-338-manifest.mjs';
+import {descriptor as combinedDescriptor} from '../../.generated/runtime-339-manifest.mjs';
+import {buildArtifactCandidate} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
+import {genericSnapshot} from '../support/runtime3374-fixture.mjs';
 
 const normalized=()=>previewInput(novostiFixture(),descriptor,'20261217_170000');
 
@@ -104,6 +108,26 @@ test('CMP publisher parity retains current container eligibility and refuses its
       publisherParityExpectations(parent,{width,runtimeVersion:'3.37.4'}));
   }
   assert.throws(()=>publisherParityExpectations(current,{runtimeVersion:'3.37.4'}),/generatorProfileId|ad-runtime-3\.37\.4/);
+});
+
+test('exact 3.39 generated GAM profile keeps physical bindings, saved lazy delivery and generic empty-map eligibility',async()=>{
+  const {snapshot,dom,lazyDom,path,lazyPath}=genericSnapshot(),pin=pinRuntime(combinedDescriptor,{allowPreview:true});
+  const candidate=await buildArtifactCandidate({snapshot,pin,buildTimestamp:'20261219_150000'});
+  const config=JSON.parse(new TextDecoder().decode(candidate.files['config.json']));
+  assert.deepEqual(config.runtime,pin);assert.deepEqual(candidate.manifest.runtime,pin);
+  const parent=containerInput(snapshot,containerDescriptor,'20261219_150000');
+  for(const width of [390,1440,1600]){
+    const expected=publisherParityExpectations(config,{width,runtimeVersion:'3.39.0'});
+    assert.deepEqual(expected,publisherParityExpectations(parent,{width,runtimeVersion:'3.37.4'}));
+    assert.deepEqual(expected.domIds,[dom,lazyDom]);
+    assert.deepEqual(expected.units.map(unit=>unit.gamPath),[path,lazyPath]);
+    assert.deepEqual(expected.eager,width<1600?[dom]:[]);
+    assert.deepEqual(expected.containerLayout,{inactiveDomIds:width<1600?[]:[dom,lazyDom],definedDomIds:width<1600?[dom,lazyDom]:[]});
+    assert.equal(Object.hasOwn(expected,'novostiLayout'),false);
+  }
+  assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.38.0'}),/generatorProfileId|ad-runtime-3\.38\.0/);
+  assert.throws(()=>publisherParityExpectations(parent,{runtimeVersion:'3.39.0'}),/generatorProfileId|ad-runtime-3\.39\.0/);
+  assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.39.1'}),/Unknown publisher parity runtime/);
 });
 
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{

@@ -7,12 +7,12 @@ from playwright.sync_api import sync_playwright,expect
 root=Path(__file__).resolve().parent.parent
 out=root/'.generated/review-mba413-test-editor';out.mkdir(parents=True,exist_ok=True)
 custom={'ver':'1.0','complete':1,'nodes':[{'asi':'agency.example','sid':'agency-42','hp':1}]}
-# Script versions that apply bidder accounts, from the registry.
+# Script versions that apply bidder accounts in this TEST editor catalog.
 def registry_labels(*capabilities):
  """The versions the admin names for these capabilities, read from the release registry by the shared rule
  (worker/site-runtime/script-versions.mjs): the smallest step and the newest without a runtime notice, one or two."""
- code="const {scriptVersionLabels}=await import('./worker/site-runtime/script-versions.mjs');console.log(JSON.stringify(scriptVersionLabels(JSON.parse(process.argv[1]))))"
- labels=json.loads(subprocess.run(['node','--input-type=module','-e',code,json.dumps(capabilities)],cwd=root,check=True,capture_output=True,text=True).stdout)
+ code="const {scriptVersionLabels}=await import('./worker/site-runtime/script-versions.mjs');const {runtimeCatalog}=await import('./worker/test-workspace/runtime-catalog.mjs');const {describeRuntimeReleases}=await import('./worker/runtime/runtime-release-history.mjs');console.log(JSON.stringify(scriptVersionLabels(JSON.parse(process.argv[1]),describeRuntimeReleases(runtimeCatalog).filter(release=>release.available))))"
+ labels=json.loads(subprocess.run(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','--input-type=module','-e',code,json.dumps(capabilities)],cwd=root,check=True,capture_output=True,text=True).stdout)
  assert 1<=len(labels)<=2,labels
  return ' or '.join(labels)
 ACCOUNT_SCRIPTS=registry_labels('bidder-accounts')
