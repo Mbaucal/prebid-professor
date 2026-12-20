@@ -73,7 +73,7 @@ const CASES={
 const selectable=runtimeCatalog.filter(r=>numeric(r.version));
 // What Script setup and Generate check for one saved site and one selected script (null when accepted).
 function refusal(snapshot,descriptor){
-  try{if(descriptor.id==='ad-runtime-3.39.0')previewInput(snapshot,descriptor,TS);requireSupportedCacheGenerator(JSON.parse(snapshot.config.config_json),descriptor,snapshot.bidders);assertSnapshotCompilerCompatibility(snapshot,descriptor);previewInput(snapshot,descriptor,TS);return null;}
+  try{if(['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id))previewInput(snapshot,descriptor,TS);requireSupportedCacheGenerator(JSON.parse(snapshot.config.config_json),descriptor,snapshot.bidders);assertSnapshotCompilerCompatibility(snapshot,descriptor);previewInput(snapshot,descriptor,TS);return null;}
   catch(error){return error.message;}
 }
 const namedVersions=(message,selected)=>[...new Set(message.match(/\b\d+\.\d+\.\d+\b/g)??[])].filter(version=>version!==selected);
@@ -135,12 +135,12 @@ test('the bidder rules off-switch is offered only where turning rules off lets t
   const rulesOff=snapshot=>configure(snapshot,c=>{c.runtimeControls.bidderRules={...c.runtimeControls.bidderRules,enabled:false};});
   const offered=[];
   for(const [name,{make,needs}] of Object.entries(CASES))for(const descriptor of selectable){
-    if(descriptor.id==='ad-runtime-3.39.0'){
+    if(['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)){
       // Account compatibility is checked before the GAM-only compiler. Neither refusal is cured by turning rules off.
       const expected=required=>{
-        if(!required.includes('bidder-accounts'))return 'GAM / AdX layout and tags 3.39.0 does not support Prebid.';
+        if(!required.includes('bidder-accounts'))return descriptor.version==='3.40.0'?'GAM / AdX 3.40.0 does not support Prebid.':'GAM / AdX layout and tags 3.39.0 does not support Prebid.';
         const labels=expectedVersions(required),advice=labels.length?`Select ${choice(labels)} in Script setup and save.`:noVersionText(required);
-        return `Script 3.39.0 cannot apply bidder accounts (pm_ag, pm_no)${required.includes('bidder-rules')?' or enabled bidder rules':''}. ${advice} Your saved settings and previous packages are unchanged.`;
+        return `Script ${descriptor.version} cannot apply bidder accounts (pm_ag, pm_no)${required.includes('bidder-rules')?' or enabled bidder rules':''}. ${advice} Your saved settings and previous packages are unchanged.`;
       };
       assert.equal(refusal(make(),descriptor),expected(needs),name);assert.equal(refusal(rulesOff(make()),descriptor),expected(needs.filter(capability=>capability!=='bidder-rules')),name);continue;
     }

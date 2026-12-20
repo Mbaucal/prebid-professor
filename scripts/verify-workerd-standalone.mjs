@@ -91,7 +91,7 @@ try {
     next.advancedUnitRules = supportsPositions ? { __BTF__: { lazy: { enabled: true, fetchMarginPx: 500, renderMarginPx: 0 } } } : {};
     await db.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").bind(JSON.stringify(next)).run();
     let state = await json('/test-api/runtime-selection');
-    const gamOnly = runtime.pin.runtimeId === 'ad-runtime-3.39.0' && runtime.version === '3.39.0';
+    const gamOnly = ['3.39.0', '3.40.0'].includes(runtime.version) && runtime.pin.runtimeId === 'ad-runtime-' + runtime.version;
     if (gamOnly) {
       const rejected = await json('/test-api/runtime-selection', { expectedRevision: state.revision, selection: {
         runtime: runtime.pin, allowPreview: true, enablePrebid: false, prebidBuildId: null,

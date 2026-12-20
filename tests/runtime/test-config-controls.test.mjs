@@ -4,7 +4,7 @@ import {unzipSync} from 'fflate';
 import worker from '../../worker/test-workspace/index.mjs';
 import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD} from '../support/test-workspace-store.mjs';
 const stores=[];test.afterEach(()=>{while(stores.length)stores.pop().close();});
-const paths=['container-layout','publisher-compatibility','runtime-integrations'];
+const paths=['container-layout','publisher-compatibility','runtime-integrations','revenue-optimization'];
 const api=name=>'/test-api/config-controls/'+name;
 async function call(f,path,cookie,body,method=body===undefined?'GET':'POST',origin=ORIGIN){
   return worker.fetch(new Request(ORIGIN+path,{method,headers:{...(cookie?{cookie}:{}),...(method==='GET'?{}:{origin,'content-type':'application/json'}),'x-user-email':'forged@example.invalid'},body:body===undefined?undefined:JSON.stringify(body)}),f.env);
@@ -55,9 +55,61 @@ test('three real configuration handlers save/reopen independently and reject sta
   assert.deepEqual(config(f),saved);assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
   layout=await read(f,cookie,'container-layout');r=await call(f,api('container-layout'),cookie,{expectedRevision:layout.revision},'DELETE');assert.equal(r.status,200);assert.equal(Object.hasOwn(config(f).runtimeControls,'containerRecovery'),false);
 });
+test('3.40 inherited preview follows advanced site, group and unit lazy rules including zero and explicit clear',async()=>{
+  const {f,cookie}=await ready(),site=config(f);
+  const unit=()=>read(f,cookie,'revenue-optimization').then(value=>value.adUnits.find(u=>u.code==='Billboard'));
+  const save=()=>f.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(site));
+  const group=(await unit()).type==='ATF'?'__ATF__':'__BTF__';
+  f.sqlite.prepare("INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES('lazy-test','test-site','Billboard',?) ON CONFLICT(publisher_id,rule_key) DO UPDATE SET rule_json=excluded.rule_json")
+    .run(JSON.stringify({lazy:{enabled:false,renderMarginPx:450}}));
+  site.advancedUnitRules={__DEFAULT__:{lazy:{enabled:false}},[group]:{lazy:{enabled:true,renderMarginPx:750}},Billboard:{lazy:{enabled:true}}};save();
+  const merged=await unit();
+  assert.equal(merged.baseLazy,true);assert.equal(merged.baseDistance,450);
+  site.advancedUnitRules.Billboard.lazy.renderMarginPx=0;save();assert.equal((await unit()).baseDistance,0);
+  site.advancedUnitRules.Billboard.lazy=null;save();const cleared=await unit();
+  assert.equal(cleared.baseLazy,true);assert.equal(cleared.baseDistance,750);
+  site.advancedUnitRules[group].lazy=null;save();const inherited=await unit();
+  assert.equal(inherited.baseLazy,false);assert.equal(inherited.baseDistance,200);
+  assert.deepEqual(config(f),site);
+});
+test('3.40 revenue controls use authenticated TEST storage, stale revision checks and explicit reset',async()=>{
+  const {f,cookie}=await ready(),name='revenue-optimization',path=api(name),before=config(f);
+  const initial=await read(f,cookie,name);
+  assert.deepEqual(initial.settings,{schemaVersion:1,scopes:{}});
+  assert.equal(initial.requiredScriptVersion,'3.40.0');
+  const settings={schemaVersion:1,scopes:{
+    __DEFAULT__:{refreshBatchWindowMs:250,lineItemIds:[123456789]},
+    __BTF__:{mobile:{mode:'lazy',distancePx:500,maxPx:900,adaptive:true}},
+    Billboard:{refreshBatchWindowMs:0,desktop:{mode:'immediate',adaptive:false}},
+  }};
+  const body={expectedRevision:initial.revision,settings};
+  for(const invalid of [{...body,site:'another'},{...body,settings:{schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:-1}}}},
+    {...body,settings:{schemaVersion:1,scopes:{MissingSlot:{advertiserIds:[8]}}}}]){
+    assert.equal((await call(f,path,cookie,invalid,'PUT')).status,422);
+  }
+  assert.deepEqual(config(f),before);
+  const applied=await call(f,path,cookie,body,'PUT');
+  assert.equal(applied.status,200,await applied.clone().text());
+  const saved=await read(f,cookie,name);
+  assert.deepEqual(saved.settings,settings);
+  assert.notEqual(saved.revision,initial.revision);
+  assert.equal((await call(f,path,cookie,body,'PUT')).status,409);
+  const other=await read(f,cookie,'container-layout');
+  assert.equal((await call(f,api('container-layout'),cookie,{expectedRevision:other.revision,
+    settings:{...other.settings,containerRecovery:{enabled:false}}},'PUT')).status,200);
+  assert.deepEqual((await read(f,cookie,name)).settings,settings);
+  assert.equal((await call(f,path,cookie,{expectedRevision:saved.revision},'DELETE')).status,409);
+  assert.equal((await call(f,path,cookie,{expectedRevision:(await read(f,cookie,name)).revision},'DELETE')).status,200);
+  const after=config(f);
+  assert.equal(Object.hasOwn(after.runtimeControls,'revenueOptimization'),false);
+  assert.equal(after.runtimeControls.containerRecovery.enabled,false);
+  assert.deepEqual(after.builtinRuntimeSelection,before.builtinRuntimeSelection);
+  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM audit_log WHERE actor=? AND entity_type='revenue_optimization'").get(TEST_EMAIL).n,2);
+  assert.equal(f.objects.size,0);
+});
 test('the TEST bridge cannot open arbitrary sites, publish or delegate production APIs',async()=>{
   const {f,cookie}=await ready();const changes=f.sqlite.prepare('SELECT total_changes() n').get().n;
-  for(const path of ['/test-api/config-controls/another/container-layout','/api/publishers/test-site/container-layout','/test-api/config-controls/publish','/test-api/config-controls/container-layout/publish'])assert.equal((await call(f,path,cookie)).status,404);
+  for(const path of ['/test-api/config-controls/another/container-layout','/api/publishers/test-site/revenue-optimization','/test-api/config-controls/revenue-optimization/publish','/api/publishers/test-site/container-layout','/test-api/config-controls/publish','/test-api/config-controls/container-layout/publish'])assert.equal((await call(f,path,cookie)).status,404);
   assert.equal((await call(f,api('publisher-compatibility'),cookie,{},'DELETE')).status,405);
   assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
 });

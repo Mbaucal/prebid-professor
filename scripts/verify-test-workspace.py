@@ -3,6 +3,7 @@ All target traffic INCLUDING redirect chains is resolved to loopback TLS.
 No Cloudflare API, real credentials, external ad libraries or publisher requests.
 """
 import json
+import os
 from position_editor_actions import add_takeover_position
 import pathlib
 import subprocess
@@ -85,9 +86,9 @@ def exercise(page):
         page.locator('#runtime').select_option('0')
         check('Preview opt-in is not preselected',page.locator('#save-selection').is_disabled())
         page.locator('#allow-preview').check()
-        expect(page.locator('#release-history article')).to_have_count(28)
-        expect(page.locator('#release-history article[data-available="true"]')).to_have_count(27)
-        expect(page.locator('#release-history article > h3')).to_contain_text(['3.39.0','3.24.0','3.22.2','3.23.0','3.22.1','3.21.2','3.21.1','3.22.0','3.21.0','3.20.1','3.19.1','3.20.0','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.16.0-revenue.preview.3','3.16.0-revenue.preview.2','3.16.0-revenue.preview.1','3.14.0','3.15.0','3.13.0','3.11.0-tessera.preview.1','3.10.0-tessera.preview.1','3.9.1-tessera.preview.2','3.9.1-tessera.preview.2'])
+        expect(page.locator('#release-history article')).to_have_count(29)
+        expect(page.locator('#release-history article[data-available="true"]')).to_have_count(28)
+        expect(page.locator('#release-history article > h3')).to_contain_text(['3.40.0','3.39.0','3.24.0','3.22.2','3.23.0','3.22.1','3.21.2','3.21.1','3.22.0','3.21.0','3.20.1','3.19.1','3.20.0','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.16.0-revenue.preview.3','3.16.0-revenue.preview.2','3.16.0-revenue.preview.1','3.14.0','3.15.0','3.13.0','3.11.0-tessera.preview.1','3.10.0-tessera.preview.1','3.9.1-tessera.preview.2','3.9.1-tessera.preview.2'])
         expect(page.locator('#release-history article[data-available="false"]')).to_contain_text('Earlier build')
         writes_before=sum(event['method']=='POST' for event in http_events)
         page.get_by_role('link',name='View version history').click()
@@ -254,7 +255,7 @@ with tempfile.TemporaryDirectory(prefix='tessera-local-tls-') as tls:
         with sync_playwright() as playwright:
             # Interception alone does not capture all redirect hops. Pin DNS at
             # the network layer; every other hostname fails resolution.
-            browser=playwright.chromium.launch(headless=True,args=[
+            browser=playwright.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH'),args=[
                 '--no-proxy-server','--disable-quic',
                 '--host-resolver-rules=MAP '+hostname+' 127.0.0.1:8877, MAP * ~NOTFOUND'])
             context=browser.new_context(viewport={'width':1280,'height':900},accept_downloads=True,ignore_https_errors=True,service_workers='block')

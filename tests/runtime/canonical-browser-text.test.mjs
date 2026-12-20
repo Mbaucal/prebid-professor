@@ -541,7 +541,7 @@ test('installed text is the unbundled source and no Worker code serializes an un
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;
       });
       if (frequency === null) snapshot.units = snapshot.units.filter(unit => unit.code !== 'Overlay');
-      if(descriptor.id==='ad-runtime-3.39.0'&&frequency!==null){
+      if(['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)&&frequency!==null){
         await assert.rejects(catalog.buildArtifactCandidate({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261114_000000',prebid:null}),/supports Banner, Branding and Sticky/);
         continue;
       }

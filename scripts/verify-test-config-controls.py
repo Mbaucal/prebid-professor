@@ -6,8 +6,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parent.parent
-OUT=ROOT/'.generated/test-config-controls';OUT.mkdir(exist_ok=True)
 VERSION=os.environ.get('TEST_CONFIG_RUNTIME_VERSION','3.39.0')
+OUT=ROOT/'.generated'/('test-config-controls340' if VERSION=='3.40.0' else 'test-config-controls');OUT.mkdir(exist_ok=True)
 process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/site-workspace-browser-fixture.mjs'],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 events=[];errors=[];receipts=[]
 assert json.loads(process.stdout.readline())['ready']
@@ -31,7 +31,7 @@ try:
     layout=page.get_by_role('article',name='Container layout');layout.get_by_role('button',name='Save container layout',exact=True).wait_for()
     assert all(row['method']=='GET'for row in events),'Reading Config must not save settings'
     screen(page,'layout-desktop.png')
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       layout.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click()
       layout.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       layout.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I)).select_option('publisher-css')
@@ -40,18 +40,50 @@ try:
     layout.get_by_role('button',name='Save container layout',exact=True).click();expect(layout).to_contain_text('Container layout settings saved')
     tab(page,'Publisher integration');publisher=page.locator('article').filter(has=page.get_by_role('heading',name='Publisher integration',exact=True)).first
     publisher.get_by_label('Enable publisher compatibility',exact=False).check();publisher.get_by_label('Send position targeting',exact=False).check()
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       publisher.get_by_role('combobox',name=re.compile('^Article tag values',re.I)).select_option('multiple')
       publisher.get_by_role('checkbox',name=re.compile('^Use tags when articleTags is missing')).check()
     publisher.get_by_role('button',name='Save publisher integration',exact=True).click();expect(publisher).to_contain_text('Publisher integration settings saved')
     screen(page,'publisher-desktop.png')
+    if VERSION=='3.40.0':
+      tab(page,'Revenue optimization');revenue=page.get_by_role('article',name='Revenue optimization')
+      expect(revenue.get_by_label('Refresh batch window')).to_have_value('')
+      revenue.get_by_label('Refresh batch window').select_option('250')
+      revenue.get_by_label('Exclude advertiser IDs').fill('12345')
+      revenue.get_by_label('Apply to').select_option('Billboard')
+      revenue.get_by_label('Exclude advertiser IDs').fill('65432')
+      revenue.get_by_label('Exclude line item IDs').fill('45678')
+      revenue.get_by_label('Apply to').select_option('__ATF__')
+      revenue.get_by_label('Exclude advertiser IDs').fill('56789')
+      revenue.get_by_label('Exclude line item IDs').fill('33333, 45678')
+      revenue.get_by_label('Refresh batch window').select_option('0')
+      revenue.get_by_role('combobox',name='Device',exact=True).select_option('mobile')
+      revenue.get_by_label('Load mode').select_option('lazy')
+      revenue.get_by_label('GAM request distance').fill('500')
+      revenue.get_by_text('Copy these overrides to selected ad units',exact=True).click()
+      revenue.get_by_role('checkbox',name='Billboard',exact=True).check()
+      revenue.get_by_role('button',name='Preview copy (1)',exact=True).click()
+      revenue.get_by_role('button',name='Save revenue settings').click()
+      expect(revenue.get_by_role('status')).to_contain_text('Revenue settings saved')
+      screen(page,'revenue-desktop.png')
     tab(page,'Supply chain & consent');page.get_by_role('combobox',name=re.compile('when the cmp is unavailable',re.I)).select_option('observe')
     page.get_by_role('button',name='Save supply & consent',exact=True).click();expect(page.locator('.supply-consent-success')).to_contain_text('saved')
     screen(page,'consent-desktop.png')
     page.set_viewport_size({'width':390,'height':844});screen(page,'consent-mobile.png')
+    if VERSION=='3.40.0':
+      tab(page,'Revenue optimization')
+      expect(revenue.get_by_label('Refresh batch window')).to_have_value('250')
+      expect(revenue.get_by_label('Exclude advertiser IDs')).to_have_value('12345')
+      revenue.get_by_label('Apply to').select_option('Billboard')
+      expect(revenue.get_by_label('Refresh batch window')).to_have_value('0')
+      expect(revenue.get_by_label('Exclude advertiser IDs')).to_have_value('56789, 65432')
+      expect(revenue.get_by_label('Exclude line item IDs')).to_have_value('33333, 45678')
+      revenue.get_by_role('combobox',name='Device',exact=True).select_option('mobile')
+      expect(revenue.get_by_label('GAM request distance')).to_have_value('500')
+      screen(page,'revenue-mobile.png')
     tab(page,'Publisher integration');expect(page.get_by_label('Send position targeting',exact=False)).to_be_checked();screen(page,'publisher-mobile.png')
     tab(page,'Container layout')
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       expect(page.get_by_role('checkbox',name=re.compile('^Recover empty ad containers'))).to_be_checked()
       page.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click();page.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       expect(page.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I))).to_have_value('publisher-css')
@@ -84,11 +116,21 @@ try:
         for filename,entry in manifest['files'].items():assert hashlib.sha256(archive.read(filename)).hexdigest()==entry['sha256'],filename
         assert config['publisherCompatibility']['sendPosition']is True
         assert config['consentLifecycle']['mode']=='observe'
-        if VERSION=='3.39.0':
+        if VERSION in ('3.39.0','3.40.0'):
           assert config['publisherCompatibility']['articleTagsMode']=='multiple' and config['publisherCompatibility']['fallbackToTags']is True
           assert config['containerRecovery']['enabled']is True
           assert config['layoutPolicies']['Billboard']['centering']=='publisher-css'
           assert config['layoutPolicies']['Billboard']['recoverEmptyFixedParent']is True
+        if VERSION=='3.40.0':
+          policy=config['revenueOptimization']
+          assert policy['scopes']['__DEFAULT__']=={'refreshBatchWindowMs':250,'advertiserIds':[12345]}
+          assert policy['units']['Billboard']['refreshBatchWindowMs']==0
+          assert policy['scopes']['Billboard']['advertiserIds']==[56789,65432]
+          assert policy['scopes']['Billboard']['lineItemIds']==[33333,45678]
+          assert policy['units']['Billboard']['advertiserIds']==[12345,56789,65432]
+          assert policy['units']['Billboard']['lineItemIds']==[33333,45678]
+          assert policy['units']['Billboard']['mobile']=={'mode':'lazy','distancePx':500}
+          assert 'prebid.js' not in archive.namelist()
         if name.endswith('change'):assert config['publisherCompatibility']['legacyRefreshBucket']is True
         receipts.append({'name':name,'zipSha256':hashlib.sha256(raw).hexdigest(),'runtime':manifest['runtime'],'manifestVerified':True,'consentMode':config['consentLifecycle']['mode']})
     assert not errors,errors
