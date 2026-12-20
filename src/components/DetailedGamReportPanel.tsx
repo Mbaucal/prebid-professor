@@ -1,9 +1,10 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {GAM_REPORT_V2_CSV_LIMIT,GAM_REPORT_V2_DIMENSIONS,GAM_REPORT_V2_METRICS,GAM_REPORT_V2_PURPOSES,gamReportV2Columns} from '../../worker/experiments/gam-report-v2-contracts.mjs';
 import type {GamReportV2Created,GamReportV2Detail,GamReportV2Dimension,GamReportV2Input,GamReportV2Listing,GamReportV2Metric,GamReportV2Preview,GamReportV2Purpose,GamReportV2Totals} from '../../worker/experiments/gam-report-v2-contracts.mjs';
+import RevenueReviewPanel from './RevenueReviewPanel';
 import './detailed-gam-report.css';
 
-type Props={endpoint:string;experimentId:string;versionId:string;identityKey?:'TestId'|'VersionId';disabled?:boolean};
+type Props={endpoint:string;pageCountingId?:string;experimentId:string;versionId:string;identityKey?:'TestId'|'VersionId';disabled?:boolean};
 type Action=''|'save'|'template'|'file'|'review';
 type Notice={text:string;error:boolean};
 const empty:GamReportV2Input={networkCode:'',inventoryPath:'',startDate:'',endDate:'',currency:'',timeZone:'UTC',revenueBasis:'unknown',revenueMetric:'total',purpose:'overall',metricFamily:'total',scope:{orderIds:[],lineItemIds:[]},dimensions:['adUnit','deviceCategory'],metrics:['impressions','revenue','clicks','measurableImpressions','viewableImpressions'],sourceColumns:{},compatibilityMode:'unknown'};
@@ -56,7 +57,7 @@ function TotalsTable({A,B,metrics,caption,currency}:{A:GamReportV2Totals;B:GamRe
 }
 
 /** Immutable report setup and in-memory review. The caller keys this component by site/package endpoint. */
-export default function DetailedGamReportPanel({endpoint,experimentId,versionId,identityKey,disabled=false}:Props){
+export default function DetailedGamReportPanel({endpoint,pageCountingId,experimentId,versionId,identityKey,disabled=false}:Props){
   const prefix=useId(),active=useRef(true),initialized=useRef(false),operation=useRef<Action>('');
   const listTicket=useRef(0),detailTicket=useRef(0),reviewTicket=useRef(0),fileTicket=useRef(0);
   const noticeRef=useRef<HTMLParagraphElement>(null),resultRef=useRef<HTMLElement>(null),errorRef=useRef<HTMLParagraphElement>(null),fileRef=useRef<HTMLInputElement>(null);
@@ -192,7 +193,7 @@ export default function DetailedGamReportPanel({endpoint,experimentId,versionId,
     <h5>Prepare a detailed GAM report</h5>
     <p>Choose the report’s purpose, exact filters, dimensions and raw metrics. A saved setup keeps its scope fixed; it does not change GAM or publish scripts.</p>
     <p>Version ID <code>{versionId}</code>{knownIdentityKey?<> · GAM key <code>{knownIdentityKey}</code>.</>:'. The saved report confirms the GAM key used by this package.'} Both A and B belong to this package version.</p>
-    <p className="ab-tests-note">Filters are your declaration of the GAM export. The file does not authenticate its source. Page RPM, uplift and a winner remain unavailable.</p>
+    <p className="ab-tests-note">Filters are your declaration of the GAM export. The file does not authenticate its source. Page RPM, uplift and a winner remain unavailable in the GAM-only review.</p>
     <details><summary>Full report examples · fictitious data</summary>
       <p className="ab-tests-help">The overall example has 26 columns for inventory, devices, bid origin, refresh and timing labels, plus performance counts. The 30-column Prebid example adds serving IDs and a declared Prebid scope. Each has a matching setup JSON. All example data is invented, and availability of the complete dimension combination depends on your GAM network.</p>
       <div className="runtime-actions"><button type="button" disabled={locked} onClick={()=>example('overall')}>Download fictitious overall CSV example</button><button type="button" disabled={locked} onClick={()=>exampleSetup('overall')}>Download fictitious overall setup JSON</button><button type="button" disabled={locked} onClick={()=>example('prebid')}>Download fictitious detailed CSV example</button><button type="button" disabled={locked} onClick={()=>exampleSetup('prebid')}>Download fictitious report setup JSON</button></div>
@@ -272,6 +273,8 @@ export default function DetailedGamReportPanel({endpoint,experimentId,versionId,
           <div><dt>Declared line-item IDs</dt><dd>{selectedReport.scope.lineItemIds.join(', ')||'All line items in the inventory scope'}</dd></div>
           <div><dt>Dimensions</dt><dd>Date, Version ID, Variant{selectedReport.dimensions.length?', '+selectedReport.dimensions.map(dimLabel).join(', '):''}</dd></div>
         </dl>
+        {detail.plan.arms.A.runtimeVersion==='3.40.0'&&detail.plan.arms.B.runtimeVersion==='3.40.0'?
+          <RevenueReviewPanel key={detail.plan.id} plan={detail.plan} countsEndpoint={endpoint.replace(/\/measurement\/v2\/plans$/,'/measurement/page-counts')} collectionId={pageCountingId} disabled={locked}/>:null}
         <details><summary>Detailed GAM export guidance</summary><ol>
           <li>Use this exact network, inventory, date range and declared filters. Filter the GAM key <code>{detail.plan.identityKey}={versionId}</code> and include both Variant A and B.</li>
           <li>Use supported Custom or Enhanced key dimensions to place the identity, Variant and selected labels together on each row. Reportable alone does not guarantee that combination. Never sum overlapping raw Key-values rows.</li>

@@ -1,3 +1,4 @@
+import {requireRevenue} from '../shared/revenue-optimization/settings.mjs';
 import {requireRuntime339Settings} from './runtime-339/settings-guard.mjs';
 import {requireConsentLifecycleRuntime} from '../shared/consent-lifecycle/settings.mjs';
 import { requireBidderAccounts } from './site-runtime/bidder-account-settings.mjs';
@@ -44,6 +45,7 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
+  requireRevenue(JSON.parse(snapshot.config.config_json),descriptor);
   requireRuntime339Settings(JSON.parse(snapshot.config.config_json),descriptor);
   requireConsentLifecycleRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   requireContainerLayoutRuntime(JSON.parse(snapshot.config.config_json),descriptor);

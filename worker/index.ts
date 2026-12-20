@@ -1,3 +1,4 @@
+import {getRevenueOptimization,updateRevenueOptimization,deleteRevenueOptimization} from './revenue-optimization';
 import {
   createAdUnit,
   deleteAdUnit,
@@ -126,6 +127,15 @@ export default {
     }
 
     // Legacy endpoint: these rows are now sites, kept for config routes.
+    const revenueOptimizationMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/revenue-optimization$/);
+    if (revenueOptimizationMatch) {
+      const siteId = decodeURIComponent(revenueOptimizationMatch[1]);
+      if (request.method === 'GET') return getRevenueOptimization(env, siteId);
+      if (request.method === 'PUT') return updateRevenueOptimization(request, env, siteId);
+      if (request.method === 'DELETE') return deleteRevenueOptimization(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
     const containerLayoutMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/container-layout$/);
     if (containerLayoutMatch) {
       const siteId = decodeURIComponent(containerLayoutMatch[1]);

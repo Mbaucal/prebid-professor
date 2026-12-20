@@ -1,3 +1,4 @@
+import RevenueControls from './RevenueControls';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { normalizeDynamicFloors } from '../../shared/dynamic-floors/settings.mjs';
 import { normalizeKeywordGate } from '../../shared/keyword-gate/settings.mjs';
@@ -736,6 +737,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
       </div>
       <PublisherCompatibilityPanel publisherId={publisherId} onChanged={onChanged}/>
       <ContainerLayoutPanel publisherId={publisherId} onChanged={onChanged}/>
+      <RevenueControls publisherId={publisherId} onChanged={onChanged}/>
     </section>
   );
 }

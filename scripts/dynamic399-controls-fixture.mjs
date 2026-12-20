@@ -55,6 +55,9 @@ for await (const line of createInterface({input: process.stdin})) {
     } else if (/^\/api\/publishers\/[ab]\/container-layout$/.test(url.pathname)) {
       assert.equal(input.method, 'GET', 'Container layout fixture is read-only');
       response = await controlsApi.getContainerLayout(stores[url.pathname.split('/')[3]].env, 'audit-site');
+    } else if (/^\/api\/publishers\/[ab]\/revenue-optimization$/.test(url.pathname)) {
+      assert.equal(input.method, 'GET', 'Revenue settings fixture is read-only');
+      response = await controlsApi.getRevenueOptimization(stores[url.pathname.split('/')[3]].env, 'audit-site');
     } else {
       const match = url.pathname.match(/^\/api\/publishers\/([ab])\/runtime-controls$/); assert(match, 'Unexpected fixture endpoint');
       const store = stores[match[1]];

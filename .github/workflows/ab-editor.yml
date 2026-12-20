@@ -43,7 +43,7 @@ jobs:
         run: |
           node scripts/isolated-toolchain.mjs build
           node --test tests/runtime/observer435-*.test.mjs
-          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/politika-gam-csv.test.mjs tests/runtime/gam-csv-all-sites.test.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/politika-gam-csv.test.mjs tests/runtime/gam-csv-all-sites.test.mjs tests/runtime/revenue-review340.test.mjs tests/runtime/revenue-controls340.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-loader*.test.mjs tests/runtime/ab-bundle.test.mjs tests/runtime/ab-store*.test.mjs tests/runtime/ab-tests-api.test.mjs tests/runtime/ab-main-package3251.test.mjs tests/runtime/ab-tests-main.test.mjs tests/runtime/ab-history-main.test.mjs tests/runtime/ab-measurement*.test.mjs tests/runtime/ab-memory-adversarial-qa.test.mjs tests/runtime/gam-report-v2*.test.mjs tests/runtime/ab-version-id-main.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-page-count*.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab-tests-main-workerd.mjs
@@ -64,6 +64,8 @@ jobs:
           python scripts/verify-measurement-layout-ui.py
           python scripts/verify-gam-report-v2-ui.py
           python scripts/verify-gam-csv-import-ui.py
+          python scripts/verify-revenue-review340-ui.py
+          python scripts/verify-revenue-controls340-ui.py
           python scripts/verify-original-sources-ui.py
       - name: Verify native 3.25.1 delivery, consent and failure recovery
         run: |

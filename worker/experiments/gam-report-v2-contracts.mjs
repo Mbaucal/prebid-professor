@@ -25,7 +25,7 @@ export const GAM_REPORT_V2_DIMENSIONS=Object.freeze([
   {key:'hb_size',label:'Prebid size'},
   {key:'aq_bid_origin',label:'Primary bid origin',values:['fresh','cached','none'],help:'Primary bid targeted in the request; not the GAM winner.'},
   {key:'refresh_count',label:'Refresh request count'},
-  {key:'refresh_bucket',label:'Refresh group',values:['initial','r1_3','r4_plus']},
+  {key:'refresh_bucket',label:'Refresh group',values:['initial','r1_3','r4_plus','1','2','3','4_5','6_10','11_20','21_plus']},
   {key:'refresh_interval',label:'Selected refresh interval'},
   {key:'refresh_policy',label:'Refresh path',values:['initial','fresh_auction','gam_only','prebid_fallback','user_action']},
   {key:'aq_first_request',label:'First GAM request bucket',values:['lt_500','500_999','1000_1499','1500_1999','2000_2999','3000_plus']},
