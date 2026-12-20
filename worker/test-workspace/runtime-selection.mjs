@@ -34,7 +34,7 @@ export async function readRuntimeSelectionSettings(env) {
   // Do not return saved configJson, arbitrary fields, connector data or a file URL.
   return {site:{id:TEST_SITE,name:saved.site.name,domain:saved.site.domain,gamPath:saved.site.gam_path},
     revision:await digest(saved),selected,validationIssue,publishable:false,prebidEditable:false,enablePrebid:config.enablePrebid,prebidBuildId:config.builtinRuntimeSelection?.prebid?.id??null,
-    releaseHistory:describeRuntimeReleases(runtimeCatalog,config.builtinRuntimeSelection?.runtime),
+    releaseHistory:describeRuntimeReleases(runtimeCatalog,config.builtinRuntimeSelection?.runtime).filter(row=>row.saved||runtimeCatalog.some(runtime=>runtime.id===row.id&&runtime.version===row.version)),
     runtimes:runtimeCatalog.map(r=>({id:r.id,version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})}))};
 }
 export async function saveRuntimeSelectionSettings(env,actor,body) {

@@ -27,12 +27,12 @@ const checks = [];
 const fixtureBatchSize = 12;
 let fixtureBatches = 0, retainedZipChecks = 0;
 let retainedPackages = [];
-async function json(path, body) {
+async function json(path, body, status = 200) {
   const response = await mf.dispatchFetch(origin + path, { method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
     headers: { cookie, ...(body === undefined ? {} : { origin, 'content-type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body) });
   const value = await response.json();
-  assert.equal(response.status, 200, `${path}: ${value.error || response.status}`);
+  assert.equal(response.status, status, `${path}: ${value.error || response.status}`);
   return value;
 }
 async function startFixture() {
@@ -90,7 +90,18 @@ try {
     } } : {} };
     next.advancedUnitRules = supportsPositions ? { __BTF__: { lazy: { enabled: true, fetchMarginPx: 500, renderMarginPx: 0 } } } : {};
     await db.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").bind(JSON.stringify(next)).run();
-    const state = await json('/test-api/runtime-selection');
+    let state = await json('/test-api/runtime-selection');
+    const gamOnly = runtime.pin.runtimeId === 'ad-runtime-3.39.0' && runtime.version === '3.39.0';
+    if (gamOnly) {
+      const rejected = await json('/test-api/runtime-selection', { expectedRevision: state.revision, selection: {
+        runtime: runtime.pin, allowPreview: true, enablePrebid: false, prebidBuildId: null,
+      } }, 422);
+      assert.equal(rejected.error, 'Container recovery 3.37.4 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.');
+      assert.deepEqual(await db.prepare("SELECT config_json FROM publisher_configs WHERE publisher_id='test-site'").first(), {config_json: JSON.stringify(next)}, 'Rejected TakeOver selection must not write config');
+      next.runtimeControls.adPositions = {};
+      await db.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").bind(JSON.stringify(next)).run();
+      state = await json('/test-api/runtime-selection');
+    }
     await json('/test-api/runtime-selection', { expectedRevision: state.revision, selection: {
       runtime: runtime.pin, allowPreview: true, enablePrebid: false, prebidBuildId: null,
     } });
@@ -104,7 +115,12 @@ try {
     const files = unzipSync(bytes);
     assertGeneratedBundleStandalone({ files });
     assert.equal(new TextDecoder().decode(files['ads.js']), generated.adsJs);
-    checks.push({ version: runtime.version, exactHash: runtime.pin.runtimeSha256, lazyAndOverlay: supportsPositions, fixtureBatch: fixtureBatches, passed: true });
+    if (gamOnly) {
+      const config = JSON.parse(new TextDecoder().decode(files['config.json']));
+      assert.equal(config.adPosition, undefined);assert.equal(config.options.enablePrebid, false);assert(!files['prebid.js']);
+      assert.deepEqual(config.lazyRules.__BTF__, next.advancedUnitRules.__BTF__.lazy, 'Ordinary GAM output retains its lazy group rule');
+    }
+    checks.push({ version: runtime.version, exactHash: runtime.pin.runtimeSha256, lazyAndOverlay: supportsPositions && !gamOnly, takeOverRefused: gamOnly, fixtureBatch: fixtureBatches, passed: true });
     if (runtime.version.startsWith('3.10.')) {
       await mkdir('.generated/test-workspace-evidence', { recursive: true });
       await writeFile('.generated/test-workspace-evidence/runtime-310-lazy-overlay.js', generated.adsJs);

@@ -17,16 +17,31 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-creative-v1/browser-bridge.mjs': ['installCreativeBridge'],
+  'worker/runtime-339/browser-container.mjs': ['createContainerRecovery'],
+  'worker/runtime-339/browser-layout.mjs': ['createLayoutReadiness'],
+  'worker/runtime-339/browser-publisher.mjs': ['readPublisherKeywords'],
+  'worker/runtime-338/browser-readiness.mjs': ['createConsentLifecycle'],
+  'worker/runtime-3374/browser-container.mjs': ['createContainerRecovery'],
+  'worker/runtime-3374/browser-layout.mjs': ['createLayoutReadiness'],
+  'worker/runtime-3373/browser-layout.mjs': ['createNovostiReadiness'],
+  'worker/runtime-337/browser-publisher.mjs': ['createPublisherIntegration'],
+  'worker/runtime-3371/snapshot.mjs': ['escapePublisherDomId'],
+  'worker/runtime-335/browser-lifecycle.mjs': ['createAdLifecycle'],
   'worker/runtime-next/browser-functions.mjs': ['tesseraOverlayDevice', 'tesseraOverlayAllowed', 'tesseraRecordOverlayView',
     'tesseraStopOverlayAuction', 'tesseraRequestOverlay', 'tesseraConfirmOverlayRender', 'tesseraLazyRule', 'tesseraWireConfiguredLazy'],
   'worker/runtime-3211/browser-storage.mjs': ['createConsentStorage', 'resolveTakeOverCap', 'init', 'initTakeOver',
     'tesseraOverlayAllowed', 'tesseraRecordOverlayView'],
-  'worker/runtime-creative-v1/browser-bridge.mjs': ['installCreativeBridge'],
   'shared/geo-country.mjs': ['normalizeCountry', 'createCountrySignal'],
 };
 
+/** Installed by ./install-app.mjs for the production Worker (wrangler.jsonc) only:
+ * named-script experiments that worker/site-runtime/script-library.mjs saves.
+ * They import node:assert, which the TEST workspace Worker does not provide. */
+export const appFunctions = {};
+
 /** Installed by ./install-test-workspace.mjs for the TEST workspace Worker only:
- * named-script experiments and the Prebid settings page script. */
+ * the Prebid settings page script. */
 export const testWorkspaceFunctions = {
   'worker/experiments/static-aa-v1.mjs': ['bootStaticAA'],
   'worker/experiments/cmp-aa-v1.mjs': ['waitForCmpEntry'],

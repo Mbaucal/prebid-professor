@@ -15,8 +15,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const nativeText = Function.prototype.toString;
 
 export async function canonicalSources(root = ROOT) {
-  const {runtimeFunctions, testWorkspaceFunctions} = await import(pathToFileURL(resolve(root, 'worker/runtime-canonical/functions.mjs')).href);
-  const listed = Object.entries(runtimeFunctions).concat(Object.entries(testWorkspaceFunctions));
+  const {runtimeFunctions, appFunctions, testWorkspaceFunctions} = await import(pathToFileURL(resolve(root, 'worker/runtime-canonical/functions.mjs')).href);
+  const listed = [runtimeFunctions, appFunctions, testWorkspaceFunctions].flatMap(group => Object.entries(group));
   const sources = {};
   for (const [path, names] of listed) {
     assert(!Object.hasOwn(sources, path), `${path} is listed in more than one canonical group.`);

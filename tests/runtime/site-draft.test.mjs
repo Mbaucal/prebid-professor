@@ -95,3 +95,39 @@ test('TakeOver code resembling a relative URL remains a literal GAM identity aft
  await x.save(await x.plan(draft));assert.equal(readSiteDraft(x.snapshot()).takeOver.adUnitCode,'../../other');
  assert.equal(JSON.parse(x.snapshot().config.config_json).runtimeControls.takeOver.adUnitCode,'../../other');
 });
+
+test('reviewed inventory removal prunes only inert loading markers and retains unrelated settings and saved packages',async()=>{
+ for(const marker of [{},{lazy:null}]){
+  const x=await fixture(),config=JSON.parse(x.snapshot().config.config_json);
+  config.advancedUnitRules={Sticky:marker,Billboard:{lazy:{enabled:true,fetchMarginPx:350,renderMarginPx:350}}};
+  x.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(config));
+  const id='builtin-draft-'+'a'.repeat(64);
+  x.sqlite.prepare("INSERT INTO releases(id,publisher_id,version,status,config_hash,created_by) VALUES(?,'test-site',?,'draft',?,'tester')").run(id,id,'b'.repeat(64));
+  const releases=x.sqlite.prepare('SELECT * FROM releases').all(),before=x.snapshot(),draft=readSiteDraft(before);
+  draft.units=draft.units.filter(unit=>unit.code!=='Sticky');draft.bottomStickyId='';
+  const plan=await x.plan(draft);assert.deepEqual(x.snapshot(),before,'planning never saves');await x.save(plan);
+  const saved=JSON.parse(x.snapshot().config.config_json);
+  assert(!Object.hasOwn(saved.advancedUnitRules,'Sticky'));assert.deepEqual(saved.advancedUnitRules.Billboard,config.advancedUnitRules.Billboard);
+  assert.deepEqual(saved.unrelated,config.unrelated);assert.deepEqual(x.sqlite.prepare('SELECT * FROM releases').all(),releases);
+ }
+});
+for(const [name,marker]of [
+ ['active lazy',{lazy:{enabled:true,fetchMarginPx:350,renderMarginPx:350}}],
+ ['explicit disabled lazy',{lazy:{enabled:false,fetchMarginPx:350,renderMarginPx:350}}],
+ ['refresh',{refresh:{enabled:false}}],['timeout',{timeout:1500}],
+ ['unknown beside null',{lazy:null,unknown:true}],['unknown',{unknown:null}],
+ ['null',null],['array',[]],['boolean',false],
+])test('inventory removal refuses '+name+' metadata without writing',async()=>{
+ const x=await fixture(),draft=readSiteDraft(x.snapshot()),config=JSON.parse(x.snapshot().config.config_json);config.advancedUnitRules={Sticky:marker};
+ x.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(config));
+ const before=x.snapshot();draft.units=draft.units.filter(unit=>unit.code!=='Sticky');draft.bottomStickyId='';
+ await assert.rejects(x.plan(draft),/still has saved rules/);assert.deepEqual(x.snapshot(),before);assert.equal(x.audit(),0);
+});
+test('an inventory plan cannot prune loading metadata changed by another editor',async()=>{
+ const x=await fixture(),config=JSON.parse(x.snapshot().config.config_json);config.advancedUnitRules={Sticky:{lazy:null}};
+ x.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(config));
+ const draft=readSiteDraft(x.snapshot());draft.units=draft.units.filter(unit=>unit.code!=='Sticky');draft.bottomStickyId='';const plan=await x.plan(draft);
+ config.advancedUnitRules.Sticky.lazy={enabled:true,fetchMarginPx:350,renderMarginPx:350};
+ x.sqlite.prepare("UPDATE publisher_configs SET config_json=? WHERE publisher_id='test-site'").run(JSON.stringify(config));
+ await assert.rejects(x.save(plan),{code:'configuration_changed',status:409});assert.deepEqual(JSON.parse(x.snapshot().config.config_json).advancedUnitRules,config.advancedUnitRules);
+});

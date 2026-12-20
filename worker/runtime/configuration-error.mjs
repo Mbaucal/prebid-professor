@@ -1,8 +1,58 @@
+import {BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE} from '../test-workspace/bid-cache-messages.mjs';
+import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
 /** Only known configuration diagnostics may cross the HTTP boundary. Compiler,
  * database and storage failures retain the generic public message. Historical
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
-import { BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE } from '../test-workspace/bid-cache-messages.mjs';
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
+const COMBINED_PREVIEW_DIAGNOSTICS = new Set([
+  'Saved centering, fixed parent measurement or articleTags options require GAM / AdX layout and tags 3.39.0. Select a compatible script explicitly or disable those options before generating; existing packages stay unchanged.',
+  'GAM / AdX layout and tags 3.39.0 does not support Prebid.',
+]);
+const CMP_LIFECYCLE_DIAGNOSTICS = new Set([
+  'Saved CMP recovery settings require script 3.38.0, 3.38.1 or 3.38.2. Select a compatible script explicitly before generating, or use the selected script default in Supply chain & consent.',
+  'CMP recovery settings must be an object.',
+  'CMP recovery mode must be recover or observe.',
+  'CMP diagnostic wait must be a whole number between 1000 and 120000 ms.',
+]);
+const MANAGED_DISPLAY_DIAGNOSTICS = new Set([
+  'Managed display 3.34.0 supports GAM/AdX only. Turn Prebid off explicitly before generating.',
+  'Managed display 3.34.0 does not support TakeOver or special ad positions.',
+  'Managed display 3.34.0 supports ordinary in-page display positions, not Sticky.',
+  'Managed display 3.34.0 does not support saved Outstream or video positions.',
+  'Managed display 3.34.0 does not support active conditional or country size-map rules.',
+  'Managed display 3.34.0 does not support adaptive Prebid auction timeouts.',
+  'Managed display 3.34.0 does not support active Prebid Deals.',
+  'Managed display 3.34.0 does not support active OpenRTB placement signals.',
+  'Managed display preserves CMP authority; another consent mode is unsupported.',
+  'Choose HTML, React or Both for the integration kit.',
+  ...['bidCache','bidViewability','dynamicFloors','bidderRules','contextualSignals','interstitialRules'].map(key=>`Managed display 3.34.0 does not support active ${key} settings.`),
+]);
+// The corrected GAM pilot retains these exact diagnostics; no future version
+// or arbitrary message prefix gains permission to cross the HTTP boundary.
+for(const message of [...MANAGED_DISPLAY_DIAGNOSTICS])if(message.startsWith('Managed display 3.34.0 ')){
+  MANAGED_DISPLAY_DIAGNOSTICS.add(message.replace('Managed display 3.34.0 ','Managed display 3.34.1 '));
+}
+const DYNAMIC_FLOOR_DIAGNOSTICS = new Set([
+  'Dynamic floors require the explicitly selected 3.32.0 runtime.',
+  'Dynamic floors require Prebid to be enabled.',
+  'Enable and save manual floors before enabling the dynamic model. They provide its fallback.',
+  'Dynamic floors require manual floor currency EUR or USD.',
+]);
+const KEYWORD_GATE_DIAGNOSTICS = new Set([
+  'Key-value Prebid control requires the explicitly selected 3.33.0 runtime.',
+  'Enable Prebid before enabling key-value Prebid control.',
+  'Key-value Prebid settings must contain plain JSON data.',
+  'Key-value Prebid settings contain an unsupported field.',
+  'Key-value Prebid enabled must be true or false.',
+  'Key-value Prebid pauseRefresh must be true or false.',
+  'Key-value name must be a string.',
+  'Use a publisher key of 1–20 letters, digits, underscores or hyphens. Wrapper-owned keys cannot be used.',
+  'Matching values must be a plain array of at most 32 strings.',
+  'Matching values must contain strings only.',
+  'Each matching value must contain 1–40 characters without control characters.',
+  'Matching values must be unique. Values are case-sensitive.',
+  'Enter a key-value name and at least one matching value before enabling the rule.',
+]);
 // Script version guidance for bidder accounts, bidder rules and bid caching (site-runtime/script-version-guidance.mjs).
 // It names one or two versions (the smallest step and the newest), never more.
 const RELEASE = String.raw`\d{1,3}\.\d{1,3}\.\d{1,3}`, CHOICE = String.raw`${RELEASE}(?: \(Preview\))?`;
@@ -17,11 +67,9 @@ const NO_VERSION = `No corrected script version is offered that applies (?:${OPT
 const SCRIPT_GUIDANCE = new RegExp(`^(?:Script ${RELEASE}|This script) cannot apply (?:bidder accounts \\(${ACCOUNT}(?:, ${ACCOUNT}){0,2}(?: and [1-9]\\d{0,3} more)?\\)(?: or enabled bidder rules)?|enabled bidder rules)\\. `
   + `(?:(?:To keep them with your saved ${OPTION}(?:(?:, ${OPTION}){0,2} and ${OPTION})?, select|Select) ${CHOICE}(?: or ${CHOICE})? in Script setup and save(?:, or turn off bidder rules)?`
   + `|${NO_VERSION})\\. Your saved settings and previous packages are unchanged\\.$`, 'u');
-// TEST wording for enabled bidder rules with script 3.23.0 (test-workspace/bid-cache-messages.mjs), checked before
-// the script version guidance; shown only exactly as written.
-const EXACT = [BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE];
 const diagnostics = [
   SCRIPT_GUIDANCE,
+  /^Adaptive auction timeout (?:requires script 3\.26\.0\. Select it in Script setup and save, or turn off adaptive timeout\. Your saved rules are kept\.|must be an object\.|contains an unsupported field\.)$/u,
   /^.{1,128}, mapping [1-9]\d*: (?:Enabled must be on or off|priority must be 0–10000|choose ALL or ANY conditions|invalid slot action|selected size map does not exist|choose a size map or a slot action|use 1–12 conditions|invalid key or operator|enter a condition value)\.$/u,
   /^.{1,128}: (?:use up to 100 key-value mappings|country conditions use equals, does not equal, exists or does not exist|enter a two-letter country code such as RS or DE)\.$/u,
   /^.{1,128} (?:needs a saved size map|has no enabled sizes)\.$/u,
@@ -41,7 +89,40 @@ const diagnostics = [
 export function configurationErrorMessage(error) {
   const message = error instanceof Error ? error.message : '';
   if (message.length > 4000 || /[\r\n\u0000-\u001f\u007f]/u.test(message)) return GENERIC;
-  return EXACT.includes(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
+  if (message === 'Publisher integration 3.37.0 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.0 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.0 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Publisher integration 3.37.1 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.1 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.1 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.0. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.1. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.0 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.1 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'Publisher integration 3.37.2 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.2 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.2 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.2. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.2 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'Container recovery 3.37.4 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Container recovery 3.37.4 requires GAM / AdX only.') return message;
+  if (message === 'Container recovery 3.37.4 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved container layout settings require script 3.37.4. Select it explicitly before generating; existing packages stay unchanged.'
+    || message === 'Saved container layout settings require script 3.37.4 or 3.38.0. Select it explicitly before generating; existing packages stay unchanged.')
+    return 'Saved container layout settings require script 3.37.4 or 3.38.0. Select it explicitly before generating; existing packages stay unchanged.';
+  if (message === 'Publisher integration 3.37.3 requires GAM / AdX only. Disable Prebid explicitly.') return message;
+  if (message === 'Publisher integration 3.37.3 requires GAM / AdX only.') return message;
+  if (message === 'Publisher integration 3.37.3 supports Banner, Branding and Sticky. Disable TakeOver and Outstream for this profile.') return message;
+  if (message === 'Saved publisher integration settings require script 3.37.3. Select it explicitly before generating; existing packages stay unchanged.') return message;
+  if (message === 'Publisher integration requires script 3.37.3 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.') return message;
+  if (message === 'React 3.30.4 supports standard GAM display slots only. Disable Prebid and special formats or choose another version.') return message;
+  if (message === 'React 3.30.4 has no GEO lookup. Remove active geo_country conditions or choose another version.') return message;
+  if (message === 'HTML 3.30.2 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
+  if (message === 'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
+  if (message === 'HTML 3.30.1 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
+  const adaptive=adaptiveTimeoutValidationMessage(error);
+  if(adaptive)return adaptive;
+  return message===BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE || COMBINED_PREVIEW_DIAGNOSTICS.has(message) || CMP_LIFECYCLE_DIAGNOSTICS.has(message) || MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;
 }
 /** Whether the error is one of the known configuration diagnostics, shown as is, rather than the generic message. */
 export function knownConfigurationError(error) {

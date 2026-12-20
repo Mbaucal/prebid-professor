@@ -1,0 +1,193 @@
+{
+  "baselineCommit": "bdc0c77da33049092a7c1279598c94d75271a6cc",
+  "protectedFiles": {
+    "ops/runtime-test/wrangler.jsonc": "37f58a1ff6bcc6e64d1cf467ee2e4336bac79729a3912296a68abffb1508e9f6",
+    "ops/runtime-test/wrangler.active.jsonc": "bbcccf59fcd21451ea0905b6855fd62bc836b54487035cffd6bcb52131cd2fcd",
+    "tools/target-profile.json": "1631a052e773a6f037d128017e79e7c99172674a0cb49c95692584d2c5047fd1",
+    "tools/test-historical-inputs.json": "302c1f213ce3766903200ba64b3367a4300d4cba11933b67cbca953e80c0d61e",
+    "tools/test-runtime-history.json": "c569825b0bd2cbdf8852237a850d1bd565aefded1edda14071a760e02d2cc13f",
+    "tools/package.json": "945286a59b61035317af7a86b44f2ebc699cc700c881791f48fdf956353a41db",
+    "tools/package-lock.json": "69212772d72e38ffe835d5b4ec08e47781274e37f289443eb24d5aebb549e3b1",
+    "scripts/bootstrap-toolchain.mjs": "15a6cc070c10b9b0b0e55e42752bfe1c879a1fe427e2c6e53dfecbdf86425a54",
+    "scripts/isolated-toolchain.mjs": "3537724087e1676ac751ca5ab41f2f2cbc12c2e4a4aefd402c334187aba61f3a",
+    "scripts/verify-toolchain-isolation.mjs": "9ae361fc849e7d583378c19f29d24049b63dfc50f265a25833614d1f3771dd9c",
+    "scripts/test-toolchain-seal.mjs": "cd9037279e83cb2af905f04fa9edf7ae710f806ff2815b04c593b247cf4dba37",
+    "scripts/check-test-activation.mjs": "2341791de4dfbfec2eacdd57176d62719788116b5f26f1c210e236eb0691d21f",
+    "scripts/prepare-test-workspace.mjs": "944d034899f5ad4efc386c37b49aca3c0fcee10b15f521db6cad282b5e619508",
+    "worker/test-workspace/boundary.mjs": "4914c7542897b5dc18388aec3417ca75903bfc45e887f59491968e6b8e905df8",
+    "worker/test-workspace/schema.mjs": "1024a1770d1a08217a23523e718812107eaa2f5154f2478911c801f95164e3f5",
+    "worker/test-workspace/selection-transaction.mjs": "7eb5995a5eb2add5f8447b5ae6746071002bff0e23b02240b348d9e2997b8b3e",
+    "worker/test-workspace/receipt.mjs": "cc25be8d6fb551fbde86ebf62234e474987f819d321843957df6de2618ce2df0",
+    "worker/test-workspace/deployment-contract.mjs": "012cd41d6e1de062800d0bd8098313cf37618c51c3202933f2a677015cb307d4",
+    "worker/test-workspace/prebid-plan.mjs": "64ccec3974a305f1291fa98f9c57639dbbe7600639a38ef5e9750b814121feff",
+    "worker/test-workspace/prebid-settings.mjs": "e74d23a1cc1b9ccb50f7cda3a8284b5831c1096ac0554ea02cd1f50091e16c40",
+    "worker/test-workspace/api-integrations.mjs": "a52dc5ff4257c01ee893ffcae1788e0b68c29ab1742f477831e097695ca6048f",
+    "worker/test-workspace/site-draft-page.mjs": "1398c61ce642b78728906decec13794356e06779cc0d5e4bbdcfc06238e8a1fc",
+    "worker/test-workspace/site-draft.mjs": "80cf387e9d3afa6eace07f8536fa7a70e0f0238d154e83593c71e0b4bced518f",
+    "worker/app-builtin-runtime-preview.ts": "c958098b8b7ceca58f68f193cc2d4add561e5a65b097003d9d79bd9e68b2fad2"
+  },
+  "historicalReleases": [
+    {
+      "id": "tessera-3.24.0",
+      "version": "3.24.0",
+      "codeSha256": "6a897977487d60d69165fd574a468db5cf3a7269b87868ae3dd794b66ea0bc48",
+      "rowSha256": "240810c5e17070f09d98fb3f5318d30bfecf036f3a9d363086fd2d5d96e76810"
+    },
+    {
+      "id": "tessera-3.22.2",
+      "version": "3.22.2",
+      "codeSha256": "4f3c90621dab520b671cb2def75deedc94f22f2b0eed1ef707c799635ae32f06",
+      "rowSha256": "9ecab090c6b366384f67372a1206c9bce85aa8f466e6fcaeb27a8fad72e6453c"
+    },
+    {
+      "id": "tessera-3.23.0",
+      "version": "3.23.0",
+      "codeSha256": "c2b9e027f2bd263c17b3f0d81b701120b29bde23efeaa3efd81ad2163f47c224",
+      "rowSha256": "ec7217412f1269dc40dbba761d5c56aed28580ce1c6417f3d19165a902c8da0f"
+    },
+    {
+      "id": "tessera-3.22.1",
+      "version": "3.22.1",
+      "codeSha256": "c1d63d05dbc713ba464c6d21c27b649029d20f81df841a9924515cb85eb64503",
+      "rowSha256": "92f9773d4093bba1be9610f659301a12a71968036f7cc2e8c77d89232cdec403"
+    },
+    {
+      "id": "tessera-3.21.2",
+      "version": "3.21.2",
+      "codeSha256": "d4a09add9be3af38fff4610682ea0fb9e89cf23e9a1a231d502e034c3cf37bb7",
+      "rowSha256": "76fac01e34c69b460a8861314ec8efa093a306cb0321fa6e0c5aff3d4a267d2f"
+    },
+    {
+      "id": "tessera-3.21.1",
+      "version": "3.21.1",
+      "codeSha256": "26652665bed6736708dc54218e46e239844b5b6b3c5ccccf5ce24a7271d10494",
+      "rowSha256": "7678e14fb9e88b29e44a6b5fe078948a776b8b5db9da02a1608c908370c028d0"
+    },
+    {
+      "id": "tessera-3.22.0",
+      "version": "3.22.0",
+      "codeSha256": "1aa3c8ad0dcc1c94fddf6d50b0a7b3073a524dee4750563277fd5c6d22525268",
+      "rowSha256": "301371ac891b992c2024b7988d811dbf3e52f3af86cd4f62216b17e12d243998"
+    },
+    {
+      "id": "tessera-3.21.0",
+      "version": "3.21.0",
+      "codeSha256": "8283e7aa041cc71d6cd2475c684f5a7a0e4e60a8c858fd5383bf452071790ce2",
+      "rowSha256": "766d174da069b5fae132aae9200ecad3b1b8fee8730b17ca048b869be481ba72"
+    },
+    {
+      "id": "tessera-3.20.1",
+      "version": "3.20.1",
+      "codeSha256": "3fb755b152d8e2e061745fb692265919caa50ee6419a0e5503f7f1f5b8bc9c50",
+      "rowSha256": "b394d3c0c64c370d6753c8bc197ff0ba8ab20f4246863e8922bc13c5a8b27a57"
+    },
+    {
+      "id": "tessera-3.19.1",
+      "version": "3.19.1",
+      "codeSha256": "7b5306c280c1644ee15a23f254940ff4d356355030b9603da67e2e125d37cdec",
+      "rowSha256": "c464c9f08c9df9ac22516953c70bbb9b2d439f8950334b9940cbc7c76d563f85"
+    },
+    {
+      "id": "tessera-3.20.0",
+      "version": "3.20.0",
+      "codeSha256": "41d542a0adf9ae22ca557bd4fd36d26dfacd52eee9be5f95a20501e3dd6a4aee",
+      "rowSha256": "092495dd87aa4eaa9696ba7b25095168ed6799074c432d92af4125e8e1f27fa1"
+    },
+    {
+      "id": "tessera-3.19.0",
+      "version": "3.19.0",
+      "codeSha256": "a93924a8f0b800dc109bbe68c6fe61cd387b3e84c04db97fabeb15e23659be95",
+      "rowSha256": "fb134935e4fdb4506e940f82519efadd0327fba94364e179fd06aee149b57b0e"
+    },
+    {
+      "id": "tessera-3.18.0",
+      "version": "3.18.0",
+      "codeSha256": "e3fc576e7acc0a6e2c4868e06ce19e510fd693f12dbd5e318c969f569c6debae",
+      "rowSha256": "f3ba06db6252469da280409894e65b8996cd5d55f23d4c0698bf62bb589bd069"
+    },
+    {
+      "id": "tessera-3.17.0",
+      "version": "3.17.0",
+      "codeSha256": "1082c1c4c6803852687c80827c9fa23ad952fa2fc09d8f5379111bf109e9f51d",
+      "rowSha256": "567a4ccf32a29ef263b3eaafbc4e99341212ba14051073fd114a7cd3c82c5093"
+    },
+    {
+      "id": "tessera-3.16.2",
+      "version": "3.16.2",
+      "codeSha256": "ee9c0d5bc0a6ca3c4335a41cde4af8f3a7f749875a4965e4c45f70ba6d6a6910",
+      "rowSha256": "4c3049542f2178bb9369d70f113c0b5a5cf7989522fecbee74c921a3c4082e1d"
+    },
+    {
+      "id": "tessera-3.16.1",
+      "version": "3.16.1",
+      "codeSha256": "2a7feef5b88968d756bb60421c714ba9e47f782aec90c42b402029c65eb7c25b",
+      "rowSha256": "415706c1a6220ffa5714189068de5d5bba3ad43846eb648b76c1a42a62a4b066"
+    },
+    {
+      "id": "tessera-3.16.0",
+      "version": "3.16.0",
+      "codeSha256": "624afa6dff60db3f6da1f71ada6d89c55c513d1c72ddbe210b3b2246832c69b9",
+      "rowSha256": "62e1d28ca631b60a859afbc24f19b2387d3085af35d9bcf42578ebba247b8256"
+    },
+    {
+      "id": "tessera-revenue-preview-3",
+      "version": "3.16.0-revenue.preview.3",
+      "codeSha256": "c257412bbcfa4e004a4e56dd320b4c043bdfc4b755bde7cdfa32b09ce4a189da",
+      "rowSha256": "ec14ca0f0f2710be1fb86425a567e535087b1e0077122b137963e39f39ff4d7d"
+    },
+    {
+      "id": "tessera-revenue-preview-2",
+      "version": "3.16.0-revenue.preview.2",
+      "codeSha256": "8c664ce5f92d2d3f070b740659b88aebede2b4703615b089cfbf5554098b5e37",
+      "rowSha256": "b333d0060cd4e8fed6bf7638eaec52046ce2e08748ee33cea049e71bdfd9b848"
+    },
+    {
+      "id": "tessera-revenue-preview-1",
+      "version": "3.16.0-revenue.preview.1",
+      "codeSha256": "4ef15a0ac9e97c6de58a0bd0e1bd9a3428c6f29394c970c99626c09a76f0925c",
+      "rowSha256": "484bca1c1813097fa3755d0a4f88f00a2e743b31ac17eb9cca2f453dd0b3523c"
+    },
+    {
+      "id": "tessera-readiness-v1",
+      "version": "3.14.0",
+      "codeSha256": "ddfb7326bef527aafd0f0bceca343287e2ded9dfa8c11095c5ac9378b5a89871",
+      "rowSha256": "a7bc9c2ac662ca707f1d081cc334bb30d8202f10414b62086698410515812642"
+    },
+    {
+      "id": "tessera-demand-v1",
+      "version": "3.15.0",
+      "codeSha256": "ef166b6da60a36e3e8817f6df4e2a961e34868382cdb0fae5e36751c545b6528",
+      "rowSha256": "94b177e0625fd33deac10f6e819653667abba73ecfd13c197807719265ae1102"
+    },
+    {
+      "id": "tessera-reporting-v1",
+      "version": "3.13.0",
+      "codeSha256": "306489d96f842ef1f31cbbff6163786565799dcac2d70e976fe6c94422e4a5bd",
+      "rowSha256": "3aa1c7591dac6b2a6e855bbba63cc6c9bbc7422defff557d9d50f05c374d63c3"
+    },
+    {
+      "id": "tessera-creatives-preview-1",
+      "version": "3.11.0-tessera.preview.1",
+      "codeSha256": "4de3c04c7492f317c8abf78f63baa66bc08ebb8261262bc825c0948760e33064",
+      "rowSha256": "065b02cb88fe399e7713dabf43fa34480be6cdfb89e4bee45f18739649cb7038"
+    },
+    {
+      "id": "tessera-positions-preview-1",
+      "version": "3.10.0-tessera.preview.1",
+      "codeSha256": "ae98640d4c373547f1a2b9c6ac867010f5760c14ed71b49fb8907fcfeb3fc5cc",
+      "rowSha256": "d9e0588c7e57cf6324b87f4a0a54115855d7bc4bf8c287c9c0db0d0b76102a20"
+    },
+    {
+      "id": "tessera-reference391-preview-2",
+      "version": "3.9.1-tessera.preview.2",
+      "codeSha256": "222569881b377c085f0b5d373523d092d64e2ac5dab05d421c3cc9f371078de9",
+      "rowSha256": "71d34d1582a005451642559168bb1ec3f50e83610a9ae999e387f86318307d33"
+    },
+    {
+      "id": "tessera-reference391-preview-2",
+      "version": "3.9.1-tessera.preview.2",
+      "codeSha256": "71fddef7fb9e7c3a23eca8a1098776e0b1c4c7e299e2cc5766e8a649e7e94939",
+      "rowSha256": "8f54c724f3749841e2f41355a584d47c1885af6c7986e9a615dd82578a7addce"
+    }
+  ]
+}

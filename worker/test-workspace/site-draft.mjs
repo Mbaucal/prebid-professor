@@ -128,8 +128,17 @@ export async function planSiteDraft(saved,input) {
   // saved rules. The transaction still rechecks every row before writing.
   if(await digest(before)!==expected)fail('Settings changed. Reload saved settings before trying again.',409);
   const unitCodes=new Set(draft.units.map((u)=>u.code));
-  for(const key of [...before.rules.map((r)=>r.rule_key),...Object.keys(config.advancedUnitRules??{})]){
+  for(const key of before.rules.map((r)=>r.rule_key)){
     if(!['__DEFAULT__','__ATF__','__BTF__','__INTERSTITIAL__'].includes(key)&&!unitCodes.has(key))fail('A removed position still has saved rules. Keep it disabled until its rules are reviewed.');
+  }
+  for(const [key,value]of Object.entries(config.advancedUnitRules??{})){
+    if(['__DEFAULT__','__ATF__','__BTF__','__INTERSTITIAL__'].includes(key)||unitCodes.has(key))continue;
+    // The reviewed inventory removal also removes an inert editor marker.
+    // Independent active or unknown settings still require their own review.
+    const plain=value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
+    const keys=plain?Object.keys(value):null;
+    if(!keys||!(keys.length===0||(keys.length===1&&keys[0]==='lazy'&&value.lazy===null)))fail('A removed position still has saved rules. Keep it disabled until its rules are reviewed.');
+    delete config.advancedUnitRules[key];
   }
   for(const override of before.overrides){
     if(override.scope_type==='adunit'&&override.enabled===1&&!unitCodes.has(override.scope_key))fail('A removed position still has an enabled bidder override. Keep the position disabled or remove that override first.');
