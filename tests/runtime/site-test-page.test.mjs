@@ -30,6 +30,14 @@ test('saved configuration supplies all standard/sticky DIVs and excludes the run
   assert.match(html,/\[data-slot-card\] \.wrapperAd\{outline/);
   const legacy=input();delete legacy['sticky.css'];assert.equal(packageTestModel(legacy,'site-a','old').assets.stickyCss,null);
 });
+test('saved test markup supplies live diagnostics and keyboard-accessible results before Start',()=>{
+  const html=renderPackageTestPage(packageTestModel(input(),'site-a','diagnostics'));
+  for(const marker of ['data-consent-time','data-resize-notice','data-error-count','data-scan-progress','data-details'])assert(html.includes(marker),marker);
+  assert.match(html,/class="table-scroll" tabindex="0" role="region" aria-label="Ad position results"/);
+  assert.match(html,/data-summary role="status" aria-live="polite"/);
+  assert.match(html,/<input type="checkbox" data-manual-consent autocomplete="off">/,'The explicit test override starts unchecked');
+  assert.match(html,/data-manual-consent-warning role="status" aria-live="polite" hidden/);
+});
 function publisherPathsInput() {
   const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
   config.core.gamPath=' 34670701/novosti.rs ';
