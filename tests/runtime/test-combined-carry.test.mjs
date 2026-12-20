@@ -57,7 +57,7 @@ test('TEST recommendations use its offered engines while exact archived pins ret
  assert(!isTestRuntimeAvailable(archived));
  assert.deepEqual(scriptVersionsWith(['bid-cache']),[]);
  assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.40.0']);
- assert.deepEqual(scriptVersionsWith(['revenue-optimization']).map(row=>row.version),['3.40.0']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.0']);
  assert.equal(noticedScriptVersionApplies(['bid-cache']),true);
  assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,[{version:archived.version,runtimeSha256:archived.codeSha256}]),false);
  assert.deepEqual(scriptVersionsWith(['bid-cache'],[archived],[]).map(row=>row.version),['3.35.4'],'an explicit caller inventory remains authoritative');
