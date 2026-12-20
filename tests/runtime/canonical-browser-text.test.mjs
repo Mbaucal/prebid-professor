@@ -113,6 +113,8 @@ const installerOf = new Map(Object.entries(groups).flatMap(([installer, listed])
  * by hand: file -> use (a call ends in "()") -> count. Counts are exact, so a new
  * use fails until someone checks its receiver here. */
 const reviewedToString = {
+  // CMP-first loader escapes five string characters. charCodeAt returns a numeric UTF-16 code unit.
+  'worker/experiments/ab-loader-cmp.mjs': {'c.charCodeAt(0).toString()': 1},
   // The minified arm bytes (Buffer) that compact() returns.
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
