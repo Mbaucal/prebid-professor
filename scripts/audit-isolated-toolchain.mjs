@@ -7,6 +7,8 @@ import {verifyIsolation} from './verify-toolchain-isolation.mjs';
 import {verifyActiveCompiler} from './verify-active-compiler.mjs';
 import {verifyActiveCompilerBuild} from './active-compiler-build.mjs';
 import {classifyActiveRootAudit} from './active-compiler-audit-policy.mjs';
+import {fetchCompilerAdvisory,takeCompilerAdvisoryToken} from './fetch-compiler-advisory.mjs';
+const advisoryToken=takeCompilerAdvisoryToken(process.env);
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');await verifyIsolation(root);
 const out=resolve(root,'.generated/toolchain-evidence');await mkdir(out,{recursive:true});const summary={},payloads={};
 // Keep all unmodified registry results, including every historical finding, even on failure.
@@ -17,9 +19,8 @@ for(const [name,cwd,args] of [['historical-full-lock',root,[]],['active-root-pro
  const payload=JSON.parse(result.stdout);assert(payload.metadata?.vulnerabilities && !payload.error,`Audit unavailable for ${name}`);
  await writeFile(resolve(out,name+'.json'),JSON.stringify(payload,null,2)+'\n');summary[name]=payload.metadata.vulnerabilities;payloads[name]=payload;
 }
-const response=await fetch('https://api.github.com/advisories/GHSA-6jpm-p5cq-9q44',{headers:{Accept:'application/vnd.github+json','User-Agent':'active-compiler-security-review'},signal:AbortSignal.timeout(30000)});
-assert(response.ok,'Current upstream compiler advisory unavailable; cannot recognize backport');
-const upstreamAdvisory=await response.json();await writeFile(resolve(out,'active-compiler-upstream-advisory.json'),JSON.stringify(upstreamAdvisory,null,2)+'\n');
+const upstreamAdvisory=await fetchCompilerAdvisory({token:advisoryToken,writeDiagnostics:diagnostics=>writeFile(resolve(out,'active-compiler-advisory-transport.json'),JSON.stringify(diagnostics,null,2)+'\n')});
+await writeFile(resolve(out,'active-compiler-upstream-advisory.json'),JSON.stringify(upstreamAdvisory,null,2)+'\n');
 const compiler=await verifyActiveCompiler(root),build=await verifyActiveCompilerBuild(root);
 assert(build.requireCompiler,'Active application audit needs a compiler-bearing production Worker');
 const fixture=path=>readFile(resolve(root,'vendor/terser-compatible-security',path),'utf8').then(JSON.parse);

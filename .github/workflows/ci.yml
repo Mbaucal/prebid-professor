@@ -86,6 +86,8 @@ jobs:
       - name: Verify default deployment package locally
         run: npm run deploy:dry-run
       - name: Report historical and active dependency scopes separately
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/audit-isolated-toolchain.mjs
       - uses: actions/upload-artifact@v4
         if: always()
