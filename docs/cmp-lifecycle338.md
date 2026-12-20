@@ -1,9 +1,12 @@
 # CMP lifecycle and safe recovery (MBA-190)
 
 3.38.0 (GAM / AdX only), 3.38.1 (managed HTML/React) and 3.38.2 (standard
-HTML with optional Prebid) are explicitly selected Preview profiles. Standard
-HTML retains automatic container discovery; managed integrations use their
-existing page/slot lifecycle. CMP behavior is shared across
+HTML with optional Prebid) are internal CMP dependency profiles. MAIN offers
+the combined **3.39.0 Preview for GAM / AdX display and Sticky**, including
+Branding layout and articleTags controls. It does not offer the three 3.38.x
+profiles for new packages; immutable archive readers retain them. Prebid and
+managed React are outside the public 3.39.0 profile. Standard HTML retains
+automatic container discovery. CMP behavior is shared across
 publishers and site identities. The site selects its behavior in **Supply chain
 & consent**; saving settings does not select a script or change an active release.
 Historical runtime sources, release entries and saved package bytes stay frozen.
@@ -11,7 +14,7 @@ Historical runtime sources, release entries and saved package bytes stay frozen.
 ## Operator choices
 
 - **Use selected script default** keeps earlier scripts' behavior. All three new
-  profiles default to safe recovery.
+  dependency profiles and the combined 3.39.0 profile default to safe recovery.
 - **Recover when safe** discovers a late CMP and follows an API replacement while
   no native consumer has been released. It never reloads or reinjects a CMP.
 - **Monitor and wait** observes the original API and continues accepting its late
@@ -108,9 +111,11 @@ separate steps. Active publisher configurations are not changed by this work.
 
 ## Delivery status
 
-This is a Preview candidate for code review. Automated CI status is recorded on
-its pull request separately from the local qualification results. Hosted TEST
-and production acceptance have not been established for this candidate.
+This section preserves the original 3.38.x dependency qualification context.
+The combined public 3.39.0 delivery is tracked in MBA-501 / PR #277, with TEST
+carries in PR #278, #279 and #280. Its release evidence distinguishes local,
+CI, authenticated hosted original-ZIP and production observations. A TEST
+stored candidate is not relabeled as a complete production release.
 
 The three source pins share the exact source commit recorded in the registry
 and checksum `180aedd8bda981d8d167f2db7123e3d76877e120ae087a87459f53e7099c625a`.

@@ -15,6 +15,11 @@ def select(engine):
  class Kind:
   def __init__(self,kind):self.kind=kind
   def launch(self,**k):
+   # Frozen references turn an empty CHROMIUM_PATH into Path('') == '.'.
+   # Omit only that inherited placeholder, never a nonempty explicit path.
+   executable=k.get('executable_path')
+   inherited_empty_path=str(executable)=='.' and not os.environ.get('CHROMIUM_PATH')
+   if engine=='chromium' and (executable is None or str(executable)=='' or inherited_empty_path):k.pop('executable_path',None)
    if engine!='chromium':k.pop('executable_path',None);k.pop('args',None);k.pop('ignore_default_args',None)
    return SafeBrowser(self.kind.launch(**k))
  class Selection:
@@ -39,8 +44,9 @@ if __name__=='__main__':
  module=ROOT/'scripts/verify-runtime3374-novosti.py';spec=importlib.util.spec_from_file_location('legacy339',module);bridge=importlib.util.module_from_spec(spec);spec.loader.exec_module(bridge);qa=bridge.previous
  geometry=[];launch={'headless':True}
  if a.browser=='chromium':launch.update(executable_path=os.getenv('CHROMIUM_PATH')or('/tmp/chromium'if Path('/tmp/chromium').exists()else None),args=['--disable-dev-shm-usage','--disable-gpu'])
+ adapter_spec=importlib.util.spec_from_file_location('captured_css339',ROOT/'tests/support/runtime339-legacy-css-adapter.py');adapter=importlib.util.module_from_spec(adapter_spec);adapter_spec.loader.exec_module(adapter)
  with pw.sync_playwright()as api:
-  browser=getattr(api,a.browser).launch(**launch);templates=qa.Templates(ROOT/'tests/support/novosti-original-templates3372')
+  browser=getattr(api,a.browser).launch(**launch);templates=adapter.templates_class(qa,a.browser)(ROOT/'tests/support/novosti-original-templates3372');templates.css_parser.baseline(browser)
   for name in ['ads.js','ads.min.js']:
    source=(a.fixtures/'novosti'/name).read_text()
    for label,fn in [('branding',qa.branding_matrix),('sticky',qa.sticky_cases),('lifecycle',qa.lifecycle_cases),('ordinary',qa.ordinary_matrix)]:
@@ -48,4 +54,4 @@ if __name__=='__main__':
      data=fn(browser,source,name,templates);geometry.extend(dict(group=label,**row)for row in data)
     except Exception as e:geometry.append(dict(group=label,file=name,passed=False,error=str(e),traceback=traceback.format_exc()))
   browser.close()
- report=dict(scope=__doc__,browser=a.browser,scriptRuns=records,geometry=geometry,passed=all(r['passed']for r in records)and all(r.get('passed',True)and not r.get('errors')for r in geometry));(a.out/'summary.json').write_text(json.dumps(report,indent=2)+'\n');raise SystemExit(not report['passed'])
+ report=dict(scope=__doc__,browser=a.browser,capturedCssParser=templates.css_parser.proof,scriptRuns=records,geometry=geometry,passed=all(r['passed']for r in records)and all(r.get('passed',True)and not r.get('errors')for r in geometry));(a.out/'summary.json').write_text(json.dumps(report,indent=2)+'\n');raise SystemExit(not report['passed'])

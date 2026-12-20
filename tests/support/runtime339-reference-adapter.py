@@ -22,6 +22,13 @@ class SafeBrowser:
 class Kind:
  def __init__(self,kind):self.kind=kind
  def launch(self,**kwargs):
+  # Captured references inherit Path('') as '.', or pass the empty CI env
+  # directly. Omit only those placeholders so Playwright finds its pinned
+  # Chromium. A nonempty CHROMIUM_PATH, including '.', remains authoritative.
+  executable=kwargs.get('executable_path')
+  inherited_empty_path=str(executable)=='.' and not os.environ.get('CHROMIUM_PATH')
+  if a.browser=='chromium' and (executable is None or str(executable)=='' or inherited_empty_path):
+   kwargs.pop('executable_path',None)
   if a.browser!='chromium':kwargs.pop('executable_path',None);kwargs.pop('ignore_default_args',None);kwargs.pop('args',None)
   return SafeBrowser(self.kind.launch(**kwargs))
 class BrowserSelection:

@@ -51,7 +51,9 @@ jobs:
       - name: Verify combined 3.39 publisher settings, compiler and CMP contracts
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs
       - name: Verify publisher parity eligibility and failure controls
-        run: python tests/runtime/publisher-parity-browser.test.py
+        run: |
+          python tests/runtime/publisher-parity-browser.test.py
+          python tests/runtime/test_runtime339_reference_adapter.py
       - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
         id: publisher_packages
         run: |
@@ -181,6 +183,8 @@ jobs:
         run: |
           python -m pip install playwright==1.55.0
           python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Verify the versioned captured CSS guard preserves historical assertions
+        run: python -B tests/runtime/test_runtime339_legacy_css_adapter.py
       - name: Preserve Bizportal and ALO inventory, fixed-parent and timing matrices
         if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
         run: python -B scripts/verify-runtime339-acceptance.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}
