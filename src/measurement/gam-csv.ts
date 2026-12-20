@@ -16,7 +16,7 @@ const monetary = ['impressions', 'revenue', 'clicks', 'eligible', 'measurable', 
 const timeBuckets = ['lt_500', '500_999', '1000_1499', '1500_1999', '2000_2999', '3000_plus'];
 const values: Record<string, string[]> = {
   Variant: ['A', 'B'], aq_bid_origin: ['fresh', 'cached', 'none'],
-  refresh_bucket: ['initial', 'r1_3', 'r4_plus'], refresh_interval: ['initial', 'unscheduled'],
+  refresh_bucket: ['initial', 'r1_3', 'r4_plus', '1', '2', '3', '4_5', '6_10', '11_20', '21_plus'], refresh_interval: ['initial', 'unscheduled'],
   aq_first_request: timeBuckets, aq_consent_wait: [...timeBuckets, 'na', 'timeout'],
 };
 const base = ['Date', 'Ad unit (all levels)'];
@@ -47,7 +47,7 @@ function requireValue(ok: unknown, message: string): asserts ok { if (!ok) throw
 const emptyMetrics = (): Metrics => ({impressions: null, revenue: null, clicks: null, eligible: null, measurable: null, viewable: null, responses: null, unfilled: null, requests: null});
 
 /** RFC-style quoted cells, including embedded newlines; no silent truncation or permissive quote repair. */
-function csvRows(input: string): string[][] {
+export function csvRows(input: string): string[][] {
   requireValue(typeof input === 'string' && new TextEncoder().encode(input).length <= GAM_CSV_BYTES, 'CSV exceeds the 20 MiB limit. Export a shorter date range.');
   const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false, closed = false;

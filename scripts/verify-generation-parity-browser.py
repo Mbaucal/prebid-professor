@@ -51,8 +51,8 @@ output = args.output
 FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354'}
 # CMP-specific native proof and full managed monetization qualification have
 # separate scopes; a parent runtime receipt cannot qualify a new source.
-PUBLISHER_COMPAT_VERSIONS = ('3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0')
-GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0')
+PUBLISHER_COMPAT_VERSIONS = ('3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0', '3.40.0')
+GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0', '3.40.0')
 CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
 CMP_MANAGED_VERSIONS = ('3.38.1',)
 FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS

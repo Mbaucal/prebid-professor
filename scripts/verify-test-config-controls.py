@@ -31,7 +31,7 @@ try:
     layout=page.get_by_role('article',name='Container layout');layout.get_by_role('button',name='Save container layout',exact=True).wait_for()
     assert all(row['method']=='GET'for row in events),'Reading Config must not save settings'
     screen(page,'layout-desktop.png')
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       layout.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click()
       layout.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       layout.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I)).select_option('publisher-css')
@@ -40,7 +40,7 @@ try:
     layout.get_by_role('button',name='Save container layout',exact=True).click();expect(layout).to_contain_text('Container layout settings saved')
     tab(page,'Publisher integration');publisher=page.locator('article').filter(has=page.get_by_role('heading',name='Publisher integration',exact=True)).first
     publisher.get_by_label('Enable publisher compatibility',exact=False).check();publisher.get_by_label('Send position targeting',exact=False).check()
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       publisher.get_by_role('combobox',name=re.compile('^Article tag values',re.I)).select_option('multiple')
       publisher.get_by_role('checkbox',name=re.compile('^Use tags when articleTags is missing')).check()
     publisher.get_by_role('button',name='Save publisher integration',exact=True).click();expect(publisher).to_contain_text('Publisher integration settings saved')
@@ -51,7 +51,7 @@ try:
     page.set_viewport_size({'width':390,'height':844});screen(page,'consent-mobile.png')
     tab(page,'Publisher integration');expect(page.get_by_label('Send position targeting',exact=False)).to_be_checked();screen(page,'publisher-mobile.png')
     tab(page,'Container layout')
-    if VERSION=='3.39.0':
+    if VERSION in ('3.39.0','3.40.0'):
       expect(page.get_by_role('checkbox',name=re.compile('^Recover empty ad containers'))).to_be_checked()
       page.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click();page.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       expect(page.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I))).to_have_value('publisher-css')
@@ -84,7 +84,7 @@ try:
         for filename,entry in manifest['files'].items():assert hashlib.sha256(archive.read(filename)).hexdigest()==entry['sha256'],filename
         assert config['publisherCompatibility']['sendPosition']is True
         assert config['consentLifecycle']['mode']=='observe'
-        if VERSION=='3.39.0':
+        if VERSION in ('3.39.0','3.40.0'):
           assert config['publisherCompatibility']['articleTagsMode']=='multiple' and config['publisherCompatibility']['fallbackToTags']is True
           assert config['containerRecovery']['enabled']is True
           assert config['layoutPolicies']['Billboard']['centering']=='publisher-css'

@@ -39,7 +39,7 @@ function ReportViews(props:Props){
       <button type="button" aria-pressed={mode==='summary'} disabled={props.disabled} onClick={()=>{setSummaryOpened(true);setMode('summary');}}>Daily summary</button>
     </div>
     {props.pageCountingId?<div hidden={mode!=='counts'}><PageCountsPanel endpoint={props.endpoint.replace(/\/measurement\/plans$/,'/measurement/page-counts')} collectionId={props.pageCountingId} versionId={props.testId} disabled={props.disabled}/></div>:null}
-    <div hidden={mode!=='detailed'}><DetailedGamReportPanel endpoint={props.endpoint.replace(/\/measurement\/plans$/,'/measurement/v2/plans')} experimentId={props.experimentId} versionId={props.testId} identityKey={props.identityKey} disabled={props.disabled}/></div>
+    <div hidden={mode!=='detailed'}><DetailedGamReportPanel pageCountingId={props.pageCountingId} endpoint={props.endpoint.replace(/\/measurement\/plans$/,'/measurement/v2/plans')} experimentId={props.experimentId} versionId={props.testId} identityKey={props.identityKey} disabled={props.disabled}/></div>
     {summaryOpened?<div hidden={mode!=='summary'}><MeasurementContent {...props}/></div>:null}
   </div>;
 }

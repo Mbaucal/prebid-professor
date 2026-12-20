@@ -37,7 +37,7 @@ function LayoutScope({publisherId,onChanged,endpoint}:Props){
     try{
       const settings=normalizeContainerLayoutSettings(form,payload.adUnits),next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
-      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Select 3.39.0 to apply centering overrides or fixed parent recovery.');
+      setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);setMessage('Container layout settings saved. Select 3.39.0 or 3.40.0 to apply centering overrides or fixed parent recovery.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Container layout settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Container layout settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
@@ -57,7 +57,7 @@ function LayoutScope({publisherId,onChanged,endpoint}:Props){
   return <article className="runtime-controls-card runtime-controls-floors runtime-container-layout" aria-label="Container layout">
     <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading</span><h3>Container layout</h3>
       <p>Recover eligible ad containers and add optional rules for the existing page layout.</p></div></div>
-    <p className="runtime-controls-compatibility" role="status">Centering overrides and fixed parent recovery require script 3.39.0. Existing layout rules also support 3.37.4. Saving does not select a script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Centering overrides and fixed parent recovery require script 3.39.0 or 3.40.0. Existing layout rules also support 3.37.4. Saving does not select a script or publish a package.</p>
     {loading?<p role="status">Loading container layout settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}
@@ -72,11 +72,11 @@ function LayoutScope({publisherId,onChanged,endpoint}:Props){
           <p>Set each logical ad unit independently. Inherit keeps the selected script's centering behavior. Available-space and side-placement rules remain independent.</p>
           <p>Selectors support elements, classes, IDs and attributes, separated by spaces, &gt; or commas.</p>
           {payload.adUnits.map(unit=>{const policy=form.layoutPolicies[unit.code]??defaultLayoutPolicy();return <details key={unit.code} className="runtime-controls-card">
-            <summary style={{overflowWrap:'anywhere'}}>{unit.code} · {unit.type}{unit.enabled?'':' · disabled'} · Centering: {policy.centering==='inherit'?'Inherit (3.39.0 default: Center)':policy.centering==='center'?'Center':'Publisher CSS'}</summary>
+            <summary style={{overflowWrap:'anywhere'}}>{unit.code} · {unit.type}{unit.enabled?'':' · disabled'} · Centering: {policy.centering==='inherit'?'Inherit (3.39.0 or 3.40.0 default: Center)':policy.centering==='center'?'Center':'Publisher CSS'}</summary>
             <div className="runtime-controls-fields two-columns">
-              <label><span>Centering for {unit.code}</span><select value={policy.centering} onChange={event=>policyOption(unit.code,'centering',event.target.value as LayoutPolicy['centering'])}><option value="inherit">Inherit (script default)</option><option value="center">Center</option><option value="publisher-css">Publisher CSS</option></select><small>3.39.0 only. Apply to this ad unit's selected page container.</small></label>
+              <label><span>Centering for {unit.code}</span><select value={policy.centering} onChange={event=>policyOption(unit.code,'centering',event.target.value as LayoutPolicy['centering'])}><option value="inherit">Inherit (script default)</option><option value="center">Center</option><option value="publisher-css">Publisher CSS</option></select><small>3.39.0 or 3.40.0 only. Apply to this ad unit's selected page container.</small></label>
             </div>
-            <label className="runtime-controls-check"><input type="checkbox" checked={policy.recoverEmptyFixedParent} disabled={!form.containerRecovery.enabled} onChange={event=>policyOption(unit.code,'recoverEmptyFixedParent',event.target.checked)}/><span><strong>Recover empty fixed parent for {unit.code}</strong><small>3.39.0 only. Measure an empty fixed parent while keeping publisher styles. Requires Recover empty ad containers; the saved choice stays inactive while it is off.</small></span></label>
+            <label className="runtime-controls-check"><input type="checkbox" checked={policy.recoverEmptyFixedParent} disabled={!form.containerRecovery.enabled} onChange={event=>policyOption(unit.code,'recoverEmptyFixedParent',event.target.checked)}/><span><strong>Recover empty fixed parent for {unit.code}</strong><small>3.39.0 or 3.40.0 only. Measure an empty fixed parent while keeping publisher styles. Requires Recover empty ad containers; the saved choice stays inactive while it is off.</small></span></label>
             <label className="runtime-controls-check"><input type="checkbox" checked={policy.availableSpace.enabled} onChange={event=>policyField(unit.code,'availableSpace','enabled',event.target.checked)}/><span><strong>Only request sizes that fit {unit.code}</strong><small>Use measured available space and clipping boundaries around this position.</small></span></label>
             <div className="runtime-controls-fields two-columns">
               <label><span>Ad alignment for {unit.code}</span><select value={policy.availableSpace.anchor} onChange={event=>policyField(unit.code,'availableSpace','anchor',event.target.value as 'center'|'carrier-left')}><option value="center">Centered in container</option><option value="carrier-left">Starts at carrier's left edge</option></select></label>

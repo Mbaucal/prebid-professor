@@ -15,7 +15,8 @@ const exact=(value,keys)=>isRecord(value)&&Object.keys(value).sort().join(',')==
 const side=value=>value==='A'||value==='B';
 // Only these frozen modules produce this envelope. 1.3.0 has snapshot(), but
 // no memory ledger; registration alone does not establish a measurement schema.
-const MEMORY_SCHEMAS=Object.freeze({'1.1.0':1,'1.1.1':2,'1.2.0':2,'1.4.0':2,'1.4.1':2,'1.5.0':2});
+const MEMORY_SCHEMAS=Object.freeze({'1.1.0':1,'1.1.1':2,'1.2.0':2,'1.4.0':2,'1.4.1':2,'1.5.0':2,'1.6.0':2,'1.6.1':2});
+const isNeutral=version=>[PUBLIC_AB_LOADER_VERSION,'1.6.0','1.6.1'].includes(version);
 function instant(value){return typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;}
 
 /** Schema 2 records arm identities, not attempt IDs. Keep all feasible matches
@@ -98,7 +99,7 @@ function advanceAttempts(states,row,{assignment,forced,excluded,preAssignmentTer
 }
 function inspectMemoryMeasurement(plan,value){
   assertReportPlan(plan);
-  check(exact(value,TOP.split(','))&&(value.schemaVersion===1||value.schemaVersion===2)&&value.kind===(value?.loader?.version===PUBLIC_AB_LOADER_VERSION?PUBLIC_AB_MEASUREMENT_KIND:AB_MEASUREMENT_KIND),'Use a complete memory measurement export.');
+  check(exact(value,TOP.split(','))&&(value.schemaVersion===1||value.schemaVersion===2)&&value.kind===(isNeutral(value?.loader?.version)?PUBLIC_AB_MEASUREMENT_KIND:AB_MEASUREMENT_KIND),'Use a complete memory measurement export.');
   const modern=value.schemaVersion===2;
   check(value.site===plan.site&&value.experimentId===plan.experimentId&&value.testId===plan.testId&&value.trafficBPercent===plan.trafficBPercent&&canonical(value.loader)===canonical(plan.loader),'Measurement belongs to another saved experiment.');
   check(exact(value.loader,['version','sha256'])&&Object.hasOwn(MEMORY_SCHEMAS,value.loader.version)&&MEMORY_SCHEMAS[value.loader.version]===value.schemaVersion&&value.loader.sha256===loaderRegistry[value.loader.version]?.sha256,'Memory schema or registered loader pin is unsupported.');
@@ -168,7 +169,7 @@ export function previewAbMemoryMeasurements(plan,snapshots){
     if(inspected.modern?inspected.states.every(state=>state.terminalObserved&&state.winner===null&&state.attempts.every(attempt=>!attempt.eligible)):value.events.some(row=>row.type==='terminal-failure'))terminalFailures++;
   }
   const count=assignments.A+assignments.B;
-  return {schemaVersion:1,kind:plan.loader.version===PUBLIC_AB_LOADER_VERSION?PUBLIC_AB_MEASUREMENT_PREVIEW_KIND:'tessera-ab-memory-preview',planId:plan.id,experimentId:plan.experimentId,testId:plan.testId,
+  return {schemaVersion:1,kind:isNeutral(plan.loader.version)?PUBLIC_AB_MEASUREMENT_PREVIEW_KIND:'tessera-ab-memory-preview',planId:plan.id,experimentId:plan.experimentId,testId:plan.testId,
     receivedExports:snapshots.length,identifiedPages:pages.size,duplicateExports,unidentifiedExports,assignments,execution,fallbacks,exclusions,terminalFailures,droppedEvents,
     srm:{status:'unavailable',reason:'The all-assigned collection population and missingness are unknown.',expectedBPercent:plan.trafficBPercent,observedBPercent:count?100*assignments.B/count:null},
     coverage:'unknown',revenueReady:false,pageRpm:{A:null,B:null},upliftPercent:null,winner:null,

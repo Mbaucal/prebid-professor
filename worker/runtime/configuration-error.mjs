@@ -4,6 +4,8 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
  * input adapters throw plain Errors, so keep their allowlist here in admin code. */
 const GENERIC = 'The saved settings are not supported by this built-in runtime. Resolve configuration validation first.';
 const COMBINED_PREVIEW_DIAGNOSTICS = new Set([
+  'Saved revenue settings require GAM / AdX 3.40.0. Select that script or reset the revenue settings before generating.',
+  'GAM / AdX 3.40.0 does not support Prebid.',
   'Saved centering, fixed parent measurement or articleTags options require GAM / AdX layout and tags 3.39.0. Select a compatible script explicitly or disable those options before generating; existing packages stay unchanged.',
   'GAM / AdX layout and tags 3.39.0 does not support Prebid.',
 ]);
@@ -119,6 +121,7 @@ export function configurationErrorMessage(error) {
   if (message === 'HTML 3.30.2 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   if (message === 'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
   if (message === 'HTML 3.30.1 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.') return message;
+  if (/^Revenue settings for [A-Za-z0-9_.-]{1,128}: (?:refresh step [0-9]+ must be at least 30 seconds|Sticky refresh must be at least 30 seconds|Exit at must be below Enter at|adaptive maximum must cover the base distance)\.$/.test(message)) return message;
   const adaptive=adaptiveTimeoutValidationMessage(error);
   if(adaptive)return adaptive;
   return COMBINED_PREVIEW_DIAGNOSTICS.has(message) || CMP_LIFECYCLE_DIAGNOSTICS.has(message) || MANAGED_DISPLAY_DIAGNOSTICS.has(message) || DYNAMIC_FLOOR_DIAGNOSTICS.has(message) || KEYWORD_GATE_DIAGNOSTICS.has(message) || diagnostics.some(pattern => pattern.test(message)) ? message : GENERIC;

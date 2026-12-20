@@ -305,7 +305,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
     void (async()=>{
       try{
         const config=await requestJson<SavedExportConfig>(url,{cache:'no-store'}),runtime=config.runtime;
-        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2','3.39.0'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
+        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2','3.39.0','3.40.0'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
         let html='';
         if(cmp){
           if(typeof config.options?.enablePrebid!=='boolean'||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');

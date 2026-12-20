@@ -1,5 +1,45 @@
 [
   {
+    "id": "ad-runtime-3.40.0",
+    "version": "3.40.0",
+    "sourceCommit": "7e2e1af1507e06cdfac860c861e3a6b5d172a955",
+    "codeSha256": "7e1fc7f3470ad980e553394690b61df7817f83e36e212fb0acf027f651bf20a3",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility",
+      "container-recovery",
+      "layout-policies",
+      "consent-lifecycle",
+      "per-unit-centering",
+      "fixed-parent-recovery",
+      "article-tags-values",
+      "refresh-dispatch",
+      "revenue-optimization"
+    ],
+    "date": "2026-12-20",
+    "title": "Revenue optimization and refresh safety / GAM",
+    "sourceManifest": "scripts/prepare-runtime340.mjs",
+    "changes": [
+      "Automatic refresh checks each position immediately before sending. Waiting, cancelled and blocked positions no longer advance the refresh counter.",
+      "Set optional grouping windows, campaign exclusions and request distances by device. Inspect local delivery timing and test eligible packages with the CMP-first loader.",
+      "Shared HTML display and Sticky profile for GAM / AdX. Inherits per-unit layout, article tags and safe CMP recovery. Existing publisher packages and selection stay unchanged."
+    ]
+  },
+  {
     "id": "ad-runtime-3.39.0",
     "version": "3.39.0",
     "sourceCommit": "734aa7c79497e6b48dfffbfb4d710a86d7306ea9",

@@ -591,8 +591,8 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];let combinedOrdinary=false;
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0'].includes(descriptor.id)&&frequency!==null){
-        if(descriptor.id==='ad-runtime-3.39.0'){
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)&&frequency!==null){
+        if(['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)){
           const unsupported=configure(positionFixture(false),config=>{config.runtimeControls.adPositions.Overlay.frequencyMinutes=frequency;}),before=structuredClone(unsupported);
           await assert.rejects(catalog.buildArtifactCandidate({snapshot:unsupported,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261114_000000',prebid:null}),/supports Banner, Branding and Sticky\. Disable TakeOver and Outstream/);
           assert.deepEqual(unsupported,before,'rejecting TakeOver must not change the saved combined-profile fixture');

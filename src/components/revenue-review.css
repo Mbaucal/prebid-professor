@@ -1,0 +1,8 @@
+.ab-tests-panel .revenue-review .detailed-gam-report-grid {gap: 16px}
+.ab-tests-panel .revenue-review .detailed-gam-report-grid > label {min-width:0; overflow-wrap:anywhere}
+.ab-tests-panel .revenue-review input[type=file] {display:block; padding:8px; font-size:14px; background:white; border:1px solid #d7dfec; border-radius:8px; margin:8px 0}
+.ab-tests-panel .revenue-review .detailed-gam-report-table table {font-variant-numeric:tabular-nums}
+.ab-tests-panel .revenue-review .detailed-gam-report-table :is(th,td):not(:first-child) {text-align:right; white-space:nowrap}
+.ab-tests-panel .revenue-review .detailed-gam-report-table tbody tr:first-child {font-weight:700; background:#f4f7fb}
+.ab-tests-panel .revenue-review .detailed-gam-report-table :is(caption,td,th) {overflow-wrap:anywhere}
+.ab-tests-panel .revenue-review button {white-space:normal; max-width:100%; overflow-wrap:anywhere}

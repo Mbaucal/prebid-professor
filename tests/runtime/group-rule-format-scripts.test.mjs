@@ -15,7 +15,7 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
  * version, with no capability, so the list is static and checked here against generated packages, for
  * both formats. Every numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0', '3.30.4', '3.34.0', '3.34.1', '3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0'];
+const REJECTS = ['3.21.0', '3.22.0', '3.30.4', '3.34.0', '3.34.1', '3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0', '3.40.0'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
 const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
@@ -39,7 +39,7 @@ const FORMATS = {
 async function excludes(descriptor, scope, format) {
   const {site, code, refusal} = FORMATS[format], snapshot = site(), label = `${descriptor.version} ${scope} ${format}`;
   // 3.30.1 through 3.30.4 explicitly reject country rules. Exercise the same slot action with a page keyword.
-  const condition = ['ad-runtime-3.30.1', 'ad-runtime-3.30.2', 'ad-runtime-3.30.3', 'ad-runtime-3.30.4', 'ad-runtime-3.37.0', 'ad-runtime-3.37.1', 'ad-runtime-3.37.2', 'ad-runtime-3.37.3', 'ad-runtime-3.37.4', 'ad-runtime-3.38.0', 'ad-runtime-3.39.0'].includes(descriptor.id)
+  const condition = ['ad-runtime-3.30.1', 'ad-runtime-3.30.2', 'ad-runtime-3.30.3', 'ad-runtime-3.30.4', 'ad-runtime-3.37.0', 'ad-runtime-3.37.1', 'ad-runtime-3.37.2', 'ad-runtime-3.37.3', 'ad-runtime-3.37.4', 'ad-runtime-3.38.0', 'ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)
     ? {key: 'category', operator: 'notEquals', value: 'News'}
     : {key: 'geo_country', operator: 'notEquals', value: 'RS'};
   snapshot.rules = [...snapshot.rules.filter(rule => rule.rule_key !== scope), {rule_key: scope, rule_json: JSON.stringify({conditionalMappings: [
@@ -52,7 +52,7 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    assert.match(error.message, descriptor.id==='ad-runtime-3.39.0'?/^GAM \/ AdX layout and tags 3\.39\.0 does not support Prebid\./:['ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(descriptor.id)?/^Container recovery 3\.37\.4 requires GAM \/ AdX only\./:['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3'].includes(descriptor.id) ? new RegExp('^Publisher integration '+descriptor.version.replaceAll('.','\\.')+' requires GAM / AdX only\\.') : descriptor.id==='ad-runtime-3.30.4'
+    assert.match(error.message, descriptor.id==='ad-runtime-3.40.0'?/^GAM \/ AdX 3\.40\.0 does not support Prebid\./:descriptor.id==='ad-runtime-3.39.0'?/^GAM \/ AdX layout and tags 3\.39\.0 does not support Prebid\./:['ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(descriptor.id)?/^Container recovery 3\.37\.4 requires GAM \/ AdX only\./:['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3'].includes(descriptor.id) ? new RegExp('^Publisher integration '+descriptor.version.replaceAll('.','\\.')+' requires GAM / AdX only\\.') : descriptor.id==='ad-runtime-3.30.4'
       ? /^React 3\.30\.4 supports standard GAM display slots only\./
       : ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)?new RegExp('^Managed display '+descriptor.version.replaceAll('.','\\.')+' supports GAM/AdX only\\.'):refusal, label);
     return false;

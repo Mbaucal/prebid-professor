@@ -30,6 +30,7 @@ function isPublisherCompatibilityRuntime(pin: unknown) {
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return compact ? ' · Revenue optimization' : ' · Revenue optimization · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return compact ? ' · Branding, tags & CMP' : ' · Branding, tags & CMP · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
     && pin.runtimeId === 'ad-runtime-3.38.0' && pin.runtimeVersion === '3.38.0') return compact ? ' · CMP recovery' : ' · CMP recovery · GAM only';
@@ -47,6 +48,7 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 }
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Recheck automatic refresh before sending. Configure grouping time, device loading distances, exclusions and local diagnostics. Includes layout, tags and safe CMP recovery.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Choose per-position centering and fixed-parent recovery under Container layout, and article tag values under Publisher integration. This Preview also includes CMP detection and safe recovery. Save your settings and explicitly generate a new package; previous packages and active site scripts stay unchanged.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
     && ['3.38.0','3.38.1','3.38.2'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`) return 'CMP detection and safe recovery are available for every publisher. Choose recovery behavior under Supply chain & consent. A pending decision keeps ads waiting; replacing the CMP after ad libraries start requires a page reload. Select this preview explicitly and verify the generated package on TEST.';

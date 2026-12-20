@@ -30,9 +30,9 @@ type Detail = {record:{name:string;testId:string;loader?:{version:string};pageCo
 type Props = {publisherId:string;endpoint:string;testOnly?:boolean;refreshKey?:number;onOpenMeasurement?:(id?:string)=>void;workspace?:boolean;siteName?:string;siteDomain?:string;history?:ReactNode;preferredExperimentId?:string};
 
 const TEST_ID = /^[a-z0-9_]{1,24}$/;
-const STOP_TEST = "To stop a test, restore version A's exact saved package at the same script URL, or roll back the Pages deployment to the approved control version. When using A's saved ZIP, serve ads.min.js as ads.js and keep its other delivery files unchanged. Then use Mark stopped.";
+const STOP_TEST = "To stop a test, restore version A's exact saved package at the same script URL, or roll back the Pages deployment to the approved control version. When using A's saved ZIP, serve ads.min.js as ads.js and keep its other delivery files unchanged. For 3.40.0, restore the matching GPT tag when returning to a standalone wrapper. Then use Mark stopped.";
 const FIELD_LABELS: Record<string,string> = {
-  runtimeVersion:'Script version',capabilities:'Script capabilities','bidCache.enabled':'Bid caching','bidCache.maxAgeSeconds':'Maximum bid age (seconds)',
+  runtimeVersion:'Script version',revenueOptimization:'Revenue settings by scope',capabilities:'Script capabilities','bidCache.enabled':'Bid caching','bidCache.maxAgeSeconds':'Maximum bid age (seconds)',
   'bidCache.positions':'Bid cache positions','refresh.default':'Refresh','refresh.rules':'Refresh by position','refresh.stickySeconds':'Sticky refresh (seconds)',
   floors:'Floors',bidders:'Bidders',bidderParams:'Bidder settings',timeouts:'Timeouts','timeouts.rules':'Timeouts by position',otherSettings:'Other settings',
   sourceBuild:'Original build',sourceUrl:'Original source',adaptiveAuctionTimeout:'Adaptive auction timeout policy',
@@ -52,7 +52,23 @@ const policyText = (value:unknown) => {
   const policy=value as Record<string,unknown>;
   return 'On · '+ADAPTIVE_TIMEOUT_FIELDS.map(([key,label])=>`${label}: ${shown(policy[key])} ms`).join(' · ');
 };
-const cell = (field:string,value:unknown) => field==='adaptiveAuctionTimeout'?policyText(value):LIST_FIELDS.has(field)&&Array.isArray(value)&&!value.length?'Nothing extra':shown(value);
+const revenueLabels:Record<string,string>={
+  __DEFAULT__:'Default',__ATF__:'Above the fold',__BTF__:'Below the fold',
+  all:'All devices',mobile:'Mobile',desktop:'Desktop',refreshBatchWindowMs:'Refresh batch window (ms)',
+  advertiserIds:'Excluded advertisers',lineItemIds:'Excluded line items',mode:'Load mode',distancePx:'Distance (px)',
+  adaptive:'Adaptive loading',maxPx:'Maximum distance (px)',estimateMs:'Estimated time (ms)',
+};
+function revenueText(value:unknown,depth=0):string {
+  if(value===null)return 'Inherit';
+  if(typeof value!=='object')return shown(value);
+  if(Array.isArray(value))return value.map(shown).join(', ');
+  return Object.entries(value).map(([key,item])=>{
+    const label=depth===0&&!['__DEFAULT__','__ATF__','__BTF__'].includes(key)?key:revenueLabels[key]??key;
+    const multi=item!==null&&typeof item==='object'&&!Array.isArray(item);
+    return '  '.repeat(depth)+label+(multi?'\n':' · ')+revenueText(item,depth+1);
+  }).join('\n');
+}
+const cell = (field:string,value:unknown) => field==='revenueOptimization'?revenueText(value):field==='adaptiveAuctionTimeout'?policyText(value):LIST_FIELDS.has(field)&&Array.isArray(value)&&!value.length?'Nothing extra':shown(value);
 function AdaptivePolicyReview({checks}:{checks?:CompatibilityCheck[]}){
   const policy=checks?.find(row=>row.check==='adaptiveAuctionTimeout');
   if(!policy?.a||!policy.b)return null;
@@ -170,6 +186,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
   },[busy]);
   const noticeAt=(at:string)=>pending?.at===at?<p className="ab-tests-status" role="status">{pending.text}</p>:notice?.at!==at?null:notice.error?<p role="alert" className="runtime-error" tabIndex={-1} data-focus-at={at}>{notice.text}</p>
     :<p className="ab-tests-status" role="status" tabIndex={-1} data-focus-at={at}>{notice.text}</p>;
+  const cmpPair=[a,b].every(id=>data?.versions.some(v=>v.id===id&&v.runtimeVersion==='3.40.0'));
   const originalSources=Boolean(data?.versions.some(version=>(version.id===a||version.id===b)&&version.sourceKind==='original-script'));
   const countingEnabled=Boolean(counting.enabled&&data?.pageCounting?.supported&&!testOnly&&!originalSources);
   const countInput=pageCountingOptions({...counting,enabled:countingEnabled});
@@ -263,7 +280,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
         <div className="ab-tests-field"><label htmlFor="ab-test-id">Version ID</label>
           <input id="ab-test-id" required maxLength={24} pattern="[a-z0-9_]{1,24}" value={testId} disabled={busy} aria-describedby="ab-test-id-help"
             onChange={e=>{setTestId(e.target.value);setTestIdEdited(true);}}/>
-          <p id="ab-test-id-help" className="ab-tests-help">Tessera suggests this package ID automatically. It identifies the package alongside Variant A or B and stays reserved on this site. {testOnly?'Packages in this TEST workspace use the GAM key TestId.':'New packages use the GAM key VersionId; earlier packages keep TestId.'} Use lowercase letters, digits and _.</p></div>
+          <p id="ab-test-id-help" className="ab-tests-help">Tessera suggests this package ID automatically. It identifies the package alongside Variant A or B and stays reserved on this site. {testOnly&&!cmpPair?'Packages in this TEST workspace use the GAM key TestId.':'New packages use the GAM key VersionId. Earlier packages keep TestId.'} Use lowercase letters, digits and _.</p></div>
         <div className="ab-tests-field"><label htmlFor="ab-version-a">Version A</label>
           <select id="ab-version-a" value={a} disabled={busy||!availableVersions.length} aria-describedby={data.current&&a===data.current?'ab-version-a-current':undefined} onChange={e=>setA(e.target.value)}>{options(a)}</select>
           {data.current&&a===data.current?<p id="ab-version-a-current" className="ab-tests-help">Current Tessera production version</p>:null}{workspace?sourceDescription(a):null}</div>
@@ -276,8 +293,9 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
       </div>
       {a&&a===b?<p className="ab-tests-note">A/A check: both groups get the same version.</p>:null}
       {!testOnly&&data.pageCounting?<PageCountingFields value={counting} onChange={setCounting} disabled={busy} originalSources={originalSources} capability={data.pageCounting}/>:null}
+      {cmpPair?<p className="ab-tests-help">Use the 3.40.0 package example to load the approved CMP stub, then the selected wrapper and finally GPT. The example loads GPT once. Remove the separate GPT tag when using this example.</p>:null}
       <p className="ab-tests-help">The test name, the Version ID and both script version names are published inside /ads.js. Do not use private notes.</p>
-      <p className="ab-tests-help">To compare adaptive auction timeout alone, generate both A and B with script 3.26.0 and the same settings and Prebid build, changing only the timeout policy. Comparing different script versions measures all changes between them.</p>
+      {cmpPair?<p className="ab-tests-help">Test a single revenue setting. Keep the same inventory and CMP settings for A and B.</p>:<p className="ab-tests-help">To compare adaptive auction timeout alone, generate both A and B with script 3.26.0 and the same settings and Prebid build, changing only the timeout policy. Comparing different script versions measures all changes between them.</p>}
       <div className="runtime-actions">
         <button type="button" disabled={busy||!available(a)||!available(b)||Boolean(countInput.error)||(countingEnabled&&!TEST_ID.test(testId))} onClick={()=>void run('form',check,'Checking compatibility…')}>Check compatibility</button>
         <button type="submit" disabled={busy||!canSave}>Save A/B test</button>
@@ -317,13 +335,14 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
     {noticeAt('list')}
     {!data.tests.length?<p>{workspace?'No A/B packages saved yet. Earlier packages are listed below.':'No A/B tests saved yet.'}</p>:data.tests.map(test=>{
       const detail=details[test.id],loaded=detail&&'record' in detail?detail:null,last=loaded?.events.at(-1);
-      const identityKey=loaded?(['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
+      const identityKey=loaded?(['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0','1.6.0','1.6.1'].includes(loaded.record.loader?.version??'')?'VersionId':'TestId'):undefined;
       return <article key={test.id} className="ab-tests-item" aria-label={`A/B test: ${test.name}`}>
         <h4 className="ab-tests-name">{test.name}</h4>
         <p>Version ID <code>{test.testId}</code> · B {test.trafficBPercent}% · saved {when(test.createdAt)} by <span className="ab-tests-name">{test.createdBy}</span>{identityKey?<> · GAM key <code>{identityKey}</code></>:null}</p>
         <dl className="ab-tests-arms">{armLine('A',test.arms.A)}{armLine('B',test.arms.B)}</dl>
         <AdaptivePolicyReview checks={loaded?.record.compatibility?.checks}/>
         {workspace&&loaded?.record.loader?<p>Saved loader <strong>{loaded.record.loader.version}</strong></p>:null}
+        {['1.6.0','1.6.1'].includes(loaded?.record.loader?.version??'')?<p className="ab-tests-help">Follow implementation.html in this ZIP. To stop, restore your previous wrapper and its matching GPT tag together.</p>:null}
         {loaded?.record.pageCounting?<p className="ab-tests-help">Page counting included in this ZIP · {loaded.record.pageCounting.timeZone} · collection ends {when(loaded.record.pageCounting.endsAt)}. Deploying and receiving counts are separate from saving.</p>:null}
         {detail&&'error' in detail?<p role="alert" className="runtime-error">{detail.error} <button disabled={busy} onClick={()=>void loadDetail(test.id)}>Retry</button></p>:null}
         {detail&&'error' in detail?null:<p>{!loaded?'Reading live and stopped marks…':!last?'Not marked live yet.':last.type==='marked-live'?`Marked live ${when(last.at)}.`:`Marked stopped ${when(last.at)}.`}</p>}

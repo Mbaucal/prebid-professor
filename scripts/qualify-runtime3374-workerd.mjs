@@ -12,6 +12,7 @@ import {unzipSync} from 'fflate';
 import {Miniflare} from './local-miniflare.mjs';
 import {guardedModules,guardCalls,describeCalls} from './canonical-text-guard.mjs';
 import {applyBidderAccountD1Schema} from '../tests/support/bidder-account-schema.mjs';
+import {publisherSnapshot} from '../tests/support/runtime339-fixtures.mjs';
 import {qualificationSnapshots} from '../tests/support/runtime3374-package-fixtures.mjs';
 import {novostiLayoutSnapshot,novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout3374.mjs';
 import {readPreviewSnapshot} from '../worker/runtime/builtin-preview-service.mjs';
@@ -160,6 +161,35 @@ try{
     return {id,zip,files,publicConfig};
   }
 
+  if(process.argv[3]==='--revenue'){
+    const target=publisherSnapshot('biz'), site=target.site.id;
+    const original=JSON.parse(target.config.config_json);
+    assert.equal(original.runtimeControls.takeOver.enabled,false);
+    delete original.runtimeControls.takeOver;
+    target.config.config_json=JSON.stringify(original);
+    await seed(target);
+    await select(site,'3.39.0');
+    const profilePath='/api/publishers/'+site+'/publisher-compatibility';
+    await json(profilePath,{expectedRevision:(await json(profilePath)).revision,settings:original.runtimeControls.publisherCompatibility},200,'PUT');
+    await saveLayout(site,{containerRecovery:original.runtimeControls.containerRecovery,layoutPolicies:original.runtimeControls.layoutPolicies});
+    const control=await generateAndDownload(target,'3.39.0','baseline');
+    await select(site,'3.40.0');
+    const path='/api/publishers/'+site+'/revenue-optimization';
+    const rules={schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:2000}}};
+    await json(path,{expectedRevision:(await json(path)).revision,settings:rules},200,'PUT');
+    const first=await generateAndDownload(target,'3.40.0','biz');
+    assert.deepEqual(first.publicConfig.revenueOptimization.scopes,rules.scopes);
+    await db.prepare('UPDATE publishers SET name=? WHERE id=?').bind('Retained settings test',site).run();
+    assert.deepEqual((await json(path)).settings,rules);
+    const second=await generateAndDownload(target,'3.40.0','biz-reopen');
+    assert.deepEqual(first.publicConfig.revenueOptimization,second.publicConfig.revenueOptimization);
+    assert.deepEqual(await clientZip(site,first.id),first.zip);
+    assert.deepEqual(await clientZip(site,control.id),control.zip);
+    await json(path,{expectedRevision:(await json(path)).revision},200,'DELETE');
+    assert(!Object.hasOwn((await readConfig(site)).runtimeControls,'revenueOptimization'));
+    assert.equal((await json(settings(site))).selected.runtimeVersion,'3.40.0');
+    assert.deepEqual(await clientZip(site,second.id),second.zip);
+  }else{
   const target=novostiLayoutSnapshot(),site=target.site.id,initial=await seed(target);
   await select(site,'3.37.3');await saveProfile(site,initial.profile);
   const control=await generateAndDownload(target,'3.37.3','control-3373',{name:'novosti-control',mode:'control'});
@@ -180,6 +210,7 @@ try{
     await saveLayout(fixture.site.id,seeded.layout);
     await generateAndDownload(fixture,'3.37.4',item.name,{...metadata,controlDirectory:join(output,controlName)});
     assert.deepEqual(await clientZip(fixture.site.id,retained.id),retained.zip,'A newer selection must retain the earlier '+item.name+' ZIP.');
+  }
   }
   const calls=describeCalls(await guardCalls(mf,origin));assert.deepEqual(calls,[],'All serialized functions must have canonical source.');assert.equal(outbound,0);
   const receipt={schemaVersion:1,scope:'Multiple publisher identities and explicit reusable layout policies, compiled production Tessera Worker on LOCAL isolated workerd/D1/R2; authenticated API and production Download saved ZIP client. Final actual hosted package must be independently downloaded and tested. No live demand.',
