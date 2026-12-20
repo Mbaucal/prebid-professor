@@ -1,4 +1,7 @@
 import { sha256 } from './prebid-artifact-check.mjs';
+import {managedIntegrationFiles,managedPackageFileNames,assertManagedIntegrationContents} from '../managed-display-package.mjs';
+import {hasPublisherIntegration} from '../../shared/publisher-compatibility/package-profile.mjs';
+export {hasPublisherIntegration};
 
 // Storage adapter only. NOT imported by a Worker HTTP route. No env.DB/BUILDS fallback.
 // The caller must supply an explicitly isolated store, the authenticated actor,
@@ -10,7 +13,7 @@ const SITE = /^[a-z0-9][a-z0-9-]{0,97}$/;
 const ID = /^builtin-draft-[a-f0-9]{64}$/;
 const REQUIRED = ['README.txt','ads.js','ads.min.js','config.json','div-export.csv',
   'implementation.html','manifest.json','min-height.css','sticky.css'];
-const hasDealsPlan = runtime => [['tessera-3.24.0','3.24.0'],['tessera-3.23.0','3.23.0'],['tessera-3.22.2','3.22.2'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1'],['tessera-3.19.0','3.19.0'],['tessera-3.18.0','3.18.0'],['tessera-3.17.0','3.17.0'],['tessera-3.16.2','3.16.2'],['tessera-3.16.1','3.16.1'],['tessera-3.16.0','3.16.0'],['tessera-revenue-preview-1','3.16.0-revenue.preview.1'],['tessera-revenue-preview-2','3.16.0-revenue.preview.2'],['tessera-revenue-preview-3','3.16.0-revenue.preview.3']].some(([id,version])=>runtime?.runtimeId===id&&runtime?.runtimeVersion===version) && runtime?.capabilities?.includes('prebid-deals');
+const hasDealsPlan = runtime => [['ad-runtime-3.38.2','3.38.2'],['ad-runtime-3.38.1','3.38.1'],['ad-runtime-3.35.4','3.35.4'],['ad-runtime-3.35.3','3.35.3'],['ad-runtime-3.35.2','3.35.2'],['ad-runtime-3.35.1','3.35.1'],['ad-runtime-3.35.0','3.35.0'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.32.0','3.32.0'],['ad-runtime-3.31.0','3.31.0'],['ad-runtime-3.30.3','3.30.3'],['ad-runtime-3.30.2','3.30.2'],['ad-runtime-3.30.1','3.30.1'],['ad-runtime-3.30.0','3.30.0'],['tessera-3.29.0','3.29.0'],['tessera-3.28.0','3.28.0'],['tessera-3.27.0','3.27.0'],['tessera-3.26.0','3.26.0'],['tessera-3.25.1','3.25.1'],['tessera-3.25.0','3.25.0'],['tessera-3.24.0','3.24.0'],['tessera-3.22.2','3.22.2'],['tessera-3.23.0','3.23.0'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1'],['tessera-3.19.0','3.19.0'],['tessera-3.18.0','3.18.0'],['tessera-3.17.0','3.17.0'],['tessera-3.16.2','3.16.2'],['tessera-3.16.1','3.16.1'],['tessera-3.16.0','3.16.0'],['tessera-revenue-preview-1','3.16.0-revenue.preview.1'],['tessera-revenue-preview-2','3.16.0-revenue.preview.2'],['tessera-revenue-preview-3','3.16.0-revenue.preview.3']].some(([id,version])=>runtime?.runtimeId===id&&runtime?.runtimeVersion===version) && runtime?.capabilities?.includes('prebid-deals');
 const MAX_FILE = 8 * 1024 * 1024;
 const MAX_PACKAGE = 12 * 1024 * 1024;
 const record = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -42,7 +45,14 @@ export async function describeCandidate(siteId, candidate) {
   scope(siteId);
   requireThat(record(candidate?.files), 'A server-generated candidate is required.');
   const names = Object.keys(candidate.files).sort();
-  requireThat(same(names.filter(n=>n!=='prebid.js'&&n!=='gam-reporting.json'&&n!=='deals-plan.json'), REQUIRED), 'Unexpected candidate file set.');
+  const manifestBytes=candidate.files['manifest.json'];
+  requireThat(manifestBytes instanceof Uint8Array&&manifestBytes.byteLength>0&&manifestBytes.byteLength<=MAX_FILE,'Invalid candidate manifest bytes.');
+  const candidateManifest=json(manifestBytes);
+  const kitNames=managedIntegrationFiles(candidateManifest.runtime,candidateManifest.integrationKitFormat);
+  const publisherIntegration=hasPublisherIntegration(candidateManifest.runtime);
+  requireThat(same(names.filter(n=>n!=='prebid.js'&&n!=='gam-reporting.json'&&n!=='deals-plan.json'&&!(publisherIntegration&&n==='publisher-integration.csv')&&!kitNames?.includes(n)), REQUIRED), 'Unexpected candidate file set.');
+  requireThat(Boolean(candidate.files['publisher-integration.csv'])===Boolean(publisherIntegration),'Publisher integration contract differs from exact runtime.');
+  if(kitNames)requireThat(kitNames.every(name=>names.includes(name)),'Managed integration file inventory is incomplete.');
   const files = Object.create(null); let byteSize = 0;
   for (const name of names) {
     const bytes = candidate.files[name];
@@ -67,6 +77,7 @@ export async function describeCandidate(siteId, candidate) {
   requireThat(typeof config.options?.enablePrebid === 'boolean', 'Explicit Prebid mode is required.');
   const enabled = config.options.enablePrebid;
   requireThat(Boolean(files['prebid.js']) === enabled && same(config.prebidBuild,manifest.prebidBuild), 'Prebid mode/pin mismatch.');
+  assertManagedIntegrationContents(files,config,manifest);
   const inventory = [];
   for (const name of names) {
     const entry = { name, byteSize: files[name].byteLength, sha256: await sha256(files[name]) };
@@ -86,6 +97,7 @@ export async function describeCandidate(siteId, candidate) {
   const descriptor = { schemaVersion: 1, kind: 'builtin-stored-draft', completeRelease: false,
     siteId, releaseId, version: releaseId, packageSha256, byteSize,
     configHash: manifest.configHash, runtime, prebidBuild: manifest.prebidBuild, files: inventory };
+  if(kitNames)descriptor.integrationKitFormat=manifest.integrationKitFormat;
   return { descriptor, files };
 }
 
@@ -197,9 +209,10 @@ export async function readDraftReleaseIndex(store, { siteId, releaseId }) {
     && descriptor.version === releaseId && descriptor.kind === 'builtin-stored-draft' && descriptor.completeRelease === false
     && HASH.test(descriptor.packageSha256) && record(descriptor.runtime), 'Stored draft identity mismatch.');
   const inventory = descriptor.files;
-  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= 12, 'Invalid stored inventory.');
+  const kitNames=managedIntegrationFiles(descriptor.runtime,descriptor.integrationKitFormat);
+  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= (kitNames?managedPackageFileNames(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12), 'Invalid stored inventory.');
   const expectedNames = [...REQUIRED, ...(descriptor.prebidBuild ? ['prebid.js'] : []),
-    ...(descriptor.runtime?.capabilities?.includes('gam-request-reporting') ? ['gam-reporting.json'] : []), ...(hasDealsPlan(descriptor.runtime)?['deals-plan.json']:[])].sort();
+    ...(descriptor.runtime?.capabilities?.includes('gam-request-reporting') ? ['gam-reporting.json'] : []), ...(hasDealsPlan(descriptor.runtime)?['deals-plan.json']:[]),...(hasPublisherIntegration(descriptor.runtime)?['publisher-integration.csv']:[]),...(kitNames??[])].sort();
   requireThat(same(inventory.map((e) => e.name),expectedNames), 'Invalid stored file names.');
   requireThat(inventory.every((entry) => Number.isSafeInteger(entry.byteSize) && entry.byteSize > 0
     && entry.byteSize <= MAX_FILE && HASH.test(entry.sha256)) && inventory.reduce((n,e) => n + e.byteSize,0) <= MAX_PACKAGE,

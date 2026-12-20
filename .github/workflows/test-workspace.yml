@@ -4,6 +4,12 @@ on:
     branches: [main, feature/builtin-runtime-foundation-v1, feature/isolated-runtime-workspace-v1]
     paths:
       - src/components/BuiltinRuntimePreviewPanel.tsx
+      - src/components/ContainerLayoutPanel.tsx
+      - src/components/PublisherCompatibilityPanel.tsx
+      - src/components/SupplyChainConsentPanel.tsx
+      - src/download/**
+      - src/runtime-controls.css
+      - src/supply-chain-consent.css
       - src/builtin-runtime-preview.css
       - src/preview/**
       - src/site-workspace/**
@@ -60,6 +66,10 @@ jobs:
         run: |
           node ../../scripts/prepare-builtin-runtime.mjs
           node ../../scripts/prepare-test-workspace.mjs
+      - name: Strict TEST app, Worker and tooling typecheck
+        run: node scripts/isolated-toolchain.mjs typecheck --profile test
+      - name: Combined Preview settings, source pin, TEST boundaries and original saved ZIP
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/test-config-controls.test.mjs tests/runtime/test-combined-carry.test.mjs
       - name: Keep named baseline output independent of the caller working directory
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
       - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow
@@ -100,6 +110,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Browser settings, stale-tab protection, Generate, Save, reopen and exact download
         run: python scripts/verify-test-workspace.py
+      - name: Shared Config controls, explicit combined Preview and two verified original ZIPs
+        run: python -B scripts/verify-test-config-controls.py
       - name: Reused named-script UI, explicit setup, collision refusal and exact download
         run: python scripts/verify-named-script-test-ui.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
@@ -127,6 +139,8 @@ jobs:
             .generated/test-workspace-active-dry-run/metafile.json
             .generated/test-workspace-active-dry-run/active-compiler-receipt.json
             .generated/test-workspace-evidence/*.json
+            .generated/test-config-controls/*.json
+            .generated/test-config-controls/*.png
             .generated/test-workspace-evidence/*.png
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png

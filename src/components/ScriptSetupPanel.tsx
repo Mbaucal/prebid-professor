@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from 'react';
-import { publicRuntimeChoices, publicRuntimeHistory, runtimeLabel } from '../site-workspace/runtime-labels';
+import { useEffect, useId, useRef, useState } from 'react';
+import { htmlDeliveryNote, isReactDivRuntime, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNotice, runtimeNoticeSuffix, runtimeNoticeText } from '../site-workspace/runtime-notices';
+import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
 import '../site-workspace/runtime.css';
 
-type Pin = { runtimeSha256: string; runtimeVersion: string; capabilities: readonly string[] };
+type Pin = { runtimeId: string; runtimeSha256: string; runtimeVersion: string; capabilities?: readonly string[] };
 type Runtime = { version: string; channel?: string; pin: Pin };
 type State = {
   revision: string; selected: Pin | null; enablePrebid: boolean; validationIssue: string | null;
@@ -31,23 +32,27 @@ function currentRuntime(state: State) {
 type Props = {
   publisherId: string; endpoint?: string; onChanged?: () => void | Promise<void>;
   onOpenPrebid?: () => void; onContinue?: () => void;
+  refreshKey?: number; onDirtyChange?: (dirty:boolean) => void; preserveChoicesOnReload?: boolean;
 };
 
 export default function ScriptSetupPanel(props: Props) {
   return <SetupEditor key={`${props.publisherId}:${props.endpoint ?? 'site'}`} {...props} />;
 }
 
-function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinue }: Props) {
+function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinue, refreshKey=0, onDirtyChange, preserveChoicesOnReload=false }: Props) {
   const url = endpoint ?? `/api/publishers/${encodeURIComponent(publisherId)}/builtin-site-settings`;
   const [state, setState] = useState<State | null>(null);
   const [prebid, setPrebid] = useState(false);
   const [selection, setSelection] = useState<Pin | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [stale, setStale] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const noticeId = useId();
+  const deliveryId = useId();
   const summaryId = useId();
+  const loaded=useRef(false);
 
   async function request(body?: unknown): Promise<State> {
     const response = await fetch(url, {
@@ -59,16 +64,18 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
     if (!response.ok) throw new Error(data.error || 'Script setup could not be loaded.');
     return data;
   }
-  function accept(next: State) {
-    setState(next); setPrebid(next.enablePrebid);
-    setSelection(next.selected ?? currentRuntime(next)?.pin ?? null);
+  function accept(next: State,preserve=false) {
+    loaded.current=true;
+    setState(next); setPrebid(previous=>preserve?previous:next.enablePrebid);
+    setSelection(previous=>preserve&&previous?previous:next.selected ?? currentRuntime(next)?.pin ?? null);
     setStale(false);
   }
   useEffect(() => {
     let active = true;
-    request().then(next => { if (active) accept(next); }).catch(e => { if (active) setError(e.message); });
+    setLoading(true);setError('');
+    request().then(next => { if (active) accept(next,loaded.current); }).catch(e => { if (active) setError(e.message); }).finally(()=>{if(active)setLoading(false);});
     return () => { active = false; };
-  }, [url]);
+  }, [url,refreshKey]);
   const current = state ? currentRuntime(state) : undefined;
   const choices = state ? publicRuntimeChoices(state.runtimes) : [];
   const savedRuntime = state?.selected && state.runtimes.find(item => samePin(item.pin, state.selected));
@@ -78,15 +85,19 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
     : undefined;
   const versionOptions = savedOption ? [savedOption, ...choices] : choices;
   const selected = state?.runtimes.find(item => samePin(item.pin, selection));
+  const integration = integrationRuntimeProfile(selection);
+  const reactDivs = isReactDivRuntime(selection);
+  const deliveryNote = htmlDeliveryNote(selection, prebid);
   const notice = runtimeNotice(selection);
   const unavailable = Boolean(state && !current);
   const isCurrent = Boolean(current && samePin(selection, current.pin));
   const earlierBuild = Boolean(selection && current && !isCurrent && runtimeLabel(selection.runtimeVersion) === runtimeLabel(current.version));
   const changedVersion = Boolean(state && !samePin(selection, state.selected));
-  const blockedBuild = prebid && (state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous');
+  const blockedBuild = prebid && (reactDivs || state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous');
   const dirty = state && (prebid !== state.enablePrebid || changedVersion);
+  useEffect(()=>{onDirtyChange?.(Boolean(dirty||busy||stale||loading||!state));},[dirty,busy,stale,loading,state,onDirtyChange]);
   async function save() {
-    if (!state || !selected || unavailable || busy) return;
+    if (!state || !selected || unavailable || busy || blockedBuild) return;
     setBusy(true); setError(''); setMessage('');
     try {
       // Older servers may omit channel even for numeric preview versions.
@@ -100,7 +111,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   }
   async function reload() {
     setBusy(true); setError(''); setMessage('');
-    try { accept(await request()); } catch (e) { setError(e instanceof Error ? e.message : 'Could not reload.'); }
+    try { accept(await request(),preserveChoicesOnReload);if(preserveChoicesOnReload){setMessage('Saved setup reloaded. Your requested script version and mode are kept; review them before saving.');await onChanged?.();} } catch (e) { setError(e instanceof Error ? e.message : 'Could not reload.'); }
     finally { setBusy(false); }
   }
   return <section className="site-runtime-panel script-setup" aria-label="Script setup">
@@ -123,39 +134,47 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         </label>
       </div>
       <label>Script version
-        <select aria-label="Script version" aria-describedby={notice ? `${summaryId} ${noticeId}` : summaryId} value={selection ? pinKey(selection) : ''} disabled={busy || stale || unavailable} onChange={event => {
+        <select aria-label="Script version" aria-describedby={[summaryId, notice && noticeId, deliveryNote && deliveryId].filter(Boolean).join(' ')} value={selection ? pinKey(selection) : ''} disabled={busy || stale || unavailable} onChange={event => {
           const next = versionOptions.find(item => pinKey(item.pin) === event.target.value);
           if (next) { setSelection(next.pin); setMessage(''); }
         }}>
           {!selection ? <option value="">Unavailable</option> : null}
-          {/* While a noticed or Preview saved version is also selected, the closed select leaves out the plain saved marker so it fits a phone-width screen; the line below then says Saved version and describes the select, so screen readers still hear it. In the open list, with another version selected, the choice keeps the marker. */}
-          {versionOptions.map(item => <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
-            {runtimeLabel(item.version)}{item.channel === 'preview' ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !((runtimeNotice(item.pin) || item.channel === 'preview') && samePin(item.pin, selection)) ? ' · Saved version' : ''}
-          </option>)}
+          {/* Keep the closed select legible on phones. The linked summary always includes preview and saved status. */}
+          {versionOptions.map(item => {
+            const selectedHere = samePin(item.pin, selection);
+            const preview = item.channel === 'preview';
+            const shortLabel = selectedHere && (preview || runtimeNotice(item.pin) || deliveryNote);
+            return <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
+              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview && !(selectedHere && deliveryNote) ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
+            </option>;
+          })}
         </select>
       </label>
       <div className="script-version-summary">
-        <span id={summaryId}>Script version <strong>{selection ? runtimeLabel(selected?.version ?? selection.runtimeVersion) : 'Unavailable'}</strong>{selected?.channel === 'preview' ? ' · Preview' : ''}{!selection ? '' : !state.selected && isCurrent ? ' · Current version for new scripts' : changedVersion ? ' · Unsaved version change' : isCurrent ? ' · Current version' : earlierBuild ? ' · Saved earlier build' : ' · Saved version'}</span>
+        <span id={summaryId}>Script version <strong>{selection ? runtimeLabel(selected?.version ?? selection.runtimeVersion) : 'Unavailable'}</strong>{runtimeIntegrationSuffix(selection)}{selected?.channel === 'preview' ? ' · Preview' : ''}{!selection ? '' : !state.selected && isCurrent ? ' · Current version for new scripts' : changedVersion ? ' · Unsaved version change' : isCurrent ? ' · Current version' : earlierBuild ? ' · Saved earlier build' : ' · Saved version'}</span>
         {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use current version</button> : null}
       </div>
       {selected?.channel === 'preview' ? <p className="script-prebid-note" role="note">Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.</p> : null}
+      {deliveryNote ? <p id={deliveryId} className={reactDivs && prebid ? 'runtime-error' : 'script-prebid-note'} role="note">{deliveryNote}</p> : null}
+      {integration ? <p className="script-prebid-note" role="note">
+        {integration.demand === 'gam' ? 'HTML and React display pilot. Choose GAM / AdX only and ordinary display positions. Prebid and special formats are outside this pilot.' : 'HTML and React with the full ad wrapper. GAM / AdX works on its own; Prebid, Sticky and other supported formats are available when configured.'} Use the supplied integration kit; replacing an earlier ads.js alone is not sufficient.
+      </p> : null}
       {/* Described by the select, so screen readers hear the warning with the version, not only when reading the page. */}
       {notice ? <p id={noticeId} className="script-prebid-note" role="note">{runtimeNoticeText(notice, choices, current)}</p> : null}
       <p className="script-prebid-note">Changing the script version keeps your ad units, size maps, bidders and other site settings. Save the setup, then generate a new package to apply it.</p>
       {selected?.pin.capabilities?.includes('consent-readiness') ? <p className="script-prebid-note">
-        Waits for your CMP decision before requesting ads. If Prebid fails to load, Google ads are requested only after consent is resolved.
+        Waits for your CMP decision before requesting ads.{reactDivs ? '' : ' If Prebid fails to load, Google ads are requested only after consent is resolved.'}
       </p> : null}
-      {selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
+      {deliveryNote ? null : selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
       {selected?.pin.capabilities?.includes('gam-request-reporting') ? <p className="script-prebid-note">
-        GAM reporting: refresh count, bucket, interval and policy. {prebid ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
+        GAM reporting: refresh count, bucket, interval and policy. {reactDivs ? 'The first request for a renewed position uses refresh_policy=user_action.' : prebid ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
       </p> : null}
-      {selected?.pin.capabilities.includes('stable-gpid') && prebid ? <p className="script-prebid-note">Sends all bidder offers and deals to GAM. Adds a stable GPID for each position. Your Prebid build must include gptPreAuction; new build plans select it automatically.</p> : null}
-      {prebid ? <div className={blockedBuild ? 'runtime-error' : 'script-prebid-note'}>
+      {prebid && !reactDivs ? <div className={blockedBuild ? 'runtime-error' : 'script-prebid-note'}>
         <p>{state.prebid.status === 'off' ? 'Select a current Prebid.js build before enabling bidders.' : state.prebid.message}</p>
         {onOpenPrebid ? <button type="button" onClick={onOpenPrebid}>Open Prebid.js</button> : null}
       </div> : null}
       {state.validationIssue && !dirty ? <p className="runtime-error">{state.validationIssue}</p> : null}
-      {prebid && state.userSyncWarning ? <p role="status" className="script-prebid-note">{state.userSyncWarning}</p> : null}
+      {prebid && !reactDivs && state.userSyncWarning ? <p role="status" className="script-prebid-note">{state.userSyncWarning}</p> : null}
       {state.refreshSummary?.warnings.map(warning => <p role="status" className="script-prebid-note" key={warning}>{warning}</p>)}
       <div className="runtime-actions">
         <button type="button" disabled={busy || stale || unavailable || !selected || blockedBuild || (!dirty && !state.validationIssue)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save script setup'}</button>

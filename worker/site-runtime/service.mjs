@@ -1,4 +1,6 @@
 import {normalizeGpid} from '../runtime-demand-v1/snapshot.mjs';
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
+import {sha256} from '../runtime/prebid-artifact-check.mjs';
 /** Site-scoped built-in settings. The caller must authenticate and enforce its
  * environment/site boundary before entering. No templates, migrations or publish. */
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
@@ -15,6 +17,11 @@ import { initializeMissingUserSync } from '../user-id-config.ts';
 import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibility.mjs';
 import { refreshSummary } from './refresh-summary.mjs';
 import { recommendedRuntimeRelease } from '../../shared/runtime-notices.mjs';
+import {normalizeAdaptiveTimeout,requireAdaptiveTimeoutRuntime} from '../../shared/auction-timeout/settings.mjs';
+import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
+import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
+import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
+import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -70,23 +77,34 @@ export async function siteRuntimeSettings(env,siteId){
  const recommended=recommendedRuntimeRelease(runtimeReleaseHistory);
  const current=recommended&&runtimeCatalog.find(r=>r.id===recommended.id&&r.version===recommended.version&&r.codeSha256===recommended.codeSha256&&r.channel==='stable');
  const pin=config.builtinRuntimeSelection?.runtime;let validationIssue=null,preview=null;
- try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=e.message;}
+ try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=adaptiveTimeoutValidationMessage(e)??e.message;}
  const positions=readPositions(config,saved.units),sticky=config.runtimeControls?.sticky;
+ let placementSignals,placementIssue=null;
+ try{placementSignals=normalizePlacementSignals(config.runtimeControls?.placementSignals,saved.units);}catch(e){placementSignals=normalizePlacementSignals();placementIssue=placementSignalsValidationMessage(e)??configurationErrorMessage(e);}
  const stickyId=Object.hasOwn(sticky??{},'bottomAdUnitId')?sticky.bottomAdUnitId:(saved.units.some(u=>u.code==='Sticky'&&u.enabled===1)?'Sticky':'');
+ let adaptivePolicy,adaptiveError=null;try{adaptivePolicy=normalizeAdaptiveTimeout(config.adaptiveAuctionTimeout);}catch(e){adaptivePolicy=normalizeAdaptiveTimeout();adaptiveError=configurationErrorMessage(e);}
  return {site:saved.site,revision:await digest(saved),selected:pin??null,validationIssue,enablePrebid:config.enablePrebid===true,...siteSetupState(saved),
-  loadingSummary:loadingSummary(preview,saved.units,pin,validationIssue),
   demandSignals:preview?.demandSignals??null,
+  loadingSummary:loadingSummary(preview,saved.units,pin,validationIssue),
   refreshSummary:refreshSummary(preview,saved.units,pin,saved.rules),
+  placementSignals:{supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('prebid-placement-signals')),validationIssue:placementIssue},
+  adaptiveTimeout:{policy:adaptivePolicy,validationIssue:adaptiveError,supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('adaptive-auction-timeout')),baseMs:preview?.core?.defaultTimeout??2500},
   currentRuntime:current?{version:current.version,channel:current.channel,pin:pinRuntime(current)}:null,
-  runtimes:runtimeCatalog.map(r=>({version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})})),history:describeRuntimeReleases(runtimeCatalog,pin),
+  runtimes:runtimeCatalog.map(r=>({version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})})),history:describeRuntimeReleases(runtimeCatalog,pin).filter(row=>row.saved||runtimeCatalog.some(runtime=>runtime.id===row.id&&runtime.version===row.version)),
   positions:saved.units.filter(u=>u.media_type==='banner'&&u.type!=='DRAFT').map(u=>({code:u.code,type:u.type,sizeMap:u.size_map_key,enabled:u.enabled===1,
    display:positions[u.code]?'takeover':stickyId===u.code?'sticky':'standard',overlay:positions[u.code]??null,
+   signals:Object.hasOwn(placementSignals.units,u.code)?placementSignals.units[u.code]:normalizePlacementSignal(),
    lazy:Object.hasOwn(config.advancedUnitRules?.[u.code]??{},'lazy')?config.advancedUnitRules[u.code].lazy:JSON.parse(saved.rules.find(r=>r.rule_key===u.code)?.rule_json??'{}').lazy??null})),
   publishable:false};
 }
 export async function changeSiteRuntime(env,siteId,actor,body){
  const saved=await read(env,siteId),config=JSON.parse(saved.config.config_json);
  if(typeof body?.revision!=='string'||body.revision!==await digest(saved))fail('Site settings changed. Reload before saving.',409);
+ if(body.action==='auction-timeout'){
+  keys(body,['action','revision','policy']);
+  try{config.adaptiveAuctionTimeout=normalizeAdaptiveTimeout(body.policy);requireAdaptiveTimeoutRuntime(config,config.builtinRuntimeSelection?.runtime?descriptorForPin(config.builtinRuntimeSelection.runtime):null);}catch(e){fail(configurationErrorMessage(e));}
+  return commitSiteConfiguration(env,saved,JSON.stringify(config),actor);
+ }
  if(body.action==='version'||body.action==='setup'){
   const setupAction=body.action==='setup';
   keys(body,setupAction?['action','revision','runtime','allowPreview','enablePrebid']:['action','revision','runtime','allowPreview']);
@@ -96,7 +114,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   if(setup.nextStep==='prebid')fail(setup.setupMessage);
   if(setupAction){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
-   catch(e){fail(e.message);}
+   catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
   const currentId=saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:runtimeCatalog,expectedRevision:body.revision,
@@ -105,7 +123,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   return commitSiteConfiguration(env,saved,nextConfig,actor);
  }
  if(body.action!=='position')fail('Unknown settings action.');
- keys(body,['action','revision','position']);keys(body.position,['code','display','overlay','lazy',...(Object.hasOwn(body.position,'gpid')?['gpid']:[])]);
+ keys(body,['action','revision','position']);keys(body.position,['code','display','overlay','lazy',...(Object.hasOwn(body.position??{},'signals')?['signals']:[]),...(Object.hasOwn(body.position??{},'gpid')?['gpid']:[])]);
  const p=body.position,unit=saved.units.find(u=>u.code===p.code&&u.media_type==='banner'&&u.type!=='DRAFT');
  if(!unit)fail('Choose an existing banner ad unit for this site.');
  if(!['standard','sticky','takeover'].includes(p.display))fail('Choose a display format.');
@@ -130,15 +148,30 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   else delete config.runtimeControls.demandSignals.gpidOverrides[p.code];
  }
  config.runtimeControls.adPositions=positions;
- // GAM codes can match Object.prototype names. Treat them as ordinary own keys.
- config.advancedUnitRules=Object.assign(Object.create(null),config.advancedUnitRules??{});
- config.advancedUnitRules[p.code]??={};
- config.advancedUnitRules[p.code].lazy=normalizeLazy(p.lazy);
+ // Older editor tabs omit signals and must preserve this independent metadata.
+ if(Object.hasOwn(p,'signals')){
+  let metadata,signal;
+  try{metadata=normalizePlacementSignals(config.runtimeControls.placementSignals,saved.units);signal=normalizePlacementSignal(p.signals);}catch(e){fail(placementSignalsValidationMessage(e)??configurationErrorMessage(e));}
+  Object.defineProperty(metadata.units,p.code,{value:signal,enumerable:true,writable:true,configurable:true});
+  metadata=normalizePlacementSignals(metadata,saved.units);
+  if(Object.keys(metadata.units).length)config.runtimeControls.placementSignals=metadata;
+  else delete config.runtimeControls.placementSignals;
+ }
+ // A metadata-only save must not invent a per-unit lazy entry. Explicit null
+ // still clears a saved unit override, including one in the basic unit rule.
+ const lazy=normalizeLazy(p.lazy),previousAdvanced=Object.hasOwn(config.advancedUnitRules??{},p.code)?config.advancedUnitRules[p.code]:null;
+ const basicLazy=JSON.parse(saved.rules.find(r=>r.rule_key===p.code)?.rule_json??'{}').lazy;
+ if(lazy!==null||previousAdvanced||basicLazy!=null){
+  // GAM codes can match Object.prototype names. Treat them as ordinary own keys.
+  config.advancedUnitRules=Object.assign(Object.create(null),config.advancedUnitRules??{});
+  config.advancedUnitRules[p.code]??={};
+  config.advancedUnitRules[p.code].lazy=lazy;
+ }
  const next={...saved,config:{config_json:JSON.stringify(config)}};
  previewInput(next,descriptor,'20000101_000000');
  return commitSiteConfiguration(env,saved,next.config.config_json,actor);
 }
-export async function siteRuntimeBundle(env,siteId,body,{testOnly=false}={}){
+export async function siteRuntimeBundle(env,siteId,body,{testOnly=false,actor}={}){
  keys(body,['action','revision','acknowledge']);if(body.action!=='bundle'||body.acknowledge!==true)fail('Review this candidate before downloading.');
  const saved=await read(env,siteId);if(body.revision!==await digest(saved))fail('Site settings changed. Reload before generating.',409);
  const selected=await readPinnedSiteRuntime({siteId,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);
@@ -146,6 +179,10 @@ export async function siteRuntimeBundle(env,siteId,body,{testOnly=false}={}){
  const candidate=await buildArtifactCandidate({snapshot:selected.snapshot,pin:selected.pin,prebid:selected.prebid,takeOver:takeOverForBuild(saved),buildTimestamp:timestamp,countryTarget:testOnly?'test':'main'});
  if(await digest(await read(env,siteId))!==body.revision)fail('Site settings changed during generation. Generate again.',409);
  const zip=zipSync(Object.fromEntries(Object.entries(candidate.files).map(([name,bytes])=>[name,[bytes,{level:0,mtime:new Date('1980-01-01T00:00:00Z')}]])),{level:0});
+ const contentSha256=await sha256(zip);
+ await appendCompilerGenerationReceipt(env.DB,{siteId,actor,artifactId:`candidate-${contentSha256}`,contentSha256,
+  hashKind:'zip-sha256',disposition:'generated',operation:'minify-builtin-candidate-download',
+  inputs:[{kind:'configuration-snapshot',sha256:body.revision},{kind:'runtime-source',sha256:selected.pin.runtimeSha256}]});
  return new Response(zip,{headers:{'content-type':'application/zip','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':`attachment; filename="${siteId}-${selected.descriptor.version}-candidate.zip"`}});
 }
 export async function siteRuntimeResponse(request,env,siteId,actor,options={}){
@@ -159,6 +196,6 @@ export async function siteRuntimeResponse(request,env,siteId,actor,options={}){
   let size=0;const chunks=[];try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.length;if(size>24000){await reader.cancel();fail('Request exceeds 24 KB.',413);}chunks.push(item.value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('Invalid JSON.',400);}
-  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,options):json(await changeSiteRuntime(env,siteId,actor,body));
+  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,{...options,actor}):json(await changeSiteRuntime(env,siteId,actor,body));
  }catch(e){return json({error:e.status?e.message:'These saved settings need review before using this script version.'},e.status??422);}
 }

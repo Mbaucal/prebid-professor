@@ -1,8 +1,73 @@
+import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
+
 // Public labels only. Stored version identities, hashes and release files stay exact.
 export function runtimeLabel(version: unknown) {
   if (typeof version !== 'string' || !version.trim()) return 'Invalid saved version';
   const value = version.trim();
   return /^(\d+\.\d+\.\d+)-(?:tessera|revenue)\.preview\.\d+$/.exec(value)?.[1] ?? value;
+}
+
+export function isHtmlWithoutCountryVersion(version: unknown) {
+  return version === '3.30.1' || version === '3.30.2' || version === '3.30.3' || version === '3.30.4' || version === '3.37.0' || version === '3.37.1' || version === '3.37.2' || version === '3.37.3' || version === '3.37.4';
+}
+
+function htmlWithoutCountryVersion(pin: unknown) {
+  if (typeof pin !== 'object' || !pin || !('runtimeVersion' in pin) || !('runtimeId' in pin)) return null;
+  const { runtimeVersion, runtimeId } = pin;
+  return isHtmlWithoutCountryVersion(runtimeVersion) && runtimeId === `ad-runtime-${runtimeVersion}` ? runtimeVersion : null;
+}
+
+export function isReactDivRuntime(pin: unknown) {
+  return htmlWithoutCountryVersion(pin) === '3.30.4';
+}
+
+function isPublisherCompatibilityRuntime(pin: unknown) {
+  return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && ((pin.runtimeId === 'ad-runtime-3.37.0' && pin.runtimeVersion === '3.37.0')
+      || (pin.runtimeId === 'ad-runtime-3.37.1' && pin.runtimeVersion === '3.37.1')
+      || (pin.runtimeId === 'ad-runtime-3.37.2' && pin.runtimeVersion === '3.37.2')
+      || (pin.runtimeId === 'ad-runtime-3.37.3' && pin.runtimeVersion === '3.37.3'));
+}
+
+export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return compact ? ' · Branding, tags & CMP' : ' · Branding, tags & CMP · GAM only';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.0' && pin.runtimeVersion === '3.38.0') return compact ? ' · CMP recovery' : ' · CMP recovery · GAM only';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.1' && pin.runtimeVersion === '3.38.1') return compact ? ' · CMP recovery' : ' · CMP recovery · HTML + React';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.38.2' && pin.runtimeVersion === '3.38.2') return compact ? ' · CMP recovery' : ' · CMP recovery · Standard HTML';
+  if (htmlWithoutCountryVersion(pin) === '3.37.4') return compact ? ' · Container recovery' : ' · Container recovery · GAM only';
+  if (isPublisherCompatibilityRuntime(pin)) return compact ? ' · Publisher integration' : ' · Publisher integration · GAM only';
+  const version = htmlWithoutCountryVersion(pin);
+  if (version === '3.30.4') return compact ? ' · React · HTML divs' : ' · React · HTML divs · GAM only · No GEO';
+  if ((version === '3.30.2' || version === '3.30.3') && !compact) return ' · HTML · No GEO · Modular';
+  if (version) return ' · HTML · No GEO';
+  return integrationRuntimeProfile(pin) ? ' · HTML + React' : '';
+}
+
+export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Choose per-position centering and fixed-parent recovery under Container layout, and article tag values under Publisher integration. This Preview also includes CMP detection and safe recovery. Save your settings and explicitly generate a new package; previous packages and active site scripts stay unchanged.';
+  if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && ['3.38.0','3.38.1','3.38.2'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`) return 'CMP detection and safe recovery are available for every publisher. Choose recovery behavior under Supply chain & consent. A pending decision keeps ads waiting; replacing the CMP after ad libraries start requires a page reload. Select this preview explicitly and verify the generated package on TEST.';
+  if (htmlWithoutCountryVersion(pin) === '3.37.4') return (prebid ? 'Switch to GAM / AdX only before generating this version. ' : '') + 'Recover existing ad containers on any publisher. Optional layout rules are off by default under Sticky & floors → Container layout; selecting this version does not copy older layout adjustments. Keep GPT and the approved CMP in place and verify the package on TEST.';
+  if (isPublisherCompatibilityRuntime(pin)) return (prebid ? 'Switch to GAM / AdX only before generating this version. ' : '')
+    + 'Publisher integration uses existing HTML containers and the saved GAM mapping. Enable compatibility options under Sticky & floors → Publisher integration. Select this preview explicitly and verify the generated package on TEST.';
+  const version = htmlWithoutCountryVersion(pin);
+  if (!version) return '';
+  if (version === '3.30.4') {
+    const mode = prebid
+      ? 'Switch to GAM / AdX only or choose another version to use Prebid.'
+      : 'Use standard display slots with stable, unique IDs.';
+    return `${mode} React can render ordinary HTML divs. The script automatically detects added, removed and replaced containers. Keep Google Publisher Tag (GPT) and your CMP in place. No React component kit or GEO lookup is required.`;
+  }
+  const build = version === '3.30.2' || version === '3.30.3'
+    ? 'The modular build automatically omits code for unused formats such as TakeOver. '
+    : '';
+  const mode = prebid
+    ? 'Prebid requires Prebid.js with the currency module and an external exchange rate feed.'
+    : 'In GAM / AdX only mode, ads.js loads no extra scripts or currency feed.';
+  return `${build}This HTML version skips country lookup and omits geo_country. Choose a different version if you need country rules. ${mode} Keep Google Publisher Tag (GPT) and your CMP in place.`;
 }
 
 // Offer supported numeric releases without relabeling a development generator.

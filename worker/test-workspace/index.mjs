@@ -1,5 +1,8 @@
-// First: functions embedded in generated code must serialize to their source text.
 import '../runtime-canonical/install-test-workspace.mjs';
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
+import {configControlsResponse,configControlsMethodAllowed} from './config-controls.mjs';
+import {packageFileName} from '../../shared/integration-kit/path.mjs';
+// First: functions embedded in generated code must serialize to their source text.
 import {countryResponse} from '../geo-country.mjs';
 import {inventoryImportResponse} from './inventory-imports.mjs';
 import {creativeTemplatesResponse} from './creative-templates.mjs';
@@ -86,7 +89,7 @@ async function list(env) {
 }
 async function route(request,env) {
   const {origin,auth}=workspaceBoundary(request,env);
-  if (!['GET','POST'].includes(request.method)&&!namedScriptMethodAllowed(request)&&!siteWorkspaceMethodAllowed(request)&&!(['PATCH','DELETE'].includes(request.method)&&isTestUnitRuleItemPath(new URL(request.url).pathname))) throw new WorkspaceError(405,'Method not allowed.');
+  if (!['GET','POST'].includes(request.method)&&!configControlsMethodAllowed(request)&&!namedScriptMethodAllowed(request)&&!siteWorkspaceMethodAllowed(request)&&!(['PATCH','DELETE'].includes(request.method)&&isTestUnitRuleItemPath(new URL(request.url).pathname))) throw new WorkspaceError(405,'Method not allowed.');
   if (runnerPath(new URL(request.url).pathname)) return runnerResponse(request,env,headers);
   sameOrigin(request,origin);
   const url=new URL(request.url), path=url.pathname;
@@ -123,6 +126,8 @@ async function route(request,env) {
   if (!actor) return path.startsWith('/test-api/')||path.startsWith('/api/') ? json({error:'Test sign-in required.'},401)
     : new Response(null,{status:303,headers:{...headers,location:'/login'}});
   if (path==='/api/auth/logout' && request.method==='POST') return handleLogout(request);
+  const configControls=await configControlsResponse(request,env,actor,headers);
+  if(configControls)return configControls;
   const unitRules=await unitRulesResponse(request,env,actor,headers);
   if(unitRules)return unitRules;
   const namedScripts=await namedScriptsResponse(request,env,actor,headers);
@@ -162,7 +167,7 @@ async function route(request,env) {
   if(path==='/prebid-settings.js'&&request.method==='GET'&&!url.search)return new Response(prebidScript,{headers:{...headers,'content-type':'application/javascript; charset=utf-8'}});
   if(path==='/test-api/prebid/versions'&&request.method==='GET'&&!url.search)return json(await prebidVersions());
   // No legacy fallback: publish, CMS, Gmail, deletion, arbitrary sites and public CDN routes do not exist.
-  const fileMatch=path.match(/^\/test-api\/releases\/(builtin-draft-[a-f0-9]{64})(\/download|\/index|\/files\/[A-Za-z0-9.-]+)?$/);
+  const fileMatch=path.match(/^\/test-api\/releases\/(builtin-draft-[a-f0-9]{64})(\/download|\/index|\/files\/.+)?$/);
   const known=(request.method==='GET' && ['/test-api/status','/test-api/releases','/test-api/runtime-selection','/test-api/site-settings','/test-api/prebid-settings'].includes(path)) || (request.method==='GET' && fileMatch)
     || (request.method==='POST' && ['/test-api/setup','/test-api/generate','/test-api/save','/test-api/runtime-selection','/test-api/site-settings','/test-api/prebid-settings','/test-api/prebid/upload','/test-api/prebid/plan','/test-api/prebid/plan/save'].includes(path));
   if (!known || url.search) throw new WorkspaceError(404,'This operation is not available in the test workspace.');
@@ -226,7 +231,9 @@ async function route(request,env) {
       return json(index);
     }
     if(fileMatch[2]?.startsWith('/files/')){
-      const file=await readDraftReleaseFile(store(env),{siteId:TEST_SITE,releaseId:fileMatch[1],name:fileMatch[2].slice(7)});
+      const name=packageFileName(fileMatch[2].slice(7),{testOnly:true});
+      if(name===null)throw new WorkspaceError(404,'Saved test file not found.');
+      const file=await readDraftReleaseFile(store(env),{siteId:TEST_SITE,releaseId:fileMatch[1],name});
       if(!file)throw new WorkspaceError(404,'Saved test release not found.');
       return new Response(file.bytes,{headers:{...headers,'content-type':'application/octet-stream','x-tessera-file-sha256':file.entry.sha256}});
     }
@@ -247,6 +254,10 @@ async function route(request,env) {
     if(await digest(await snapshot(env))!==await digest(settings))throw new WorkspaceError(409,'Test settings changed. Generate again.');
     const receipt=await issueReceipt({audience:origin,actor:actor.email,configHash:await digest(settings),runtimeHash:descriptor.runtime.runtimeSha256,
       buildTimestamp,takeOverEnabled:takeOver.enabled,packageHash:descriptor.packageSha256},env.TEST_SESSION_SECRET);
+    await appendCompilerGenerationReceipt(env.DB,{siteId:TEST_SITE,actor:actor.email,artifactId:descriptor.releaseId,
+      contentSha256:descriptor.packageSha256,hashKind:'candidate-inventory-sha256',disposition:'generated',
+      operation:'minify-test-candidate-review',inputs:[{kind:'configuration-snapshot',sha256:await digest(settings)},
+        {kind:'runtime-source',sha256:descriptor.runtime.runtimeSha256}]});
     return json({descriptor,receipt,adsJs:new TextDecoder().decode(files['ads.js']),takeOver,publishable:false});
   }
   const body=await jsonBody(request,['receipt','acknowledge','note']);
@@ -258,7 +269,12 @@ async function route(request,env) {
   const generated=await candidate(settings,review.buildTimestamp,review.takeOverEnabled,env.BUILDS);
   if((await describeCandidate(TEST_SITE,generated)).descriptor.packageSha256!==review.packageHash)throw new WorkspaceError(409,'Package changed since review. Nothing was saved.');
   if(await digest(await snapshot(env))!==review.configHash)throw new WorkspaceError(409,'Test settings changed during preparation. Generate again.');
-  return json(await saveDraftRelease(store(env),{siteId:TEST_SITE,candidate:generated,actor:actor.email,note:body.note}));
+  const result=await saveDraftRelease(store(env),{siteId:TEST_SITE,candidate:generated,actor:actor.email,note:body.note});
+  await appendCompilerGenerationReceipt(env.DB,{siteId:TEST_SITE,actor:actor.email,artifactId:result.draft.id,
+    contentSha256:result.draft.packageSha256,hashKind:'candidate-inventory-sha256',disposition:result.created?'created':'reused',
+    operation:'minify-test-candidate-save',inputs:[{kind:'configuration-snapshot',sha256:review.configHash},
+      {kind:'runtime-source',sha256:result.draft.runtime.runtimeSha256}]});
+  return json(result);
 }
 export default {
   async fetch(request,env) {

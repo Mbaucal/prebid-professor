@@ -207,7 +207,13 @@ test('with bid caching saved, every TEST view shows the refusal Script setup and
  const combinations=[{},{rules:true},{alias:true},{contextual:true},{rules:true,alias:true},{rules:true,contextual:true},{alias:true,contextual:true},{rules:true,alias:true,contextual:true}];
  const seen={contextual:0,guidance:0,demand:0,generated:0};
  for(const {version} of runtimeCatalog){
-  const f=await fixture();await enablePrebid(f);await select(f,version,true);
+  const f=await fixture();await enablePrebid(f);
+  if(version==='3.39.0'){
+   const before=config(f);
+   await assert.rejects(select(f,version,true),/GAM \/ AdX layout and tags 3\.39\.0 does not support Prebid\./);
+   assert.deepEqual(config(f),before);continue;
+  }
+  await select(f,version,true);
   const mode=(await f.req(MODE)).data;
   assert.equal((await f.req(MODE,{enabled:true,revision:mode.revision,bidCache:{enabled:true,maxBidAgeSeconds:45}},'PUT')).status,200,version);
   const saved={rules:false,alias:false,contextual:false};

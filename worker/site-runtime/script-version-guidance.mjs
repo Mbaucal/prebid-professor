@@ -3,7 +3,7 @@
  * from the registered release capabilities and runtime notices, so a new release or notice changes the text without
  * an edit here and the text never grows with the number of releases. Only the wording is decided here: which settings
  * a script accepts stays with the existing guards, and generated packages are unchanged. */
-import {scriptVersionsWith,scriptVersionLabels,scriptVersionText,noScriptVersionText,noticedScriptVersionApplies,pinnedReleaseApplies,versionList as list,accountsNeeding,rulesNeeded,timeoutNeeded,neededCapabilities,CAPABILITY_NAMES as NAMES} from './script-versions.mjs';
+import {scriptVersionsWith,scriptVersionLabels,scriptVersionText,noScriptVersionText,noticedScriptVersionApplies,pinnedReleaseApplies,versionList as list,accountsNeeding,rulesNeeded,timeoutNeeded,publisherCompatibilityNeeded,neededCapabilities,CAPABILITY_NAMES as NAMES} from './script-versions.mjs';
 import {bidCacheActive} from './prebid-cache-settings.mjs';
 
 // The naming rule lives in script-versions.mjs, which the bid caching wording shares; these names stay exported here.
@@ -21,7 +21,7 @@ export function savedScriptNeeds(snapshot){
 function configNeeds(config){
   // Invalid saved cache settings are refused at Generate with their own reason.
   let cache=false;try{cache=bidCacheActive(config);}catch{}
-  return {rules:rulesNeeded(config),cache,timeout:timeoutNeeded(config)};
+  return {rules:rulesNeeded(config),cache,timeout:timeoutNeeded(config),...(publisherCompatibilityNeeded(config)?{publisherCompatibility:true}:{})};
 }
 /** The versions a panel names for its own option (bidder rules, or a bidder account not saved yet), together with
  * the site's other saved options. Unreadable saved settings are left to the guards that refuse them. The bid caching
@@ -52,6 +52,7 @@ function savedCapabilities(capability,snapshot){
  * narrows the versions named here; a script without it is refused by the Generate cache check. */
 export function scriptGuidance(needs,descriptor,history){
   const has=capability=>descriptor?.capabilities?.includes(capability)===true;
+  if(needs.publisherCompatibility&&!has('publisher-compatibility'))return 'Publisher integration requires script 3.37.3 in GAM / AdX only mode. Select it explicitly in Script setup, or turn off publisher compatibility. Your saved settings and previous packages are unchanged.';
   const accountsLacking=needs.accounts.length>0&&!has('bidder-accounts'),rulesLacking=needs.rules&&!has('bidder-rules');
   const lacking=[...(accountsLacking?[`bidder accounts (${named(needs.accounts)})`]:[]),...(rulesLacking?['enabled bidder rules']:[])];
   if(!lacking.length)return null;

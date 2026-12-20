@@ -1,12 +1,22 @@
+import * as creativeBridge from '../runtime-creative-v1/browser-bridge.mjs';
+import * as container339 from '../runtime-339/browser-container.mjs';
+import * as layout339 from '../runtime-339/browser-layout.mjs';
+import * as publisher339 from '../runtime-339/browser-publisher.mjs';
 /** Canonical source text for functions that compilers embed in generated code.
  * Imported first by every Worker entry; see ./functions.mjs for why.
  * Only toString changes: the functions still run unchanged in the Worker.
  */
+import * as cmp338 from '../runtime-338/browser-readiness.mjs';
 import {canonicalSources} from '../../.generated/browser-canonical-source.mjs';
 import {runtimeFunctions} from './functions.mjs';
+import * as container3374 from '../runtime-3374/browser-container.mjs';
+import * as layout3374 from '../runtime-3374/browser-layout.mjs';
+import * as novosti3373 from '../runtime-3373/browser-layout.mjs';
+import * as publisher337 from '../runtime-337/browser-publisher.mjs';
+import * as publisher3371 from '../runtime-3371/snapshot.mjs';
+import * as managed335 from '../runtime-335/browser-lifecycle.mjs';
 import * as nextBrowser from '../runtime-next/browser-functions.mjs';
 import * as storage3211 from '../runtime-3211/browser-storage.mjs';
-import * as creativeBridge from '../runtime-creative-v1/browser-bridge.mjs';
 import * as geoCountry from '../../shared/geo-country.mjs';
 
 const stale = 'Run scripts/prepare-builtin-runtime.mjs before building the Worker.';
@@ -29,8 +39,18 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-creative-v1/browser-bridge.mjs': creativeBridge,
+  'worker/runtime-339/browser-container.mjs': container339,
+  'worker/runtime-339/browser-layout.mjs': layout339,
+  'worker/runtime-339/browser-publisher.mjs': publisher339,
+  'worker/runtime-338/browser-readiness.mjs': cmp338,
+  'worker/runtime-3374/browser-container.mjs': container3374,
+  'worker/runtime-3374/browser-layout.mjs': layout3374,
+  'worker/runtime-3373/browser-layout.mjs': novosti3373,
+  'worker/runtime-337/browser-publisher.mjs': publisher337,
+  'worker/runtime-3371/snapshot.mjs': publisher3371,
+  'worker/runtime-335/browser-lifecycle.mjs': managed335,
   'worker/runtime-next/browser-functions.mjs': nextBrowser,
   'worker/runtime-3211/browser-storage.mjs': storage3211,
-  'worker/runtime-creative-v1/browser-bridge.mjs': creativeBridge,
   'shared/geo-country.mjs': geoCountry,
 });

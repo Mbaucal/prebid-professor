@@ -1,0 +1,11 @@
+import type {AvailableSpacePolicy,ContentAlignmentPolicy} from './settings.mjs';
+export type {AvailableSpacePolicy,ContentAlignmentPolicy};
+export type LayoutPolicy={availableSpace:AvailableSpacePolicy;contentAlignment:ContentAlignmentPolicy;centering:'inherit'|'center'|'publisher-css';recoverEmptyFixedParent:boolean};
+export type ContainerLayoutSettings={containerRecovery:{enabled:boolean};layoutPolicies:Record<string,LayoutPolicy>};
+export function defaultLayoutPolicy():LayoutPolicy;
+export function defaultContainerLayoutSettings():ContainerLayoutSettings;
+export function normalizeContainerLayoutSettings(runtimeControls:unknown,units?:Array<string|{code:string}>):ContainerLayoutSettings;
+export function legacyContainerLayoutControls(runtimeControls:unknown):unknown;
+export function hasContainerLayoutSettings(config:unknown):boolean;
+export function hasAdvancedContainerLayoutSettings(config:unknown):boolean;
+export function readSavedContainerLayoutSettings(config:unknown,units?:Array<string|{code:string}>):{settings:ContainerLayoutSettings;validationIssue:string|null};
