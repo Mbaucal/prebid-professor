@@ -150,7 +150,8 @@ jobs:
   publisher-339-acceptance:
     name: Combined 3.39 publisher acceptance · ${{ matrix.browser }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Keep every reference/native/captured-template check; Firefox exceeded 60 minutes.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
