@@ -20,7 +20,7 @@ test('every older bundled runtime rejects enabled rules with an actionable versi
   // With saved bid caching, the TEST reason for the cache script applies.
   const cached=configure(fixture(),c=>{c.runtimeControls.bidderRules=policy();c.prebidBidCache={enabled:true,maxBidAgeSeconds:60};});
   for(const descriptor of cache)assert.throws(()=>previewInput(cached,descriptor,TS),error=>error.message===BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE&&error.status===422&&!/or later/.test(error.message));
-  for(const descriptor of runtimeCatalog.filter(row=>!row.capabilities.includes('bidder-rules')&&!cache.includes(row)))assert.throws(()=>previewInput(snapshot,descriptor,TS),descriptor.id==='ad-runtime-3.39.0'?{message:'GAM / AdX layout and tags 3.39.0 does not support Prebid.'}:error=>error.message.includes(`cannot apply enabled bidder rules. Select ${scriptVersionText(['bidder-rules'])} in Script setup and save, or turn off bidder rules.`));
+  for(const descriptor of runtimeCatalog.filter(row=>!row.capabilities.includes('bidder-rules')&&!cache.includes(row)))assert.throws(()=>previewInput(snapshot,descriptor,TS),descriptor.id==='ad-runtime-3.40.0'?{message:'GAM / AdX 3.40.0 does not support Prebid.'}:descriptor.id==='ad-runtime-3.39.0'?{message:'GAM / AdX layout and tags 3.39.0 does not support Prebid.'}:error=>error.message.includes(`cannot apply enabled bidder rules. Select ${scriptVersionText(['bidder-rules'])} in Script setup and save, or turn off bidder rules.`));
   assert.deepEqual(previewInput(snapshot,current,TS).bidderRules,policy());
   const combined=runtimeCatalog.find(row=>row.version==='3.24.0');
   assert(combined?.capabilities.includes('bid-cache'));assert(combined.capabilities.includes('bidder-rules'));

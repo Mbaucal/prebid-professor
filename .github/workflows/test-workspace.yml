@@ -5,6 +5,8 @@ on:
     paths:
       - src/components/BuiltinRuntimePreviewPanel.tsx
       - src/components/ContainerLayoutPanel.tsx
+      - src/components/RevenueControls.tsx
+      - src/components/revenue-controls.css
       - src/components/PublisherCompatibilityPanel.tsx
       - src/components/SupplyChainConsentPanel.tsx
       - src/download/**
@@ -69,7 +71,7 @@ jobs:
       - name: Strict TEST app, Worker and tooling typecheck
         run: node scripts/isolated-toolchain.mjs typecheck --profile test
       - name: Combined Preview settings, source pin, TEST boundaries and original saved ZIP
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/test-config-controls.test.mjs tests/runtime/test-combined-carry.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/runtime340-*.test.mjs tests/runtime/test-config-controls.test.mjs tests/runtime/test-combined-carry.test.mjs
       - name: Keep named baseline output independent of the caller working directory
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
       - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow
@@ -112,6 +114,10 @@ jobs:
         run: python scripts/verify-test-workspace.py
       - name: Shared Config controls, explicit combined Preview and two verified original ZIPs
         run: python -B scripts/verify-test-config-controls.py
+      - name: Revenue optimization and existing settings in saved 3.40.0 packages
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.0'
+        run: python -B scripts/verify-test-config-controls.py
       - name: Reused named-script UI, explicit setup, collision refusal and exact download
         run: python scripts/verify-named-script-test-ui.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
@@ -141,6 +147,8 @@ jobs:
             .generated/test-workspace-evidence/*.json
             .generated/test-config-controls/*.json
             .generated/test-config-controls/*.png
+            .generated/test-config-controls340/*.json
+            .generated/test-config-controls340/*.png
             .generated/test-workspace-evidence/*.png
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png
