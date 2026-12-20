@@ -207,11 +207,12 @@ test('the payload says whether the selected script version applies bid caching',
   assert.equal(state.runtimeSupportsBidCache, true);
 });
 
-// Independent of the server code: of the numeric registry releases with bid caching and the other needed capabilities,
+// Independent of the server code: of the numeric TEST-offered releases with bid caching and the other needed capabilities,
 // without a runtime notice, the smallest step (fewest capabilities, newest on a tie) and the newest, oldest first.
 const numbers = version => version.split('.').map(Number);
 const byVersion = (a, b) => { const x = numbers(a.version), y = numbers(b.version); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
-function cacheVersions(needs, history = runtimeReleaseHistory, notices = runtimeNotices) {
+const availableHistory = runtimeReleaseHistory.filter(release => runtimeCatalog.some(runtime => runtime.id === release.id && runtime.version === release.version && runtime.codeSha256 === release.codeSha256));
+function cacheVersions(needs, history = availableHistory, notices = runtimeNotices) {
   const offered = history.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && ['bid-cache', ...needs].every(capability => release.capabilities.includes(capability))
     && !notices.some(notice => notice.version === release.version && notice.runtimeSha256 === release.codeSha256)).sort(byVersion);
   if (!offered.length) return [];
@@ -219,7 +220,8 @@ function cacheVersions(needs, history = runtimeReleaseHistory, notices = runtime
   return [...new Set([offered.filter(release => release.capabilities.length === fewest).at(-1), offered.at(-1)])].map(release => release.version + (release.channel === 'preview' ? ' (Preview)' : ''));
 }
 const choice = labels => labels.length < 2 ? labels[0] ?? '' : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`;
-// TEST registers the releases up to 3.24.0. MAIN's later releases are synthetic here, with the capabilities MAIN
+// TEST offers the retained releases up to 3.24.0 plus GAM-only 3.39.0. Other source registrations are not choices.
+// MAIN's later releases are synthetic here, with the capabilities MAIN
 // registered: 3.25.0 and 3.25.1 add GAM bid origin and request timing to 3.24.0, and 3.26.0 adaptive auction timeout.
 const TEST_3240 = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && byVersion(release, {version: '3.24.0'}) <= 0);
 const r324 = runtimeReleaseHistory.find(entry => entry.version === '3.24.0');
