@@ -1,5 +1,5 @@
-import {defaultPublisherCompatibility,normalizePublisherCompatibility} from '../shared/publisher-compatibility/settings.mjs';
-import type {PublisherCompatibility} from '../shared/publisher-compatibility/settings.mjs';
+import {defaultPublisherCompatibility,normalizePublisherCompatibility,hasAdvancedPublisherCompatibility} from '../shared/publisher-compatibility/settings-v2.mjs';
+import type {PublisherCompatibility} from '../shared/publisher-compatibility/settings-v2.mjs';
 import {apiError,getActor,json} from './http';
 import type {DatabaseEnv} from './publishers';
 
@@ -36,7 +36,9 @@ async function payload(saved:Saved,changedValue=false){
   let settings:PublisherCompatibility=defaultPublisherCompatibility(),validationIssue:string|null=null;
   try{settings=normalizePublisherCompatibility(stored,saved.units);}catch(error){validationIssue=error instanceof Error?error.message:'Saved integration settings need review.';}
   return {ok:true,settings,saved:stored??null,validationIssue,siteGamPath:saved.site.gam_path,
-    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.37.3'};
+    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,
+    requiredScriptVersion:hasAdvancedPublisherCompatibility(config)?'3.39.0':'3.37.3',
+    requiredScriptVersions:hasAdvancedPublisherCompatibility(config)?['3.39.0']:['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0']};
 }
 export async function getPublisherCompatibility(env:DatabaseEnv,siteId:string){
   if(!env.DB)return apiError('D1 database binding is not configured yet.',503);
@@ -58,9 +60,13 @@ export async function updatePublisherCompatibility(request:Request,env:DatabaseE
     if(!plain(input)||Object.keys(input).some(key=>!['expectedRevision','settings'].includes(key))||!Object.hasOwn(input,'settings')||typeof input.expectedRevision!=='string'||!/^[a-f0-9]{64}$/.test(input.expectedRevision))return apiError('Use settings and the current expectedRevision.',422);
     const saved=await read(env.DB,siteId);
     if(await revision(saved)!==input.expectedRevision)throw changed();
-    let settings:PublisherCompatibility;
-    try{settings=normalizePublisherCompatibility(input.settings,saved.units);}catch(error){return apiError(error instanceof Error?error.message:'Invalid integration settings.',422);}
     const config=configFrom(saved),runtime=(config.runtimeControls??{}) as JsonObject;
+    let settings:PublisherCompatibility;
+    try{
+      const old=plain(runtime.publisherCompatibility)?runtime.publisherCompatibility:{};
+      const value=plain(input.settings)?{...(Object.hasOwn(old,'articleTagsMode')?{articleTagsMode:old.articleTagsMode}:{}),...(Object.hasOwn(old,'fallbackToTags')?{fallbackToTags:old.fallbackToTags}:{}),...input.settings}:input.settings;
+      settings=normalizePublisherCompatibility(value,saved.units);
+    }catch(error){return apiError(error instanceof Error?error.message:'Invalid integration settings.',422);}
     if(JSON.stringify(runtime.publisherCompatibility)===JSON.stringify(settings))return json(await payload(saved));
     const previous=runtime.publisherCompatibility??null;
     config.runtimeControls={...runtime,publisherCompatibility:settings};

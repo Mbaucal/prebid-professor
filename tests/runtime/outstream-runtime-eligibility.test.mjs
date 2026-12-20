@@ -5,13 +5,15 @@ import {readFileSync} from 'node:fs';
 import {normalizeOutstream, outstreamContext} from '../../shared/outstream/selected-settings.mjs';
 import {outstreamSettingsResponse} from '../../worker/site-runtime/outstream-settings.mjs';
 import {workspaceStore} from '../support/test-workspace-store.mjs';
+import {runtimeCatalog,readPinnedSiteRuntime} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 
 const fixed={format:'banner-outstream',playerSize:[300,250],minDuration:1,maxDuration:30,playbackMethod:2,placement:3,plcmt:4,
   partner:{bidder:'pubmatic',adapter:'pubmatic',outstreamAU:'fixture',activationConfirmed:true},cacheUrl:'https://prebid.adnxs.com/pbc/v1/cache'};
 const {playerSize,...common}=fixed;
 const responsive={...common,playerSizing:'size-map',playerSizes:{}};
 const settings=(code,value=responsive)=>({schemaVersion:1,units:Object.fromEntries([[code,structuredClone(value)]])});
-const pin=version=>({runtimeId:version.includes('preview')?'tessera-revenue-preview-'+version.at(-1):'tessera-'+version,runtimeVersion:version});
+const pin=version=>({runtimeId:version.includes('preview')?'tessera-revenue-preview-'+version.at(-1):(version.startsWith('3.3')?'ad-runtime-':'tessera-')+version,runtimeVersion:version});
 function snapshot(version,code='Billboard') {
   return {units:[{code,media_type:'banner',type:'BTF',enabled:1,size_map_key:'display'}],
     maps:[{name:'display',map_json:JSON.stringify([{viewport:[0,0],sizes:[[300,250]]}])}],
@@ -103,7 +105,7 @@ function store(version,code='Billboard') {
 }
 
 test('Formats API exposes new versions, saves exact responsive choices and preserves explicit selection',async()=>{
-  for(const [version,code] of [['3.27.0','m.box_3'],['3.22.0','m.box_3'],['3.21.0','m.box_3'],['3.20.0','Billboard'],['3.20.1','m.box_3'],['3.19.1','m.box_3']]){
+  for(const [version,code] of [['3.38.1','m.box_3'],['3.38.2','m.box_3'],['3.27.0','m.box_3'],['3.22.0','m.box_3'],['3.21.0','m.box_3'],['3.20.0','Billboard'],['3.20.1','m.box_3'],['3.19.1','m.box_3']]){
     const f=store(version,code);
     try{
       const before=await (await f.request()).json();
@@ -117,9 +119,31 @@ test('Formats API exposes new versions, saves exact responsive choices and prese
       assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers').get().current_release_id,null);
     }finally{f.close();}
   }
-  for(const version of [undefined,'3.15.0']){
+  for(const version of [undefined,'3.15.0','3.38.0']){
     const f=store(version);
     try{const state=await (await f.request()).json();assert.equal(state.runtimeEligible,false);assert.equal(state.responsiveSizing,false);}
     finally{f.close();}
   }
+});
+
+for(const version of ['3.38.1','3.38.2'])test(version+' CMP profile retains exact-code responsive Outstream validation',()=>{
+ for(const code of ['m.box_3','123_banner','__proto__'])for(const value of [fixed,responsive]){
+  const saved=snapshot(version,code),before=structuredClone(saved),context=outstreamContext(saved);
+  assert.equal(context.gamCodeCompatibility,true);assert.equal(context.positionScoped,true);assert.equal(context.responsiveSizing,true);
+  assert.deepEqual(normalizeOutstream(settings(code,value),context),normalizeOutstream(settings(code,value),outstreamContext(snapshot('3.27.0',code))));
+  assert.deepEqual(saved,before);
+ }
+ const wrong=snapshot(version),config=JSON.parse(wrong.config.config_json);
+ config.builtinRuntimeSelection.runtime.runtimeVersion=version==='3.38.1'?'3.38.2':'3.38.1';wrong.config.config_json=JSON.stringify(config);
+ assert.equal(outstreamContext(wrong).gamCodeCompatibility,undefined,'the exact ID/version pair is required');
+});
+
+for(const version of ['3.38.1','3.38.2'])test(version+' generation reports changed Outstream size choices before reading a native build',()=>{
+ const saved=snapshot(version,'m.box_3'),config=JSON.parse(saved.config.config_json);
+ config.builtinRuntimeSelection.runtime=pinRuntime(runtimeCatalog.find(row=>row.version===version),{allowPreview:true});
+ config.runtimeControls.outstream=settings('m.box_3',{...responsive,playerSizes:{'display@0x0':[640,360]}});
+ saved.config.config_json=JSON.stringify(config);
+ const before=structuredClone(saved);
+ assert.throws(()=>readPinnedSiteRuntime({siteId:'independent-site',snapshot:saved,catalog:runtimeCatalog},{get(){assert.fail('native build reads follow the saved size review');}}),error=>error.code==='outstream_sizes_review_required'&&/saved video size is no longer in this map/.test(error.message));
+ assert.deepEqual(saved,before,'review cannot change the saved pin or video dimensions');
 });

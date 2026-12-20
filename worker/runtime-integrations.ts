@@ -1,6 +1,8 @@
 import { apiError, getActor, json } from './http';
 import type { ReleaseEnv } from './releases';
 import { assertCompilerStrings, assertSchainCompatibility } from './compiler-input-compatibility.mjs';
+import { normalizeConsentLifecycleSettings, readSavedConsentLifecycleSettings, type ConsentLifecycleSettings } from '../shared/consent-lifecycle/settings.mjs';
+import { digest } from './runtime/preview-snapshot.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -28,6 +30,7 @@ type ConsentConfig = {
 type RuntimeIntegrations = {
   schain: SchainConfig;
   consent: ConsentConfig;
+  consentLifecycle?: ConsentLifecycleSettings | null;
 };
 
 type ConfigState = {
@@ -36,6 +39,7 @@ type ConfigState = {
   configJson?: string;
   integrations: RuntimeIntegrations;
   inheritedFromTemplate: boolean;
+  consentLifecycleValidationIssue?: string | null;
 };
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -151,6 +155,7 @@ async function readState(env: ReleaseEnv, siteId: string): Promise<ConfigState> 
     complete: 1 as const,
     nodes: [],
   };
+  const lifecycle = readSavedConsentLifecycleSettings(config);
 
   return {
     config,
@@ -162,7 +167,9 @@ async function readState(env: ReleaseEnv, siteId: string): Promise<ConfigState> 
         ...schain,
       },
       consent: consentFromRuntime(runtime),
+      consentLifecycle: lifecycle.settings,
     },
+    consentLifecycleValidationIssue: lifecycle.validationIssue,
   };
 }
 
@@ -240,6 +247,11 @@ function validateInput(body: JsonRecord): RuntimeIntegrations | Response {
   }
 
   const mode = consentInput.mode === 'contextual-test' ? 'contextual-test' : 'cmp';
+  let consentLifecycle: ConsentLifecycleSettings | null | undefined;
+  if (Object.hasOwn(body, 'consentLifecycle')) {
+    try { consentLifecycle = body.consentLifecycle === null ? null : normalizeConsentLifecycleSettings(body.consentLifecycle); }
+    catch (error) { return apiError(error instanceof Error ? error.message : 'CMP recovery settings are invalid.', 422); }
+  }
   return {
     schain: {
       configured: true,
@@ -249,14 +261,23 @@ function validateInput(body: JsonRecord): RuntimeIntegrations | Response {
       nodes,
     },
     consent: { mode },
+    ...(consentLifecycle === undefined ? {} : {consentLifecycle}),
   };
 }
 
-function responsePayload(state: ConfigState) {
+async function consentLifecycleRevision(state: ConfigState): Promise<string> {
+  return digest({configJson:state.configJson ?? JSON.stringify(state.config)});
+}
+
+async function responsePayload(state: ConfigState) {
   return {
     ok: true,
+    revision: await consentLifecycleRevision(state),
     integrations: state.integrations,
     inheritedFromTemplate: state.inheritedFromTemplate,
+    consentLifecycleValidationIssue: state.consentLifecycleValidationIssue ?? null,
+    consentLifecycleRequiredScriptVersion: '3.39.0',
+    consentLifecycleRequiredScriptVersions: ['3.39.0'],
     consentGuard: {
       contextualTestIsStagingOnly: true,
       contextualTestDisablesDeviceAccess: true,
@@ -269,7 +290,7 @@ export async function getRuntimeIntegrations(env: ReleaseEnv, siteId: string): P
   if (!env.DB) return apiError('D1 database binding is not configured yet.', 503);
   if (!(await siteExists(env.DB, siteId))) return apiError('Site not found.', 404);
   try {
-    return json(responsePayload(await readState(env, siteId)));
+    return json(await responsePayload(await readState(env, siteId)));
   } catch (error) {
     return apiError(
       'Supply-chain and consent settings could not be loaded.',
@@ -304,6 +325,10 @@ export async function updateRuntimeIntegrations(
   } catch (error) {
     return apiError(error instanceof Error ? error.message : 'Publisher config could not be read.', 422);
   }
+  if (Object.hasOwn(body, 'consentLifecycle')) {
+    if (typeof body.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRevision)) return apiError('Reload Supply chain & consent before saving CMP recovery settings.', 422);
+    if (body.expectedRevision !== await consentLifecycleRevision(state)) return apiError('Site settings changed since this form was loaded. Reload Supply chain & consent before saving.', 409);
+  }
 
   const runtime = isRecord(state.config.runtimeControls) ? state.config.runtimeControls : {};
   try {
@@ -319,6 +344,13 @@ export async function updateRuntimeIntegrations(
     nodes: validated.schain.nodes,
   };
   runtime.consent = validated.consent;
+  if (Object.hasOwn(body, 'consentLifecycle')) {
+    if (validated.consentLifecycle === null) delete runtime.consentLifecycle;
+    else runtime.consentLifecycle = validated.consentLifecycle;
+  } else {
+    // Older SChain/consent clients do not own independently saved CMP recovery settings.
+    validated.consentLifecycle = state.integrations.consentLifecycle ?? null;
+  }
   state.config.runtimeControls = runtime;
 
   const actor = getActor(request);
@@ -351,9 +383,10 @@ export async function updateRuntimeIntegrations(
     );
   }
 
-  return json(responsePayload({
+  return json(await responsePayload({
     config: state.config,
     integrations: validated,
     inheritedFromTemplate: false,
+    consentLifecycleValidationIssue: Object.hasOwn(body, 'consentLifecycle') ? null : state.consentLifecycleValidationIssue,
   }));
 }

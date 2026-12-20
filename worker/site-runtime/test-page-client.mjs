@@ -8,7 +8,7 @@ export function readTestPageConsent(runtime, {started, ads, prebid}) {
   try {
     if (typeof runtime?.snapshot !== 'function') return state;
     const consent = runtime.snapshot()?.consent;
-    const phases = ['cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision','decision-ready'];
+    const phases = ['cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision','decision-ready','cmp-api-changed','reload-required','cmp-no-response','startup-verifying'];
     if (!consent || !phases.includes(consent.phase) || typeof consent.ready !== 'boolean' || consent.ready !== (consent.phase === 'decision-ready')) return state;
     return {status:'available',phase:consent.phase,ready:consent.ready,epoch:Number.isSafeInteger(consent.epoch) && consent.epoch >= 0 ? consent.epoch : null};
   } catch { return state; }
@@ -19,7 +19,7 @@ export function readManagedTestPageState(runtime, model) {
   try {
     if (runtime?.protocol !== 'managed-display-v1' || typeof runtime.inspect !== 'function') return null;
     const state = runtime.inspect();
-    const phases = ['failed','idle','signals-pending','cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision','decision-ready','gpt-pending','ready'];
+    const phases = ['failed','idle','signals-pending','cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision','decision-ready','cmp-api-changed','reload-required','cmp-no-response','startup-verifying','gpt-pending','ready'];
     if (state?.protocol !== runtime.protocol || state.runtimeVersion !== model.runtimeVersion || state.siteId !== model.siteId || !phases.includes(state.phase) || !Number.isSafeInteger(state.pageEpoch) || state.pageEpoch < 0) return null;
     const resources = {};
     for (const key of ['activePages','activeSlots','activeTimers','observedElements','pendingGptCallbacks','pendingConsentCallbacks']) {
@@ -173,6 +173,10 @@ export function testPageClient() {
         ? ['Synthetic CMP test status','The saved script received the test-only scope response. Publisher consent has not been verified. Other saved request conditions still apply.']
         : ['CMP decision ready','A CMP decision is available. This can include rejection; GPT and Prebid still apply that decision. This is not a passed consent test.']
       : consent.phase === 'user-decision' ? ['Waiting for user decision','The CMP is waiting for a choice. Ad requests remain paused until a decision is available.']
+      : consent.phase === 'reload-required' ? ['Reload required','The CMP API changed after native ad libraries had started. Restart this test in a fresh document; requests remain paused.']
+      : consent.phase === 'cmp-api-changed' ? ['CMP API changed','Waiting for the current CMP API to complete its verified startup. Ad requests remain paused.']
+      : consent.phase === 'cmp-no-response' ? ['Waiting for CMP response','The CMP API has not responded. Ad requests remain paused while the wrapper continues waiting.']
+      : consent.phase === 'startup-verifying' ? ['Verifying CMP startup','The wrapper is checking the transferred and current CMP listeners. Ad requests remain paused until their real decisions agree.']
       : consent.phase === 'cmp-missing' ? ['Waiting for publisher consent','This isolated page does not load the publisher CMP. Test this package on the publisher website to check consent.']
       : ['Waiting for publisher consent','The CMP has not supplied a complete decision and scope. Ad requests remain paused.'];
     if (model.managedDisplay) {
@@ -180,6 +184,10 @@ export function testPageClient() {
       const copy = assets.ads === 'failed' || phase === 'failed' ? ['Managed setup failed','Check the recorded errors and restart. No business readiness or consent is inferred.']
         : !s.managed || !managed ? ['Initializing managed display','Waiting for the saved managed API and position registration.']
         : phase === 'signals-pending' ? ['Waiting for business signals','Business signals are not ready. Enter the test JSON and apply readiness explicitly. CMP permission is checked separately.']
+        : phase === 'reload-required' ? ['Reload required','The CMP API changed after native ad libraries had started. Restart this test in a fresh document; requests remain paused.']
+        : phase === 'cmp-api-changed' ? ['CMP API changed','Waiting for the current CMP API to complete its verified startup. Ad requests remain paused.']
+        : phase === 'cmp-no-response' ? ['Waiting for CMP response','The CMP API has not responded. Ad requests remain paused while the wrapper continues waiting.']
+        : phase === 'startup-verifying' ? ['Verifying CMP startup','The wrapper is checking the transferred and current CMP listeners. Ad requests remain paused until their real decisions agree.']
         : ['cmp-missing','cmp-loading','cmp-error','scope-unknown','user-decision'].includes(phase) ? ['Waiting for publisher consent','Business signals are ready, but no complete CMP decision is available. This isolated page has no publisher CMP; verify delivery on publisher staging.']
         : phase === 'idle' ? ['Managed page inactive','This test page no longer owns an active managed page. Restart to initialize a fresh document.']
         : phase === 'gpt-pending' ? ['Waiting for GPT','The managed page is waiting for Google GPT.']
@@ -254,8 +262,10 @@ export function testPageClient() {
     const token = ++startEpoch;
     try {
       if (manualConsentRequested) manualConsentReceipt = installManualTestConsent(window,true);
-      if(model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
+      if(!model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       await script('data:application/javascript;base64,' + model.assets.ads,'ads');
+      if (departed || token !== startEpoch) return;
+      if(model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       if (departed || token !== startEpoch) return;
       if (model.managedDisplay) {
         const api = window.adRuntime, state = readManagedTestPageState(api,model);
@@ -275,6 +285,7 @@ export function testPageClient() {
         one('[data-managed-keywords]').disabled = one('[data-managed-ready]').disabled = action('signals').disabled = false;
         one('[data-managed-feedback]').textContent = 'Managed positions initialized. Business signals remain not ready; CMP permission is separate.';
       }
+      if (departed || token !== startEpoch) return;
       await script('https://securepubads.g.doubleclick.net/tag/js/gpt.js','gpt',true);
     } catch (e) { if(model.managedDisplay)assets.ads='failed'; record(e.message); }
     render();

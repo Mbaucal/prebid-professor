@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ConsentLifecycleSettings } from '../../shared/consent-lifecycle/settings.mjs';
 
 type Props = {
   publisherId: string;
   onChanged?: () => void | Promise<void>;
+  endpoint?: string;
 };
 
 type SchainNode = {
@@ -17,6 +19,7 @@ type SchainNode = {
 
 type Payload = {
   ok: true;
+  revision: string;
   integrations: {
     schain: {
       configured: boolean;
@@ -35,7 +38,9 @@ type Payload = {
     consent: {
       mode: 'cmp' | 'contextual-test';
     };
+    consentLifecycle?: ConsentLifecycleSettings | null;
   };
+  consentLifecycleValidationIssue?: string | null;
   inheritedFromTemplate: boolean;
   consentGuard: {
     contextualTestIsStagingOnly: boolean;
@@ -50,6 +55,8 @@ type FormState = {
   complete: '0' | '1';
   nodes: SchainNode[];
   consentMode: 'cmp' | 'contextual-test';
+  consentLifecycleChoice: 'default' | 'recover' | 'observe' | 'invalid';
+  consentStallAfterMs: number;
 };
 
 type ApiFailure = { error?: string; details?: unknown };
@@ -89,6 +96,8 @@ function formFromPayload(payload: Payload): FormState {
       domain: node.domain ?? '',
     })),
     consentMode: payload.integrations.consent.mode,
+    consentLifecycleChoice: payload.consentLifecycleValidationIssue ? 'invalid' : payload.integrations.consentLifecycle?.mode ?? 'default',
+    consentStallAfterMs: payload.integrations.consentLifecycle?.stallAfterMs ?? 30000,
   };
 }
 
@@ -96,31 +105,52 @@ function emptyNode(): SchainNode {
   return { id: rowId(), asi: '', sid: '', hp: '1', rid: '', name: '', domain: '' };
 }
 
-export default function SupplyChainConsentPanel({ publisherId, onChanged }: Props) {
+export default function SupplyChainConsentPanel(props: Props) {
+  return <ConsentScope key={`${props.publisherId}:${props.endpoint ?? ''}`} {...props} />;
+}
+
+function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
   const [payload, setPayload] = useState<Payload | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const activeSite = useRef(publisherId);
+  const siteGeneration = useRef(0);
+  if (activeSite.current !== publisherId) {
+    activeSite.current = publisherId;
+    siteGeneration.current += 1;
+  }
+  const loadSequence = useRef(0);
+  useEffect(() => () => {
+    siteGeneration.current += 1;
+    loadSequence.current += 1;
+  }, []);
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const current = () => activeSite.current === publisherId && loadSequence.current === sequence;
     setLoading(true);
+    setSaving(false);
     setError(null);
     try {
       const next = await requestJson<Payload>(
-        `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
+        endpoint ?? `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
       );
+      if (!current()) return;
       setPayload(next);
       setForm(formFromPayload(next));
+      setMessage(null);
     } catch (requestError) {
+      if (!current()) return;
       setPayload(null);
       setForm(null);
       setError(requestError instanceof Error ? requestError.message : 'Supply-chain settings could not be loaded.');
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [publisherId]);
+  }, [publisherId, endpoint]);
 
   useEffect(() => {
     void load();
@@ -139,7 +169,10 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
   }
 
   async function save(): Promise<void> {
-    if (!form) return;
+    if (!form || !payload || form.consentLifecycleChoice === 'invalid') return;
+    const siteId = publisherId;
+    const generation = siteGeneration.current;
+    const current = () => activeSite.current === siteId && siteGeneration.current === generation;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -152,11 +185,12 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
 
     try {
       const next = await requestJson<Payload>(
-        `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
+        endpoint ?? `/api/publishers/${encodeURIComponent(publisherId)}/runtime-integrations`,
         {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
+            expectedRevision: payload.revision,
             schain: {
               enabled: form.schainEnabled,
               version: form.version.trim(),
@@ -173,21 +207,27 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
             consent: {
               mode: form.consentMode,
             },
+            consentLifecycle: form.consentLifecycleChoice === 'default' ? null : {
+              mode: form.consentLifecycleChoice,
+              stallAfterMs: form.consentStallAfterMs,
+            },
           }),
         },
       );
+      if (!current()) return;
       setPayload(next);
       setForm(formFromPayload(next));
       setMessage('Supply-chain and consent settings saved. Generate a new release to apply them.');
       await onChanged?.();
     } catch (requestError) {
+      if (!current()) return;
       setError(requestError instanceof Error ? requestError.message : 'Supply-chain settings could not be saved.');
     } finally {
-      setSaving(false);
+      if (current()) setSaving(false);
     }
   }
 
-  if (loading) return <div className="config-loading">Loading supply-chain and consent settings…</div>;
+  if (loading) return <div className="config-loading" role="status">Loading supply-chain and consent settings…</div>;
 
   if (!payload || !form) {
     return (
@@ -195,7 +235,7 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
         <div className="supply-consent-heading">
           <div><span className="panel-kicker">OpenRTB and privacy testing</span><h2>Supply chain & consent</h2></div>
         </div>
-        <div className="form-error config-error">{error || 'Supply-chain settings could not be loaded.'}</div>
+        <div className="form-error config-error" role="alert">{error || 'Supply-chain settings could not be loaded.'}</div>
         <button className="button secondary" onClick={() => void load()} type="button">Retry</button>
       </section>
     );
@@ -207,13 +247,13 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
         <div>
           <span className="panel-kicker">OpenRTB and privacy testing</span>
           <h2>Supply chain & consent</h2>
-          <p>Manage the site-level SupplyChain object and a staging-only contextual test mode for sites without a CMP.</p>
+          <p>Manage the site-level SupplyChain object, CMP recovery, and a staging-only contextual test mode for sites without a CMP.</p>
         </div>
-        <button className="button secondary" onClick={() => void load()} type="button">Refresh</button>
+        <button className="button secondary" disabled={saving} onClick={() => void load()} type="button">Refresh</button>
       </div>
 
-      {error ? <div className="form-error config-error">{error}</div> : null}
-      {message ? <div className="supply-consent-success">✓ {message}</div> : null}
+      {error ? <div className="form-error config-error" role="alert">{error}</div> : null}
+      {message ? <div className="supply-consent-success" role="status">✓ {message}</div> : null}
       {payload.inheritedFromTemplate && !payload.integrations.schain.configured ? (
         <div className="supply-consent-info">
           The values below were read from the selected generator template. Save this page once to make SChain fully controlled by the dashboard.
@@ -362,9 +402,33 @@ export default function SupplyChainConsentPanel({ publisherId, onChanged }: Prop
         ) : null}
       </article>
 
+      <article className="supply-consent-card" aria-labelledby="cmp-recovery-title">
+        <div className="supply-consent-card-heading">
+          <div>
+            <h3 id="cmp-recovery-title">CMP detection & recovery</h3>
+            <p>Choose 3.39.0 for GAM / AdX only with CMP recovery, layout and article tag options. For Prebid or React, keep an available script that supports your integration and leave this choice at Script default. Save your choice, then select the script before generating a new release.</p>
+          </div>
+        </div>
+        {payload.consentLifecycleValidationIssue ? <p className="form-error" role="alert">{payload.consentLifecycleValidationIssue} Choose a recovery setting before saving.</p> : null}
+        <div className="supply-consent-basics cmp-recovery-setting">
+          <label>
+            <span>When the CMP is unavailable</span>
+            <select aria-describedby="cmp-recovery-help" disabled={saving} onChange={event => setForm(current => current ? {...current, consentLifecycleChoice:event.target.value as FormState['consentLifecycleChoice']} : current)} value={form.consentLifecycleChoice}>
+              {form.consentLifecycleChoice === 'invalid' ? <option disabled value="invalid">Review saved setting</option> : null}
+              <option value="default">Use selected script default</option>
+              <option value="recover">Recover when safe</option>
+              <option value="observe">Monitor and wait</option>
+            </select>
+          </label>
+        </div>
+        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. Script 3.39.0 uses recovery by default.</p>
+        <p className="cmp-recovery-help">Load the CMP stub first, this wrapper next, and ad libraries after it to support safe startup recovery.</p>
+        <p className="cmp-recovery-help">Both choices wait for the CMP’s actual decision. Loading after {form.consentStallAfterMs / 1000} seconds appears in diagnostics; an open banner means the user is still choosing. Later CMP replacements can require a page reload.</p>
+      </article>
+
       <div className="supply-consent-actions">
         <button className="button secondary" disabled={saving} onClick={() => void load()} type="button">Reset</button>
-        <button className="button primary" disabled={saving} onClick={() => void save()} type="button">
+        <button className="button primary" disabled={saving || form.consentLifecycleChoice === 'invalid'} onClick={() => void save()} type="button">
           {saving ? 'Saving…' : 'Save supply & consent'}
         </button>
       </div>

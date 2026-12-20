@@ -48,8 +48,12 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/runtime3373-branding.test.mjs tests/runtime/runtime3373-unconfigured-lazy.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
       - name: Verify reusable layout settings, cached diagnostics and universal readiness contracts
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*3374*.test.mjs tests/runtime/slot-height-inspect.test.mjs
+      - name: Verify combined 3.39 publisher settings, compiler and CMP contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs
       - name: Verify publisher parity eligibility and failure controls
-        run: python tests/runtime/publisher-parity-browser.test.py
+        run: |
+          python tests/runtime/publisher-parity-browser.test.py
+          python tests/runtime/test_runtime339_reference_adapter.py
       - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
         id: publisher_packages
         run: |
@@ -141,6 +145,72 @@ jobs:
             .generated/runtime337-novosti-browser-report.json
             .generated/runtime3371-novosti-browser-report.json
             .generated/runtime3372-novosti-browser-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+  publisher-339-acceptance:
+    name: Combined 3.39 publisher acceptance · ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    # Keep every reference/native/captured-template check; Firefox exceeded 60 minutes.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: node scripts/bootstrap-toolchain.mjs
+      - run: node scripts/isolated-toolchain.mjs prepare
+      - name: Prepare exact registered 3.39 candidate programs and source hashes
+        id: programs
+        run: node scripts/prepare-runtime339-acceptance.mjs --root . --out .generated/runtime339-acceptance
+      - name: Install the pinned verification engine
+        id: browser
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Verify the versioned captured CSS guard preserves historical assertions
+        run: python -B tests/runtime/test_runtime339_legacy_css_adapter.py
+      - name: Preserve Bizportal and ALO inventory, fixed-parent and timing matrices
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-acceptance.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}
+      - name: Verify generic geometry, renamed identities and delayed CMP lifecycle
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-generic.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --include-lifecycle --json .generated/runtime339-${{ matrix.browser }}/generic.json
+      - name: Verify twenty tag inputs through pinned native GPT and serialized requests
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-wire.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/wire.json
+      - name: Verify native GPT ownership across lifecycle and centering changes
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-ownership.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/ownership.json
+      - name: Preserve Novosti and Nportal regressions on the combined runtime
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-legacy.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}
+      - name: Verify Novosti sizes, targeting and refit with pinned native GPT
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-legacy-wire.py .generated/runtime339-acceptance/novosti --browser ${{ matrix.browser }} --include-no-fill-refit --json .generated/runtime339-${{ matrix.browser }}/legacy-wire.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: publisher-339-${{ matrix.browser }}
+          path: |
+            .generated/runtime339-acceptance/manifest.json
+            .generated/runtime339-${{ matrix.browser }}/
           if-no-files-found: ignore
           retention-days: 14
   generation-parity:

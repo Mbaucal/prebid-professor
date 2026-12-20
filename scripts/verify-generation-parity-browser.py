@@ -35,6 +35,7 @@ root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
+parser.add_argument('--cmp-338-summary', type=Path, default=root / '.generated/runtime338-cmp/qualification-summary.json')
 for suffix in ['3350', '3351', '3352', '3353', '3354']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
@@ -48,8 +49,68 @@ for suffix in ['3353', '3354']:
 args = parser.parse_args()
 output = args.output
 FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354'}
+# CMP-specific native proof and full managed monetization qualification have
+# separate scopes; a parent runtime receipt cannot qualify a new source.
+PUBLISHER_COMPAT_VERSIONS = ('3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0')
+GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0')
+CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
+CMP_MANAGED_VERSIONS = ('3.38.1',)
+FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
+
+def cmp_native_qualification(registry, versions):
+    path = args.cmp_338_summary
+    scope = 'CMP lifecycle only; full managed monetization and document-format acceptance remain pending for3.38.1.'
+    if not versions or not path.exists():
+        return {'status': 'not-available-in-this-job', 'scope': scope, 'fullMonetizationAcceptance': False}
+    summary = json.loads(path.read_text())
+    for version in versions:
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        pins = [row for row in summary['runtimeProfiles'] if row['id'] == release['id'] and row['version'] == version]
+        assert len(pins) == 1, 'Missing or duplicated CMP qualification pin: ' + version
+        pin = pins[0]
+        assert pin['codeSha256'] == release['codeSha256'], 'CMP qualification is for a different source: ' + version
+        assert pin['sourceCommit'] == release['sourceCommit'], 'CMP qualification source commit differs: ' + version
+    assert summary['checks'] and all(row['passed'] == row['total'] and row['total'] > 0 for row in summary['checks'])
+    profiles = [row for row in summary['profiles'] if row['version'] in versions]
+    assert {row['version'] for row in profiles} == set(versions), 'CMP qualification lacks a requested source profile'
+    assert len({row['name'] for row in profiles}) == len(profiles), 'Duplicate CMP qualification profile'
+    expected_profiles = {'3.38.0': {'publisher-gam-recover', 'publisher-gam-observe'},
+                         '3.38.1': {'managed-gam-recover', 'managed-gam-observe', 'managed-prebid-recover', 'managed-prebid-observe'},
+                         '3.38.2': {'static-prebid-recover', 'static-prebid-observe'}}
+    for version in versions:
+        assert {row['name'] for row in profiles if row['version'] == version} == expected_profiles[version], 'Incomplete CMP demand/mode profiles: ' + version
+    fixture_raw = (path.parent / 'manifest.json').read_bytes()
+    assert hashlib.sha256(fixture_raw).hexdigest() == summary['evidence']['fixtureManifestSha256'], 'CMP fixture manifest changed'
+    fixture = json.loads(fixture_raw)
+    for profile in profiles:
+        pin = next(row for row in summary['runtimeProfiles'] if row['version'] == profile['version'])
+        assert profile['runtime'] == pin, 'CMP program source binding differs'
+        original = next(row for row in fixture['profiles'] if row['name'] == profile['name'])
+        assert all(original[key] == profile[key] for key in ['name', 'version', 'mode', 'managed', 'prebid', 'files']), 'CMP program manifest differs'
+        assert set(profile['files']) == {'js', 'min.js'}
+        for file in profile['files'].values():
+            assert hashlib.sha256((path.parent / file['file']).read_bytes()).hexdigest() == file['sha256'], 'CMP qualification program changed'
+    executions = {}
+    for name, key, native in [('browser-results.json', 'browserReceiptSha256', False), ('native-gpt-results.json', 'nativeGptReceiptSha256', True)]:
+        raw = (path.parent / name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == summary['evidence'][key], 'CMP qualification receipt changed'
+        receipt = json.loads(raw)
+        assert receipt['passed'] is True and receipt['nativeGpt'] is native
+        rows = receipt['checks']
+        assert rows and all(row['passed'] is True and not row.get('errors') and not row.get('failure') for row in rows)
+        for profile in profiles:
+            for program in ['js', 'min.js']:
+                cases = {row['case'] for row in rows if row['profile'] == profile['name'] and row['program'] == program}
+                required = {'repeated-loading-accept', 'late-reject', 'post-native-replacement'}
+                if native:
+                    required.add('native-loading-replacement')
+                assert required.issubset(cases), 'Incomplete CMP lifecycle matrix'
+        executions[name] = len(rows)
+    return {'status': 'verified-local-cmp-only', 'scope': scope, 'fullMonetizationAcceptance': False,
+            'summary': str(path), 'summarySha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+            'runtimeProfiles': [row for row in summary['runtimeProfiles'] if row['version'] in versions], 'executions': executions}
 
 def required_cases(path):
     for node in ast.parse(path.read_text()).body:
@@ -266,6 +327,17 @@ def qualify_full_handoffs():
     handoffs = report['handedOff']
     assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
     registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
+    assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS for row in handoffs), 'Unknown full managed handoff'
+    pending = []
+    for version in CMP_MANAGED_VERSIONS:
+        rows = [row for row in handoffs if row['runtimeVersion'] == version]
+        if not rows:
+            continue
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        assert all(row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True for row in rows)
+        pending.append({'runtimeVersion': version, 'runtimeSha256': release['codeSha256'], 'variants': len(rows),
+                        'compiledDirectParity': True, 'fullAcceptance': False,
+                        'reason': 'Full managed monetization and document-format qualification is pending for this new source; parent3.35.4 receipts do not qualify it.'})
     receipts = []
     for version, suffix in FULL_MANAGED_VERSIONS.items():
         rows = [row for row in handoffs if row['runtimeVersion'] == version]
@@ -326,8 +398,9 @@ def qualify_full_handoffs():
                          'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
                          'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
                          'qualified': qualified, 'fullAcceptance': qualified})
-    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts}
-    report['fullyQualified'] = all(row['qualified'] for row in receipts)
+    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts, 'pending': pending}
+    report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['runtimeVersion'] for row in pending})
+    report['fullyQualified'] = all(row['qualified'] for row in receipts) and not pending
     report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts if row['qualified']]
     assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4']
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
@@ -449,7 +522,7 @@ def containers(html):
 
 
 def publisher_containers(entry, slots):
-    if entry['version'] not in ('3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+    if entry['version'] not in PUBLISHER_COMPAT_VERSIONS:
         return slots
     expected=entry['publisherBrowser']
     assert expected['schemaVersion']==1 and expected['width']==1440 and expected['height']==900
@@ -463,7 +536,7 @@ def publisher_containers(entry, slots):
         assert layout['definedDomIds']==[slot for slot in expected['domIds'] if slot not in hidden]
         definitions=layout['definedDomIds']
     if 'containerLayout' in expected:
-        assert entry['version']=='3.37.4', 'Generic eligibility metadata belongs to its explicit new profile'
+        assert entry['version'] in GENERIC_CONTAINER_VERSIONS, 'Generic eligibility metadata belongs to its explicit profile'
         inactive=[unit['id'] for unit in expected['units'] if not unit['sizes']]
         assert expected['containerLayout']['inactiveDomIds']==inactive
         assert expected['containerLayout']['definedDomIds']==[slot for slot in expected['domIds'] if slot not in inactive]
@@ -487,7 +560,7 @@ def check(entry, errors, initial, final, slots):
     matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
     if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
-    if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+    if entry['version'] in CLASSIC_HTML_VERSIONS:
         # Both libraries are mocks. The wrapper passes the feed to Prebid,
         # which is responsible for fetching it in a real integration.
         if final.get('outbound'):
@@ -499,7 +572,7 @@ def check(entry, errors, initial, final, slots):
                 problems.append('missing or incorrect Prebid currency feed')
         elif currencies or final['bids']:
             problems.append('GAM-only HTML invoked Prebid demand or currency conversion')
-    if entry['version'] in ('3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+    if entry['version'] in PUBLISHER_COMPAT_VERSIONS:
         expected=entry['publisherBrowser']
         disabled=(set(expected['domIds'])-set(expected['enabled']))|set(expected.get('novostiLayout',{}).get('hiddenDomIds',[]))|set(expected.get('containerLayout',{}).get('inactiveDomIds',[]))
         if disabled.intersection(final['requests']):
@@ -644,10 +717,12 @@ with sync_playwright() as pw:
         directory = output / entry['dir']
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
-        if entry['version'] in FULL_MANAGED_VERSIONS:
+        if entry['version'] in FULL_MANAGED_HANDOFF_VERSIONS:
             execution = entry['managedExecution']
             assert execution['profile'] == 'full' and re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
-            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'], 'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': entry['identical'], 'programs': ['ads.js', 'ads.min.js'], 'execution': 'not-executed-in-legacy-mock', 'passed': None, 'reason': 'Execution is handed off to matching registered native monetization and document-format matrices; this row proves compiled/direct byte parity only.'})
+            reason = ('Full managed monetization and document-format qualification is pending for this new CMP profile. CMP lifecycle native evidence has its own source-bound scope; this row proves compiled/direct byte parity only.'
+                      if entry['version'] in CMP_MANAGED_VERSIONS else 'Execution is handed off to matching registered native monetization and document-format matrices; this row proves compiled/direct byte parity only.')
+            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'], 'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': entry['identical'], 'programs': ['ads.js', 'ads.min.js'], 'execution': 'not-executed-in-legacy-mock', 'passed': None, 'reason': reason})
             print('HANDOFF', entry['dir'], 'compiled/direct bytes only; native qualification pending')
             continue
         body, slots = containers((directory / 'implementation.html').read_text())
@@ -685,7 +760,7 @@ with sync_playwright() as pw:
                 request_start = len(outbound)
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
-                if entry['version'] in ('3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'): page.evaluate(PUBLISHER_STATE)
+                if entry['version'] in PUBLISHER_COMPAT_VERSIONS: page.evaluate(PUBLISHER_STATE)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
                 if entry.get('managedDisplayCase'): page.evaluate(MANAGED_MOCK)
@@ -703,7 +778,7 @@ with sync_playwright() as pw:
                     attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
                     advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
-                if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+                if entry['version'] in CLASSIC_HTML_VERSIONS:
                     currencies = attempt('currency', lambda: page.evaluate(
                         '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
                     final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
@@ -712,13 +787,13 @@ with sync_playwright() as pw:
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
-            if entry['version'] in ('3.30.1','3.30.2','3.30.3','3.30.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+            if entry['version'] in CLASSIC_HTML_VERSIONS:
                 row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
             if entry.get('keywordGateCase'):
                 row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
             if entry.get('managedDisplayCase'):
                 row['programs'][name]['managedTargeting']=final.get('managedTargeting')
-            if entry['version'] in ('3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'):
+            if entry['version'] in PUBLISHER_COMPAT_VERSIONS:
                 row['programs'][name]['publisherSlots']=final.get('publisherSlots')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
@@ -760,6 +835,8 @@ with sync_playwright() as pw:
 report = {'scope': 'Legacy and GAM-only programs: Chromium %s, repository GPT/Prebid mock, granted TCF stub, external requests aborted, virtual clock. Full managed programs are separately handed off, not executed here.' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': sum(len(row['programs']) for row in results), 'seconds': round(time.time() - started, 1),
           'abortedRequests': sorted(set(outbound)), 'results': results, 'handedOff': handed_off, 'failures': failures, 'legacyMockPassed': not failures, 'fullyQualified': not failures and not handed_off, 'passed': not failures}
+registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
+report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['version'] for row in manifest['entries'] if row['version'].startswith('3.38.')})
 (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
 print(json.dumps({'programs': report['programs'], 'failures': len(failures), 'seconds': report['seconds']}))
 if not manifest['served']:

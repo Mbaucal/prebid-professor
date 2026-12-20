@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {unzipSync} from 'fflate';
+import worker from '../../worker/test-workspace/index.mjs';
+import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD} from '../support/test-workspace-store.mjs';
+const stores=[];test.afterEach(()=>{while(stores.length)stores.pop().close();});
+const paths=['container-layout','publisher-compatibility','runtime-integrations'];
+const api=name=>'/test-api/config-controls/'+name;
+async function call(f,path,cookie,body,method=body===undefined?'GET':'POST',origin=ORIGIN){
+  return worker.fetch(new Request(ORIGIN+path,{method,headers:{...(cookie?{cookie}:{}),...(method==='GET'?{}:{origin,'content-type':'application/json'}),'x-user-email':'forged@example.invalid'},body:body===undefined?undefined:JSON.stringify(body)}),f.env);
+}
+async function ready(setup=true){
+  const f=workspaceStore();stores.push(f);
+  const login=await worker.fetch(new Request(ORIGIN+'/api/auth/login',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:TEST_EMAIL,password:TEST_PASSWORD})}),f.env);
+  assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+  if(setup)assert.equal((await call(f,'/test-api/setup',cookie,{confirm:'prepare-empty-test-database'})).status,200);
+  return {f,cookie};
+}
+async function read(f,cookie,name){const r=await call(f,api(name),cookie);assert.equal(r.status,200,await r.clone().text());return r.json();}
+const config=f=>JSON.parse(f.sqlite.prepare("SELECT config_json FROM publisher_configs WHERE publisher_id='test-site'").get().config_json);
+test('TEST controls keep host, isolated bindings, session and origin boundaries before storage',async()=>{
+  const {f,cookie}=await ready();Object.defineProperty(f.env,'DB',{get(){assert.fail('Guard rejection must precede database access');}});
+  for(const name of paths){
+    assert.equal((await call(f,api(name),null)).status,401);
+    assert.equal((await call(f,api(name),cookie,{},'PUT','https://foreign.invalid')).status,403);
+  }
+  f.env.TEST_DATABASE_ID='7ef68f78-0fd8-4937-a774-d2fd1d5353e6';assert.equal((await call(f,api(paths[0]),cookie)).status,503);
+  assert.equal((await worker.fetch(new Request('https://prebid-professor.mbaucal.workers.dev'+api(paths[0]),{headers:{cookie}}),f.env)).status,404);
+});
+test('GET on empty TEST storage does not initialize schema or copy publisher data',async()=>{
+  const {f,cookie}=await ready(false),changes=f.sqlite.prepare('SELECT total_changes() n').get().n;
+  for(const name of paths)assert.equal((await call(f,api(name),cookie)).status,409);
+  assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
+});
+test('three real configuration handlers save/reopen independently and reject stale or injected fields',async()=>{
+  const {f,cookie}=await ready();const before=config(f);
+  let layout=await read(f,cookie,'container-layout');
+  const layoutBody={expectedRevision:layout.revision,settings:{...layout.settings,containerRecovery:{enabled:false}}};
+  let r=await call(f,api('container-layout'),cookie,layoutBody,'PUT');assert.equal(r.status,200,await r.clone().text());
+  assert.equal((await read(f,cookie,'container-layout')).settings.containerRecovery.enabled,false);
+  assert.equal((await call(f,api('container-layout'),cookie,layoutBody,'PUT')).status,409);
+  const publisher=await read(f,cookie,'publisher-compatibility');
+  r=await call(f,api('publisher-compatibility'),cookie,{expectedRevision:publisher.revision,settings:{...publisher.settings,enabled:true,sendPosition:true}},'PUT');assert.equal(r.status,200,await r.clone().text());
+  const consent=await read(f,cookie,'runtime-integrations');
+  r=await call(f,api('runtime-integrations'),cookie,{expectedRevision:consent.revision,schain:consent.integrations.schain,consent:consent.integrations.consent,consentLifecycle:{mode:'observe',stallAfterMs:30000}},'PUT');assert.equal(r.status,200,await r.clone().text());
+  assert.deepEqual((await read(f,cookie,'runtime-integrations')).integrations.consentLifecycle,{mode:'observe',stallAfterMs:30000});
+  assert.equal(config(f).runtimeControls.containerRecovery.enabled,false);assert.equal(config(f).runtimeControls.publisherCompatibility.sendPosition,true);
+  assert.deepEqual(config(f).builtinRuntimeSelection,before.builtinRuntimeSelection);
+  const audit=f.sqlite.prepare('SELECT actor FROM audit_log ORDER BY created_at DESC').all();assert(audit.every(row=>row.actor===TEST_EMAIL),'Only the authenticated server actor is recorded');
+  const saved=config(f),changes=f.sqlite.prepare('SELECT total_changes() n').get().n;
+  for(const name of paths){
+    assert.equal((await call(f,api(name)+'?site=another',cookie)).status,400);
+    assert.equal((await call(f,api(name),cookie,{siteId:'another'},'PUT')).status,422);
+  }
+  assert.deepEqual(config(f),saved);assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
+  layout=await read(f,cookie,'container-layout');r=await call(f,api('container-layout'),cookie,{expectedRevision:layout.revision},'DELETE');assert.equal(r.status,200);assert.equal(Object.hasOwn(config(f).runtimeControls,'containerRecovery'),false);
+});
+test('the TEST bridge cannot open arbitrary sites, publish or delegate production APIs',async()=>{
+  const {f,cookie}=await ready();const changes=f.sqlite.prepare('SELECT total_changes() n').get().n;
+  for(const path of ['/test-api/config-controls/another/container-layout','/api/publishers/test-site/container-layout','/test-api/config-controls/publish','/test-api/config-controls/container-layout/publish'])assert.equal((await call(f,path,cookie)).status,404);
+  assert.equal((await call(f,api('publisher-compatibility'),cookie,{},'DELETE')).status,405);
+  assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
+});
+test('settings survive an unrelated save and the original TEST Generate/save/reopen/ZIP path',async()=>{
+  const {f,cookie}=await ready();let state=await (await call(f,'/test-api/runtime-selection',cookie)).json();
+  const selected=state.runtimes.find(row=>row.version==='3.38.0');assert(selected);
+  let r=await call(f,'/test-api/runtime-selection',cookie,{expectedRevision:state.revision,selection:{runtime:selected.pin,allowPreview:true,enablePrebid:false,prebidBuildId:null}});assert.equal(r.status,200,await r.clone().text());
+  const publisher=await read(f,cookie,'publisher-compatibility');
+  r=await call(f,api('publisher-compatibility'),cookie,{expectedRevision:publisher.revision,settings:{...publisher.settings,enabled:true,sendPosition:true}},'PUT');assert.equal(r.status,200);
+  const consent=await read(f,cookie,'runtime-integrations');
+  r=await call(f,api('runtime-integrations'),cookie,{expectedRevision:consent.revision,schain:consent.integrations.schain,consent:consent.integrations.consent,consentLifecycle:{mode:'observe',stallAfterMs:30000}},'PUT');assert.equal(r.status,200);
+  for(const note of ['Original settings','Unrelated change retained']){
+    if(note.startsWith('Unrelated')){const p=await read(f,cookie,'container-layout');r=await call(f,api('container-layout'),cookie,{expectedRevision:p.revision,settings:{...p.settings,containerRecovery:{enabled:false}}},'PUT');assert.equal(r.status,200);}
+    r=await call(f,'/test-api/generate',cookie,{acknowledge:true,takeOverEnabled:false});assert.equal(r.status,200,await r.clone().text());const generated=await r.json();
+    r=await call(f,'/test-api/save',cookie,{receipt:generated.receipt,acknowledge:true,note});assert.equal(r.status,200,await r.clone().text());const saved=await r.json();
+    r=await call(f,'/test-api/releases/'+saved.draft.id,cookie);assert.equal(r.status,200);assert.equal((await r.json()).verified,true);
+    r=await call(f,'/test-api/releases/'+saved.draft.id+'/download',cookie);assert.equal(r.status,200);
+    const bytes=new Uint8Array(await r.arrayBuffer()),files=unzipSync(bytes),out=JSON.parse(new TextDecoder().decode(files['config.json']));
+    assert.equal(out.publisherCompatibility.sendPosition,true);assert.equal(out.consentLifecycle.mode,'observe');assert.equal(out.runtime.runtimeVersion,'3.38.0');
+  }
+  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM releases WHERE status<>'draft'").get().n,0);
+});

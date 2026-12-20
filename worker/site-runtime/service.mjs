@@ -21,6 +21,7 @@ import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
 import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
+import {publicMainRuntimeCatalog,publicMainRuntimeHistory,requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -69,14 +70,15 @@ export async function commitSiteConfiguration(env,snapshot,configJson,actor,{act
  if(result?.[0]?.meta?.changes!==1)fail('Site settings changed in another tab. Reload this site before saving.',409);
  return {changed,persisted:true,publishable:false};
 }
-export async function siteRuntimeSettings(env,siteId){
+export async function siteRuntimeSettings(env,siteId,{testOnly=false}={}){
  const saved=await read(env,siteId),config=JSON.parse(saved.config.config_json);
+ const catalog=testOnly?runtimeCatalog:publicMainRuntimeCatalog(runtimeCatalog);
  // Operator recommendation only. Historical pins and catalog order remain
  // available to the checked readers; saving a new pin is still explicit.
  const recommended=recommendedRuntimeRelease(runtimeReleaseHistory);
- const current=recommended&&runtimeCatalog.find(r=>r.id===recommended.id&&r.version===recommended.version&&r.codeSha256===recommended.codeSha256&&r.channel==='stable');
+ const current=recommended&&catalog.find(r=>r.id===recommended.id&&r.version===recommended.version&&r.codeSha256===recommended.codeSha256&&r.channel==='stable');
  const pin=config.builtinRuntimeSelection?.runtime;let validationIssue=null,preview=null;
- try{if(pin){const descriptor=descriptorForPin(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=adaptiveTimeoutValidationMessage(e)??e.message;}
+ try{if(pin){const descriptor=descriptorForPin(pin);if(!testOnly)requirePublicMainRuntime(pin);assertSnapshotCompilerCompatibility(saved,descriptor);preview=previewInput(saved,descriptor,'20000101_000000');}}catch(e){validationIssue=adaptiveTimeoutValidationMessage(e)??(testOnly?e.message:publicMainRuntimeMessage(e));}
  const positions=readPositions(config,saved.units),sticky=config.runtimeControls?.sticky;
  let placementSignals,placementIssue=null;
  try{placementSignals=normalizePlacementSignals(config.runtimeControls?.placementSignals,saved.units);}catch(e){placementSignals=normalizePlacementSignals();placementIssue=placementSignalsValidationMessage(e)??configurationErrorMessage(e);}
@@ -88,14 +90,14 @@ export async function siteRuntimeSettings(env,siteId){
   placementSignals:{supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('prebid-placement-signals')),validationIssue:placementIssue},
   adaptiveTimeout:{policy:adaptivePolicy,validationIssue:adaptiveError,supported:runtimeCatalog.some(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion&&r.codeSha256===pin?.runtimeSha256&&r.capabilities.includes('adaptive-auction-timeout')),baseMs:preview?.core?.defaultTimeout??2500},
   currentRuntime:current?{version:current.version,channel:current.channel,pin:pinRuntime(current)}:null,
-  runtimes:runtimeCatalog.map(r=>({version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})})),history:describeRuntimeReleases(runtimeCatalog,pin),
+  runtimes:catalog.map(r=>({version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})})),history:testOnly?describeRuntimeReleases(runtimeCatalog,pin):publicMainRuntimeHistory(describeRuntimeReleases(catalog,pin)),
   positions:saved.units.filter(u=>u.media_type==='banner'&&u.type!=='DRAFT').map(u=>({code:u.code,type:u.type,sizeMap:u.size_map_key,enabled:u.enabled===1,
    display:positions[u.code]?'takeover':stickyId===u.code?'sticky':'standard',overlay:positions[u.code]??null,
    signals:Object.hasOwn(placementSignals.units,u.code)?placementSignals.units[u.code]:normalizePlacementSignal(),
    lazy:Object.hasOwn(config.advancedUnitRules?.[u.code]??{},'lazy')?config.advancedUnitRules[u.code].lazy:JSON.parse(saved.rules.find(r=>r.rule_key===u.code)?.rule_json??'{}').lazy??null})),
   publishable:false};
 }
-export async function changeSiteRuntime(env,siteId,actor,body){
+export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={}){
  const saved=await read(env,siteId),config=JSON.parse(saved.config.config_json);
  if(typeof body?.revision!=='string'||body.revision!==await digest(saved))fail('Site settings changed. Reload before saving.',409);
  if(body.action==='auction-timeout'){
@@ -106,6 +108,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
  if(body.action==='version'||body.action==='setup'){
   const setupAction=body.action==='setup';
   keys(body,setupAction?['action','revision','runtime','allowPreview','enablePrebid']:['action','revision','runtime','allowPreview']);
+  if(!testOnly)requirePublicMainRuntime(body.runtime);
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}});
@@ -115,7 +118,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
    catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
   const currentId=saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
-  const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:runtimeCatalog,expectedRevision:body.revision,
+  const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:testOnly?runtimeCatalog:publicMainRuntimeCatalog(runtimeCatalog),expectedRevision:body.revision,
    selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:enablePrebid?currentId:null}},env.BUILDS);
   const nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
   return commitSiteConfiguration(env,saved,nextConfig,actor);
@@ -165,6 +168,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
 export async function siteRuntimeBundle(env,siteId,body,{testOnly=false,actor}={}){
  keys(body,['action','revision','acknowledge']);if(body.action!=='bundle'||body.acknowledge!==true)fail('Review this candidate before downloading.');
  const saved=await read(env,siteId);if(body.revision!==await digest(saved))fail('Site settings changed. Reload before generating.',409);
+ if(!testOnly)requirePublicMainRuntime(JSON.parse(saved.config.config_json).builtinRuntimeSelection?.runtime);
  const selected=await readPinnedSiteRuntime({siteId,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);
  const timestamp=new Date().toISOString().replace(/[-:]/g,'').replace('T','_').slice(0,15);
  const candidate=await buildArtifactCandidate({snapshot:selected.snapshot,pin:selected.pin,prebid:selected.prebid,takeOver:takeOverForBuild(saved),buildTimestamp:timestamp,countryTarget:testOnly?'test':'main'});
@@ -180,13 +184,13 @@ export async function siteRuntimeResponse(request,env,siteId,actor,options={}){
  const headers={'content-type':'application/json; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'};
  const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
  try{
-  if(request.method==='GET')return json(await siteRuntimeSettings(env,siteId));
+  if(request.method==='GET')return json(await siteRuntimeSettings(env,siteId,options));
   if(request.method!=='POST')return json({error:'Method not allowed.'},405);
   if((request.headers.get('content-type')??'').split(';')[0]!=='application/json')return json({error:'JSON required.'},415);
   const reader=request.body?.getReader();if(!reader)fail('JSON required.',400);
   let size=0;const chunks=[];try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.length;if(size>24000){await reader.cancel();fail('Request exceeds 24 KB.',413);}chunks.push(item.value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('Invalid JSON.',400);}
-  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,{...options,actor}):json(await changeSiteRuntime(env,siteId,actor,body));
- }catch(e){return json({error:e.status?e.message:'These saved settings need review before using this script version.'},e.status??422);}
+  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,{...options,actor}):json(await changeSiteRuntime(env,siteId,actor,body,options));
+ }catch(e){return json({error:e.status?(options.testOnly?e.message:publicMainRuntimeMessage(e)):'These saved settings need review before using this script version.'},e.status??422);}
 }

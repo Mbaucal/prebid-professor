@@ -20,3 +20,12 @@ test('managed diagnostics validate identity, bounds and known phases and do not 
  }
  assert.equal(readManagedTestPageState({...runtime,inspect(){throw Error('private');}},model),null);
 });
+test('managed CMP replacement diagnostics retain only bounded public state',()=>{
+ const model={siteId:'fixture',runtimeVersion:'3.38.1'},resources={activePages:1,activeSlots:1,activeTimers:1,observedElements:1,pendingGptCallbacks:0,pendingConsentCallbacks:0};
+ for(const phase of ['cmp-api-changed','reload-required','cmp-no-response','startup-verifying']){
+  const state={protocol:'managed-display-v1',...model,phase,pageEpoch:2,resources,tcString:'private-tc',keywords:{private:'private-value'}};
+  const result=readManagedTestPageState({protocol:state.protocol,inspect:()=>state},model);
+  assert.deepEqual(result,{phase,pageEpoch:2,resources});assert.doesNotMatch(JSON.stringify(result),/private/);
+  state.phase=phase+'-unknown';assert.equal(readManagedTestPageState({protocol:state.protocol,inspect:()=>state},model),null);
+ }
+});

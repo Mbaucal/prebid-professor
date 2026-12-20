@@ -1,8 +1,11 @@
+import {descriptor as unified339} from '../../.generated/runtime-339-manifest.mjs';
 import { validateAdUnitCode } from '../../shared/gam/ad-unit-code.mjs';
 import { readPackage } from './releases.mjs';
 import { testPageScript } from '../../.generated/test-page-client.mjs';
 import {savedReactPreview,renderReactPackageTestPage,reactSimulationCsp} from './react-test-page.mjs';
 import {integrationRuntimeProfile} from '../../shared/integration-kit/profiles.mjs';
+import {descriptor as cmpPublisher,fullDescriptor as cmpManaged,staticDescriptor as cmpStatic} from '../../.generated/runtime-338-manifest.mjs';
+import {assertPinnedRuntime} from '../runtime/version-pin.mjs';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,6 +16,14 @@ function base64(bytes) {
   return btoa(result);
 }
 const check = (ok, message, status = 409) => { if (!ok) throw Object.assign(new Error(message), { status }); };
+const cmpProfiles=[unified339,cmpPublisher,cmpManaged,cmpStatic];
+function cmpStartup(runtime){
+  if(!cmpProfiles.some(profile=>profile.id===runtime?.runtimeId||profile.version===runtime?.runtimeVersion))return false;
+  const profile=cmpProfiles.find(profile=>profile.id===runtime?.runtimeId&&profile.version===runtime?.runtimeVersion);
+  try{assertPinnedRuntime(runtime,profile,{configSchemaVersion:1,capabilities:['consent-lifecycle']});}
+  catch{throw Object.assign(Error('The saved CMP lifecycle runtime pin does not match a registered preview source.'),{status:409});}
+  return true;
+}
 
 // The authenticated HTML response has an opaque origin. Ad code cannot read the
 // admin session, storage or API responses. Assets are embedded after the existing
@@ -56,8 +67,9 @@ export function packageTestModel(files, siteId, releaseId) {
       'Package publisher GAM mapping is invalid.');
     return binding.gamPath;
   };
+  const cmpLifecycleStartup=cmpStartup(config.runtime);
   const integrationProfile=integrationRuntimeProfile(config.runtime),managedDisplay=integrationProfile!==null;
-  const reactPreview=savedReactPreview(files,managedDisplay,integrationProfile?.kitVersion);
+  const reactPreview=savedReactPreview(files,managedDisplay,integrationProfile?.kitVersion,config.runtime);
   let prebidAsset=null;
   if(files['prebid.js']){
     const manifest=files['manifest.json']?JSON.parse(decode.decode(files['manifest.json'])):null,sha256=manifest?.files?.['prebid.js']?.sha256||config.prebidBuild?.sha256;
@@ -65,6 +77,7 @@ export function packageTestModel(files, siteId, releaseId) {
   }
   return {
     siteId, releaseId, runtimeVersion: config.runtime?.runtimeVersion || 'Unknown',
+    ...(cmpLifecycleStartup?{cmpLifecycleStartup:true}:{}),
     ...(managedDisplay ? {managedDisplay:true} : {}),
     ...(reactPreview ? {reactPreview} : {}),
     ...(reactPreview ? {previewPolicy:{keywordGate:config.keywordGate||config.managedDisplay?.keywordGate||{enabled:false,key:'',values:[],pauseRefresh:true}}} : {}),

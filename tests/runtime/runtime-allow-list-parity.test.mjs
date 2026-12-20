@@ -21,7 +21,10 @@ const LISTS = {
 };
 // Admin files whose runtime version literals are not feature allow-lists. Each is checked against
 // every registered release by its own test instead.
-const CHECKED_ELSEWHERE = {'src/site-workspace/group-rule-scripts.ts': 'tests/runtime/group-rule-format-scripts.test.mjs'};
+const CHECKED_ELSEWHERE = {
+  'src/site-workspace/group-rule-scripts.ts': 'tests/runtime/group-rule-format-scripts.test.mjs',
+  'worker/site-runtime/public-runtime-policy.mjs': 'tests/runtime/runtime339-public-policy.test.mjs',
+};
 const DEAL_LISTS = ['worker/runtime/draft-release-store.mjs:hasDealsPlan', 'worker/site-runtime/releases.mjs:hasDealsPlan', 'worker/site-runtime/deal-settings.mjs:servingAvailable'];
 // Version-owned sources and the registry itself are not admin allow-lists.
 const frozen = path => /^worker\/runtime-[^/]+\//.test(path) || path === 'worker/runtime/runtime-releases.json';
@@ -111,6 +114,27 @@ test('deals-plan and Deals serving lists match the prebid-deals capability for t
     for (const release of deals) assert(strings.has(release.id), `${key} is missing ${release.id}`);
     for (const release of others) assert(!strings.has(release.id), `${key} must not list ${release.id}`);
   }
+});
+
+test('CMP previews retain feature-specific admin paths without enabling Deals or Outstream for GAM-only', async () => {
+  const lists = await everyList();
+  const gam = runtimeReleaseHistory.find(release => release.id === 'ad-runtime-3.38.0');
+  const full = ['ad-runtime-3.38.1', 'ad-runtime-3.38.2'].map(id => runtimeReleaseHistory.find(release => release.id === id));
+  assert(gam && full.every(Boolean));
+  assert(!featured(gam));
+  for (const release of full) {
+    assert(release.capabilities.includes('prebid-deals') && release.capabilities.includes('outstream-pilot'));
+    for (const [key, {strings}] of lists) {
+      // Managed packages use isManagedIntegrationRuntime; saved-package tests exercise that branch.
+      if (key.endsWith(':stable316') && release.capabilities.includes('managed-display')) continue;
+      assert(strings.has(release.id) || strings.has(release.version), `${key}: ${release.version} feature path`);
+    }
+  }
+  for (const key of [...DEAL_LISTS, 'worker/site-runtime/outstream-settings.mjs:runtimeEligible', 'shared/outstream/selected-settings.mjs:outstreamContext']) {
+    const {strings} = lists.get(key);
+    assert(!strings.has(gam.id) && !strings.has(gam.version), `${key}: GAM-only has no Deals/Outstream`);
+  }
+  assert(lists.get('worker/site-runtime/refresh-summary.mjs:inheritedViewPct').strings.has(gam.id));
 });
 
 test('a registry record missing from an allow-list fails the parity check', async () => {

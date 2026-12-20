@@ -26,14 +26,14 @@ function configNeeds(config){
 /** The versions a panel names for its own option (bidder rules, or a bidder account not saved yet), together with
  * the site's other saved options. Unreadable saved settings are left to the guards that refuse them. The bid caching
  * panels and Generate use bidCacheScriptVersions (prebid-cache-settings.mjs), which counts the same options. */
-export function savedScriptVersionLabels(capability,snapshot){
-  return scriptVersionLabels(savedCapabilities(capability,snapshot));
+export function savedScriptVersionLabels(capability,snapshot,history){
+  return scriptVersionLabels(savedCapabilities(capability,snapshot),history);
 }
 /** Whether a release with a runtime notice applies the same options as savedScriptVersionLabels. Such a release is
  * never named but stays selectable, so the panels say that no corrected version is offered instead of that none
  * applies them. */
-export function savedNoticedScriptApplies(capability,snapshot){
-  return noticedScriptVersionApplies(savedCapabilities(capability,snapshot));
+export function savedNoticedScriptApplies(capability,snapshot,history){
+  return noticedScriptVersionApplies(savedCapabilities(capability,snapshot),history);
 }
 /** Whether the saved script applies the same options as savedScriptVersionLabels. With no version named, the panels
  * then say that the selected script applies them instead of that none does. */

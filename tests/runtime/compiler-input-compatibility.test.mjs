@@ -52,6 +52,19 @@ test('already saved problematic values stop legacy Generate before artifact writ
 
 const fullGate={enabled:true,key:'access_mode',values:['preview'],pauseRefresh:true};
 const exactRuntime=version=>{const runtime=runtimeCatalog.find(value=>value.id==='ad-runtime-'+version&&value.version===version);assert(runtime,'Register the exact '+version+' preflight profile.');return runtime;};
+test('CMP preflight preserves the selected static, managed and publisher keyword policies',()=>{
+  const saved=prebid=>configSnapshot({enablePrebid:prebid,runtimeControls:{keywordGate:fullGate}});
+  assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved(false),exactRuntime('3.38.1')));
+  assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved(true),exactRuntime('3.38.1')));
+  assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(saved(true),exactRuntime('3.38.2')));
+  assert.throws(()=>assertSnapshotCompilerCompatibility(saved(false),exactRuntime('3.38.2')),/Enable Prebid/);
+  assert.throws(()=>assertSnapshotCompilerCompatibility(saved(false),exactRuntime('3.38.0')),/Key-value Prebid control/);
+  const runtime=exactRuntime('3.38.2');
+  for(const candidate of [{...runtime,id:'ad-runtime-3.38.1'}, {...runtime,version:'3.38.3'},
+    {...runtime,capabilities:runtime.capabilities.filter(value=>value!=='keyword-prebid-gate')}]){
+    assert.throws(()=>assertSnapshotCompilerCompatibility(saved(true),candidate),/Key-value Prebid control/);
+  }
+});
 test('exact GAM-only managed preflight accepts its own keyword policy and preserves its scope',()=>{
   for(const version of ['3.34.0','3.34.1']){
     const saved=bidCacheSite({cache:{enabled:false,maxBidAgeSeconds:60}}),config=JSON.parse(saved.config.config_json);config.enablePrebid=false;config.runtimeControls.keywordGate=fullGate;saved.config.config_json=JSON.stringify(config);

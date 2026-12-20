@@ -7,6 +7,11 @@ import {runtimeReleaseHistory} from '../runtime/runtime-release-history.mjs';
 import {runtimeNotices} from '../../shared/runtime-notices.mjs';
 import {savedBidderAccounts} from '../../shared/bidder-accounts/snapshot.mjs';
 import {hasPublisherCompatibility} from '../../shared/publisher-compatibility/settings.mjs';
+import {publicMainRuntimeHistory} from './public-runtime-policy.mjs';
+
+// Default admin advice must name a version MAIN actually offers. Explicit
+// histories remain authoritative for TEST's own catalog and historical checks.
+const mainHistory=publicMainRuntimeHistory(runtimeReleaseHistory);
 
 const RELEASE=/^(\d+)\.(\d+)\.(\d+)$/;
 const parts=version=>RELEASE.exec(version)?.slice(1).map(Number);
@@ -26,7 +31,7 @@ export const versionList=(items,word)=>items.length<2?items[0]??'':`${items.slic
  * smallest step is the release with the fewest capabilities, the newest of those on a tie (3.22.2 rather than 3.22.1),
  * and the other is the newest offered release. When both are the same release it is named once; when no release is
  * offered the list is empty. A notice added later to the smallest step moves it to the next one. */
-export function scriptVersionsWith(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
+export function scriptVersionsWith(capabilities,history=mainHistory,notices=runtimeNotices){
   // Publisher compatibility is a dedicated opt-in integration, not a generic
   // upgrade suggestion for ordinary sites or unrelated capabilities.
   const offered=history.filter(release=>parts(release.version)&&generalChoice(release)
@@ -44,7 +49,7 @@ export const scriptVersionText=(capabilities,history,notices)=>versionList(scrip
 /** Whether a numeric registry release with a runtime notice has every listed capability. scriptVersionsWith never
  * names such a release, but it stays selectable in Script setup, so a text for an empty list must not say that no
  * version applies these capabilities. */
-export function noticedScriptVersionApplies(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
+export function noticedScriptVersionApplies(capabilities,history=mainHistory,notices=runtimeNotices){
   return history.some(release=>parts(release.version)&&covers(release,capabilities)&&noticed(release,notices));
 }
 /** The sentences for capabilities that no named version applies (scriptVersionsWith is empty), without naming any

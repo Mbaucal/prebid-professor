@@ -16,25 +16,30 @@ function execute(owner, extra = {}) {
 const owner = snapshot => ({value: Object.freeze({protocol: 'ad-viewability-runtime-1', runtimeVersion: '3.31.0', snapshot})});
 
 test('only full managed diagnostics expose the new native retirement profile and bounded suspension state', () => {
-  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4']) {
+  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1', '3.38.2']) {
     const output=execute({value:{protocol:'ad-viewability-runtime-1',runtimeVersion,snapshot:()=>({schemaVersion:1,native:{protocol:'ad-viewability-2',prebidVersion:'11.34.0',suspended:true,private:secret}})}});
-    assert.equal(output.report.native?.protocol??null,['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'].includes(runtimeVersion)?'ad-viewability-2':null);
-    if(['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4'].includes(runtimeVersion))assert.equal(output.report.native.suspended,true);
+    assert.equal(output.report.native?.protocol??null,['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.38.1'].includes(runtimeVersion)?'ad-viewability-2':null);
+    if(['3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.38.1'].includes(runtimeVersion))assert.equal(output.report.native.suspended,true);
     assert(!JSON.stringify(output).includes(secret));assert.deepEqual(output.effects,[]);
   }
 });
 
-test('the inherited protocol accepts exact 3.31, 3.32, 3.33 and full 3.35 diagnostics without trusting GAM-only or future versions', () => {
+test('the inherited protocol accepts exact static and managed feedback diagnostics without trusting GAM-only or future versions', () => {
   let calls = 0;
   const snapshot = () => { calls++; return {schemaVersion: 1, enabled: true, phase: 'observing'}; };
-  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.34.0', '3.34.1', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.35.5', '3.33.1', '3.33.0-preview']) {
+  for (const runtimeVersion of ['3.31.0', '3.32.0', '3.33.0', '3.34.0', '3.34.1', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.35.5', '3.33.1', '3.33.0-preview', '3.38.0', '3.38.1', '3.38.2', '3.38.3']) {
     const output = execute({value: {protocol: 'ad-viewability-runtime-1', runtimeVersion, snapshot}});
-    const supported = ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4'].includes(runtimeVersion);
+    const supported = ['3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1', '3.38.2'].includes(runtimeVersion);
     assert.equal(output.report.status, supported ? 'available' : 'unavailable');
     assert.equal(output.report.runtimeVersion, supported ? runtimeVersion : null);
     assert.deepEqual(output.effects, []);
   }
-  assert.equal(calls, 8);
+  assert.equal(calls, 10);
+});
+
+test('3.38.2 projects the inherited static native protocol without side effects or private values',()=>{
+  const output=execute({value:{protocol:'ad-viewability-runtime-1',runtimeVersion:'3.38.2',snapshot:()=>({schemaVersion:1,enabled:true,native:{protocol:'ad-viewability-1',prebidVersion:'11.34.0',supported:true,private:secret}})}});
+  assert.equal(output.report.status,'available');assert.equal(output.report.runtimeVersion,'3.38.2');assert.equal(output.report.native.protocol,'ad-viewability-1');assert.equal(output.report.native.supported,true);assert(!JSON.stringify(output).includes(secret));assert.deepEqual(output.effects,[]);
 });
 
 test('inspect requires the exact owned protocol and never invokes global/protocol/snapshot getters', () => {

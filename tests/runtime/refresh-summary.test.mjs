@@ -106,3 +106,11 @@ for(const version of ['3.21.0','3.22.0'])test(version+' retains inherited visibi
  assert.equal(result.units[1].label,'Sticky timer · 70%');
  assert.match(result.units[1].detail,/at least 70%/);
 });
+
+for(const version of ['3.38.0','3.38.1','3.38.2'])test(version+' CMP profile describes its inherited visibility threshold',()=>{
+ const input={core:{adUnitRules:{},atfTimeout:2500,btfTimeout:2500,globalRefresh:{enabled:true,minSeconds:30,minViewPct:70}},options:{sticky:{bottomAdUnitId:'Sticky'}}};
+ const units=[{code:'m.box_1',type:'BTF',enabled:1},{code:'Sticky',type:'BTF',enabled:1}],selected=runtimeCatalog.find(r=>r.version===version);
+ const result=refreshSummary(input,units,selected);
+ assert.equal(result.units[0].label,'30s · 70%');assert.equal(result.units[1].label,'Sticky timer · 70%');
+ assert.match(result.units[1].detail,/at least 70%/);
+});

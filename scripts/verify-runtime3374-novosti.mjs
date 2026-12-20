@@ -23,7 +23,11 @@ export async function prepareNovosti3374({output,packageDirectory=null,controlDi
   await mkdir(output,{recursive:true});
   const frozen=JSON.parse(await readFile(new URL('../tests/support/runtime3374-frozen3373.json',import.meta.url),'utf8'));
   const history=JSON.parse(await readFile(join(runtimeRoot,'worker/runtime/runtime-releases.json'),'utf8'));
-  const retained=history.filter(row=>row.id!=='ad-runtime-3.37.4');
+  const boundary=history.findIndex(row=>row.id==='ad-runtime-3.37.4');
+  assert(boundary>=0&&history.filter(row=>row.id==='ad-runtime-3.37.4').length===1,'Expected one 3.37.4 history boundary');
+  // Releases registered after 3.37.4 may precede it. Its historical predecessors
+  // still match the original frozen count and hash without re-baselining them.
+  const retained=history.slice(boundary+1);
   assert.equal(retained.length,frozen.priorReleaseRecords);
   assert.equal(hash(JSON.stringify(retained)),frozen.priorReleaseRecordsSha256,'Prior release records changed');
   // Recompile the previous frozen version at its unchanged timestamp. Every

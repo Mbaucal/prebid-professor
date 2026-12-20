@@ -8,9 +8,10 @@ function base64(bytes){let result='';for(let i=0;i<bytes.length;i+=8192)result+=
  * A compiled adapter is offered only when ALL source bytes match a code-owned
  * build profile, including the loader and public types. There is no fallback to
  * today's helper and no execution or compilation of arbitrary archived TSX. */
-export function savedReactPreview(files,managedDisplay,kitVersion){
+export function savedReactPreview(files,managedDisplay,kitVersion,runtime){
  if(!managedDisplay)return null;
- const profile=reactTestClients.profiles.find(candidate=>(kitVersion===undefined||candidate.id==='kit-v'+kitVersion)&&Object.values(candidate.sources).every(source=>files[source.name] instanceof Uint8Array&&files[source.name].byteLength===source.byteSize&&base64(files[source.name])===source.base64));
+ const cmp=runtime?.runtimeId==='ad-runtime-3.38.1'&&runtime.runtimeVersion==='3.38.1';
+ const profile=reactTestClients.profiles.find(candidate=>(cmp?candidate.id==='kit-v2-cmp3381':candidate.id!=='kit-v2-cmp3381'&&(kitVersion===undefined||candidate.id==='kit-v'+kitVersion))&&Object.values(candidate.sources).every(source=>files[source.name] instanceof Uint8Array&&files[source.name].byteLength===source.byteSize&&base64(files[source.name])===source.base64));
  if(!profile)return null;
  return{profile:profile.id,reactVersion:reactTestClients.reactVersion,nodeEnv:reactTestClients.nodeEnv,sourceSetSha256:profile.sourceSetSha256,
   sources:Object.fromEntries(Object.entries(profile.sources).map(([key,source])=>[key,{name:source.name,sha256:source.sha256,byteSize:source.byteSize}])),

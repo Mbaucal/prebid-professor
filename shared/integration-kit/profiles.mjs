@@ -1,6 +1,7 @@
 /** Mutable application policy. Frozen generators keep their own immutable kit builders. */
 import {validateAdUnitCode} from '../gam/ad-unit-code.mjs';
 const profiles = Object.freeze([
+  Object.freeze({id:'ad-runtime-3.38.1',version:'3.38.1',kitVersion:2,demand:'full'}),
   Object.freeze({id: 'ad-runtime-3.34.0', version: '3.34.0', kitVersion: 1, demand: 'gam'}),
   Object.freeze({id: 'ad-runtime-3.34.1', version: '3.34.1', kitVersion: 2, demand: 'gam'}),
   Object.freeze({id: 'ad-runtime-3.35.0', version: '3.35.0', kitVersion: 2, demand: 'full'}),

@@ -7,7 +7,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),out=resolve(roo
 const source=String.raw`
 import React from 'react';import {createRoot} from 'react-dom/client';
 import ContainerLayoutPanel from './src/components/ContainerLayoutPanel';
-import {defaultContainerLayoutSettings,normalizeContainerLayoutSettings} from './shared/container-layout/settings.mjs';
+import {defaultContainerLayoutSettings,normalizeContainerLayoutSettings} from './shared/container-layout/settings-v2.mjs';
 import './src/styles.css';import './src/runtime-controls.css';import './src/app-layout.css';
 const units=[{code:'Article',type:'ATF',enabled:true},{code:'SideRight',type:'BTF',enabled:true},{code:'Disabled',type:'BTF',enabled:false}];
 const params=new URLSearchParams(location.search),pin={runtimeId:'ad-runtime-3.37.3',runtimeVersion:'3.37.3'};

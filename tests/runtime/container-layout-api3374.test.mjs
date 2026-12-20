@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {defaultContainerLayoutSettings,normalizeContainerLayoutSettings} from '../../shared/container-layout/settings.mjs';
+import {defaultContainerLayoutSettings,normalizeContainerLayoutSettings} from '../../shared/container-layout/settings-v2.mjs';
 import {getContainerLayout,updateContainerLayout,deleteContainerLayout} from '../../worker/container-layout.ts';
 import {getRuntimeControls,updateRuntimeControls} from '../../worker/runtime-controls.ts';
 import {withAuthenticatedActor} from '../../worker/http.ts';
@@ -22,7 +22,7 @@ const put=(f,revision,value=settings(),extra={})=>updateContainerLayout(withAuth
 const stored=f=>JSON.parse(f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get('generic-site').config_json);
 
 test('default GET is read-only and names the explicitly selected new version requirement',async()=>{
- const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
+ const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.deepEqual(p.requiredScriptVersions,['3.37.4','3.39.0']);assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
 });
 test('GET/PUT/reopen preserves the exact selected pin, compatibility and unrelated controls',async()=>{
  const f=setup(),p=await get(f),r=await put(f,p.revision);assert.equal(r.status,200);const result=await r.json();assert.equal(result.changed,true);
@@ -75,4 +75,31 @@ test('explicit removal deletes only layout keys and retains the selected older s
  const removed=await deleteContainerLayout(request(fresh.revision),f.env,'generic-site');assert.equal(removed.status,200);const result=await removed.json();assert.equal(result.changed,true);assert.equal(result.saved,null);assert.deepEqual(stored(f),f.config);
  assert.equal((await deleteContainerLayout(request(result.revision),f.env,'generic-site')).status,200);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log WHERE publisher_id=?').get('generic-site').n,2);
  assert.equal(f.sqlite.prepare("SELECT action FROM audit_log WHERE action='container_layout.removed'").get().action,'container_layout.removed');assert.equal(f.log.puts.length,0);
+});
+
+test('3.39 per-unit settings survive save/reopen, disabled master and older clients; explicit reset clears them',async()=>{
+ const f=setup(),initial=await get(f),value=settings();
+ Object.assign(value.layoutPolicies.Article,{centering:'publisher-css',recoverEmptyFixedParent:true});
+ Object.assign(value.layoutPolicies.Disabled,{centering:'center'});
+ assert.equal(value.containerRecovery.enabled,false);
+ const response=await put(f,initial.revision,value);assert.equal(response.status,200);const saved=await response.json();
+ assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0']);
+ assert.deepEqual((await get(f)).settings,value);assert.deepEqual(stored(f).builtinRuntimeSelection,f.config.builtinRuntimeSelection);
+ const older=structuredClone(value);for(const policy of Object.values(older.layoutPolicies)){delete policy.centering;delete policy.recoverEmptyFixedParent;}
+ older.containerRecovery.enabled=true;
+ assert.equal((await put(f,saved.revision,older)).status,200);let fresh=await get(f);
+ assert.equal(fresh.settings.layoutPolicies.Article.centering,'publisher-css');assert.equal(fresh.settings.layoutPolicies.Article.recoverEmptyFixedParent,true);
+ assert.equal((await put(f,saved.revision,value)).status,409);
+ const reset=structuredClone(fresh.settings);Object.assign(reset.layoutPolicies.Article,{centering:'inherit',recoverEmptyFixedParent:false});reset.layoutPolicies.Disabled.centering='inherit';
+ assert.equal((await put(f,fresh.revision,reset)).status,200);fresh=await get(f);assert.equal(fresh.requiredScriptVersion,'3.37.4');assert.deepEqual(fresh.settings,reset);
+ delete reset.layoutPolicies.Article;assert.equal((await put(f,fresh.revision,reset)).status,200);assert.equal((await get(f)).settings.layoutPolicies.Article,undefined);
+});
+
+test('invalid 3.39 policy choices and unknown fields never write or create audit entries',async()=>{
+ const f=setup(),p=await get(f),before=stored(f);
+ for(const patch of [{centering:'all'},{centering:null},{recoverEmptyFixedParent:'true'},{unknownMode:true}]){
+  const value=settings();Object.assign(value.layoutPolicies.Article,patch);
+  assert.equal((await put(f,p.revision,value)).status,422);
+ }
+ assert.deepEqual(stored(f),before);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log').get().n,0);
 });

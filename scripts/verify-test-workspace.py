@@ -76,6 +76,14 @@ def exercise(page):
     page.goto(origin+'/runtime-selection')
     expect(page.locator('#runtime')).to_be_enabled()
     check('Selection requires explicit version and Preview opt-in',page.locator('#save-selection').is_disabled())
+    state=page.evaluate("async()=>{const response=await fetch('/test-api/runtime-selection');if(!response.ok)throw Error('Catalog read failed');return response.json();}")
+    for version,prebid,managed,publisher in [('3.39.0',False,False,True),('3.38.0',False,False,True),('3.38.1',True,True,False),('3.38.2',True,False,False)]:
+        runtime=next(item for item in state['runtimes'] if item['version']==version)
+        pin=runtime['pin'];capabilities=pin['capabilities']
+        check(version+' remains an exact opt-in Preview',runtime['channel']=='preview' and pin['runtimeId']=='ad-runtime-'+version and pin['runtimeVersion']==version and 'consent-lifecycle' in capabilities and 'consent-readiness' in capabilities)
+        check(version+' retains its selected demand and integration capabilities',('prebid-deals' in capabilities)==prebid and ('outstream-pilot' in capabilities)==prebid and ('bid-cache' in capabilities)==prebid and ('managed-display' in capabilities)==managed and ('publisher-compatibility' in capabilities)==publisher)
+        expect(page.locator('#runtime option').filter(has_text=version+' · preview')).to_have_count(1)
+    check('Reading CMP Preview choices does not select one',state['selected'] is None and page.locator('#runtime').input_value()=='' and not page.locator('#allow-preview').is_checked() and page.locator('#save-selection').is_disabled())
     exercise_322_notice(page)
     second=page.context.new_page()
     second.on('response',inspect_response)
@@ -86,7 +94,7 @@ def exercise(page):
         page.locator('#runtime').select_option('0')
         check('Preview opt-in is not preselected',page.locator('#save-selection').is_disabled())
         page.locator('#allow-preview').check()
-        expected_history=['3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.30.4','3.30.3','3.30.2','3.30.1','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.21.2','3.21.1','3.22.0','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.16.0-revenue.preview.3','3.16.0-revenue.preview.2','3.16.0-revenue.preview.1','3.14.0','3.13.0','3.10.0-tessera.preview.1','3.9.1-tessera.preview.2','3.9.1-tessera.preview.2']
+        expected_history=['3.39.0','3.38.2','3.38.1','3.38.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.30.4','3.30.3','3.30.2','3.30.1','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.21.2','3.21.1','3.22.0','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.16.0-revenue.preview.3','3.16.0-revenue.preview.2','3.16.0-revenue.preview.1','3.14.0','3.13.0','3.10.0-tessera.preview.1','3.9.1-tessera.preview.2','3.9.1-tessera.preview.2']
         expect(page.locator('#release-history article')).to_have_count(len(expected_history))
         expect(page.locator('#release-history article[data-available="true"]')).to_have_count(len(set(expected_history)))
         expect(page.locator('#release-history article > h3')).to_contain_text(expected_history)

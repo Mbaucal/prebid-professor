@@ -2,6 +2,7 @@
 import functools
 import json
 import os
+import re
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,7 +31,7 @@ try:
     else:route.continue_()
    page.route('**/*',guard)
    panel=page.get_by_role('article',name='Container layout',exact=True)
-   recovery=lambda:panel.get_by_role('checkbox',name='Recover empty ad containers',exact=False)
+   recovery=lambda:panel.get_by_role('checkbox',name=re.compile(r'^Recover empty ad containers'))
    save=lambda:panel.get_by_role('button',name='Save container layout',exact=True)
    reload=lambda:panel.get_by_role('button',name='Reload saved layout settings',exact=True)
    remove=lambda:panel.get_by_role('button',name='Remove saved layout settings',exact=True)
@@ -44,7 +45,7 @@ try:
    try:
     page.goto(origin);expect(recovery()).to_be_checked();expect(save()).to_be_disabled();expect(remove()).to_be_disabled();assert snapshot()['mutations']==[]
     record('default-recovery-no-write',True)
-    panel.get_by_text('Optional layout rules (3 ad units)',exact=True).click();panel.get_by_text('Article · ATF',exact=True).click()
+    panel.get_by_text('Optional layout rules (3 ad units)',exact=True).click();panel.locator('summary').filter(has_text='Article · ATF · Centering:').click()
     panel.get_by_role('checkbox',name='Only request sizes that fit Article',exact=False).check()
     panel.get_by_label('Ad alignment for Article',exact=False).select_option('carrier-left');save().click()
     expect(panel.get_by_role('alert')).to_contain_text('needs a carrier selector');assert snapshot()['mutations']==[]

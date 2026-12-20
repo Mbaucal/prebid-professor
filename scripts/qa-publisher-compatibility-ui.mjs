@@ -11,7 +11,7 @@ const source=String.raw`
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import PublisherCompatibilityPanel from './src/components/PublisherCompatibilityPanel';
-import {defaultPublisherCompatibility,normalizePublisherCompatibility} from './shared/publisher-compatibility/settings.mjs';
+import {defaultPublisherCompatibility,normalizePublisherCompatibility} from './shared/publisher-compatibility/settings-v2.mjs';
 import './src/styles.css';
 import './src/runtime-controls.css';
 import './src/app-layout.css';

@@ -1,5 +1,5 @@
-import {normalizeContainerLayoutSettings,defaultContainerLayoutSettings} from '../shared/container-layout/settings.mjs';
-import type {ContainerLayoutSettings} from '../shared/container-layout/settings.mjs';
+import {normalizeContainerLayoutSettings,defaultContainerLayoutSettings,hasAdvancedContainerLayoutSettings} from '../shared/container-layout/settings-v2.mjs';
+import type {ContainerLayoutSettings} from '../shared/container-layout/settings-v2.mjs';
 import {apiError,getActor,json} from './http';
 import type {DatabaseEnv} from './publishers';
 
@@ -39,7 +39,9 @@ async function payload(saved:Saved,changedValue=false){
   let settings:ContainerLayoutSettings=defaultContainerLayoutSettings(),validationIssue:string|null=null;
   try{settings=normalizeContainerLayoutSettings(runtime,saved.units);}catch(error){validationIssue=error instanceof Error?error.message:'Saved container layout settings need review.';}
   return {ok:true,settings,saved:Object.keys(stored).length?stored:null,validationIssue,
-    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.37.4'};
+    adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,
+    requiredScriptVersion:hasAdvancedContainerLayoutSettings(config)?'3.39.0':'3.37.4',
+    requiredScriptVersions:hasAdvancedContainerLayoutSettings(config)?['3.39.0']:['3.37.4','3.39.0']};
 }
 export async function getContainerLayout(env:DatabaseEnv,siteId:string){
   if(!env.DB)return apiError('D1 database binding is not configured yet.',503);
@@ -63,9 +65,18 @@ async function changeContainerLayout(request:Request,env:DatabaseEnv,siteId:stri
     if(!remove&&(!plain(input.settings)||Object.keys(input.settings).some(key=>!['containerRecovery','layoutPolicies'].includes(key))||!Object.hasOwn(input.settings,'containerRecovery')||!Object.hasOwn(input.settings,'layoutPolicies')))return apiError('Settings must contain containerRecovery and layoutPolicies.',422);
     const saved=await read(env.DB,siteId);
     if(await revision(saved)!==input.expectedRevision)throw changed();
-    let settings:ContainerLayoutSettings|undefined;
-    if(!remove){try{settings=normalizeContainerLayoutSettings(input.settings,saved.units);}catch(error){return apiError(error instanceof Error?error.message:'Invalid container layout settings.',422);}}
     const config=configFrom(saved),runtime=(config.runtimeControls??{}) as JsonObject,previous=savedFields(runtime);
+    let settings:ContainerLayoutSettings|undefined;
+    if(!remove){try{
+      // Older clients omit the new fields. Explicit defaults still reset them.
+      const value=input.settings as JsonObject,policies=plain(value.layoutPolicies)?value.layoutPolicies:null,existing=plain(runtime.layoutPolicies)?runtime.layoutPolicies:{};
+      const incoming=policies?{...value,layoutPolicies:Object.fromEntries(Object.entries(policies).map(([code,policy])=>{
+        if(!plain(policy))return [code,policy];
+        const old=plain(existing[code])?existing[code]:{};
+        return [code,{...(Object.hasOwn(old,'centering')?{centering:old.centering}:{}),...(Object.hasOwn(old,'recoverEmptyFixedParent')?{recoverEmptyFixedParent:old.recoverEmptyFixedParent}:{}),...policy}];
+      }))}:value;
+      settings=normalizeContainerLayoutSettings(incoming,saved.units);
+    }catch(error){return apiError(error instanceof Error?error.message:'Invalid container layout settings.',422);}}
     if(remove?Object.keys(previous).length===0:JSON.stringify(previous)===JSON.stringify(settings))return json(await payload(saved));
     const nextRuntime={...runtime};
     if(remove){delete nextRuntime.containerRecovery;delete nextRuntime.layoutPolicies;}else if(settings)Object.assign(nextRuntime,settings);

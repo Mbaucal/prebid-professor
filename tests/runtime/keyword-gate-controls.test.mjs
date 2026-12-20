@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createKeywordControlsStore, fixtureOldRuntime} from '../support/keyword-gate-controls-store.mjs';
+import {keywordGateAvailability} from '../../shared/keyword-gate/availability.mjs';
+import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 
 const stores = [], store = options => {const f = createKeywordControlsStore(options); stores.push(f); return f;};
 test.afterEach(() => {while (stores.length) stores.pop().close();});
 const payload = async f => {const r = await f.read(); assert.equal(r.status, 200); return r.json();};
 const rule = overrides => ({enabled: true, key: 'audience', values: ['first_day'], pauseRefresh: true, ...overrides});
+test('exact CMP static and managed keyword availability retains demand and pin checks',async()=>{
+  for(const version of ['3.38.0','3.38.1','3.38.2']){
+    const runtime=runtimeCatalog.find(value=>value.id==='ad-runtime-'+version&&value.version===version);assert(runtime);
+    for(const enablePrebid of [false,true]){
+      const config={enablePrebid,builtinRuntimeSelection:{runtime:pinRuntime(runtime,{allowPreview:true})},runtimeControls:{keywordGate:rule()}};
+      const before=structuredClone(config),value=await keywordGateAvailability({},'site',config);
+      assert.equal(value.eligible,version==='3.38.1'||version==='3.38.2'&&enablePrebid,version+':'+enablePrebid);
+      assert.deepEqual(config,before);
+      config.builtinRuntimeSelection.runtime={...config.builtinRuntimeSelection.runtime,runtimeSha256:'e'.repeat(64)};
+      assert.equal((await keywordGateAvailability({},'site',config)).eligible,false);
+    }
+  }
+});
 async function refused(f, body, match) {
   const before = JSON.stringify(f.readConfig()), changes = f.sqlite.prepare('SELECT total_changes() n').get().n;
   const r = await f.save(body); assert.equal(r.status, 422, await r.clone().text()); assert.match((await r.json()).error, match);

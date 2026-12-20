@@ -1,0 +1,151 @@
+{
+  "fallbackSizeDifferences": [
+    "Adhesion",
+    "Billboard",
+    "Branding_Left",
+    "Branding_Right",
+    "P1",
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "InText_1",
+    "InText_2",
+    "InText_3",
+    "InText_4",
+    "InText_5",
+    "InText_6",
+    "InText_7",
+    "InText_8",
+    "InText_9",
+    "InText_10"
+  ],
+  "release": "builtin-release-81601a12acddbeadf1f619a8d87eb12c1d5d53806f4ffc8d52d250180cc5213e",
+  "status": "draft",
+  "runtime": "3.37.4",
+  "demandMode": "gam-adx-only",
+  "prebidEnabled": false,
+  "manifestFilesVerified": 10,
+  "zipSha256": "117e769c5e2c50d6d3969a3614f2d1e0e5058d7bf225f9192be04e4cb0e50525",
+  "jsSha256": {
+    "ads.js": "ab18393186ddbcd0362f66ec85c5a89308e55f99f3aea68ee80b493fe6522bc1",
+    "ads.min.js": "e7a8f7346eee5b03ae390a7aedf49f06f0d6441aac6fafb291788e38f0a32022"
+  },
+  "siteId": "bizportal-rs",
+  "gamPath": "/21952471017/Bizportal.rs/",
+  "units": 20,
+  "atf": [
+    "Adhesion",
+    "Billboard",
+    "Branding_Left",
+    "Branding_Right",
+    "P1",
+    "InText_1"
+  ],
+  "btf": [
+    "P2",
+    "P3",
+    "P4",
+    "P5",
+    "P6",
+    "InText_2",
+    "InText_3",
+    "InText_4",
+    "InText_5",
+    "InText_6",
+    "InText_7",
+    "InText_8",
+    "InText_9",
+    "InText_10"
+  ],
+  "maps": 6,
+  "matches0to2200": 44020,
+  "refresh": {
+    "enabled": true,
+    "minSeconds": 30,
+    "minViewPct": 70,
+    "requirePreviousViewable": false,
+    "checkEveryMs": 1000,
+    "exitViewPct": 69,
+    "accumulateViewTime": false,
+    "minGapSeconds": 30,
+    "maxRefreshes": 20,
+    "schedule": {
+      "mode": "fixed",
+      "fixedSeconds": 30,
+      "firstSeconds": 30,
+      "nextSeconds": 30,
+      "growthPercent": 20,
+      "maxSeconds": 120,
+      "sequenceSeconds": [
+        20,
+        30
+      ],
+      "repeatLast": true
+    }
+  },
+  "lazyRules": {
+    "__BTF__": {
+      "enabled": true,
+      "fetchMarginPx": 350,
+      "renderMarginPx": 350
+    }
+  },
+  "sticky": {
+    "bottomAdUnitId": "Adhesion",
+    "topAdUnitId": "",
+    "refreshSeconds": 30
+  },
+  "cmpTimeout": 8000,
+  "publisherCompatibility": {
+    "schemaVersion": 1,
+    "enabled": true,
+    "keywordSource": "global-binding",
+    "duplicateDomIds": "visible-only",
+    "sendPosition": true,
+    "legacyRefreshBucket": true,
+    "units": {
+      "Sticky": {
+        "domId": "Adhesion",
+        "gamCode": "Sticky",
+        "position": "Adhesion"
+      }
+    }
+  },
+  "warnings": [
+    "Publisher serving and revenue have not been verified."
+  ],
+  "refreshDisabled": [
+    "Branding_Left",
+    "Branding_Right"
+  ],
+  "layoutPolicies": {},
+  "containerRecovery": {
+    "enabled": true
+  },
+  "layoutSizeFilters": [],
+  "refreshBuckets": [
+    "initial",
+    "1",
+    "2",
+    "3",
+    "4_5",
+    "6_10",
+    "11_20",
+    "21_plus"
+  ],
+  "originalRefreshBucket": false,
+  "originalRefreshCap": null,
+  "originalTags": {
+    "multipleValues": true,
+    "trim": true,
+    "skipEmpty": true,
+    "splitStringOnComma": true,
+    "nullishFallback": "tags"
+  },
+  "nativeTagsCommaJoined": true,
+  "sourceWatchdogMaySimulateNonGdpr": true,
+  "sourceWatchdogCopied": false,
+  "sourceSha256": "543ca7155116177f36182cf7f0dc7ab6a8fecdd5fa2c436a302bdb7ff8659a91"
+}

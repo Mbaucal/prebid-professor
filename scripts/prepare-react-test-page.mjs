@@ -26,11 +26,13 @@ const options={bundle:true,write:false,platform:'browser',format:'iife',target:'
 function packed(bytes){return{sha256:sha(bytes),byteSize:bytes.byteLength,base64:b64(bytes)};}
 
 export async function prepareReactTestPage(root){
+ const {startupManagedLoader}=await import('../worker/runtime-338/artifact-candidate.mjs');
+ const cmpKit=options=>{const files=v2Kit(options);files[names.loader]=new TextEncoder().encode(startupManagedLoader(new TextDecoder().decode(files[names.loader])));return files;};
  const directory=resolve(root,'.generated/react-test-page-source');await mkdir(directory,{recursive:true});
  const vendor=await build({...options,absWorkingDir:root,stdin:{resolveDir:root,sourcefile:'react-preview-vendor.js',contents:`import*as React from'react';import*as JSX from'react/jsx-runtime';import*as DOM from'react-dom';import*as Client from'react-dom/client';import*as Server from'react-dom/server.browser';window.__AD_REACT_PREVIEW_VENDOR=Object.freeze({React,JSX,DOM,Client,Server});`}});
  const driver=await build({...options,absWorkingDir:root,entryPoints:[resolve(root,'src/runtime-preview/react-test-page-client.tsx')],plugins:[bridgePlugin()]});
  const profiles=[];
- for(const [id,make]of [['kit-v1',v1Kit],['kit-v2',v2Kit]]){
+ for(const [id,make]of [['kit-v1',v1Kit],['kit-v2',v2Kit],['kit-v2-cmp3381',cmpKit]]){
   const files=make({format:'react',units:[{id:'P1'}],siteName:'Verified adapter profile'}),out=resolve(directory,id);
   const sources={};
   for(const[key,name]of Object.entries(names)){

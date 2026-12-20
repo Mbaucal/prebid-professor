@@ -8,6 +8,7 @@ import {positionFixture} from '../support/position-runtime-fixture.mjs';
 import {novostiFixture,NOVOSTI_STAMP} from '../support/novosti-compatibility-fixture.mjs';
 import {defaultPublisherCompatibility} from '../../shared/publisher-compatibility/settings.mjs';
 import {defaultContainerLayoutSettings} from '../../shared/container-layout/settings.mjs';
+import {configurationErrorMessage} from '../../worker/runtime/configuration-error.mjs';
 const descriptor=runtimeCatalog.find(row=>row.version==='3.37.4'),stamp='20261218_140000';
 function generic(compatibility){
  const snapshot=positionFixture(false),config=JSON.parse(snapshot.config.config_json);delete config.runtimeControls.adPositions;
@@ -36,9 +37,19 @@ test('new profile keeps inherited Prebid and special-format refusals explicit',a
 });
 test('explicit saved layout settings cannot be silently ignored by older selected runtimes',()=>{
  const snapshot=novostiFixture(),config=JSON.parse(snapshot.config.config_json);Object.assign(config.runtimeControls,defaultContainerLayoutSettings());snapshot.config.config_json=JSON.stringify(config);
- for(const old of runtimeCatalog.filter(row=>row.version!=='3.37.4')){
+ for(const old of runtimeCatalog.filter(row=>!row.capabilities.includes('layout-policies'))){
   assert.throws(()=>previewInput(snapshot,old,stamp),/Saved container layout settings require script 3\.37\.4/);
   assert.throws(()=>assertSnapshotCompilerCompatibility(snapshot,old),/Saved container layout settings require script 3\.37\.4/);
+ }
+});
+test('CMP publisher layout is supported while unrelated profiles retain the explicit refusal',()=>{
+ const snapshot=novostiFixture(),config=JSON.parse(snapshot.config.config_json);Object.assign(config.runtimeControls,defaultContainerLayoutSettings());snapshot.config.config_json=JSON.stringify(config);
+ const cmp=runtimeCatalog.find(row=>row.version==='3.38.0');
+ assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(snapshot,cmp));
+ assert.deepEqual(previewInput(snapshot,cmp,stamp).containerRecovery,{enabled:true});
+ for(const version of ['3.38.1','3.38.2','3.37.3']){
+  const unrelated=runtimeCatalog.find(row=>row.version===version);
+  assert.throws(()=>assertSnapshotCompilerCompatibility(snapshot,unrelated),error=>/require script/.test(error.message)&&/3\.37\.4 or 3\.38\.0/.test(configurationErrorMessage(error)));
  }
 });
 test('removing only new settings restores byte-identical old selected packages',async()=>{

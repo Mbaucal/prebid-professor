@@ -65,6 +65,47 @@ test('publisher patch provenance has its own exact closure bound without expandi
   }
 });
 
+test('CMP lifecycle provenance keeps literal recorded sources and bounds only the three exact profiles',()=>{
+  const sourceManifest='scripts/prepare-runtime338.mjs',moduleHash='d'.repeat(64),source='export const value=42;';
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const paths=Array.from({length:405},(_,i)=>`worker/source-${i}.mjs`);
+  const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:hash(source)}))]
+    .sort((a,b)=>a.path.localeCompare(b.path,'en'));
+  const codeSha256=hash(JSON.stringify(components));
+  const literal=(files=paths,module=`'${moduleHash}'`)=>`export const MODULE_SHA256=${module};export const sourceFiles=${JSON.stringify(files)};`;
+  const readManifest=text=>(_commit,path)=>path===sourceManifest?text:source;
+  for(const version of ['3.38.0','3.38.1','3.38.2']){
+    const release={...next(),id:`ad-runtime-${version}`,version,sourceManifest,codeSha256};
+    assert.doesNotThrow(()=>verifyRuntimeReleaseProvenance([release],readManifest(literal())),version);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(literal([...paths,'worker/extra.mjs']))),/bounded and unique/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(literal([...paths.slice(1),paths[1]]))),/bounded and unique/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(literal(['../outside.mjs']))),/repository files/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(literal(paths,"'unknown'"))),/reference module checksum/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(`export const sourceFiles=${JSON.stringify(paths)};`)),/reference module checksum/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],readManifest(`export const MODULE_SHA256='${moduleHash}';export const sourceFiles=(()=>{throw Error('must never execute');})();`)),/literal file list/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([release],(_commit,path)=>path===sourceManifest?literal():source+' changed'),/does not match runtime/);
+    assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3374.mjs'}],()=>literal()),/explicit standalone source manifest/);
+  }
+  for(const [id,version] of [['ad-runtime-3.38.3','3.38.3'],['other-3.38.1','3.38.1'],['ad-runtime-3.38.1','3.38.0']]){
+    assert.throws(()=>verifyRuntimeReleaseProvenance([{...next(),id,version,sourceManifest,codeSha256}],readManifest(literal())),/bounded and unique/);
+  }
+});
+
+test('combined Preview provenance has a distinct bounded literal closure without loosening CMP history',()=>{
+  const sourceManifest='scripts/prepare-runtime339.mjs',moduleHash='d'.repeat(64),source='export const value=42;';
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const paths=Array.from({length:416},(_,index)=>`worker/source-${index}.mjs`);
+  const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:hash(source)}))].sort((a,b)=>a.path.localeCompare(b.path,'en'));
+  const release={...next(),id:'ad-runtime-3.39.0',version:'3.39.0',sourceManifest,codeSha256:hash(JSON.stringify(components))};
+  const manifest=files=>`export const MODULE_SHA256='${moduleHash}';export const sourceFiles=${JSON.stringify(files)};`;
+  const read=text=>(_commit,path)=>path===sourceManifest?text:source;
+  assert.doesNotThrow(()=>verifyRuntimeReleaseProvenance([release],read(manifest(paths))));
+  assert.throws(()=>verifyRuntimeReleaseProvenance([release],read(manifest([...paths,'worker/extra.mjs']))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'other-3.39.0'}],read(manifest(paths))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'ad-runtime-3.39.1',version:'3.39.1'}],read(manifest(paths))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime338.mjs'}],()=>manifest(paths)),/explicit standalone source manifest/);
+});
+
 
 test('the exact pre-audit TEST 3.22.0 record may be imported only at its historical position',()=>{
   const current=history(), imported=current.find(r=>r.version==='3.22.0'), previous=current.filter(r=>r!==imported);
