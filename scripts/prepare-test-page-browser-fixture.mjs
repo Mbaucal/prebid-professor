@@ -35,7 +35,7 @@ try{
   // Preserve conditional writes while adapting Node's Headers to the proxy's
   // supported Headers class. This adapter exists only in the local fixture.
   const bucket={get:key=>rawBucket.get(key),put:(key,bytes,options)=>rawBucket.put(key,bytes,{...options,onlyIf:new MiniflareHeaders(options.onlyIf)})};
-  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true],['publisher-paths','3.10.0-tessera.preview.1']]) {
+  for(const [name,version,withPrebid] of [['page','3.10.0-tessera.preview.1'],['readiness','3.14.0'],['readiness-prebid','3.14.0',true],['publisher-paths','3.10.0-tessera.preview.1'],['cmp-339','3.39.0']]) {
     const descriptor=runtimeCatalog.find(runtime=>runtime.version===version);assert(descriptor);
     const current=structuredClone(snapshot),buildTimestamp='20261001_170000';
     if(name==='publisher-paths') {

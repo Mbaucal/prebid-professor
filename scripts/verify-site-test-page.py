@@ -1,5 +1,7 @@
 """CI browser regression: real compiled package, synthetic GPT, zero live ads."""
 import json
+import os
+import re
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -13,9 +15,10 @@ googletag.apiReady=true;googletag.openConsole=()=>{window.__consoleOpened=true};
 pending.forEach(fn=>fn());})();'''
 results=[]
 prerequisites_only="--consent-prerequisites-only" in sys.argv
+controls_only="--cmp-controls-only" in sys.argv
 with sync_playwright() as p:
- browser=p.chromium.launch(headless=True)
- for width in (() if prerequisites_only else (1440,390)):
+ browser=p.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH') or None)
+ for width in (() if prerequisites_only or controls_only else (1440,390)):
     context=browser.new_context(viewport={'width':width,'height':900})
     context.add_cookies([{'name':'admin-fixture','value':'must-not-be-readable','url':'https://tessera.fixture.invalid'}])
     page=context.new_page();errors=[];external=[]
@@ -136,7 +139,7 @@ with sync_playwright() as p:
      raise
     context.close()
  # Fault paths must be actionable and must never report registration success.
- for scenario in (() if prerequisites_only else ('blocked','stalled','wrong-path','duplicate-dom','duplicate-slot')):
+ for scenario in (() if prerequisites_only or controls_only else ('blocked','stalled','wrong-path','duplicate-dom','duplicate-slot')):
     context=browser.new_context(viewport={'width':1440,'height':900})
     page=context.new_page()
     if scenario=='stalled': page.clock.install()
@@ -181,7 +184,7 @@ with sync_playwright() as p:
  consent_gpt=gpt.replace('const pending=','const fixtureCMP=window.__tcfapi;const pending=').replace(
     'googletag.apiReady=true;',
     "if(fixtureCMP)window.__tcfapi=fixtureCMP;else delete window.__tcfapi;googletag.apiReady=true;")
- for width in (1440,390):
+ for width in (() if controls_only else (1440,390)):
   for scenario in (('prebid-error','prebid-timeout') if prerequisites_only else ('missing-late-decision','script-error','gpt-error','prebid-error','prebid-timeout')):
    context=browser.new_context(viewport={'width':width,'height':900})
    page=context.new_page();errors=[];external=[];fail_gpt=[scenario=='gpt-error'];consent_evidence={}
@@ -335,7 +338,7 @@ with sync_playwright() as p:
     context.close()
  # Archived publisher aliases are metadata on an otherwise unchanged old TEST
  # engine. Synthetic GPT supplies observations; no 3.37.x engine is imported.
- for width in (() if prerequisites_only else (1440,390)):
+ for width in (() if prerequisites_only or controls_only else (1440,390)):
   for scenario in ('correct','wrong-and-recover'):
    context=browser.new_context(viewport={'width':width,'height':900})
    page=context.new_page();errors=[];external=[]
@@ -378,6 +381,85 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     results.append({'width':width,'scenario':'publisher-paths-'+scenario,'passed':True,'liveAdRequests':0,'report':report})
    finally: context.close()
+
+ # Exact registered 3.39 archive from the compiled TEST Worker. The synthetic
+ # diagnostic observer below never alters serving readiness or the saved bytes.
+ if not prerequisites_only:
+  cmp_html=(out/'cmp-339.html').read_text()
+  cmp_model=json.loads(re.search(r'data-test-model>(.*?)</script>',cmp_html,re.S).group(1))
+  assert cmp_model['runtimeVersion']=='3.39.0' and cmp_model['cmpLifecycleStartup']
+  document_url='https://tessera.fixture.invalid/test-api/site-test-page/'+cmp_model['releaseId']
+  for width in (1440,390):
+   for scenario in ('normal','override','existing-cmp'):
+    context=browser.new_context(viewport={'width':width,'height':900})
+    context.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(Error('Use report fallback'))},configurable:true});")
+    if scenario=='existing-cmp':
+     context.add_init_script("window.__existingCmp=(command,version,callback)=>{if(command==='ping')callback({cmpLoaded:true,cmpStatus:'loaded'},true);};window.__tcfapi=window.__existingCmp;")
+    page=context.new_page();errors=[];external=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    def controls_route(r):
+     if r.request.url==document_url:r.fulfill(status=200,headers=headers,body=cmp_html)
+     elif r.request.url=='https://securepubads.g.doubleclick.net/tag/js/gpt.js':
+      external.append(r.request.url)
+      r.fulfill(status=200,headers={'content-type':'application/javascript','access-control-allow-origin':'*'},body=consent_gpt)
+     else:r.abort('blockedbyclient');raise AssertionError('Unexpected CMP controls request: '+r.request.url)
+    page.route('**/*',controls_route)
+    def controls_report():
+     page.locator('[data-action="copy"]').focus();page.keyboard.press('Enter')
+     field=page.locator('[data-report]');expect(field).to_be_visible()
+     return json.loads(field.input_value())
+    try:
+     page.goto(document_url)
+     assert page.evaluate('origin')=='null'
+     choice=page.locator('[data-manual-consent]');expect(choice).not_to_be_checked()
+     expect(page.locator('[data-manual-consent-warning]')).to_be_hidden()
+     assert not external
+     page.evaluate('''()=>{window.__savedAssetOrder=[];const append=HTMLHeadElement.prototype.appendChild;
+      HTMLHeadElement.prototype.appendChild=function(tag){if(tag.tagName==='SCRIPT'){
+       const model=JSON.parse(document.querySelector('[data-test-model]').textContent);
+       const kind=tag.src==='data:application/javascript;base64,'+model.assets.ads?'wrapper':tag.src.includes('/tag/js/gpt.js')?'gpt':null;
+       if(kind)window.__savedAssetOrder.push({kind,cmp:typeof __tcfapi==='function'});
+      }return append.call(this,tag);};}''')
+     if scenario!='normal':choice.check()
+     page.get_by_role('button',name='Start test',exact=True).click()
+     expect(choice).to_be_disabled()
+     if scenario=='existing-cmp':
+      expect(page.locator('[data-manual-consent-warning]')).to_contain_text('could not start')
+      assert page.evaluate('__tcfapi===__existingCmp') and not external
+      assert page.evaluate('__savedAssetOrder')==[]
+      report=controls_report();assert report['manualTestConsent']['requested'] and not report['manualTestConsent']['active']
+      assert report['assets']['ads']=='failed' and report['assets']['gpt']=='not started'
+     else:
+      expect(page.locator('[data-asset="gpt"]')).to_have_text('gpt: ready',timeout=15000)
+      order=page.evaluate('__savedAssetOrder');assert [row['kind']for row in order]==['wrapper','gpt'],order
+      if scenario=='override':
+       assert all(row['cmp']for row in order)
+       expect(page.locator('[data-consent]')).to_have_text('Synthetic CMP test status',timeout=15000)
+       expect(page.locator('[data-manual-consent-warning]')).to_contain_text('not publisher consent')
+       page.wait_for_function('()=>__testAds.observations.requests.length>0')
+       report=controls_report();assert report['manualTestConsent']['active'] and not report['manualTestConsent']['publisherConsentVerified']
+      else:
+       expect(page.locator('[data-consent]')).to_have_text('Waiting for publisher consent')
+       expect(page.locator('[data-consent-time]')).to_be_visible()
+       assert not page.evaluate('__testAds.observations.requests.length')
+       report=controls_report();assert report['consent']['phase']=='cmp-missing' and report['consent']['ready']is False
+       assert not report['manualTestConsent']['requested']
+       page.evaluate('window.__originalDiagnostics=__AD_READINESS.snapshot')
+       phases={'cmp-no-response':'Waiting for CMP response','startup-verifying':'Verifying CMP startup','reload-required':'Reload required','cmp-api-changed':'CMP API changed'}
+       for phase,copy in phases.items():
+        # Fault injection changes only the public diagnostic snapshot. CMP and
+        # native serving state remain pending, with the zero-request guard intact.
+        page.evaluate("phase=>{__AD_READINESS.snapshot=()=>({consent:{phase,ready:false,epoch:3,tcString:'private-cmp-data'}});}",phase)
+        expect(page.locator('[data-consent]')).to_have_text(copy)
+        observed=controls_report();assert observed['consent']=={'status':'available','phase':phase,'ready':False,'epoch':3}
+        assert 'private-cmp-data'not in json.dumps(observed)
+        assert not page.evaluate('__testAds.observations.requests.length')
+       page.evaluate('__AD_READINESS.snapshot=__originalDiagnostics')
+     assert not errors,errors
+     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+     page.screenshot(path=str(out/f'cmp-controls-{scenario}-{width}.png'),full_page=True)
+     results.append({'width':width,'scenario':'cmp-339-'+scenario,'passed':True,'liveAdRequests':0,'report':report,'sdkOrder':page.evaluate('__savedAssetOrder')})
+    finally:context.close()
  browser.close()
-(out/('prerequisite-result.json' if prerequisites_only else 'result.json')).write_text(json.dumps(results,indent=2))
+(out/('controls-result.json' if controls_only else 'prerequisite-result.json' if prerequisites_only else 'result.json')).write_text(json.dumps(results,indent=2))
 print('PASS Prebid prerequisite error/timeout/restart at 1440/390; zero live ads' if prerequisites_only else 'PASS saved 3.10 / 3.14 packages; consent and prerequisite errors/recovery, keyboard/report; responsive slots/Sticky; zero live ads')

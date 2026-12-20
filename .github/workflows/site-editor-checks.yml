@@ -27,7 +27,7 @@ jobs:
           python-version: '3.12'
       - run: node scripts/bootstrap-toolchain.mjs --profile test
       - run: node scripts/check-test-activation.mjs && node scripts/prepare-builtin-runtime.mjs && node scripts/prepare-test-workspace.mjs
-      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test --test-concurrency=2 tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/site-test-page.test.mjs tests/runtime/consent-wait-observer.test.mjs
+      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test --test-concurrency=2 tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/site-test-page.test.mjs tests/runtime/test-page-client-controls.test.mjs tests/runtime/consent-wait-observer.test.mjs
       - name: Verify console SChain evidence and transparent network observation
         run: node --test tests/runtime/schain-inspect.test.mjs
       - run: node scripts/isolated-toolchain.mjs build --profile test
