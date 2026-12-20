@@ -61,7 +61,7 @@ export function noScriptVersionText(capabilities,history,notices){
 }
 /** Whether the registry release a saved pin names (its id, version and source checksum) has every listed capability.
  * False without a pin or without such a release. Wording only: the guards still decide what the script accepts. */
-export function pinnedReleaseApplies(pin,capabilities,history=runtimeReleaseHistory){
+export function pinnedReleaseApplies(pin,capabilities,history=registeredRuntimeHistory){
   const release=history.find(release=>release.id===pin?.runtimeId&&release.version===pin?.runtimeVersion&&release.codeSha256===pin?.runtimeSha256);
   return !!release&&covers(release,capabilities);
 }

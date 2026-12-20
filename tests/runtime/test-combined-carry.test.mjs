@@ -5,6 +5,9 @@ import {createHash} from 'node:crypto';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {isTestRuntimeAvailable,testRuntimeIdentities} from '../../worker/test-workspace/runtime-availability.mjs';
+import {scriptVersionsWith,noticedScriptVersionApplies,pinnedReleaseApplies} from '../../worker/site-runtime/script-versions.mjs';
+import {savedScriptVersionLabels,savedNoticedScriptApplies} from '../../worker/site-runtime/script-version-guidance.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 import {descriptor,sourceComponents} from '../../.generated/runtime-339-manifest.mjs';
 const root=new URL('../../',import.meta.url),read=path=>readFileSync(new URL(path,root));
 const baseline=JSON.parse(read('tests/support/test-carry501-baseline.json'));
@@ -34,4 +37,19 @@ test('TEST availability adds only the explicit combined Preview and source bytes
  assert(registered);assert.equal(descriptor.version,'3.39.0');assert.equal(descriptor.codeSha256,registered.codeSha256);
  assert.equal(sourceComponents.length,417);assert.equal(sha(JSON.stringify(sourceComponents)),descriptor.codeSha256);
  for(const component of sourceComponents)assert.equal(sha(component.path==='reference391.mjs'?read('.generated/reference391.mjs'):read(component.path)),component.sha256,component.path);
+});
+
+test('TEST recommendations use its offered engines while exact archived pins retain raw registry lookup',()=>{
+ const archived=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.35.4');assert(archived);
+ assert(!isTestRuntimeAvailable(archived));
+ assert.deepEqual(scriptVersionsWith(['bid-cache']),[]);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0']);
+ assert.equal(noticedScriptVersionApplies(['bid-cache']),true);
+ assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,[{version:archived.version,runtimeSha256:archived.codeSha256}]),false);
+ assert.deepEqual(scriptVersionsWith(['bid-cache'],[archived],[]).map(row=>row.version),['3.35.4'],'an explicit caller inventory remains authoritative');
+ const pin=pinRuntime(archived,{allowPreview:true});assert.equal(pinnedReleaseApplies(pin,['bid-cache']),true);
+ assert.equal(pinnedReleaseApplies({...pin,runtimeSha256:'0'.repeat(64)},['bid-cache']),false);
+ const snapshot={config:{config_json:JSON.stringify({enablePrebid:true,runtimeControls:{bidderRules:{schemaVersion:1,enabled:true,rules:[]}}})},bidders:[]};
+ assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot,[]),[]);
+ assert.equal(savedNoticedScriptApplies('bidder-rules',snapshot,[]),false);
 });
