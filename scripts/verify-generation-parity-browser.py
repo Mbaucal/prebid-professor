@@ -115,7 +115,11 @@ with sync_playwright() as pw:
         for name in ['ads.js', 'ads.min.js']:
             counter += 1
             origin = 'https://p%d.generation-parity.invalid/' % counter
-            fixtures[origin] = body
+            # This execution-parity fixture keeps every example host in the initial viewport.
+            # The new container profile uses BTF observers instead of a lazyAd HTML class.
+            # Native publisher geometry is covered by the separate browser acceptance runners.
+            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] == '3.39.0' else ''
+            fixtures[origin] = fixed + body
             errors = []
             listener = lambda error, errors=errors: errors.append(str(error).split('\n')[0])
 
@@ -139,6 +143,13 @@ with sync_playwright() as pw:
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
                 advance(6)
+                # Browser layout/IntersectionObserver callbacks settle on real frames, independently
+                # of advancing virtual timers. Wait on observed GPT requests before scrolling.
+                # A missing request still fails this program, including a blocked consent startup.
+                eager = [slot for slot, lazy in slots if not lazy]
+                attempt('initial request settlement', lambda: page.wait_for_function(
+                    'ids => ids.every(id => __testAds.observations.requests.some(request => request.id === id))',
+                    arg=eager, timeout=2000, polling=20))
                 initial = attempt('state', lambda: page.evaluate(STATE), EMPTY)
                 attempt('scroll', lambda: page.evaluate('window.scrollTo(0, document.body.scrollHeight)'))
                 advance(12)

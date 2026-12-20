@@ -13,12 +13,12 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
 /* Unit rules help text (src/components/UnitRulesPanel.tsx) names the scripts where Default, ATF and BTF
  * conditions skip TakeOver and Outstream instead of rejecting the package. The compilers decide this per
  * version, with no capability, so the list is static and checked here against generated packages, for
- * both formats. Every numeric release from 3.21.0 on must be classified: a new release fails this test
+ * both formats. Every selectable numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0'];
+const REJECTS = ['3.21.0', '3.22.0', '3.39.0'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
-const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
+const releases = runtimeReleaseHistory.filter(release => runtimeCatalog.some(runtime=>runtime.id===release.id&&runtime.version===release.version&&runtime.codeSha256===release.codeSha256) && /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
 
 async function prebid(snapshot, descriptor) {
   const input = previewInput(snapshot, descriptor, TS), requirements = prebidRequirements(input, JSON.parse(snapshot.config.config_json));
@@ -48,7 +48,8 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    assert.match(error.message, refusal, label);
+    if(descriptor.id==='ad-runtime-3.39.0')assert.equal(error.message,'GAM / AdX layout and tags 3.39.0 does not support Prebid.',label);
+    else assert.match(error.message, refusal, label);
     return false;
   }
 }
@@ -63,7 +64,7 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
       assert.equal(await excludes(descriptor, scope, format), GROUP_RULE_FORMAT_SCRIPTS.includes(release.version), `${release.version} ${scope} ${format}`);
   }
   assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0']);
-  // The help names only scripts this line registers: MAIN also lists 3.25.0, 3.25.1 and 3.26.0, which TEST does not have.
+  // The help names only scripts this line registers: MAIN also lists 3.25.0, 3.25.1 and 3.26.0, which TEST does not offer.
   assert.deepEqual(GROUP_RULE_FORMAT_SCRIPTS.filter(version => !releases.some(release => release.version === version)), [], 'Every listed script is registered');
 });
 
@@ -72,4 +73,11 @@ test('the help text names every listed script and 3.22.0 explicitly, never "and 
   assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0 and 3.24.0, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
+});
+
+test('the new GAM-only group-rule classification still generates its ordinary program',async()=>{
+ const descriptor=runtimeCatalog.find(runtime=>runtime.version==='3.39.0'),snapshot=configure(positionFixture(false),config=>{config.runtimeControls.adPositions={};});
+ snapshot.units=snapshot.units.filter(unit=>unit.code!=='Overlay');
+ const candidate=await buildArtifactCandidate({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:TS,prebid:null});
+ const config=JSON.parse(new TextDecoder().decode(candidate.files['config.json']));assert.equal(config.runtime.runtimeVersion,'3.39.0');assert.equal(config.options.enablePrebid,false);assert(!candidate.files['prebid.js']);
 });

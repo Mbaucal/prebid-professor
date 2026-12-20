@@ -17,7 +17,7 @@ import {BIDDER_RULES_WITHOUT_BID_CACHE_MESSAGE} from '../../worker/test-workspac
 import {scriptGuidance} from '../../worker/site-runtime/script-version-guidance.mjs';
 
 // The versions an operator is sent to when the selected script lacks bidder rules or bidder accounts. The expectation
-// is computed here from the registry, independently of the admin code. Of the numeric releases with all the needed
+// is computed here from registered pins actually present in the TEST catalog, independently of the admin code. Of the numeric releases with all the needed
 // capabilities and without a runtime notice, at most two are named, oldest first: the smallest step (the fewest
 // capabilities, the newest of those on a tie) and the newest. One when they are the same release; none when no
 // release has every capability.
@@ -31,7 +31,8 @@ const numeric=version=>/^\d+\.\d+\.\d+$/.test(version);
 const parts=version=>version.split('.').map(Number);
 const byVersion=(a,b)=>{const x=parts(a.version),y=parts(b.version);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];};
 const label=release=>release.version+(release.channel==='preview'?' (Preview)':'');
-function expectedVersions(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
+const availableHistory=runtimeReleaseHistory.filter(row=>runtimeCatalog.some(runtime=>runtime.id===row.id&&runtime.version===row.version&&runtime.codeSha256===row.codeSha256));
+function expectedVersions(capabilities,history=availableHistory,notices=runtimeNotices){
   const has=(release,list)=>list.every(capability=>release.capabilities.includes(capability));
   const offered=history.filter(r=>numeric(r.version)&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
   if(!offered.length)return [];
@@ -42,7 +43,7 @@ const choice=labels=>labels.length<2?labels[0]??'':`${labels.slice(0,-1).join(',
 // When no version is named, a release with a runtime notice may still apply every capability. It stays selectable in
 // Script setup, so the text says that no corrected version is offered, not that none applies them.
 const NAMES={'bidder-accounts':'bidder accounts','bidder-rules':'bidder rules','bid-cache':'bid caching','adaptive-auction-timeout':'adaptive timeout'};
-const noticedApplies=(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices)=>history.some(r=>numeric(r.version)
+const noticedApplies=(capabilities,history=availableHistory,notices=runtimeNotices)=>history.some(r=>numeric(r.version)
   &&capabilities.every(capability=>r.capabilities.includes(capability))&&notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256));
 function noVersionText(capabilities,history,notices){
   const names=capabilities.map(capability=>NAMES[capability]),many=names.length>1;
@@ -56,7 +57,7 @@ const upTo=version=>runtimeReleaseHistory.filter(r=>numeric(r.version)&&byVersio
 const TEST_3240=upTo('3.24.0');
 // Historical naming examples before the newly recorded cache-session warning.
 const BEFORE_SESSION_NOTICES=runtimeNotices.filter(notice=>notice.version!=='3.24.0');
-// MAIN's later releases are not registered on TEST. These synthetic records have the capabilities MAIN registered for
+// MAIN's later releases are not offered on TEST; parent source registrations stay separate. These synthetic records have the capabilities MAIN registered for
 // 3.25.0 and 3.25.1 (3.24.0 plus GAM bid origin and request timing) and 3.26.0 (plus adaptive auction timeout).
 const r324=runtimeReleaseHistory.find(r=>r.version==='3.24.0');
 const later=(version,extra)=>({id:'synthetic-'+version,version,channel:'preview',capabilities:[...r324.capabilities,...extra],codeSha256:'synthetic-'+version});
@@ -72,7 +73,7 @@ const CASES={
 const selectable=runtimeCatalog.filter(r=>numeric(r.version));
 // What Script setup and Generate check for one saved site and one selected script (null when accepted).
 function refusal(snapshot,descriptor){
-  try{requireSupportedCacheGenerator(JSON.parse(snapshot.config.config_json),descriptor,snapshot.bidders);assertSnapshotCompilerCompatibility(snapshot,descriptor);previewInput(snapshot,descriptor,TS);return null;}
+  try{if(descriptor.id==='ad-runtime-3.39.0')previewInput(snapshot,descriptor,TS);requireSupportedCacheGenerator(JSON.parse(snapshot.config.config_json),descriptor,snapshot.bidders);assertSnapshotCompilerCompatibility(snapshot,descriptor);previewInput(snapshot,descriptor,TS);return null;}
   catch(error){return error.message;}
 }
 const namedVersions=(message,selected)=>[...new Set(message.match(/\b\d+\.\d+\.\d+\b/g)??[])].filter(version=>version!==selected);
@@ -133,7 +134,16 @@ test('the bidder rules off-switch is offered only where turning rules off lets t
   const {scriptGuidance,savedScriptNeeds}=await import('../../worker/site-runtime/script-version-guidance.mjs');
   const rulesOff=snapshot=>configure(snapshot,c=>{c.runtimeControls.bidderRules={...c.runtimeControls.bidderRules,enabled:false};});
   const offered=[];
-  for(const [name,{make}] of Object.entries(CASES))for(const descriptor of selectable){
+  for(const [name,{make,needs}] of Object.entries(CASES))for(const descriptor of selectable){
+    if(descriptor.id==='ad-runtime-3.39.0'){
+      // Account compatibility is checked before the GAM-only compiler. Neither refusal is cured by turning rules off.
+      const expected=required=>{
+        if(!required.includes('bidder-accounts'))return 'GAM / AdX layout and tags 3.39.0 does not support Prebid.';
+        const labels=expectedVersions(required),advice=labels.length?`Select ${choice(labels)} in Script setup and save.`:noVersionText(required);
+        return `Script 3.39.0 cannot apply bidder accounts (pm_ag, pm_no)${required.includes('bidder-rules')?' or enabled bidder rules':''}. ${advice} Your saved settings and previous packages are unchanged.`;
+      };
+      assert.equal(refusal(make(),descriptor),expected(needs),name);assert.equal(refusal(rulesOff(make()),descriptor),expected(needs.filter(capability=>capability!=='bidder-rules')),name);continue;
+    }
     const message=scriptGuidance(savedScriptNeeds(make()),descriptor);
     if(!message?.includes('or turn off bidder rules'))continue;
     assert.equal(refusal(rulesOff(make()),descriptor),null,`${name} on ${descriptor.version}: ${message}`);
