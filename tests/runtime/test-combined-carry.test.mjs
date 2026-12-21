@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
+import {assertSnapshotCompilerCompatibility} from '../../worker/compiler-input-compatibility.mjs';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {isTestRuntimeAvailable,testRuntimeIdentities} from '../../worker/test-workspace/runtime-availability.mjs';
 import {scriptVersionsWith,noticedScriptVersionApplies,pinnedReleaseApplies} from '../../worker/site-runtime/script-versions.mjs';
@@ -63,6 +64,18 @@ test('TEST Sticky correction adds only its own closure and retains every frozen 
  assert.equal(runtimeCatalog.find(row=>row.version===revenue.version).codeSha256,revenue.codeSha256);
  assert(!isTestRuntimeAvailable({id:revenue.id,version:corrective.version}));
  assert(!isTestRuntimeAvailable({id:corrective.id,version:revenue.version}));
+});
+
+test('revenue settings require an exact eligible version, including the corrective Preview capability',()=>{
+ const config={enablePrebid:false,runtimeControls:{revenueOptimization:{schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:100}}}}};
+ const snapshot={config:{config_json:JSON.stringify(config)},rules:[],units:[],bidders:[]};
+ for(const runtime of [revenue,corrective,pinRuntime(corrective,{allowPreview:true})]){
+  assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(snapshot,runtime));
+ }
+ for(const runtime of [descriptor,{...corrective,version:revenue.version},{...corrective,id:revenue.id},
+     {...corrective,capabilities:corrective.capabilities.filter(name=>name!=='revenue-optimization')}]){
+  assert.throws(()=>assertSnapshotCompilerCompatibility(snapshot,runtime),/Saved revenue settings require GAM/);
+ }
 });
 
 test('TEST recommendations use its offered engines while exact archived pins retain raw registry lookup',()=>{
