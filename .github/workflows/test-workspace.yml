@@ -97,6 +97,10 @@ jobs:
         run: python scripts/verify-test-workspace.py
       - name: Shared Config panels save and reopen through isolated TEST handlers
         run: python scripts/verify-test-config-controls.py
+      - name: Sticky timer Preview retains saved Config and immutable ZIPs
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.1'
+        run: python scripts/verify-test-config-controls.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
         run: |
           node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
@@ -116,6 +120,8 @@ jobs:
             .generated/test-workspace-evidence/*.png
             .generated/test-config-controls/*.json
             .generated/test-config-controls/*.png
+            .generated/test-config-controls3401/*.json
+            .generated/test-config-controls3401/*.png
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png
             .generated/delivery-evidence/*.json

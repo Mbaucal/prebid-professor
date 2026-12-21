@@ -14,7 +14,7 @@ test('every older bundled runtime rejects enabled rules with an actionable versi
   for(const descriptor of runtimeCatalog.filter(row=>!row.capabilities.includes('bidder-rules')))assert.throws(()=>previewInput(snapshot,descriptor,TS),error=>
     descriptor.id==='ad-runtime-3.30.4'?error.message==='React 3.30.4 supports standard GAM display slots only. Disable Prebid and special formats or choose another version.'
     :['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(descriptor.id)?error.message===`Managed display ${descriptor.version} supports GAM/AdX only. Turn Prebid off explicitly before generating.`
-    :descriptor.id==='ad-runtime-3.40.0'?error.message==='GAM / AdX 3.40.0 does not support Prebid.'
+    :['ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id)?error.message==='GAM / AdX '+descriptor.version+' does not support Prebid.'
     :descriptor.id==='ad-runtime-3.39.0'?error.message==='GAM / AdX layout and tags 3.39.0 does not support Prebid.'
     :['ad-runtime-3.37.4','ad-runtime-3.38.0'].includes(descriptor.id)?error.message==='Container recovery 3.37.4 requires GAM / AdX only. Disable Prebid explicitly.'
     :['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3'].includes(descriptor.id)?error.message===`Publisher integration ${descriptor.version} requires GAM / AdX only. Disable Prebid explicitly.`:error.message.includes(`cannot apply enabled bidder rules. Select ${scriptVersionText(['bidder-rules'])} in Script setup and save, or turn off bidder rules.`));

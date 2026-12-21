@@ -6,6 +6,7 @@ const GENERIC = 'The saved settings are not supported by this built-in runtime. 
 const COMBINED_PREVIEW_DIAGNOSTICS = new Set([
   'Saved revenue settings require GAM / AdX 3.40.0. Select that script or reset the revenue settings before generating.',
   'GAM / AdX 3.40.0 does not support Prebid.',
+  'GAM / AdX 3.40.1 does not support Prebid.',
   'Saved centering, fixed parent measurement or articleTags options require GAM / AdX layout and tags 3.39.0. Select a compatible script explicitly or disable those options before generating; existing packages stay unchanged.',
   'GAM / AdX layout and tags 3.39.0 does not support Prebid.',
 ]);

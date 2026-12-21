@@ -25,13 +25,13 @@ async function fixture(){
 }
 const descriptor=version=>runtimeCatalog.find(row=>row.version===version);
 
-test('MAIN exposes existing bundled choices plus 3.39 and 3.40, while internal descriptors/history stay intact',async()=>{
+test('MAIN exposes existing bundled choices plus 3.39, 3.40 and the Sticky correction, while internal descriptors/history stay intact',async()=>{
   const f=await fixture(),before=f.state(),settings=await f.json('/builtin-site-settings');
-  const old=runtimeCatalog.filter(row=>!internal.includes(row.version)&&!['3.39.0','3.40.0'].includes(row.version));
-  assert.equal(runtimeCatalog.length,55);assert.equal(runtimeReleaseHistory.length,56);
-  assert.equal(old.length,50);assert.equal(settings.runtimes.length,old.length+2);
-  assert.deepEqual(settings.runtimes.map(row=>row.version),[...old.map(row=>row.version),'3.39.0','3.40.0']);
-  assert.equal(settings.history.length,53,'History retains both old reference builds; only one is bundled/selectable.');
+  const old=runtimeCatalog.filter(row=>!internal.includes(row.version)&&!['3.39.0','3.40.0','3.40.1'].includes(row.version));
+  assert.equal(runtimeCatalog.length,56);assert.equal(runtimeReleaseHistory.length,57);
+  assert.equal(old.length,50);assert.equal(settings.runtimes.length,old.length+3);
+  assert.deepEqual(settings.runtimes.map(row=>row.version),[...old.map(row=>row.version),'3.39.0','3.40.0','3.40.1']);
+  assert.equal(settings.history.length,54,'History retains both old reference builds; only one is bundled/selectable.');
   for(const version of internal){assert(descriptor(version));assert(runtimeReleaseHistory.some(row=>row.version===version));assert(!settings.runtimes.some(row=>row.version===version));assert(!settings.history.some(row=>row.version===version));}
   assert.equal(f.state(),before);
 });
@@ -41,13 +41,13 @@ test('MAIN allowlist rejects future identities and mismatched ID/version pairs w
   assert.equal(isPublicMainRuntime({id:'ad-runtime-3.41.0',version:'3.41.0'}),false);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.38.0',runtimeVersion:'3.39.0'}),false);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.39.0',runtimeVersion:'3.39.0'}),true);
-  assert.equal(publicMainRuntimeCatalog([...runtimeCatalog,{id:'ad-runtime-3.41.0',version:'3.41.0'}]).length,52);
+  assert.equal(publicMainRuntimeCatalog([...runtimeCatalog,{id:'ad-runtime-3.41.0',version:'3.41.0'}]).length,53);
   assert.deepEqual(runtimeCatalog,before);
 });
 
 test('MAIN control metadata recommends publicly offered versions while saved settings remain untouched',async()=>{
   const f=await fixture(),before=f.state(),layout=await f.json('/container-layout'),integration=await f.json('/publisher-compatibility'),consent=await f.json('/runtime-integrations');
-  assert.deepEqual(consent.consentLifecycleRequiredScriptVersions,['3.40.0', '3.39.0']);assert.equal(consent.consentLifecycleRequiredScriptVersion,'3.39.0');
+  assert.deepEqual(consent.consentLifecycleRequiredScriptVersions,['3.40.1', '3.40.0', '3.39.0']);assert.equal(consent.consentLifecycleRequiredScriptVersion,'3.39.0');
   for(const versions of [layout.requiredScriptVersions,integration.requiredScriptVersions,consent.consentLifecycleRequiredScriptVersions])assert(versions.every(version=>!internal.includes(version)));
   assert.equal(f.state(),before);
 });
@@ -93,8 +93,14 @@ test('MAIN explicitly saves 3.39 and still validates its exact source pin',async
   assert.deepEqual(f.readConfig().builtinRuntimeSelection.runtime,pin);assert.equal(f.log.puts.length,0);
 });
 
-test('offered MAIN 3.39 still generates candidate and immutable saved packages without changing the active site',async()=>{
-  const f=await fixture(),settings=await f.json('/builtin-site-settings'),pin=settings.runtimes.find(row=>row.version==='3.39.0').pin;
+for(const version of ['3.39.0','3.40.0','3.40.1'])test(`offered MAIN ${version} generates candidate and immutable saved packages without changing the active site`,async()=>{
+  const f=await fixture();
+  if(version!=='3.39.0'){
+    const config=f.readConfig();config.runtimeControls??={};
+    config.runtimeControls.revenueOptimization={schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:250,advertiserIds:[987]}}};
+    f.writeConfig(config);
+  }
+  const settings=await f.json('/builtin-site-settings'),pin=settings.runtimes.find(row=>row.version===version).pin;
   await f.json('/builtin-site-settings','POST',{action:'setup',revision:settings.revision,runtime:pin,allowPreview:true,enablePrebid:false});
   const current=await f.json('/builtin-site-settings'),before=f.readConfig();
   const candidate=await f.http('/builtin-site-settings','POST',{action:'bundle',revision:current.revision,acknowledge:true});assert.equal(candidate.status,200,await candidate.clone().text());
@@ -103,6 +109,7 @@ test('offered MAIN 3.39 still generates candidate and immutable saved packages w
   const download=await f.http('/builtin-releases','POST',{action:'download',releaseId:saved.release.id});assert.equal(download.status,200);
   const files=unzipSync(new Uint8Array(await download.arrayBuffer())),manifest=JSON.parse(new TextDecoder().decode(files['manifest.json']));assert.deepEqual(manifest.runtime,pin);assert.equal(manifest.kind,'builtin-runtime-release');
   assert.equal(Object.hasOwn(files,'prebid.js'),false);assert.match(new TextDecoder().decode(files['README.txt']),/CMP stub first/);
+  if(version!=='3.39.0')assert.deepEqual(JSON.parse(new TextDecoder().decode(files['config.json'])).revenueOptimization.scopes,before.runtimeControls.revenueOptimization.scopes);
   assert.deepEqual(f.readConfig(),before);assert.equal(f.sqlite.prepare('SELECT current_release_id FROM publishers WHERE id=?').get(site).current_release_id,null);
 });
 
