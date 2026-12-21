@@ -10,6 +10,7 @@ import {pathToFileURL} from 'node:url';
 import {runtime341QaSnapshots,registeredRuntime341,prepareRuntime341Qa} from '../../scripts/prepare-runtime341-qa.mjs';
 import {isolatedStore} from '../support/isolated-draft-store.mjs';
 import {memoryR2} from '../support/memory-r2.mjs';
+import {savedBidCache,bidCacheInput} from '../../worker/runtime-323/snapshot.mjs';
 
 const ROOT=resolve(import.meta.dirname,'../..');
 const SOURCE=process.env.TESSERA_341_QA_SOURCE_ROOT?resolve(process.env.TESSERA_341_QA_SOURCE_ROOT):ROOT;
@@ -19,7 +20,7 @@ const rule=(row,key)=>JSON.parse(row.snapshot.rules.find(item=>item.rule_key===k
 
 test('advanced fixture settings cover the requested independent QA cohorts without publisher credentials',()=>{
   const rows=runtime341QaSnapshots(),keys=rows.map(row=>row.key);
-  assert.equal(rows.length,13);assert.equal(new Set(keys).size,rows.length);
+  assert.equal(rows.length,14);assert.equal(new Set(keys).size,rows.length);
   for(const row of rows){
     const enabled=config(row).enablePrebid,logical=new Set(row.snapshot.units.map(unit=>unit.code));
     assert.equal(row.sdkProfile,enabled?'feature1134':null);
@@ -39,6 +40,13 @@ test('advanced fixture settings cover the requested independent QA cohorts witho
   assert.equal(rule(byKey['on-sticky-global-off'],'Sticky').refresh.enabled,true);
   assert.equal(config(byKey['on-sticky-global-off']).runtimeControls.sticky.bottomAdUnitId,'Sticky');
   assert.equal(config(byKey['on-cache']).prebidBidCache.enabled,true);
+  assert.equal(config(byKey['on-cache']).prebidBidCache.maxBidAgeSeconds,75);
+  const long=byKey['on-cache-long'],longConfig=config(long),shortConfig=config(byKey['on-cache']);
+  assert(long.cohorts.includes('cache'));assert.equal(long.sdkProfile,'feature1134');
+  assert.equal(savedBidCache(longConfig).maxBidAgeSeconds,180);
+  assert.deepEqual(bidCacheInput(long.snapshot,true).bidCache,{defaultEnabled:true,maxAgeSeconds:180,positions:{Peer:true,Primary:true}});
+  for(const key of ['units','maps','bidders','overrides','rules'])assert.deepEqual(long.snapshot[key],byKey['on-cache'].snapshot[key]);
+  longConfig.prebidBidCache.maxBidAgeSeconds=shortConfig.prebidBidCache.maxBidAgeSeconds;assert.deepEqual(longConfig,shortConfig);
   assert.equal(byKey['on-lazy'].snapshot.units.find(row=>row.code==='Peer').type,'BTF');
   assert.equal(rule(byKey['on-lazy'],'__BTF__').lazy.enabled,true);
   const mapping=config(byKey['on-identity']).runtimeControls.publisherCompatibility;
@@ -66,7 +74,7 @@ test('fixture settings are detached between calls; private reference is explicit
   const a=runtime341QaSnapshots(),b=runtime341QaSnapshots();
   a[0].snapshot.site.name='edited';assert.notEqual(b[0].snapshot.site.name,'edited');
   const privateRows=runtime341QaSnapshots({includePrivateReference:true}),row=privateRows.find(row=>row.sdkProfile==='reference1111');
-  assert(row);assert.equal(privateRows.length,14);assert.equal(row.key,'on-reference1111');
+  assert(row);assert.equal(privateRows.length,15);assert.equal(row.key,'on-reference1111');
   assert(!JSON.stringify(privateRows).includes('Politika'));assert(!JSON.stringify(privateRows).includes('/workspace/'));
 });
 

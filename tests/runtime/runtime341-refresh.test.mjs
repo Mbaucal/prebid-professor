@@ -120,8 +120,19 @@ test('compiler binds early tab hooks for mixed and saved Sticky-only refresh pro
     const enabled=runtimeBody341(compiled.parent).find(node=>node.type==='VariableDeclaration'&&node.declarations.some(value=>value.id.name==='REFRESH_ENABLED'));
     assert.equal(enabled.declarations[0].init.value,!only,'genuine333 emitted the saved display refresh switch');
     const f=fixture({stickyOnly:only,start:false});assert.equal(typeof f.win.__ADS_PAUSE_DWELL,'function');assert.equal(typeof f.win.__ADS_RESUME_DWELL,'function');
-    assert(compiled.controller.includes('window.__ADS_PAUSE_DWELL=pause;window.__ADS_RESUME_DWELL=resume;return {'));
+    assert(compiled.controller.includes('start();return {'));
   }
+});
+
+test('first actual visibility event reaches Sticky before inherited delayed startup while ordinary refresh stays off',async()=>{
+  const f=fixture({stickyOnly:true,start:false});await f.add('peer');const slot=await f.add('bottom');
+  // Reproduce a new render record after the legacy Sticky presentation hook
+  // has already run. No explicit start() or second sticky() call repairs it.
+  f.ctx.adRefresh340.rendered({slot,isEmpty:false,size:[100,100]});
+  f.pct('bottom',100);await f.clock(32000);
+  assert.equal(f.requests.length,1);assert.deepEqual(Array.from(f.requests[0].adUnits,unit=>unit.code),['native-bottom']);
+  await f.complete();assert.equal(f.ctx._refreshCounts.bottom,1);assert.equal(f.ctx._refreshCounts.peer,undefined);
+  assert.equal(f.calls.filter(call=>call.ids.includes('peer')).length,1);
 });
 
 test('refresh auctions native N before GAM, then commits only at actual handoff',async()=>{

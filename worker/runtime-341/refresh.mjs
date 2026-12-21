@@ -69,14 +69,15 @@ export function patchRefresh341(source, input) {
   if(retire.length!==1)throw Error('HTML341 expected one physical slot retirement.');
   const render=requireOne(rendered,'render');
   insert(render.end, ';adRefresh340.rendered('+source.slice(render.expression.arguments[0].start,render.expression.arguments[0].end)+');');
-  // Bind dwell hooks before the first Sticky render, including Sticky-only
-  // programs. Keep the existing delayed display scan for mixed inventory.
+  // A mixed program can render Sticky before the inherited delayed startup.
+  // Install the genuine visibility listener before that first event is lost;
+  // each position still passes its own refresh-enabled policy in rendered().
   const controller=refreshBrowser341(input.revenueOptimization?.units || {},automatic);
   const installed=edits.find(edit=>edit.start===gate.start&&edit.end===gate.end);
   const returned='return {cancel:function(slot,reason,operation)';
   if(controller.split(returned).length!==2)throw Error('HTML341 refresh lifecycle boundary changed.');
   installed.text=controller.replace(returned,
-    (sticky&&!automatic?'start();':'window.__ADS_PAUSE_DWELL=pause;window.__ADS_RESUME_DWELL=resume;')+returned);
+    (sticky&&input.options.sticky.bottomAdUnitId?'start();':'window.__ADS_PAUSE_DWELL=pause;window.__ADS_RESUME_DWELL=resume;')+returned);
   let cursor = 0, out = '';
   for (const edit of edits.sort((a,b) => a.start-b.start || a.end-b.end)) {
     if (edit.start < cursor) throw Error('3.40 refresh compiler edits overlap.');

@@ -71,11 +71,21 @@ whole version.
 The bounded advanced `--cohort refresh-core` runner uses the top-level
 `cohorts.refresh.artifactKeys` mapping. The validator owns its scenario list:
 primary geometry becomes invalid before auction, on actual native auctionEnd,
-or on actual native setTargeting. ON covers all three; OFF covers the first.
+or after the actual GAM slot.setConfig/slot.setTargeting hb_adid mutation returns. ON covers all
+three; OFF covers the first. The SDK requestBids pointer remains unchanged;
+native.before hooks observe calls and forwarded GPT setters observe real results.
 Primary and a healthy peer must first complete genuine initial handoffs under
 their saved30-second refresh policies. The primary must then send no additional
 GAM request or committed cycle while the peer continues. Post-target cancellation
 also retains the actual targeted bid's native status.
+
+TakeOver no-fill may dispatch its configured Interstitial fallback. That handoff
+needs the same actual native object captured by defineOutOfPageSlot, the exact
+original policy path and actual takeover_fallback targeting. A fallback alone
+cannot substitute for executing the primary owned Overlay. Serialized GPT dids
+tokens use the pinned implementation's30-UTF16-code-unit prefix; an independently
+decoded wire GAM path disambiguates the full native getter ID. Ambiguous/unbound
+token/path pairs fail the gate.
 
 Its engine receipts use `kind=runtime341-native-cohort-engine`,
 `cohort=refresh-core`, `scope=partial-release-cohort` and

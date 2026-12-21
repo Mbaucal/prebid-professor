@@ -7,7 +7,7 @@ from pathlib import Path
 
 from artifact_attestation import AttestationError
 from artifact_browser import fixture_page
-from native_qualification import _case, _isolation, _native_ledger, case_binding, qualify_runtime341_release
+from native_qualification import _case, _isolation, _logical_slot, _native_ledger, case_binding, qualify_runtime341_release
 from synthetic_responses import gam_wire_id
 
 
@@ -43,6 +43,20 @@ class NativeQualificationBoundaries(unittest.TestCase):
             state={'gamCalls':[{'returned':True,'error':None,'slots':[slot]}],'gptEvents':events}
             with self.assertRaisesRegex(AttestationError,'ledger differ'):
                 _native_ledger(state,serialized,artifact())
+
+    def test_oop_fallback_requires_actual_same_object_definition_and_original_policy_path(self):
+        a=artifact();a['roles']={'takeoverLogicalId':'saved-L'};a['fallbackGamPath']='/123/site/Interstitial'
+        slot={'object':9,'nativeId':'actual-native-oop-N','path':'/123/site/Interstitial','ancestorIds':[],
+              'targeting':{'takeover_fallback':['1']}}
+        definition={'object':9,'nativeId':slot['nativeId'],'path':slot['path'],'kind':'out-of-page'}
+        self.assertEqual(_logical_slot(slot,a,{'nativeDefinitions':[definition]}),'saved-L')
+        for changes in [{'object':10},{'path':'/invented-N'},{'kind':'in-page'},{'nativeId':'other-N'}]:
+            changed={**definition,**changes}
+            with self.assertRaisesRegex(AttestationError,'not bound'):
+                _logical_slot(slot,a,{'nativeDefinitions':[changed]})
+        missing=copy.deepcopy(slot);missing['targeting']={}
+        with self.assertRaisesRegex(AttestationError,'guard targeting'):
+            _logical_slot(missing,a,{'nativeDefinitions':[definition]})
 
     def test_unknown_advanced_case_does_not_inherit_minimum_acceptance(self):
         row={'schemaVersion':1,'kind':'runtime341-native-case','engine':'chromium',

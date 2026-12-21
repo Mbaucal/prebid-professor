@@ -150,6 +150,11 @@ export function patchPublisher341(source,input){
   if(node.type==='CallExpression'&&node.callee.object?.name==='document'&&node.callee.property?.name==='getElementById'){edit(node,'_adPublisher.element('+node.arguments.map(arg=>source.slice(arg.start,arg.end)).join(',')+')');return false;}
   if(node.type==='CallExpression'&&node.callee.object?.name==='googletag'&&node.callee.property?.name==='display'&&node.arguments.length===1){edit(node.arguments[0],'_adPublisher.nativeId('+source.slice(node.arguments[0].start,node.arguments[0].end)+')');return false;}
   if(node.type==='MemberExpression'&&node.object.name==='window'&&node.property.name==='adsKeywords'){if(parent.type==='AssignmentExpression'&&parent.left===node)throw Error('Unexpected publisher keyword assignment.');edit(node,'_adPublisher.keywords()');return false;}
+ });
+ // Rewrite the owned callback body before wrapping its registration. Replacing
+ // the parent callback in the same traversal skips all directional child edits.
+ source=rewrite341(source,(node,parent,edit)=>{
+  if(node.type==='FunctionDeclaration'&&/^create/.test(node.id.name)&&node.id.name!=='createGamReporting')return false;
   if(node.type==='CallExpression'&&node.callee.property?.name==='addEventListener'&&node.arguments.length>=2){const event=node.arguments[0];if(event.type==='Literal'&&/^(slot|impressionViewable)/.test(event.value)||event.type==='Identifier'&&event.name==='ev'){const callback=node.arguments[1];edit(callback,'_adPublisher.event('+source.slice(callback.start,callback.end)+')');return false;}}
  });
  source=changeFunction341(source,'adRequestOverlay',text=>{

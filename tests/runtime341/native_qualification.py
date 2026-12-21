@@ -14,6 +14,7 @@ ENGINES = frozenset(['chromium', 'firefox', 'webkit'])
 PROGRAMS = frozenset(['ads.js', 'ads.min.js'])
 MINIMUM_CASES = BASE_CASES | {'inactive-only-no-requests'}
 NAMESPACE = re.compile(r'^(net|user):\[\d+\]$')
+MAX_EVIDENCE_BYTES=128*1024*1024
 
 # These are release obligations, not optional fixture-authored coverage labels.
 # Each named native scenario must acquire its own evidence validator when its
@@ -53,10 +54,8 @@ def case_binding(artifact, program):
 
 def harness_files(root):
     root = Path(root)
-    paths = [root/'scripts/verify-runtime341-native.py', root/'scripts/check-runtime341-native-qualification.py']
-    paths += [root/'scripts/seal-runtime341-native.py']
-    if (root/'scripts/verify-runtime341-native-http.py').exists():
-        paths += [root/'scripts/verify-runtime341-native-http.py']
+    paths = list((root/'scripts').glob('verify-runtime341-*.py'))
+    paths += [root/'scripts/check-runtime341-native-qualification.py',root/'scripts/seal-runtime341-native.py']
     paths += list((root/'tests/runtime341').glob('*.py'))
     paths += list((root/'tests/runtime341').glob('*.js'))
     return {path.relative_to(root).as_posix():sha256(read_file(path)) for path in sorted(paths)}
@@ -146,6 +145,13 @@ def _logical_slot(slot, artifact, context):
         check(static[0].get('domId') in ancestors and path == bindings[takeover]['gamPath'],
               'Static TakeOver host/path does not bind its saved policy')
         return takeover
+    definitions=context.get('nativeDefinitions',[])if isinstance(context,dict)else[]
+    oop=[row for row in definitions if row.get('kind')=='out-of-page' and row.get('object')==slot.get('object') and
+         row.get('nativeId')==native_id and row.get('path')==path]
+    if takeover in bindings and len(oop)==1 and type(slot.get('object'))is int and slot['object']>0 and artifact.get('fallbackGamPath')==path:
+        check(slot.get('targeting',{}).get('takeover_fallback')==['1'] and not ancestors,
+              'Owned Interstitial fallback lacks its actual native guard targeting/shape')
+        return takeover
     raise AttestationError('A native handoff is not bound to an authored or captured owned position')
 
 
@@ -155,10 +161,17 @@ def _native_ledger(state, wire, artifact):
     check(isinstance(calls, list) and isinstance(events, list) and isinstance(wire, list), 'Native handoff/event/wire ledger is missing')
     handed = []
     logical = []
+    primary_takeover=0
     for call in calls:
         check(call.get('returned') is True and call.get('error') is None, 'Native GAM call did not complete successfully')
         for slot in call.get('slots', []):
             logical.append(_logical_slot(slot, artifact, call.get('context', {})))
+            takeover=artifact['roles'].get('takeoverLogicalId')
+            publisher=(call.get('context',{}).get('publisher')or{})
+            if takeover and any(row.get('static') is True and row.get('current') is True and
+                row.get('logicalId')==takeover and row.get('nativeId')==slot['nativeId']
+                for row in publisher.get('slots',[])):
+                primary_takeover+=1
             handed.append(slot['nativeId'])
     requested = [row['slot']['nativeId'] for row in events if row.get('type') == 'slotRequested']
     check(Counter(handed) == Counter(requested),
@@ -178,7 +191,7 @@ def _native_ledger(state, wire, artifact):
     check(Counter(handed)==Counter(serialized),'Native GAM handoff, slotRequested and serialized slot ledger differ')
     check(set(logical).isdisjoint(artifact['mode']['inactiveFormats']), 'An inactive format was handed to native GAM')
     return {'handedSlots':len(handed), 'slotRequested':len(requested), 'serializedSlots':len(serialized),
-            'logicalPositions':sorted(set(logical))}
+            'logicalPositions':sorted(set(logical)),'primaryTakeoverSlots':primary_takeover}
 
 
 def _case(row, artifact, engine, *, allowed_cases=MINIMUM_CASES):
@@ -222,7 +235,8 @@ def _case(row, artifact, engine, *, allowed_cases=MINIMUM_CASES):
         check(ledger['handedSlots'] > 0, 'Active initial scenario did not send any actual native request')
         takeover = artifact['roles'].get('takeoverLogicalId')
         if takeover:
-            check(takeover in ledger['logicalPositions'], 'TakeOver case did not execute its configured format')
+            check(takeover in ledger['logicalPositions'] and ledger['primaryTakeoverSlots']>0,
+                  'TakeOver case did not execute its configured primary format')
         rendered = [value for value in state.get('gptEvents', []) if value.get('type') == 'slotRenderEnded']
         check(rendered, 'Actual pinned GPT did not report a render outcome')
         if enabled:
@@ -276,7 +290,7 @@ def qualify_runtime341(fixtures_path, report_path, expected_artifact_keys, *, pr
         exact(reference, ['engine', 'path', 'sha256'], 'Native engine receipt reference')
         engine = reference['engine']
         path = resolve_path(reference['path'], report_path.parent)
-        raw = read_file(path, expected=reference['sha256'])
+        raw = read_file(path, expected=reference['sha256'],maximum=MAX_EVIDENCE_BYTES)
         receipt = record(parsed(raw, 'Native engine receipt'), 'Native engine receipt')
         check(schema_one(receipt.get('schemaVersion')) and receipt.get('kind') == 'runtime341-native-engine-acceptance' and
               receipt.get('status') == 'PASS' and receipt.get('runtime341Qualified') is True and
@@ -361,7 +375,7 @@ def qualify_runtime341_refresh_core(fixtures_path,report_path,expected_artifact_
     for reference in references:
         exact(reference,['engine','path','sha256'],'Refresh native engine reference');engine=reference['engine']
         receipt_path=resolve_path(reference['path'],path.parent)
-        receipt=record(parsed(read_file(receipt_path,expected=reference['sha256']),'Refresh native engine'),'Refresh native engine')
+        receipt=record(parsed(read_file(receipt_path,expected=reference['sha256'],maximum=MAX_EVIDENCE_BYTES),'Refresh native engine'),'Refresh native engine')
         check(schema_one(receipt.get('schemaVersion')) and receipt.get('kind')=='runtime341-native-cohort-engine' and
               receipt.get('cohort')=='refresh-core' and receipt.get('engine')==engine and receipt.get('status')=='PASS' and
               receipt.get('runtime341Qualified') is False and receipt.get('fullAcceptance') is False and

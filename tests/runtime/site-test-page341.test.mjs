@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {canonicalSources} from '../../.generated/browser-canonical-source.mjs';
 import {packageTestModel,verifiedPackageTestModel,renderPackageTestPage} from '../../worker/site-runtime/test-page.mjs';
-import {installHtml341TestContext,testPageUnitForSlot} from '../../worker/site-runtime/test-page-client.mjs';
+import {installHtml341TestContext,readHtml341PreviewCapabilities,testPageUnitForSlot} from '../../worker/site-runtime/test-page-client.mjs';
 import {createSdkLease341} from '../../worker/runtime-341/browser-sdk-lease.mjs';
 import {testPage341Files,reindex341} from '../support/site-test-page341-fixture.mjs';
 const model=fixture=>verifiedPackageTestModel(fixture.files,'site341','saved341',{sourceKind:fixture.manifest.kind==='builtin-runtime-release'?'release':'candidate'});
@@ -52,9 +52,26 @@ test('canonical SDK factory is emitted raw outside the client bundle and constru
   assert.equal(Function.prototype.toString.call(win.__AD_PREVIEW_SDK_FACTORY_341),canonical);
   const lease=installHtml341TestContext(win,result),context=Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_341');
   assert.equal(context.writable,false);assert.equal(context.configurable,false);assert(Object.isFrozen(context.value));assert(Object.isFrozen(context.value.descriptor.requiredModules));
-  assert.deepEqual(Object.keys(context.value).sort(),['schemaVersion','runtimeId','descriptor','owner','rootLease','baseUrl','nonce'].sort());assert.equal(context.value.rootLease,lease);assert.equal(lease.snapshot().status,'idle');assert.equal(lease.snapshot().requests,0);assert.equal(win.pbjs,undefined);assert.equal(win.googletag,undefined);assert.equal(context.value.assetBytes,undefined);
+  assert.deepEqual(Object.keys(context.value).sort(),['schemaVersion','runtimeId','descriptor','owner','rootLease','baseUrl','nonce'].sort());assert.equal(context.value.rootLease,lease);assert.equal(lease.snapshot().status,'idle');assert.equal(lease.snapshot().requests,0);assert.equal(win.pbjs.que.length,1);assert.equal(win.pbjs.libLoaded,undefined);assert.equal(win.googletag,undefined);assert.equal(context.value.assetBytes,undefined);
   assert.throws(()=>installHtml341TestContext(win,result),/already exists/);
   const off={};assert.equal(installHtml341TestContext(off,{html341:true,nativeBootstrap:null}),null);assert.equal(Object.keys(off).length,0);
+});
+
+test('isolated preview queues native no-storage policy without calling or adopting a foreign SDK',async()=>{
+  const result=await model(await testPage341Files({prebid:true}));let status='idle',configured=0,current;
+  const lease={snapshot:()=>({status}),owns:pb=>status==='ready'&&pb===current};
+  const win={location:{href:'https://preview.invalid/test'},atob};
+  Object.defineProperty(win,'__AD_PREVIEW_SDK_FACTORY_341',{value:()=>lease});
+  installHtml341TestContext(win,result);current=win.pbjs;const callback=current.que[0];
+  current.setConfig=value=>{assert.deepEqual(value,{deviceAccess:false});configured++;};current.getConfig=()=>false;
+  callback();assert.equal(configured,0);status='loading';callback();assert.equal(configured,1);
+  status='ready';assert.equal(readHtml341PreviewCapabilities(win,lease).policy,'applied');
+  win.pbjs={setConfig(){throw Error('foreign method called');}};callback();assert.equal(configured,1);
+  assert.equal(readHtml341PreviewCapabilities(win,lease).policy,'pending-or-unavailable');
+  for(const pb of [{libLoaded:true,que:[]},{que:[],setConfig(){throw Error('foreign called');}},Object.create({requestBids(){}})]){
+    const other={...win,pbjs:pb};Object.defineProperty(other,'__AD_PREVIEW_SDK_FACTORY_341',{value:()=>{throw Error('factory must stay untouched');}});
+    assert.throws(()=>installHtml341TestContext(other,result),/foreign/);assert.equal(other.pbjs,pb);
+  }
 });
 
 test('N slot mapping requires its unique real host under authored D and leaves getters untouched',()=>{

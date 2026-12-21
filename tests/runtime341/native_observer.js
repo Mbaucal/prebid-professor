@@ -3,7 +3,7 @@
   const q = window.__qa341 = {
     phase: 'initial', calls: [], auctions: [], bidRequests: [], responses: [],
     targeting: [], renders: [], wins: [], gamCalls: [], gptEvents: [],
-    errors: [], slots: [], transitions: [], ends: [], noBids: [], timeouts: [],
+    errors: [], slots: [], slotTargeting: [], targetingObservers: [], transitions: [], ends: [], noBids: [], timeouts: [],
   };
   const identities = new WeakMap();
   const seenBids = new Map();
@@ -24,7 +24,8 @@
     return {readiness: snapshot('__AD_READINESS'), cache: snapshot('__AD_BID_CACHE'),
       revenue: snapshot('__AD_REVENUE'), floors: snapshot('__AD_FLOORS'),
       placement: snapshot('__AD_PLACEMENT'), feedback: snapshot('__AD_VIEWABILITY'),
-      publisher: snapshot('__AD_PUBLISHER_INTEGRATION'), operations: snapshot('__AD_REQUEST_OPERATIONS')};
+      publisher: snapshot('__AD_PUBLISHER_INTEGRATION'), operations: snapshot('__AD_REQUEST_OPERATIONS'),
+      nativeDefinitions: q.slots.map(row => ({...row}))};
   }
   function bid(b) {
     return b ? {object: identity(b), adId: b.adId, auctionId: b.auctionId,
@@ -46,7 +47,8 @@
   q.read = () => ({phase: q.phase, calls: q.calls, auctions: q.auctions,
     bidRequests: q.bidRequests, responses: q.responses, targeting: q.targeting,
     renders: q.renders, wins: q.wins, gamCalls: q.gamCalls,
-    gptEvents: q.gptEvents, transitions: q.transitions, errors: q.errors,
+    gptEvents: q.gptEvents, definitions: q.slots, slotTargeting: q.slotTargeting,
+    transitions: q.transitions, errors: q.errors,
     ends: q.ends, noBids: q.noBids, timeouts: q.timeouts,
     positions: Object.entries(window.adSlots || {}).map(([policyKey, s]) => ({policyKey, ...nativeSlot(s)})),
     nativeSlots: window.googletag?.pubadsReady ? googletag.pubads().getSlots().map(nativeSlot) : [],
@@ -107,14 +109,48 @@
   window.googletag.cmd = window.googletag.cmd || [];
   window.googletag.cmd.push(() => {
     const g = window.googletag, p = g.pubads(), define = g.defineSlot, defineOutOfPage = g.defineOutOfPageSlot, refresh = p.refresh;
+    const observedSlots = new WeakSet();
+    function observeSlot(slot) {
+      if (observedSlots.has(slot)) return;
+      observedSlots.add(slot);
+      const set = slot.setTargeting, configure = slot.setConfig;
+      function observed(slot, key, value, method) {
+        // One selected creative-ID mutation is the required race boundary;
+        // other setters forward unchanged without quadratic targeting logs.
+        if (key !== 'hb_adid') return;
+        let observedValue = null;
+        try { if (value !== undefined) observedValue = JSON.parse(JSON.stringify(value)); }
+        catch (_) { observedValue = {observationError: 'unserializable-input'}; }
+        const entry = {phase: q.phase, at: Date.now(), slot: nativeSlot(slot), method, key,
+          value: observedValue, returned: true};
+        q.slotTargeting.push(entry);
+        // Only synthetic DOM inputs subscribe here. The native setter has
+        // already returned successfully; no SDK/GPT outcome is manufactured.
+        for (const observer of q.targetingObservers) {
+          try { observer(entry); }
+          catch (error) { q.errors.push('Synthetic targeting observer failed: ' + String(error)); }
+        }
+      }
+      slot.setTargeting = function (key, value) {
+        const result = set.apply(this, arguments);
+        observed(this, key, value, 'setTargeting');
+        return result;
+      };
+      if (typeof configure === 'function') slot.setConfig = function (input) {
+        const result = configure.apply(this, arguments);
+        if (input?.targeting && Object.prototype.hasOwnProperty.call(input.targeting, 'hb_adid'))
+          observed(this, 'hb_adid', input.targeting.hb_adid, 'setConfig');
+        return result;
+      };
+    }
     g.defineSlot = function () {
       const s = define.apply(this, arguments);
-      if (s) q.slots.push({at: Date.now(), kind: 'in-page', ...nativeSlot(s)});
+      if (s) { q.slots.push({at: Date.now(), kind: 'in-page', ...nativeSlot(s)}); observeSlot(s); }
       return s;
     };
     g.defineOutOfPageSlot = function () {
       const s = defineOutOfPage.apply(this, arguments);
-      if (s) q.slots.push({at: Date.now(), kind: 'out-of-page', ...nativeSlot(s)});
+      if (s) { q.slots.push({at: Date.now(), kind: 'out-of-page', ...nativeSlot(s)}); observeSlot(s); }
       return s;
     };
     p.refresh = function (list, options) {

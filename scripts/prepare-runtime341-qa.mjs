@@ -65,6 +65,9 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
     change(snapshot,c=>{c.runtimeControls.sticky.bottomAdUnitId='Sticky';});
   },{...roles,stickyLogicalId:'Sticky'});
   add('on-cache',true,['cache'],snapshot=>change(snapshot,c=>{c.prebidBidCache={enabled:true,maxBidAgeSeconds:75,positionOverrides:{Primary:true,Peer:true}};}));
+  // A native transport must separately return an adapter-honored long TTL.
+  // This authored age keeps the60-second consumption check clear of expiry.
+  add('on-cache-long',true,['cache'],snapshot=>change(snapshot,c=>{c.prebidBidCache={enabled:true,maxBidAgeSeconds:180,positionOverrides:{Primary:true,Peer:true}};}));
   add('on-lazy',true,['refresh'],snapshot=>{
     snapshot.units.find(row=>row.code==='Peer').type='BTF';snapshot.rules.push({rule_key:'__BTF__',rule_json:JSON.stringify({lazy:{enabled:true,fetchMarginPx:400,renderMarginPx:100}})});
     change(snapshot,c=>{c.runtimeControls.revenueOptimization.scopes.__BTF__={desktop:{mode:'lazy',distancePx:100,adaptive:true,maxPx:800,estimateMs:500},mobile:{mode:'lazy',distancePx:100}};});

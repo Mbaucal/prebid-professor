@@ -409,6 +409,20 @@ def attest_artifact(artifact, base, source, *, private_reference_zip=None):
     roles = record(artifact.get('roles', {}), 'Artifact roles')
     check(set(roles) <= ROLE_KEYS and all(value in logical for value in roles.values()), 'Artifact roles differ from logical inventory')
     check(len(set(roles.values())) == len(roles), 'Artifact roles must refer to distinct logical positions')
+    takeover=record(config.get('options',{}).get('takeOver',{}),'Effective TakeOver configuration')
+    fallback_path=None
+    if takeover.get('enabled') is True:
+        if takeover.get('adUnitCode') in logical:
+            check(roles.get('takeoverLogicalId')==takeover['adUnitCode'],
+                  'An active saved TakeOver unit needs its exact logical role')
+        legacy_value=controls.get('takeOver')
+        legacy_takeover=record({} if legacy_value is None else legacy_value,'Original legacy TakeOver configuration')
+        fallback_value=legacy_takeover.get('codelessAdUnitPath') or 'Interstitial'
+        check(isinstance(fallback_value,str),'Original Interstitial fallback path is invalid')
+        fallback_value=fallback_value.strip()
+        fallback_path=fallback_value if fallback_value.startswith('/') else gam_root+fallback_value
+        check((takeover.get('codelessAdUnitPath') or gam_root+'Interstitial')==fallback_path,
+              'Effective Interstitial fallback path differs from the original saved policy')
     required_cases = unique_strings(artifact.get('requiredCases', []), 'Required case names')
     sdk = None
     if enabled:
@@ -462,6 +476,7 @@ def attest_artifact(artifact, base, source, *, private_reference_zip=None):
             'sdkSha256':sdk.sha256 if sdk else None, 'roles':roles,
             'logicalBindings':{row['code']:row for row in expected_bindings.values()},
             'coreInventoryNamespace':core_namespace, 'bindingInventoryNamespace':binding_namespace,
+            'fallbackGamPath':fallback_path,
             'inactiveOnly':inactive_only,
             'requiredCases':sorted(({'inactive-only-no-requests'} if inactive_only else BASE_CASES) | set(required_cases)),
             'programHashes':{name:sha256(raw_files[name]) for name in ['ads.js', 'ads.min.js']},

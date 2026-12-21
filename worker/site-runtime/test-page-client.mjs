@@ -7,14 +7,45 @@ export function installHtml341TestContext(win,model) {
   if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_341'))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
   const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_341');
   if(!installed||installed.writable||installed.configurable||typeof installed.value!=='function')throw Error('The saved SDK factory is unavailable.');
+  const namespace=Object.getOwnPropertyDescriptor(win,'pbjs');
+  if((namespace&&!Object.hasOwn(namespace,'value'))||(!namespace&&'pbjs' in win))throw Error('A foreign Prebid namespace is present. Restart this test.');
+  let stub=namespace?.value;
+  if(stub!==undefined&&stub!==null){
+    if(typeof stub!=='object'||Array.isArray(stub))throw Error('A foreign Prebid namespace is present. Restart this test.');
+    for(const name of ['libLoaded','requestBids','setConfig','onEvent','getConfig']){
+      const field=Object.getOwnPropertyDescriptor(stub,name);
+      if((field&&(!Object.hasOwn(field,'value')||field.value!==undefined&&field.value!==false))||(!field&&name in stub))throw Error('A foreign Prebid SDK is present. Restart this test.');
+    }
+    const queue=Object.getOwnPropertyDescriptor(stub,'que');
+    if(!queue||!Object.hasOwn(queue,'value')||!Array.isArray(queue.value))throw Error('The Prebid startup queue is unavailable. Restart this test.');
+  }
   const descriptor=Object.freeze({...model.nativeBootstrap,requiredModules:Object.freeze(model.nativeBootstrap.requiredModules.slice())});
   const decoded=win.atob(model.assets.prebid),bytes=new Uint8Array(decoded.length);
   for(let index=0;index<decoded.length;index++)bytes[index]=decoded.charCodeAt(index);
   const owner={},baseUrl=win.location.href,rootLease=installed.value(win,descriptor,{owner,baseUrl,assetBytes:bytes.buffer});
   if(rootLease.snapshot().status!=='idle')throw Error('The saved SDK ownership could not be initialized.');
+  if(stub===undefined||stub===null){stub={que:[]};win.pbjs=stub;}
+  if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)throw Error('The Prebid startup queue could not be reserved.');
+  // The opaque sandbox cannot access publisher cookies or IDs. Tell the real
+  // SDK that device storage is unavailable before its first auction; no native
+  // method, saved package byte, CMP result or browser permission is replaced.
+  Array.prototype.push.call(stub.que,()=>{
+    if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)return;
+    const status=rootLease.snapshot().status;
+    const configure=Object.getOwnPropertyDescriptor(stub,'setConfig');
+    if((status!=='loading'&&status!=='ready')||!configure||!Object.hasOwn(configure,'value')||typeof configure.value!=='function')return;
+    configure.value.call(stub,{deviceAccess:false});
+  });
   const context=Object.freeze({schemaVersion:1,runtimeId:'ad-runtime-3.41.0',descriptor,owner,rootLease,baseUrl,nonce:''});
   Object.defineProperty(win,'__AD_AB_SDK_341',{value:context,writable:false,configurable:false});
   return rootLease;
+}
+
+export function readHtml341PreviewCapabilities(win,lease) {
+  if(!lease)return null;
+  let applied=false;
+  try{const pb=Object.getOwnPropertyDescriptor(win,'pbjs')?.value;if(lease.owns(pb))applied=pb.getConfig('deviceAccess')===false;}catch{}
+  return {scope:'isolated-preview',deviceStorage:false,userIdSync:false,policy:applied?'applied':'pending-or-unavailable'};
 }
 
 // Read the real GPT identity and its unique DOM ancestry. L is a saved row;
@@ -77,6 +108,11 @@ export function testPageClient() {
   let managed = null, departed = false, startEpoch = 0, renderTimer = null;
   let manualConsentRequested = false, manualConsentReceipt = null;
   let sdkLease = null;
+  if(model.html341&&model.nativeBootstrap){
+    const notice=document.createElement('p');notice.className='muted';notice.dataset.previewCapabilities='';
+    notice.textContent='Device storage and user ID synchronization are disabled in this isolated test. This test does not verify publisher storage or ID synchronization.';
+    one('[data-summary]').after(notice);
+  }
   const manualConsentChoice = one('[data-manual-consent]');
   // Browsers can restore form state across navigation. Each document starts off.
   manualConsentChoice.checked = false;
@@ -108,6 +144,7 @@ export function testPageClient() {
       prebidVersion:model.prebidVersion, assets:{...assets}, viewport:{width:innerWidth,height:innerHeight}, gptReady:!!window.googletag?.apiReady,
       consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:model.html341?'wrapper-owned':assets.prebid}),
       manualTestConsent:manualTestConsentReport(manualConsentRequested,manualConsentReceipt),
+      ...(model.html341&&model.nativeBootstrap?{previewCapabilities:readHtml341PreviewCapabilities(window,sdkLease)}:{}),
       ...(model.managedDisplay ? {managed:readManagedTestPageState(window.adRuntime,model)} : {}),
       consoleSnapshot, cssPreviews:[...stickyViews].filter(([,view]) => view.preview).map(([id]) => id),
       units:model.units.map(unit => {

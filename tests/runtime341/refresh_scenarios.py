@@ -59,7 +59,7 @@ class RefreshGeometryScenario:
         bindings=artifact['logicalBindings'];outer=bindings[primary]['domId']
         actual=next(slot for slot in initial['nativeSlots']if bindings[primary]['domId'] in slot['ancestorIds'])
         trigger={'refresh-before-auction-hidden':'geometry-before-automatic-refresh',
-                 'refresh-after-auction-hidden':'auctionEnd','refresh-after-targeting-hidden':'setTargeting'}[self.name]
+                 'refresh-after-auction-hidden':'auctionEnd','refresh-after-targeting-hidden':'slotSetTargeting'}[self.name]
         page.evaluate(r'''input=>{
           const q=window.__qa341,host=document.getElementById(input.outer);
           const geometry=()=>{const b=host.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height,display:getComputedStyle(host).display};};
@@ -76,11 +76,16 @@ class RefreshGeometryScenario:
             control.fired=true;control.triggerState=JSON.parse(JSON.stringify(q.read()));
           };
           if(input.trigger==='geometry-before-automatic-refresh')hide({type:'fixture-geometry-input'});
+          else if(input.trigger==='slotSetTargeting')q.targetingObservers.push(event=>{
+            const values=Array.isArray(event.value)?event.value:[event.value];
+            const actual=event.slot.targeting.hb_adid||[];
+            if(event.phase===input.name&&event.slot.nativeId===input.nativeId&&event.key==='hb_adid'&&
+               values.some(value=>typeof value==='string'&&value&&actual.includes(value)))
+              hide({type:'slot.'+event.method,slot:event.slot,key:event.key,value:event.value,returned:event.returned});
+          });
           else pbjs.onEvent(input.trigger,event=>{
-            if(input.trigger==='auctionEnd'&&(event.adUnitCodes||[]).includes(input.nativeId))
+            if((event.adUnitCodes||[]).includes(input.nativeId))
               hide({type:'auctionEnd',auctionId:event.auctionId,nativeIds:event.adUnitCodes});
-            else if(input.trigger==='setTargeting'&&event&&Object.prototype.hasOwnProperty.call(event,input.nativeId))
-              hide({type:'setTargeting',targeting:JSON.parse(JSON.stringify(event))});
           });
         }''',{'name':self.name,'outer':outer,'nativeId':actual['nativeId'],'logicalId':primary,'trigger':trigger})
         # Configured refresh remains automatic. The time advance includes both
@@ -117,21 +122,27 @@ class RefreshGeometryScenario:
         else:
             check(primary_calls,'Race scenario never started the real primary native auction')
             event=action.get('event',{})
-            expected='auctionEnd' if self.name=='refresh-after-auction-hidden' else 'setTargeting'
-            check(event.get('type')==expected,'The race was not triggered by the actual selected native event')
-            if expected=='auctionEnd':
+            auction_end=self.name=='refresh-after-auction-hidden'
+            check(event.get('type') in (['auctionEnd'] if auction_end else ['slot.setConfig','slot.setTargeting']),
+                  'The race was not triggered by the actual selected native event')
+            if auction_end:
                 check(any(value.get('auctionId')==event.get('auctionId') and native_id in value.get('nativeIds',[])
                           for value in final['ends']),'Captured real auction completion is missing')
             else:
-                check(any(value.get('phase')==self.name and native_id in value.get('value',{})
-                          for value in final['targeting']),'Actual native targeting boundary did not execute')
-                targeted=event.get('targeting',{}).get(native_id,{})
-                ad_ids=targeted.get('hb_adid',[])
+                check(any(value.get('phase')==self.name and value.get('slot',{}).get('nativeId')==native_id and
+                          value.get('key')=='hb_adid' and value.get('returned') is True
+                          and value.get('method') in ['setConfig','setTargeting']
+                          for value in final['slotTargeting']),'Actual native GAM targeting boundary did not execute')
+                ad_ids=event.get('slot',{}).get('targeting',{}).get('hb_adid',[])
                 if isinstance(ad_ids,str):ad_ids=[ad_ids]
+                values=event.get('value')
+                if not isinstance(values,list):values=[values]
+                check(event.get('returned') is True and ad_ids and any(isinstance(value,str)and value and value in ad_ids for value in values),
+                      'Targeting race fired on a clear or an unapplied native creative ID')
                 trigger_bids={bid['adId']:bid for bid in row['trigger']['triggerState']['seenNativeBids']}
                 final_bids={bid['adId']:bid for bid in final['seenNativeBids']}
                 check(ad_ids and all(ad_id in trigger_bids and ad_id in final_bids and
-                      trigger_bids[ad_id].get('status') is not None and
+                      trigger_bids[ad_id].get('object')==final_bids[ad_id].get('object') and
                       trigger_bids[ad_id].get('status')==final_bids[ad_id].get('status') for ad_id in ad_ids),
                       'A targeted cancelled native bid was lost or its native status was reset')
         common.update(kind='runtime341-native-refresh-core-case',scope='partial-release-cohort',fullAcceptance=False,
