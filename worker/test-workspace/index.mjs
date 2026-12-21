@@ -38,6 +38,7 @@ import { adsVersionsPreviewResponse } from './ads-versions-preview.mjs';
 import { siteWorkspaceResponse, siteWorkspaceMethodAllowed } from './site-workspace.mjs';
 import { isTestUnitRuleItemPath, unitRulesResponse } from './unit-rules.mjs';
 import {namedScriptMethodAllowed,namedScriptsResponse} from './named-scripts.mjs';
+import {testAbPackagesResponse} from './ab-packages.mjs';
 import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-settings.mjs';
 import {testBidCacheMessage} from './bid-cache-messages.mjs';
 import {savedScriptNeeds,scriptGuidance} from '../site-runtime/script-version-guidance.mjs';
@@ -132,6 +133,8 @@ async function route(request,env) {
   if(unitRules)return unitRules;
   const namedScripts=await namedScriptsResponse(request,env,actor,headers);
   if(namedScripts)return namedScripts;
+  const abPackages=await testAbPackagesResponse(request,env,actor,headers);
+  if(abPackages)return abPackages;
   const inventoryImport=await inventoryImportResponse(request,env,headers);
   if(inventoryImport)return inventoryImport;
   const creativeTemplates=await creativeTemplatesResponse(request,env,actor,headers);
