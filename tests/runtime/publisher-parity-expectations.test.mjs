@@ -1,5 +1,6 @@
 import test from 'node:test';
 import {descriptor as revenueDescriptor} from '../../.generated/runtime-340-manifest.mjs';
+import {descriptor as stickyRevenueDescriptor} from '../../.generated/runtime-3401-manifest.mjs';
 import assert from 'node:assert/strict';
 import {publisherParityExpectations} from '../support/publisher-parity-expectations.mjs';
 import {novostiFixture,NOVOSTI_UNITS,NOVOSTI_WIDTHS,novostiExpectedSizes} from '../support/novosti-compatibility-fixture.mjs';
@@ -131,14 +132,14 @@ test('exact 3.39 generated GAM profile keeps physical bindings, saved lazy deliv
   assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.39.1'}),/Unknown publisher parity runtime/);
 });
 
-test('exact 3.40 generated GAM profile keeps physical bindings, saved lazy delivery and generic empty-map eligibility',async()=>{
-  const {snapshot,dom,lazyDom,path,lazyPath}=genericSnapshot(),pin=pinRuntime(revenueDescriptor,{allowPreview:true});
+for(const revenueProfile of [revenueDescriptor,stickyRevenueDescriptor])test(`exact ${revenueProfile.version} generated GAM profile keeps physical bindings, saved lazy delivery and generic empty-map eligibility`,async()=>{
+  const {snapshot,dom,lazyDom,path,lazyPath}=genericSnapshot(),pin=pinRuntime(revenueProfile,{allowPreview:true});
   const candidate=await buildArtifactCandidate({snapshot,pin,buildTimestamp:'20261219_150000'});
   const config=JSON.parse(new TextDecoder().decode(candidate.files['config.json']));
   assert.deepEqual(config.runtime,pin);assert.deepEqual(candidate.manifest.runtime,pin);
   const parent=containerInput(snapshot,containerDescriptor,'20261219_150000');
   for(const width of [390,1440,1600]){
-    const expected=publisherParityExpectations(config,{width,runtimeVersion:'3.40.0'});
+    const expected=publisherParityExpectations(config,{width,runtimeVersion:revenueProfile.version});
     assert.deepEqual(expected,publisherParityExpectations(parent,{width,runtimeVersion:'3.37.4'}));
     assert.deepEqual(expected.domIds,[dom,lazyDom]);
     assert.deepEqual(expected.units.map(unit=>unit.gamPath),[path,lazyPath]);
@@ -147,8 +148,10 @@ test('exact 3.40 generated GAM profile keeps physical bindings, saved lazy deliv
     assert.equal(Object.hasOwn(expected,'novostiLayout'),false);
   }
   assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.38.0'}),/generatorProfileId|ad-runtime-3\.38\.0/);
-  assert.throws(()=>publisherParityExpectations(parent,{runtimeVersion:'3.40.0'}),/generatorProfileId|ad-runtime-3\.40\.0/);
-  assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.40.1'}),/Unknown publisher parity runtime/);
+  assert.throws(()=>publisherParityExpectations(parent,{runtimeVersion:revenueProfile.version}),error=>error.code==='ERR_ASSERTION'&&error.actual==='ad-runtime-3.37.4'&&error.expected==='ad-runtime-'+revenueProfile.version);
+  const otherVersion=revenueProfile.version==='3.40.0'?'3.40.1':'3.40.0';
+  assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:otherVersion}),error=>error.code==='ERR_ASSERTION'&&error.actual==='ad-runtime-'+revenueProfile.version&&error.expected==='ad-runtime-'+otherVersion);
+  assert.throws(()=>publisherParityExpectations(config,{runtimeVersion:'3.40.2'}),/Unknown publisher parity runtime/);
 });
 
 test('saved BTF policy does not depend on a lazyAd HTML class, and scoped/unit overrides win',()=>{

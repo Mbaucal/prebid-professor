@@ -51,9 +51,13 @@ function context(plan:GamReportV2Plan){
   const {networkCode,inventoryPath,currency,revenueBasis,timeZone,startDate,endDate}=plan.report;
   return {site:plan.site,VersionId:plan.versionId,packageSha256:plan.zipSha256,networkCode,inventoryPath,currency,basis:revenueBasis,timeZone,startDate,endDate};
 }
+export function reviewRuntimeVersion(plan:GamReportV2Plan){
+  const version=plan.arms.A.runtimeVersion;
+  return (version==='3.40.0'||version==='3.40.1')&&plan.arms.B.runtimeVersion===version?version:null;
+}
 export function reviewEligible(plan:GamReportV2Plan){
   const r=plan.report;
-  return plan.identityKey==='VersionId' && arms.every(a=>plan.arms[a].runtimeVersion==='3.40.0') &&
+  return plan.identityKey==='VersionId' && reviewRuntimeVersion(plan)!==null &&
     plan.prebidSha256===null && r.purpose==='overall' && r.metricFamily==='total' && r.revenueMetric==='total' &&
     !r.scope.orderIds.length && !r.scope.lineItemIds.length && r.revenueBasis!=='unknown';
 }
@@ -224,7 +228,7 @@ export function validateGuardrails(input:Guardrails){
 }
 
 export function compareRevenue(plan:GamReportV2Plan,delivery:Delivery[],census:Census[],counts:PageCountDetail|null,collectionId:string|undefined,rules:Guardrails){
-  check(reviewEligible(plan),'Select an overall 3.40.0 GAM plan with a stated revenue basis.');
+  check(reviewEligible(plan),'Select an overall GAM plan with matching 3.40.0 or 3.40.1 arms and a stated revenue basis.');
   const guardrails=validateGuardrails(rules);
   const issues=reconcile(plan,delivery,census,counts,collectionId);
   const matched=!issues.length;

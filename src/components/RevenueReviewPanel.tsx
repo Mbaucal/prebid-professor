@@ -4,7 +4,7 @@ import type {GamReportV2Plan} from '../../worker/experiments/gam-report-v2-contr
 import type {PageCountDetail} from '../../worker/experiments/ab-page-count-contracts.mjs';
 import {csvRows,GAM_CSV_BYTES} from '../measurement/gam-csv';
 import {verifiedPageCountDetail} from '../measurement/page-count-response.mjs';
-import {compareRevenue,readCensus,readDelivery,revenueTemplate,reviewEligible,validateGuardrails} from '../measurement/revenue-review';
+import {compareRevenue,readCensus,readDelivery,revenueTemplate,reviewEligible,reviewRuntimeVersion,validateGuardrails} from '../measurement/revenue-review';
 import type {ArmResults,FileKind,Guardrails,RevenueReport} from '../measurement/revenue-review';
 
 type Props={plan:GamReportV2Plan;countsEndpoint:string;collectionId?:string;disabled:boolean};
@@ -80,7 +80,8 @@ export default function RevenueReviewPanel({plan,countsEndpoint,collectionId,dis
   const [rules,setRules]=useState<Guardrails>({minPages:10000,minDays:7,maxVolumeLoss:5,minEffect:2,stopCondition:'Pause for a delivery regression or excess volume loss.'});
   const controller=useRef<AbortController|null>(null);
   useEffect(()=>()=>controller.current?.abort(),[]);
-  if(!reviewEligible(plan))return <p className="ab-tests-help">For the 3.40.0 revenue comparison, select Overall A/B result, Total revenue and a known gross or net basis, without order or line-item filters.</p>;
+  const runtimeVersion=reviewRuntimeVersion(plan);
+  if(!reviewEligible(plan))return <p className="ab-tests-help">For the {runtimeVersion??'3.40.0 or 3.40.1'} revenue comparison, select Overall A/B result, Total revenue and a known gross or net basis, without order or line-item filters.</p>;
   const locked=disabled||!!busy;
   function clear(){setError('');setReview(null);}
   function showProblem(problem:unknown){setError(problem instanceof Error?problem.message:'Could not process this input. Check the file and try again.');}
@@ -127,7 +128,7 @@ export default function RevenueReviewPanel({plan,countsEndpoint,collectionId,dis
     finally{if(!abort.signal.aborted)setBusy('');}
   }
   return <details className="detailed-gam-report-form revenue-review">
-    <summary>AdX revenue comparison · 3.40.0</summary>
+    <summary>AdX revenue comparison · {runtimeVersion}</summary>
     <p>Compare initial delivery and refreshes against all assigned pages, including no-fill, denied and failed loads. The saved plan fixes the inventory, period and version. Files stay in this browser view.</p>
     {!collectionId?<p className="ab-tests-note">This saved test has no page counting. You can compare raw delivery and eCPM. A page-based comparison requires a new test with counting enabled and an independent census.</p>:null}
     <details><summary>1. Define comparison criteria</summary>

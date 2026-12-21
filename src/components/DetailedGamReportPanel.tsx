@@ -2,6 +2,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {GAM_REPORT_V2_CSV_LIMIT,GAM_REPORT_V2_DIMENSIONS,GAM_REPORT_V2_METRICS,GAM_REPORT_V2_PURPOSES,gamReportV2Columns} from '../../worker/experiments/gam-report-v2-contracts.mjs';
 import type {GamReportV2Created,GamReportV2Detail,GamReportV2Dimension,GamReportV2Input,GamReportV2Listing,GamReportV2Metric,GamReportV2Preview,GamReportV2Purpose,GamReportV2Totals} from '../../worker/experiments/gam-report-v2-contracts.mjs';
 import RevenueReviewPanel from './RevenueReviewPanel';
+import {reviewRuntimeVersion} from '../measurement/revenue-review';
 import './detailed-gam-report.css';
 
 type Props={endpoint:string;pageCountingId?:string;experimentId:string;versionId:string;identityKey?:'TestId'|'VersionId';disabled?:boolean};
@@ -273,7 +274,7 @@ export default function DetailedGamReportPanel({endpoint,pageCountingId,experime
           <div><dt>Declared line-item IDs</dt><dd>{selectedReport.scope.lineItemIds.join(', ')||'All line items in the inventory scope'}</dd></div>
           <div><dt>Dimensions</dt><dd>Date, Version ID, Variant{selectedReport.dimensions.length?', '+selectedReport.dimensions.map(dimLabel).join(', '):''}</dd></div>
         </dl>
-        {detail.plan.arms.A.runtimeVersion==='3.40.0'&&detail.plan.arms.B.runtimeVersion==='3.40.0'?
+        {reviewRuntimeVersion(detail.plan)!==null?
           <RevenueReviewPanel key={detail.plan.id} plan={detail.plan} countsEndpoint={endpoint.replace(/\/measurement\/v2\/plans$/,'/measurement/page-counts')} collectionId={pageCountingId} disabled={locked}/>:null}
         <details><summary>Detailed GAM export guidance</summary><ol>
           <li>Use this exact network, inventory, date range and declared filters. Filter the GAM key <code>{detail.plan.identityKey}={versionId}</code> and include both Variant A and B.</li>

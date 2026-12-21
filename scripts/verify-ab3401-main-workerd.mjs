@@ -26,7 +26,7 @@ async function generate(name){const state=await json(base+'/builtin-releases');a
 async function saved(release){
   const endpoint=base+'/builtin-releases/'+release,index=await json(endpoint+'/index'),files={};
   for(const entry of index.descriptor.files){const r=await request(endpoint+'/files/'+entry.name);assert.equal(r.status,200);const b=new Uint8Array(await r.arrayBuffer());assert.equal(hash(b),entry.sha256);assert.equal(b.length,entry.byteSize);files[entry.name]=b;}
-  return {files,manifest:JSON.parse(new TextDecoder().decode(files['manifest.json'])),release:await db.prepare('SELECT * FROM releases WHERE publisher_id=? AND id=?').bind(site,release).first()};
+  return {files,index,manifest:JSON.parse(new TextDecoder().decode(files['manifest.json'])),release:await db.prepare('SELECT * FROM releases WHERE publisher_id=? AND id=?').bind(site,release).first()};
 }
 async function download(id){const r=await request(ab+'/'+id+'/download');assert.equal(r.status,200);const b=new Uint8Array(await r.arrayBuffer());assert.equal(hash(b),r.headers.get('x-package-sha256'));return b;}
 async function business(){return JSON.stringify(await Promise.all(['publishers','publisher_configs','ad_units','size_maps','unit_rules','releases'].map(async table=>[table,(await db.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results])));}
@@ -51,6 +51,14 @@ try{
   const revenue=await json(base+'/revenue-optimization');await json(base+'/revenue-optimization',{method:'PUT',body:{expectedRevision:revenue.revision,settings:{schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:250}}}}});
   const b=await generate('3.40.1 B'),A=await saved(a),B=await saved(b);
   await mkdir(output,{recursive:true});await writeFile(output+'/source-implementation.html',A.files['implementation.html']);
+  const sourceDownload=await request(base+'/builtin-releases',{method:'POST',body:{action:'download',releaseId:a}});assert.equal(sourceDownload.status,200);
+  const sourceZip=new Uint8Array(await sourceDownload.arrayBuffer()),sourceFiles=unzipSync(sourceZip);
+  assert.deepEqual(Object.keys(sourceFiles).sort(),Object.keys(A.files).sort());
+  for(const [name,bytes] of Object.entries(A.files))assert.deepEqual(sourceFiles[name],bytes);
+  await writeFile(output+'/source-3401.zip',sourceZip);
+  await writeFile(output+'/source-3401-index.json',JSON.stringify(A.index,null,2)+'\n');
+  await writeFile(output+'/source-3401-record.json',JSON.stringify({release:A.release,runtime:A.manifest.runtime,zipSha256:hash(sourceZip),scope:'Actual compiled local MAIN generate, immutable save and original download; synthetic site, no publisher traffic'},null,2)+'\n');
+  check('Saved 3.40.1 export fixture is the original downloaded ZIP with exact immutable members',true);
   check('Compiled MAIN generated both exact 3.40.1 GAM-only arms',[A,B].every(v=>v.manifest.runtime.runtimeVersion==='3.40.1'&&!v.files['prebid.js']));
   const baseline=await business(),sources=await sourceObjects(),objectsBefore=JSON.stringify((await bucket.list()).objects.map(o=>[o.key,o.etag]));
   const mixed={a:old,b,name:'Mixed must refuse',testId:'mixed3401',trafficBPercent:50};

@@ -421,7 +421,7 @@ function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
             </select>
           </label>
         </div>
-        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. Script 3.39.0 or 3.40.0 uses recovery by default.</p>
+        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. Scripts 3.39.0, 3.40.0 and 3.40.1 use recovery by default.</p>
         <p className="cmp-recovery-help">Load the CMP stub first, this wrapper next, and ad libraries after it to support safe startup recovery.</p>
         <p className="cmp-recovery-help">Both choices wait for the CMP’s actual decision. Loading after {form.consentStallAfterMs / 1000} seconds appears in diagnostics; an open banner means the user is still choosing. Later CMP replacements can require a page reload.</p>
       </article>

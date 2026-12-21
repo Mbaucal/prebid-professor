@@ -111,6 +111,7 @@ jobs:
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-338-gam python scripts/verify-react-test-page.py
           node scripts/prepare-react-test-page-fixture.mjs --full --version 3.38.1
           REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-338 python scripts/verify-react-test-page.py
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab3401-main-workerd.mjs
           node scripts/qa-export-cmp338.mjs
           python scripts/verify-export-cmp338.py
       - name: Independent viewport-map parity on generated readable and compact scripts

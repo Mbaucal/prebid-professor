@@ -89,7 +89,7 @@ const REACT_DIV_VERSION = '3.30.4';
 const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0'];
 const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 // 3.39 keeps the ordinary GAM startup contract; it rejects Prebid/TakeOver.
-const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0'];
+const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
