@@ -82,12 +82,15 @@ jobs:
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
             tests/runtime/html341-selection-intent.test.mjs \
             tests/runtime/html341-platform-intent.test.mjs \
+            tests/runtime/html341-test-plan-selection.test.mjs \
             tests/runtime/html341-catalog.test.mjs \
             tests/runtime/html341-controls-availability.test.mjs \
             tests/runtime/html341-controls-http.test.mjs \
             tests/runtime/html341-reporting-adapters.test.mjs \
             tests/runtime/html341-artifact-profile.test.mjs \
             tests/runtime/html341-package-boundaries.test.mjs \
+            tests/runtime/site-test-page341.test.mjs \
+            tests/runtime/site-test-page341-storage.test.mjs \
             | tee .generated/html341-platform-ci/contracts.log
       - name: Verify registered service persistence and original ON/OFF packages
         run: |

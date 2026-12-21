@@ -40,10 +40,15 @@ export async function getPrebidSettings(env) {
   let requiredModules=[];
   try{requiredModules=prebidRequirementsForRuntime(previewInput(snapshot,descriptorForPin(config.builtinRuntimeSelection.runtime),'20000101_000000'),config,version).modules;}
   catch(error){validationIssue??=error.message;}
-  return {site:{id:TEST_SITE,name:snapshot.site.name},revision:await digest(snapshot),draft,
+  return {site:{id:TEST_SITE,name:snapshot.site.name},revision:await digest(snapshot),draft,dualModeHtml:html341Intent(config),
     files,supportedBaseAdapters:[...new Set([...SUPPORTED_BIDDERS,...draft.bidders.map(row=>row.baseAdapter||row.bidder),...(config.testPrebidPlan?.draft?.bidders??[]).map(row=>row.baseAdapter||row.bidder)])],supportedBidders:[...new Set([...SUPPORTED_BIDDERS,...snapshot.bidders.map(row=>row.bidder),...(config.testPrebidPlan?.draft?.bidders??[]).map(row=>row.bidder)])],
     units:snapshot.units.map((u)=>({code:u.code,enabled:u.enabled===1})),requiredModules,
-    plan:config.testPrebidPlan??null,options:planOptions(config),userIds:USER_IDS.map(({name,label})=>({name,label})),
+    // A build preparation owns its bidder/options intent. Its file choice is
+    // reconciled with the explicitly saved 341 selection, including old plans
+    // persisted before a later Upload / Save. GET does not rewrite that plan.
+    plan:html341Intent(config)&&config.testPrebidPlan
+      ? {...config.testPrebidPlan,draft:{...config.testPrebidPlan.draft,buildId:draft.buildId}}
+      : config.testPrebidPlan??null,options:planOptions(config),userIds:USER_IDS.map(({name,label})=>({name,label})),
     version,
     // The versions the account note names: bidder accounts together with the site's other saved options.
     accountScriptVersions:savedScriptVersionLabels('bidder-accounts',snapshot,guidanceHistory),
@@ -102,7 +107,13 @@ export async function preparePrebidSettings(env, body) {
   after.overrides=draft.overrides.map((o)=>({bidder:o.bidder,scope_type:o.scopeType,scope_key:o.scopeKey,params_json:JSON.stringify(o.params),enabled:o.enabled?1:0}));
   after.prebidBuilds=selected?[{...selected.row,status:'current'}]:html341?structuredClone(before.prebidBuilds):[];
   const next={...(applied?.config??buildPlan?.config??config),enablePrebid:draft.enablePrebid,testPrebidDraft:{...(html341?config.testPrebidDraft:{}),schemaVersion:1,candidateOnly:true,...(intent?{requestedBuildVersion:intent.version}:{})}};
-  if(!html341||intent&&next.testPrebidPlan?.hash!==await planIntentHash(draft,intent.version,intent.options))delete next.testPrebidPlan;
+  // A plan always describes the enabled native build, regardless of today's
+  // delivery mode. Toggling 341 must retain that authored preparation. buildId
+  // is deliberately outside its hash; keep it aligned with the saved choice.
+  const retainedPlan=next.testPrebidPlan;
+  const planDraft=html341&&typeof retainedPlan?.draft?.enablePrebid==='boolean'?{...draft,enablePrebid:retainedPlan.draft.enablePrebid}:draft;
+  if(!html341||intent&&retainedPlan?.hash!==await planIntentHash(planDraft,intent.version,intent.options))delete next.testPrebidPlan;
+  else if(html341&&retainedPlan)next.testPrebidPlan={...retainedPlan,draft:{...retainedPlan.draft,buildId:draft.buildId}};
   after.config.config_json=JSON.stringify(next);
   assertRevenueDraftPreserved(before,after);
   const planned=await prepareSiteRuntimeSelection({siteId:TEST_SITE,snapshot:after,catalog:runtimeCatalog,expectedRevision:await digest(after),

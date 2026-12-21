@@ -4,6 +4,7 @@ Only real CMP callbacks and the wrapper-created Close ad DOM control are inputs.
 Native SDK methods, native callbacks and every original package byte stay intact.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -35,6 +36,9 @@ class StickyScenario:
         slots=[slot for slot in initial['nativeSlots'] if bindings[sticky]['domId'] in slot['ancestorIds']]
         assertion(len(slots)==1,'Sticky has one actual native N under its authored D')
         native_id=slots[0]['nativeId'];row['stickyNativeId']=native_id
+        owned=[value for value in initial['runtime']['publisher']['slots'] if value['logicalId']==sticky]
+        assertion(len(owned)==1 and owned[0]['nativeId']==native_id,'Initial Sticky has one captured owned native generation')
+        row['stickyGeneration']=owned[0]['generation']
         row['initialStickyGeometry']=page.evaluate('''input=>{
           const describe=node=>{if(!node)return null;const r=node.getBoundingClientRect(),s=getComputedStyle(node);return {
             id:node.id,className:node.className,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
@@ -121,6 +125,11 @@ class StickyScenario:
         else:
             advance(page,37000)
         row['checkpoints']['final']=checkpoint(page,row)
+        row['finalStickyIdentity']=page.evaluate('''input=>({
+          oldNativeConnected:[...document.querySelectorAll('[id]')].some(node=>node.id===input.nativeId&&node.isConnected),
+          nativeSlots:googletag.pubads().getSlots().map(slot=>({nativeId:slot.getSlotElementId(),path:slot.getAdUnitPath()})),
+          currentLogical:window.__AD_PUBLISHER_INTEGRATION.snapshot().slots.filter(value=>value.logicalId===input.logicalId)
+        })''',{'nativeId':native_id,'logicalId':sticky})
 
     def validate(self,row,artifact,engine):
         from artifact_attestation import check
@@ -144,7 +153,8 @@ class StickyScenario:
         check(new_calls and all(call['units'] and all(unit['nativeId']==native_id for unit in call['units']) for call in new_calls),
               'Automatic Sticky refresh auction includes a disabled peer or never ran')
         if self.name=='sticky-close-during-auction':
-            check(after[sticky]==before[sticky] and revenue_cycles(final,sticky,artifact)==revenue_cycles(initial,sticky,artifact),
+            check(after[sticky]==before[sticky] and len(final['gamCalls'])==len(initial['gamCalls']) and
+                  revenue_cycles(final,sticky,artifact)<=revenue_cycles(initial,sticky,artifact),
                   'Closed Sticky sent GAM or increased committed cycle accounting')
             control=row['closeControl'];action=control['actions'][0]
             check(control['fired'] and action['type']=='owned-close-button-activation' and action['buttonId']=='close_sticky_ad' and
@@ -156,6 +166,30 @@ class StickyScenario:
             old=initial['runtime']['operations']['counters'];new=final['runtime']['operations']['counters']
             check(new['cancelled']>old['cancelled'] and new['handed']==old['handed'],
                   'Cancelled Sticky operation was not cancelled or incremented handoff accounting')
+            original_owner=[value for value in initial['runtime']['publisher']['slots'] if value['logicalId']==sticky]
+            check(len(original_owner)==1 and original_owner[0]['nativeId']==native_id and
+                  row['stickyGeneration']==original_owner[0]['generation'] and
+                  any(value['phase']=='cancelled' and value['nativeId']==native_id and value['generation']==row['stickyGeneration']
+                      for value in final['runtime']['operations']['events']),
+                  'Cancellation does not bind the exact captured original Sticky N/generation')
+            identity=row['finalStickyIdentity'];publisher=final['runtime']['publisher']
+            check(identity['oldNativeConnected'] is False and not identity['currentLogical'] and
+                  all(value['nativeId']!=native_id for value in identity['nativeSlots']) and
+                  not any(value['logicalId']==sticky or value['nativeId']==native_id for value in publisher['slots']) and
+                  publisher['retired']>initial['runtime']['publisher']['retired'],
+                  'Exact owned Sticky N was not physically retired or a replacement current instance exists')
+            retired_rows=[value for value in final['runtime']['revenue']['positions'] if value['id']==sticky]
+            check(len(retired_rows)==1 and retired_rows[0]['instance'] is None and
+                  not any(value['current'] for value in retired_rows[0]['containers']),
+                  'A current Sticky instance cannot decrease its cycle counter')
+            requested=lambda state:Counter((value['slot']['nativeId'],value['slot']['path']) for value in state['gptEvents'] if value['type']=='slotRequested')
+            serialized=lambda wires:Counter((value['wireId'],value['wirePath']) for wire in wires for value in wire['entries'])
+            check(requested(final)==requested(initial) and serialized(row['wire'])==serialized(row['checkpoints']['initial']['wire']),
+                  'A closed Sticky changed actual cumulative native requested or serialized wire counts')
+            for key in ['freshWins','cachedWins','cacheApplied']:
+                previous=((initial['runtime'].get('cache')or{}).get('counters')or{}).get(key)
+                current=((final['runtime'].get('cache')or{}).get('counters')or{}).get(key)
+                if previous is not None:check(current==previous,'Closed Sticky incremented cache consumption accounting')
         elif self.name=='sticky-empty-retry-close':
             closed=row['checkpoints']['afterEmptyClose']['state']
             check(handed(closed,artifact)[sticky]==before[sticky]+1 and after[sticky]==before[sticky]+1,

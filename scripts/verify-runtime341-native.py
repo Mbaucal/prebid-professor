@@ -8,6 +8,7 @@ import os
 import socket
 import struct
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +44,7 @@ def main():
     parser.add_argument('--private-reference-zip',type=Path)
     parser.add_argument('--engine',choices=['chromium','firefox','webkit'],required=True)
     parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--headful',action='store_true',help='Start a private UNIX-only Xvfb inside the admitted offline namespace')
     parser.add_argument('--inside',action='store_true',help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.calibrate_sdk and not args.sdk_profile:
@@ -84,11 +86,20 @@ def main():
         check(all(key in by_key for key in keys),'Refresh cohort refers to unknown original artifacts')
         selected=[by_key[key]for key in keys]
     rows=[]
-    with sync_playwright() as pw:
-        launch = {'headless':True}
+    display_context=nullcontext(None)
+    if args.headful:
+        from early_tab_native import PrivateXvfb
+        display_context=PrivateXvfb(args.output)
+    with display_context as display,sync_playwright() as pw:
+        launch = {'headless':not args.headful}
         if args.engine == 'chromium':
-            launch.update(executable_path=os.environ.get('CHROMIUM_PATH','/tmp/chromium'),
-                          args=['--no-sandbox','--disable-dev-shm-usage'])
+            configured=os.environ.get('CHROMIUM_PATH')
+            if configured:
+                assert Path(configured).is_file(), 'Configured Chromium executable is missing'
+                launch['executable_path']=configured
+            elif Path('/tmp/chromium').is_file():launch['executable_path']='/tmp/chromium'
+            # CI otherwise uses its installed, pinned Playwright browser.
+            launch['args']=['--no-sandbox','--disable-dev-shm-usage']
         browser=getattr(pw,args.engine).launch(**launch);version=browser.version
         cases=([(None,None,response)for response in ['filled','empty']] if args.calibrate_sdk else
                [(artifact,program,name)for artifact in selected for program in ['ads.js','ads.min.js']
@@ -108,6 +119,7 @@ def main():
     assert after['loopbackUp'] is False
     assert harness_files(ROOT)==hashes
     result={'kind':'native-environment-calibration','runtime341Qualified':False,'engine':args.engine,
+            'headful':args.headful,'display':display.proof if display else None,
             'browserVersion':version,'total':len(rows),'passed':sum(row['passed']for row in rows),
             'networkIsolation':{'before':before,'after':after},'harnessSha256':hashes,'cases':rows,
             'transport':'Playwright route.fulfill/abort in a fresh user+net namespace with loopback DOWN; no TCP server',

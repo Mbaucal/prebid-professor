@@ -1,5 +1,20 @@
 import {installManualTestConsent, manualTestConsentReport} from './test-page-consent.mjs';
 
+// Only this verified Preview's opaque document may simulate unavailable cookies.
+// The native denied read is the prerequisite; no publisher/prototype/storage API
+// is modified and no cookie value is retained by the discard-only surface.
+const unavailablePreviewCookies341 = new WeakMap();
+export function installUnavailablePreviewCookies341(win,model) {
+  if(!model.html341||!model.nativeBootstrap||model.inactive)return false;
+  const doc=win.document;
+  if(win.origin!=='null'||!doc||doc.nodeType!==9||doc.defaultView!==win||Object.getOwnPropertyDescriptor(doc,'cookie'))return false;
+  try{void doc.cookie;return false;}catch(error){if(error?.name!=='SecurityError')return false;}
+  const get=()=>'',set=()=>{};
+  Object.defineProperty(doc,'cookie',{get,set,enumerable:false,configurable:false});
+  unavailablePreviewCookies341.set(win,{document:doc,get,set});
+  return true;
+}
+
 // The server emits the exact canonical factory outside the bundled client.
 // Construction reserves ownership; only the saved wrapper may call ensure().
 export function installHtml341TestContext(win,model) {
@@ -19,6 +34,7 @@ export function installHtml341TestContext(win,model) {
     const queue=Object.getOwnPropertyDescriptor(stub,'que');
     if(!queue||!Object.hasOwn(queue,'value')||!Array.isArray(queue.value))throw Error('The Prebid startup queue is unavailable. Restart this test.');
   }
+  installUnavailablePreviewCookies341(win,model);
   const descriptor=Object.freeze({...model.nativeBootstrap,requiredModules:Object.freeze(model.nativeBootstrap.requiredModules.slice())});
   const decoded=win.atob(model.assets.prebid),bytes=new Uint8Array(decoded.length);
   for(let index=0;index<decoded.length;index++)bytes[index]=decoded.charCodeAt(index);
@@ -29,7 +45,9 @@ export function installHtml341TestContext(win,model) {
   // The opaque sandbox cannot access publisher cookies or IDs. Tell the real
   // SDK that device storage is unavailable before its first auction; no native
   // method, saved package byte, CMP result or browser permission is replaced.
-  Array.prototype.push.call(stub.que,()=>{
+  // Native command processing may yield before onload. Capability policy must
+  // precede pre-existing diagnostic commands and any early Sticky setup.
+  Array.prototype.unshift.call(stub.que,()=>{
     if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)return;
     const status=rootLease.snapshot().status;
     const configure=Object.getOwnPropertyDescriptor(stub,'setConfig');
@@ -45,7 +63,9 @@ export function readHtml341PreviewCapabilities(win,lease) {
   if(!lease)return null;
   let applied=false;
   try{const pb=Object.getOwnPropertyDescriptor(win,'pbjs')?.value;if(lease.owns(pb))applied=pb.getConfig('deviceAccess')===false;}catch{}
-  return {scope:'isolated-preview',deviceStorage:false,userIdSync:false,policy:applied?'applied':'pending-or-unavailable'};
+  const simulation=unavailablePreviewCookies341.get(win),cookie=simulation&&Object.getOwnPropertyDescriptor(win.document,'cookie');
+  const storageSimulation=simulation&&simulation.document===win.document&&cookie?.get===simulation?.get&&cookie?.set===simulation?.set?'unavailable-cookie':'none';
+  return {scope:'isolated-preview',deviceStorage:false,userIdSync:false,storageSimulation,policy:applied?'applied':'pending-or-unavailable'};
 }
 
 // Read the real GPT identity and its unique DOM ancestry. L is a saved row;
@@ -110,7 +130,7 @@ export function testPageClient() {
   let sdkLease = null;
   if(model.html341&&model.nativeBootstrap){
     const notice=document.createElement('p');notice.className='muted';notice.dataset.previewCapabilities='';
-    notice.textContent='Device storage and user ID synchronization are disabled in this isolated test. This test does not verify publisher storage or ID synchronization.';
+    notice.textContent='This isolated test treats device storage as unavailable and disables user ID synchronization. Denied cookie access is simulated as unavailable. This test does not verify publisher storage or ID synchronization.';
     one('[data-summary]').after(notice);
   }
   const manualConsentChoice = one('[data-manual-consent]');

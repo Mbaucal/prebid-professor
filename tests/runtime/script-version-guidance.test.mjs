@@ -35,7 +35,7 @@ const label=release=>release.version+(release.channel==='preview'?' (Preview)':'
 const MAIN_HISTORY=runtimeReleaseHistory.filter(release=>!['ad-runtime-3.38.0','ad-runtime-3.38.1','ad-runtime-3.38.2'].includes(release.id));
 function expectedVersions(capabilities,history=MAIN_HISTORY,notices=runtimeNotices){
   const has=(release,list)=>list.every(capability=>release.capabilities.includes(capability));
-  const offered=history.filter(r=>numeric(r.version)&&!['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(r.id)&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
+  const offered=history.filter(r=>numeric(r.version)&&!['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(r.id)&&has(r,capabilities)&&(!r.capabilities.includes('bidder-rules')||r.capabilities.includes('country-rules'))&&(!r.capabilities.includes('publisher-compatibility')||capabilities.includes('publisher-compatibility'))&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
   if(!offered.length)return [];
   const fewest=Math.min(...offered.map(r=>r.capabilities.length));
   return [...new Set([offered.filter(r=>r.capabilities.length===fewest).at(-1),offered.at(-1)])].map(label);
@@ -95,7 +95,7 @@ test('HTML without country lookup remains an explicit choice and preserves all p
 });
 
 test('the guidance names the smallest step and the newest release, never more than two',()=>{
-  const newest=needs=>label(MAIN_HISTORY.filter(r=>numeric(r.version)&&needs.every(c=>r.capabilities.includes(c))&&!runtimeNotices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion).at(-1));
+  const newest=needs=>label(MAIN_HISTORY.filter(r=>numeric(r.version)&&needs.every(c=>r.capabilities.includes(c))&&(!r.capabilities.includes('publisher-compatibility')||needs.includes('publisher-compatibility'))&&(!r.capabilities.includes('bidder-rules')||r.capabilities.includes('country-rules'))&&!runtimeNotices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion).at(-1));
   for(const needs of [['bidder-rules'],['bidder-accounts'],['bidder-accounts','bidder-rules']])assert.deepEqual(expectedVersions(needs),['3.22.2 (Preview)',newest(needs)]);
   for(const needs of [['bid-cache'],['bidder-rules','bid-cache'],['bidder-accounts','bid-cache'],['bidder-accounts','bidder-rules','bid-cache']])assert.deepEqual(expectedVersions(needs),['3.25.1 (Preview)',newest(needs)]);
   // With the releases up to 3.26.0 (MAIN) and up to 3.24.0 (TEST).

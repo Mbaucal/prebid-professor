@@ -20,7 +20,7 @@ const rule=(row,key)=>JSON.parse(row.snapshot.rules.find(item=>item.rule_key===k
 
 test('advanced fixture settings cover the requested independent QA cohorts without publisher credentials',()=>{
   const rows=runtime341QaSnapshots(),keys=rows.map(row=>row.key);
-  assert.equal(rows.length,14);assert.equal(new Set(keys).size,rows.length);
+  assert.equal(rows.length,20);assert.equal(new Set(keys).size,rows.length);
   for(const row of rows){
     const enabled=config(row).enablePrebid,logical=new Set(row.snapshot.units.map(unit=>unit.code));
     assert.equal(row.sdkProfile,enabled?'feature1134':null);
@@ -53,6 +53,14 @@ test('advanced fixture settings cover the requested independent QA cohorts witho
   assert.equal(mapping.duplicateDomIds,'visible-only');assert.notEqual(mapping.units.Primary.domId,'Primary');
   assert.equal(mapping.units.Primary.gamCode,'CustomPrimary');
   assert.equal(byKey['on-identity'].snapshot.site.gam_path+mapping.units.Primary.gamCode,'/12345,45678/site/CustomPrimary');
+  const crossed=byKey['on-identity-crossed'],crossConfig=config(crossed);
+  assert(crossed.cohorts.includes('identity'));
+  assert.equal(crossConfig.runtimeControls.publisherCompatibility.units.Primary.domId,'Peer');
+  assert.equal(crossConfig.runtimeControls.publisherCompatibility.units.Peer.domId,'Primary');
+  for(const field of ['units','maps','bidders','overrides','rules'])assert.deepEqual(crossed.snapshot[field],byKey['on-identity'].snapshot[field]);
+  crossConfig.runtimeControls.publisherCompatibility.units.Primary.domId=mapping.units.Primary.domId;
+  crossConfig.runtimeControls.publisherCompatibility.units.Peer.domId=mapping.units.Peer.domId;
+  assert.deepEqual(crossConfig,config(byKey['on-identity']));
   for(const key of ['on-takeover','off-takeover']){
     assert.equal(config(byKey[key]).runtimeControls.adPositions.Overlay.demand,'site');
     assert.equal(byKey[key].roles.takeoverLogicalId,'Overlay');
@@ -74,7 +82,7 @@ test('fixture settings are detached between calls; private reference is explicit
   const a=runtime341QaSnapshots(),b=runtime341QaSnapshots();
   a[0].snapshot.site.name='edited';assert.notEqual(b[0].snapshot.site.name,'edited');
   const privateRows=runtime341QaSnapshots({includePrivateReference:true}),row=privateRows.find(row=>row.sdkProfile==='reference1111');
-  assert(row);assert.equal(privateRows.length,15);assert.equal(row.key,'on-reference1111');
+  assert(row);assert.equal(privateRows.length,21);assert.equal(row.key,'on-reference1111');
   assert(!JSON.stringify(privateRows).includes('Politika'));assert(!JSON.stringify(privateRows).includes('/workspace/'));
 });
 

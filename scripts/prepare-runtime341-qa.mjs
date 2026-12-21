@@ -55,6 +55,10 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
   const rows=[];
   function add(key,enabled,cohorts,edit=()=>{},extraRoles=roles){const snapshot=base(key,enabled);edit(snapshot);
     rows.push({key,snapshot,roles:{...extraRoles},sdkProfile:enabled?'feature1134':null,cohorts});}
+  function variant(key,parentKey,cohorts,edit){const parent=rows.find(row=>row.key===parentKey);assert(parent);
+    const snapshot=structuredClone(parent.snapshot);
+    snapshot.site={...snapshot.site,id:'qa341-'+key,name:'HTML341 synthetic '+key};edit(snapshot);
+    rows.push({key,snapshot,roles:{...parent.roles},sdkProfile:parent.sdkProfile,cohorts});}
   add('off-baseline',false,['sdk-startup','consent-recovery']);
   add('off-refresh',false,['refresh']);
   add('on-refresh',true,['refresh','consent-recovery','sdk-startup']);
@@ -73,6 +77,10 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
     change(snapshot,c=>{c.runtimeControls.revenueOptimization.scopes.__BTF__={desktop:{mode:'lazy',distancePx:100,adaptive:true,maxPx:800,estimateMs:500},mobile:{mode:'lazy',distancePx:100}};});
   });
   add('on-identity',true,['identity']);
+  add('on-identity-crossed',true,['identity'],snapshot=>change(snapshot,c=>{
+    c.runtimeControls.publisherCompatibility.units.Primary.domId='Peer';
+    c.runtimeControls.publisherCompatibility.units.Peer.domId='Primary';
+  }));
   for(const enabled of [true,false])add(enabled?'on-takeover':'off-takeover',enabled,['formats'],snapshot=>{
     addUnit(snapshot,'Overlay','ATF','overlay','publisher-overlay','/12345,45678/site/CustomOverlay');
     change(snapshot,c=>{c.runtimeControls.adPositions={Overlay:{...defaultOverlay(),demand:'site',desktopSeconds:0,mobileSeconds:0}};});
@@ -100,6 +108,27 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
         placementSignals:{schemaVersion:1,units:{Primary:{pos:1,gpid:'/12345,45678/site/StablePrimary'},Peer:{pos:3}}}});
     });
   });
+  variant('on-policy-restricted','on-policy',['bidding-policy'],snapshot=>{
+    snapshot.overrides=[{bidder:'pubmatic',enabled:1,scope_type:'adunit',scope_key:'Primary',params_json:'{"adSlot":"qa-primary-override"}'},
+      {bidder:'pubmatic',enabled:1,scope_type:'device',scope_key:'desktop',params_json:'{"adSlot":"qa-desktop-override"}'},
+      {bidder:'pubmatic',enabled:1,scope_type:'device',scope_key:'mobile',params_json:'{"adSlot":"qa-mobile-override"}'}];
+    change(snapshot,c=>{c.runtimeControls.bidderRules={schemaVersion:1,enabled:true,rules:[{id:'primary-desktop-rs',name:'Primary desktop Serbia only',
+      enabled:true,bidder:'pubmatic',positions:['Primary'],countries:{mode:'include',values:['RS'],unknown:'skip'},devices:['desktop']}]};});
+  });
+  variant('on-cache-responsive','on-cache-long',['cache'],snapshot=>{
+    snapshot.maps.push({name:'primary-responsive',map_json:JSON.stringify([{viewport:[0,0],sizes:[[320,50]]},{viewport:[768,0],sizes:[[300,250]]}])});
+    snapshot.units.find(unit=>unit.code==='Primary').size_map_key='primary-responsive';
+  });
+  variant('on-cache-time-floor','on-cache-long',['cache','bidding-policy'],snapshot=>change(snapshot,c=>{
+    c.runtimeControls.floors={enabled:true,currency:'EUR',hardFloor:0.2,bidderFloors:{},rules:{
+      'banner|300x250|desktop|*|morning':0.2,'banner|300x250|desktop|*|afternoon':2}};
+    c.runtimeControls.dynamicFloors={enabled:false,endpoint:''};
+    c.runtimeControls.currencyConversion={enabled:true,url:'https://qa341-assets.fixture.invalid/currency.json'};
+  }));
+  for(const [key,exclusions]of [['on-refresh-exclude-advertiser',{advertiserIds:[424242]}],['on-refresh-exclude-line-item',{lineItemIds:[515151]}]])
+    variant(key,'on-refresh',['refresh'],snapshot=>change(snapshot,c=>{
+      c.runtimeControls.revenueOptimization.scopes.Primary=exclusions;
+    }));
   if(includePrivateReference){add('on-reference1111',true,['sdk-startup']);rows.at(-1).sdkProfile='reference1111';}
   return rows;
 }

@@ -74,6 +74,16 @@ test('isolated preview queues native no-storage policy without calling or adopti
   }
 });
 
+test('isolated capability policy precedes an existing native command queue without replacing its callbacks',async()=>{
+  const result=await model(await testPage341Files({prebid:true}));let status='idle',applied=false;
+  const observed=[],first=()=>{assert.equal(applied,true);observed.push('first');},second=()=>observed.push('second'),queue=[first,second];
+  const win={location:{href:'https://preview.invalid/test'},atob,pbjs:{que:queue}};
+  Object.defineProperty(win,'__AD_PREVIEW_SDK_FACTORY_341',{value:()=>({snapshot:()=>({status})})});
+  installHtml341TestContext(win,result);assert.equal(win.pbjs.que,queue);assert.equal(queue[1],first);assert.equal(queue[2],second);
+  win.pbjs.setConfig=value=>{assert.deepEqual(value,{deviceAccess:false});applied=true;};status='loading';
+  for(const callback of queue)callback();assert.deepEqual(observed,['first','second']);
+});
+
 test('N slot mapping requires its unique real host under authored D and leaves getters untouched',()=>{
   const outer={id:'authored-D',isConnected:true,contains(node){return node===host;}},host={id:'native-N',isConnected:true},foreign={id:'foreign',isConnected:true},nodes=[outer,host];
   const doc={querySelectorAll:()=>nodes},unit={id:'SavedL',logicalId:'SavedL',domId:'authored-D'},slot={getSlotElementId:()=>host.id};

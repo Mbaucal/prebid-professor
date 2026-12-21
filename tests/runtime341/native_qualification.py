@@ -58,6 +58,7 @@ def harness_files(root):
     paths += [root/'scripts/check-runtime341-native-qualification.py',root/'scripts/seal-runtime341-native.py']
     paths += list((root/'tests/runtime341').glob('*.py'))
     paths += list((root/'tests/runtime341').glob('*.js'))
+    paths += list((root/'tests/runtime341').glob('*.mjs'))
     return {path.relative_to(root).as_posix():sha256(read_file(path)) for path in sorted(paths)}
 
 
