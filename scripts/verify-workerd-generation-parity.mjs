@@ -269,7 +269,7 @@ for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Obje
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
       const entry = {config: configName, demand, takeover, path: 'site-runtime', version: runtime.version};
-      if(['3.39.0','3.40.0'].includes(runtime.version)&&(demand==='prebid'||takeover!=='none')){
+      if(['3.39.0','3.40.0','3.40.1'].includes(runtime.version)&&(demand==='prebid'||takeover!=='none')){
         await assert.rejects(select(s,runtime,demand==='prebid'),demand==='prebid'?/does not support Prebid/:/supports Banner, Branding and Sticky/);
         console.log(`refused   ${configName}/${runtime.version} (explicit GAM-only contract)`);
         continue;

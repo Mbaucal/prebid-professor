@@ -15,7 +15,7 @@ import {GROUP_RULE_FORMAT_SCRIPTS, groupRuleFormatText} from '../../src/site-wor
  * version, with no capability, so the list is static and checked here against generated packages, for
  * both formats. Every selectable numeric release from 3.21.0 on must be classified: a new release fails this test
  * until it is added to GROUP_RULE_FORMAT_SCRIPTS or to REJECTS below. */
-const REJECTS = ['3.21.0', '3.22.0', '3.39.0', '3.40.0'];
+const REJECTS = ['3.21.0', '3.22.0', '3.39.0', '3.40.0', '3.40.1'];
 const numbers = version => version.split('.').map(Number);
 const from3210 = version => { const [major, minor] = numbers(version); return major > 3 || (major === 3 && minor >= 21); };
 const releases = runtimeReleaseHistory.filter(release => runtimeCatalog.some(runtime=>runtime.id===release.id&&runtime.version===release.version&&runtime.codeSha256===release.codeSha256) && /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
@@ -48,7 +48,7 @@ async function excludes(descriptor, scope, format) {
     return true;
   } catch (error) {
     if (error instanceof assert.AssertionError) throw error;
-    if(descriptor.id==='ad-runtime-3.40.0')assert.equal(error.message,'GAM / AdX 3.40.0 does not support Prebid.',label);
+    if(['ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id))assert.equal(error.message,'GAM / AdX '+descriptor.version+' does not support Prebid.',label);
     else if(descriptor.id==='ad-runtime-3.39.0')assert.equal(error.message,'GAM / AdX layout and tags 3.39.0 does not support Prebid.',label);
     else assert.match(error.message, refusal, label);
     return false;

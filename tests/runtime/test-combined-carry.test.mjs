@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
+import {assertSnapshotCompilerCompatibility} from '../../worker/compiler-input-compatibility.mjs';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {isTestRuntimeAvailable,testRuntimeIdentities} from '../../worker/test-workspace/runtime-availability.mjs';
 import {scriptVersionsWith,noticedScriptVersionApplies,pinnedReleaseApplies} from '../../worker/site-runtime/script-versions.mjs';
 import {savedScriptVersionLabels,savedNoticedScriptApplies} from '../../worker/site-runtime/script-version-guidance.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 import {descriptor as revenue,sourceComponents as revenueSources} from '../../.generated/runtime-340-manifest.mjs';
+import {descriptor as corrective,sourceComponents as correctiveSources} from '../../.generated/runtime-3401-manifest.mjs';
 import {descriptor,sourceComponents} from '../../.generated/runtime-339-manifest.mjs';
 const root=new URL('../../',import.meta.url),read=path=>readFileSync(new URL(path,root));
 const baseline=JSON.parse(read('tests/support/test-carry501-baseline.json'));
@@ -32,7 +34,7 @@ test('all original TEST release records and their order remain exact after new s
 test('TEST availability adds the explicit combined and revenue Previews and source bytes match its registered pin',()=>{
  const identities=rows=>rows.map(row=>[row.id,row.version]).sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv));
  assert.deepEqual(identities(runtimeCatalog),[...testRuntimeIdentities].sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv)));
- assert.equal(runtimeCatalog.length,28);assert(runtimeCatalog.every(isTestRuntimeAvailable));
+ assert.equal(runtimeCatalog.length,29);assert(runtimeCatalog.every(isTestRuntimeAvailable));
  assert(!isTestRuntimeAvailable({id:'ad-runtime-3.38.2',version:'3.38.2'}));
  const previous=runtimeReleaseHistory.find(row=>row.id===descriptor.id&&row.version===descriptor.version);
  assert.equal(previous.codeSha256,'24b6ed7172b87ced22d43c10c3015b3a91a85c7c3b7ca37423866b2ab075d761');
@@ -45,19 +47,43 @@ test('TEST availability adds the explicit combined and revenue Previews and sour
 
 test('TEST revenue Preview registers its exact standalone source closure and retains parent inputs',()=>{
  const release=runtimeReleaseHistory.find(row=>row.id===revenue.id&&row.version===revenue.version);
- assert.equal(revenue.version,'3.40.0');assert.equal(release.codeSha256,revenue.codeSha256);
+ assert.equal(revenue.version,'3.40.0');assert.equal(revenue.codeSha256,'7e1fc7f3470ad980e553394690b61df7817f83e36e212fb0acf027f651bf20a3');assert.equal(release.codeSha256,revenue.codeSha256);
  assert.equal(release.sourceManifest,'scripts/prepare-runtime340.mjs');
  assert.equal(revenueSources.length,426);assert.equal(sha(JSON.stringify(revenueSources)),revenue.codeSha256);
  for(const component of revenueSources)assert.equal(sha(component.path==='reference391.mjs'?read('.generated/reference391.mjs'):read(component.path)),component.sha256,component.path);
  assert.deepEqual(revenueSources.filter(row=>sourceComponents.some(input=>input.path===row.path)),sourceComponents);
 });
 
+test('TEST Sticky correction adds only its own closure and retains every frozen revenue input',()=>{
+ const release=runtimeReleaseHistory.find(row=>row.id===corrective.id&&row.version===corrective.version);
+ assert.equal(corrective.version,'3.40.1');assert.equal(corrective.channel,'preview');
+ assert.equal(release.codeSha256,corrective.codeSha256);assert.equal(release.sourceManifest,'scripts/prepare-runtime3401.mjs');
+ assert.equal(correctiveSources.length,431);assert.equal(sha(JSON.stringify(correctiveSources)),corrective.codeSha256);
+ for(const component of correctiveSources)assert.equal(sha(component.path==='reference391.mjs'?read('.generated/reference391.mjs'):read(component.path)),component.sha256,component.path);
+ assert.deepEqual(correctiveSources.filter(row=>revenueSources.some(input=>input.path===row.path)),revenueSources);
+ assert.equal(runtimeCatalog.find(row=>row.version===revenue.version).codeSha256,revenue.codeSha256);
+ assert(!isTestRuntimeAvailable({id:revenue.id,version:corrective.version}));
+ assert(!isTestRuntimeAvailable({id:corrective.id,version:revenue.version}));
+});
+
+test('revenue settings require an exact eligible version, including the corrective Preview capability',()=>{
+ const config={enablePrebid:false,runtimeControls:{revenueOptimization:{schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:100}}}}};
+ const snapshot={config:{config_json:JSON.stringify(config)},rules:[],units:[],bidders:[]};
+ for(const runtime of [revenue,corrective,pinRuntime(corrective,{allowPreview:true})]){
+  assert.doesNotThrow(()=>assertSnapshotCompilerCompatibility(snapshot,runtime));
+ }
+ for(const runtime of [descriptor,{...corrective,version:revenue.version},{...corrective,id:revenue.id},
+     {...corrective,capabilities:corrective.capabilities.filter(name=>name!=='revenue-optimization')}]){
+  assert.throws(()=>assertSnapshotCompilerCompatibility(snapshot,runtime),/Saved revenue settings require GAM/);
+ }
+});
+
 test('TEST recommendations use its offered engines while exact archived pins retain raw registry lookup',()=>{
  const archived=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.35.4');assert(archived);
  assert(!isTestRuntimeAvailable(archived));
  assert.deepEqual(scriptVersionsWith(['bid-cache']),[]);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.40.0']);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.0']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.40.1']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.1']);
  assert.equal(noticedScriptVersionApplies(['bid-cache']),true);
  assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,[{version:archived.version,runtimeSha256:archived.codeSha256}]),false);
  assert.deepEqual(scriptVersionsWith(['bid-cache'],[archived],[]).map(row=>row.version),['3.35.4'],'an explicit caller inventory remains authoritative');

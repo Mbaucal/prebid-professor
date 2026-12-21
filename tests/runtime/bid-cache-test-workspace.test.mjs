@@ -208,9 +208,9 @@ test('with bid caching saved, every TEST view shows the refusal Script setup and
  const seen={contextual:0,guidance:0,demand:0,generated:0};
  for(const {version} of runtimeCatalog){
   const f=await fixture();await enablePrebid(f);
-  if(['3.39.0','3.40.0'].includes(version)){
+  if(['3.39.0','3.40.0','3.40.1'].includes(version)){
    const before=config(f);
-   await assert.rejects(select(f,version,true),version==='3.40.0'?/GAM \/ AdX 3\.40\.0 does not support Prebid\./:/GAM \/ AdX layout and tags 3\.39\.0 does not support Prebid\./);
+   await assert.rejects(select(f,version,true),version!=='3.39.0'?error=>error.message.includes('GAM / AdX '+version+' does not support Prebid.'):/GAM \/ AdX layout and tags 3\.39\.0 does not support Prebid\./);
    assert.deepEqual(config(f),before);continue;
   }
   await select(f,version,true);

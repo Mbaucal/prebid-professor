@@ -118,7 +118,7 @@ with sync_playwright() as pw:
             # This execution-parity fixture keeps every example host in the initial viewport.
             # The new container profile uses BTF observers instead of a lazyAd HTML class.
             # Native publisher geometry is covered by the separate browser acceptance runners.
-            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0') else ''
+            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0','3.40.1') else ''
             fixtures[origin] = fixed + body
             errors = []
             listener = lambda error, errors=errors: errors.append(str(error).split('\n')[0])

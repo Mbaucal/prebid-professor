@@ -1,5 +1,45 @@
 [
   {
+    "id": "ad-runtime-3.40.1",
+    "version": "3.40.1",
+    "sourceCommit": "23b4a3db4e9d86b98f9f416714da1e96d203adca",
+    "codeSha256": "8f09bd178f71217f9ed09b7a73350a6db03acea6355a719b17c7eff0f875a9d8",
+    "configSchemaVersion": 1,
+    "channel": "preview",
+    "capabilities": [
+      "config-preview",
+      "gpt-only",
+      "advanced-refresh",
+      "per-unit-lazy",
+      "gam-request-reporting",
+      "consent-readiness",
+      "conditional-size-maps",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps",
+      "gam-code-compatibility",
+      "neutral-publisher-output",
+      "gam-request-timing",
+      "gam-page-request-marker",
+      "publisher-compatibility",
+      "container-recovery",
+      "layout-policies",
+      "consent-lifecycle",
+      "per-unit-centering",
+      "fixed-parent-recovery",
+      "article-tags-values",
+      "refresh-dispatch",
+      "revenue-optimization"
+    ],
+    "date": "2026-12-21",
+    "title": "Sticky refresh timing / GAM",
+    "sourceManifest": "scripts/prepare-runtime3401.mjs",
+    "changes": [
+      "Sticky counts foreground time even when automatic refresh is off for every standard display position.",
+      "A pending Sticky empty retry can resume after both consent and foreground visibility return. Closing the placement cancels its cycle.",
+      "Inherits 3.40.0 revenue controls for HTML GAM / AdX display. Select this Preview explicitly to generate a new package. Existing scripts and saved ZIPs stay unchanged."
+    ]
+  },
+  {
     "id": "ad-runtime-3.40.0",
     "version": "3.40.0",
     "sourceCommit": "31ea80b2b04af512fdd54fb817819df5c1b0ef38",

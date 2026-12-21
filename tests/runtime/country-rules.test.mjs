@@ -19,7 +19,7 @@ test('country rules normalize reserved ISO values, retain page rules and never n
 test('old versions cannot silently ignore active country/fallback rules; disabled rules remain harmless',()=>{
  const s=countryRulesFixture();
  for(const old of runtimeCatalog.filter(d=>!d.capabilities.includes('country-rules'))){
-  const reason=['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(old.id)
+  const reason=['ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(old.id)
    ?{message:'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.'}
    :/Country.*3.19.0/;
   assert.throws(()=>catalogInput(s,old,stamp),reason,old.id);

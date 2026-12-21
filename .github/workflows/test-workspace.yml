@@ -118,6 +118,10 @@ jobs:
         env:
           TEST_CONFIG_RUNTIME_VERSION: '3.40.0'
         run: python -B scripts/verify-test-config-controls.py
+      - name: Sticky lifecycle and revenue settings in saved 3.40.1 packages
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.1'
+        run: python -B scripts/verify-test-config-controls.py
       - name: Reused named-script UI, explicit setup, collision refusal and exact download
         run: python scripts/verify-named-script-test-ui.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
@@ -149,6 +153,8 @@ jobs:
             .generated/test-config-controls/*.png
             .generated/test-config-controls340/*.json
             .generated/test-config-controls340/*.png
+            .generated/test-config-controls3401/*.json
+            .generated/test-config-controls3401/*.png
             .generated/test-workspace-evidence/*.png
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png

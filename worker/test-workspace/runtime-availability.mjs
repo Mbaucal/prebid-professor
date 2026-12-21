@@ -112,6 +112,10 @@ export const testRuntimeIdentities=Object.freeze([
   [
     "ad-runtime-3.40.0",
     "3.40.0"
+  ],
+  [
+    "ad-runtime-3.40.1",
+    "3.40.1"
   ]
 ].map(row=>Object.freeze(row)));
 export const isTestRuntimeAvailable=release=>testRuntimeIdentities.some(([id,version])=>release?.id===id&&release?.version===version);

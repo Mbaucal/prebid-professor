@@ -77,6 +77,7 @@ test('3.40 revenue controls use authenticated TEST storage, stale revision check
   const initial=await read(f,cookie,name);
   assert.deepEqual(initial.settings,{schemaVersion:1,scopes:{}});
   assert.equal(initial.requiredScriptVersion,'3.40.0');
+  assert.deepEqual(initial.requiredScriptVersions,['3.40.0','3.40.1']);
   const settings={schemaVersion:1,scopes:{
     __DEFAULT__:{refreshBatchWindowMs:250,lineItemIds:[123456789]},
     __BTF__:{mobile:{mode:'lazy',distancePx:500,maxPx:900,adaptive:true}},
@@ -130,5 +131,50 @@ test('settings survive an unrelated save and the original TEST Generate/save/reo
     const bytes=new Uint8Array(await r.arrayBuffer()),files=unzipSync(bytes),out=JSON.parse(new TextDecoder().decode(files['config.json']));
     assert.equal(out.publisherCompatibility.sendPosition,true);assert.equal(out.consentLifecycle.mode,'observe');assert.equal(out.runtime.runtimeVersion,'3.39.0');
   }
+  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM releases WHERE status<>'draft'").get().n,0);
+});
+
+test('TEST opts in to the Sticky correction without losing revenue settings or changing an earlier revenue ZIP',async()=>{
+  const {f,cookie}=await ready();
+  const selectionPath='/test-api/runtime-selection';
+  const settings={schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:250,lineItemIds:[12345]},
+    Billboard:{desktop:{mode:'immediate',adaptive:false}}}};
+  const initial=await read(f,cookie,'revenue-optimization');
+  const put=await call(f,api('revenue-optimization'),cookie,{expectedRevision:initial.revision,settings},'PUT');
+  assert.equal(put.status,200,await put.clone().text());
+  const drafts=[];
+  const download=async path=>{
+    const response=await call(f,path,cookie);
+    assert.equal(response.status,200,response.status===200?undefined:await response.text());
+    return new Uint8Array(await response.arrayBuffer());
+  };
+  for(const version of ['3.40.0','3.40.1']){
+    const state=await (await call(f,selectionPath,cookie)).json();
+    const selected=state.runtimes.find(row=>row.version===version);
+    assert.equal(selected.pin.runtimeId,'ad-runtime-'+version);
+    const select=await call(f,selectionPath,cookie,{expectedRevision:state.revision,
+      selection:{runtime:selected.pin,allowPreview:true,enablePrebid:false,prebidBuildId:null}});
+    assert.equal(select.status,200,await select.clone().text());
+    const generated=await call(f,'/test-api/generate',cookie,{acknowledge:true,takeOverEnabled:false});
+    assert.equal(generated.status,200,await generated.clone().text());
+    const saved=await call(f,'/test-api/save',cookie,{receipt:(await generated.json()).receipt,acknowledge:true,note:'Revenue '+version});
+    assert.equal(saved.status,200,await saved.clone().text());
+    const path='/test-api/releases/'+(await saved.json()).draft.id;
+    const reopened=await call(f,path,cookie);
+    assert.equal(reopened.status,200,await reopened.clone().text());
+    assert.equal((await reopened.json()).verified,true);
+    const bytes=await download(path+'/download');
+    const files=unzipSync(bytes);
+    const parse=name=>JSON.parse(new TextDecoder().decode(files[name]));
+    const out=parse('config.json');
+    assert.deepEqual(out.runtime,selected.pin);
+    assert.deepEqual(parse('manifest.json').runtime,selected.pin);
+    assert.equal(out.core.generatorProfileId,selected.pin.runtimeId);
+    assert.deepEqual(out.revenueOptimization.scopes,settings.scopes);
+    assert.deepEqual((await read(f,cookie,'revenue-optimization')).settings,settings);
+    drafts.push({path,bytes});
+  }
+  assert.notEqual(drafts[0].path,drafts[1].path);
+  assert.deepEqual(await download(drafts[0].path+'/download'),drafts[0].bytes);
   assert.equal(f.sqlite.prepare("SELECT count(*) n FROM releases WHERE status<>'draft'").get().n,0);
 });
