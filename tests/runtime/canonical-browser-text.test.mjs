@@ -110,6 +110,10 @@ const reviewedToString = {
   // Numeric hexadecimal CSS escaping in the exact frozen source.
   'worker/runtime-3371/snapshot.mjs': {'n.toString()': 1},
   'worker/runtime-3341/styles.mjs': {'char.charCodeAt(0).toString()': 1},
+  // CMP-first renderers escape JSON string characters. charCodeAt returns a
+  // numeric UTF-16 code unit; this is Number.toString(16), not function source.
+  'worker/experiments/ab-loader-cmp.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3401.mjs': {'c.charCodeAt(0).toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input
