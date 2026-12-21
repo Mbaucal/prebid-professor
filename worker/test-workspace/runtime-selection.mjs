@@ -1,4 +1,5 @@
-import { runtimeCatalog, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
+import { runtimeCatalog, descriptorForPin, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
 import { assertWorkspaceSiteScope } from './site-draft.mjs';
 /** Authenticated TEST settings service. The router enforces host, session,
  * same-origin, methods and request size before calling these functions.
@@ -23,6 +24,11 @@ export async function readRuntimeSelectionSettings(env) {
   const {saved,config} = await savedSettings(env);
   let selected = null, validationIssue = null;
   if (Object.hasOwn(config,'builtinRuntimeSelection')) {
+    // Pending intent keeps a selected generator without claiming a checked SDK.
+    if(config.builtinRuntimeSelection?.schemaVersion===2&&isHtml341Runtime(config.builtinRuntimeSelection.runtime)){
+      try{descriptorForPin(config.builtinRuntimeSelection.runtime);selected={runtime:config.builtinRuntimeSelection.runtime,prebid:null};}
+      catch{/* The strict reader below supplies the unavailable-pin message. */}
+    }
     try {
       const resolved = await readPinnedSiteRuntime({siteId:TEST_SITE,snapshot:saved,catalog:runtimeCatalog},env.BUILDS);
       selected = {runtime:resolved.pin,prebid:resolved.prebid?.report?{...resolved.prebid.report.build,modules:resolved.prebid.report.declaredModules}:null};
@@ -33,13 +39,13 @@ export async function readRuntimeSelectionSettings(env) {
   }
   // Do not return saved configJson, arbitrary fields, connector data or a file URL.
   return {site:{id:TEST_SITE,name:saved.site.name,domain:saved.site.domain,gamPath:saved.site.gam_path},
-    revision:await digest(saved),selected,validationIssue,publishable:false,prebidEditable:false,enablePrebid:config.enablePrebid,prebidBuildId:config.builtinRuntimeSelection?.prebid?.id??null,
+    revision:await digest(saved),selected,validationIssue,publishable:false,prebidEditable:false,enablePrebid:config.enablePrebid,prebidBuildId:savedBuildId(config),
     releaseHistory:describeRuntimeReleases(runtimeCatalog,config.builtinRuntimeSelection?.runtime),
     runtimes:runtimeCatalog.map(r=>({id:r.id,version:r.version,channel:r.channel,pin:pinRuntime(r,{allowPreview:true})}))};
 }
 export async function saveRuntimeSelectionSettings(env,actor,body) {
   const {saved,config} = await savedSettings(env);
-  if(body?.selection?.enablePrebid!==config.enablePrebid || body?.selection?.prebidBuildId!==(config.builtinRuntimeSelection?.prebid?.id??null))throw new WorkspaceError(422,'Use Prebid and bidders to change Prebid mode or file. The script-version form preserves that choice.');
+  if(body?.selection?.enablePrebid!==config.enablePrebid || body?.selection?.prebidBuildId!==savedBuildId(config))throw new WorkspaceError(422,'Use Prebid and bidders to change Prebid mode or file. The script-version form preserves that choice.');
   const plan = await prepareSiteRuntimeSelection({siteId:TEST_SITE,snapshot:saved,catalog:runtimeCatalog,
     expectedRevision:body.expectedRevision,selection:body.selection},env.BUILDS);
   const result = await commitTestRuntimeSelection({isolation:'explicit-test-store',db:env.DB},
@@ -64,3 +70,8 @@ export async function selectedWorkspaceRuntime(settings,bucket) {
 }
 
 export async function selectedWorkspacePin(settings,bucket){return (await selectedWorkspaceRuntime(settings,bucket)).pin;}
+
+function savedBuildId(config){
+  const selection=config.builtinRuntimeSelection;
+  return selection?.schemaVersion===2&&isHtml341Runtime(selection.runtime)?selection.requestedPrebidBuildId:selection?.prebid?.id??null;
+}

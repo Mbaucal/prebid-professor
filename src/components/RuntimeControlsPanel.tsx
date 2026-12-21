@@ -10,14 +10,18 @@ type Props = {
   onChanged?: () => void | Promise<void>;
 };
 
+type ControlAvailability = {eligible:boolean; reason:string|null; editable?:boolean;
+  requestedEnabled?:boolean; effectiveEnabled?:boolean;
+  status?:'inactive'|'off'|'setup-required'|'checked'|'invalid'; validationIssue?:string|null};
+
 type RuntimeControlsPayload = {
   ok: true;
   bottomManagedByPositions?: boolean;
   unsupportedStickyControls?: boolean;
-  bidViewabilityAvailability?: { eligible: boolean; reason: string | null };
-  dynamicFloorsAvailability?: { eligible: boolean; reason: string | null };
+  bidViewabilityAvailability?: ControlAvailability;
+  dynamicFloorsAvailability?: ControlAvailability;
   dynamicFloorsValidationIssue?: string | null;
-  keywordGateAvailability?: { eligible: boolean; reason: string | null; mode?: 'managed-gam' };
+  keywordGateAvailability?: ControlAvailability & {mode?: 'managed-gam'};
   keywordGateValidationIssue?: string | null;
   controls: {
     bidViewability?: { enabled: boolean; firePixels: boolean };
@@ -58,6 +62,7 @@ type FloorRuleRow = {
 type FormState = {
   bidViewabilityEnabled: boolean;
   bidViewabilityFirePixels: boolean;
+  bidViewabilityTouched: boolean;
   dynamicFloorsEnabled: boolean;
   dynamicFloorsEndpoint: string;
   dynamicFloorsTouched: boolean;
@@ -104,6 +109,7 @@ function formFromPayload(payload: RuntimeControlsPayload): FormState {
   return {
     bidViewabilityEnabled: payload.controls.bidViewability?.enabled === true,
     bidViewabilityFirePixels: payload.controls.bidViewability?.firePixels === true,
+    bidViewabilityTouched: false,
     dynamicFloorsEnabled: payload.controls.dynamicFloors?.enabled === true,
     dynamicFloorsEndpoint: payload.controls.dynamicFloors?.endpoint ?? '',
     dynamicFloorsTouched: false,
@@ -146,6 +152,15 @@ function numberMap(input: Record<string, string>): Record<string, number> {
     output[key] = floorValue(rawValue, `Bidder floor "${key}"`);
   }
   return output;
+}
+
+function controlNeedsReview(available:ControlAvailability|undefined, requested:boolean):boolean {
+  if (available?.editable===true) return available.status==='invalid' || requested && available.status==='setup-required';
+  return requested && !available?.eligible;
+}
+
+function controlEditable(available:ControlAvailability|undefined):boolean {
+  return available?.editable===true || available?.eligible===true;
 }
 
 export default function RuntimeControlsPanel(props: Props) {
@@ -217,7 +232,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
     try {
       const editedFloorPrerequisites = form.floorsEnabled !== payload?.controls.floors.enabled
         || form.currency.trim().toUpperCase() !== payload?.controls.floors.currency;
-      if (form.dynamicFloorsEnabled && (form.dynamicFloorsTouched || editedFloorPrerequisites)
+      if (payload?.dynamicFloorsAvailability?.editable!==true && form.dynamicFloorsEnabled && (form.dynamicFloorsTouched || editedFloorPrerequisites)
         && (!form.floorsEnabled || !['EUR', 'USD'].includes(form.currency.trim().toUpperCase()))) {
         throw new Error('Keep manual floors enabled in EUR or USD, or turn the dynamic floor model off.');
       }
@@ -248,10 +263,10 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           body: JSON.stringify({
             ...(dynamicFloors ? {dynamicFloors} : {}),
             ...(keywordGate ? {keywordGate} : {}),
-            bidViewability: {
+            ...((payload?.bidViewabilityAvailability?.editable!==true || form.bidViewabilityTouched) ? {bidViewability: {
               enabled: form.bidViewabilityEnabled,
               firePixels: form.bidViewabilityFirePixels,
-            },
+            }} : {}),
             sticky: {
               bottomAdUnitId: form.bottomAdUnitId || null,
               topAdUnitId: form.topAdUnitId || null,
@@ -274,13 +289,15 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
       setPayload(next);
       setForm(formFromPayload(next));
       setMessage((next.unsupportedStickyControls && (next.controls.sticky.topAdUnitId || next.controls.sticky.allowClosePortal))
-        || (!next.bidViewabilityAvailability?.eligible && (next.controls.bidViewability?.enabled || next.controls.bidViewability?.firePixels))
-        || (!next.dynamicFloorsAvailability?.eligible && next.controls.dynamicFloors?.enabled)
+        || controlNeedsReview(next.bidViewabilityAvailability,Boolean(next.controls.bidViewability?.enabled || next.controls.bidViewability?.firePixels))
+        || controlNeedsReview(next.dynamicFloorsAvailability,next.controls.dynamicFloors?.enabled===true)
         || Boolean(next.dynamicFloorsValidationIssue)
-        || (!next.keywordGateAvailability?.eligible && next.controls.keywordGate?.enabled)
+        || controlNeedsReview(next.keywordGateAvailability,next.controls.keywordGate?.enabled===true)
         || Boolean(next.keywordGateValidationIssue)
         ? 'Runtime controls saved. Review the marked settings before generating.'
-        : 'Runtime controls saved. The next generated release will use these values.');
+        : [next.bidViewabilityAvailability,next.dynamicFloorsAvailability,next.keywordGateAvailability].some(value=>value?.status==='inactive')
+          ? 'Runtime controls saved. Prebid options stay inactive while Prebid is off.'
+          : 'Runtime controls saved. The next generated release will use these values.');
       try { await onChanged?.(); }
       catch {
         if (isCurrent(generation)) setMessage('Runtime controls saved. The site summary could not refresh; reopen this page to review it.');
@@ -424,7 +441,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
         <label className="runtime-controls-check">
           <input
             checked={form.keywordGateEnabled}
-            disabled={!payload.keywordGateAvailability?.eligible && !form.keywordGateEnabled}
+            disabled={!controlEditable(payload.keywordGateAvailability) && !form.keywordGateEnabled}
             onChange={(event) => setForm((current) => current ? {
               ...current, keywordGateEnabled: event.target.checked, keywordGateTouched: true,
             } : current)}
@@ -436,9 +453,9 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           </span>
         </label>
         {!payload.keywordGateAvailability?.eligible && !payload.keywordGateValidationIssue ? (
-          <p className={`runtime-controls-compatibility${form.keywordGateEnabled ? ' needs-review' : ''}`} role="status">
+          <p className={`runtime-controls-compatibility${controlNeedsReview(payload.keywordGateAvailability,form.keywordGateEnabled) ? ' needs-review' : ''}`} role="status">
             {payload.keywordGateAvailability?.reason || 'Key-value Prebid support could not be verified. Refresh to retry.'}
-            {form.keywordGateEnabled ? ' Turn the rule off or choose a compatible script before generating.' : ''}
+            {form.keywordGateEnabled && payload.keywordGateAvailability?.editable!==true ? ' Turn the rule off or choose a compatible script before generating.' : ''}
           </p>
         ) : null}
         {payload.keywordGateValidationIssue ? (
@@ -508,19 +525,23 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           </div>
         </div>
         {!payload.bidViewabilityAvailability?.eligible ? <p
-          className={`runtime-controls-compatibility${form.bidViewabilityEnabled || form.bidViewabilityFirePixels ? ' needs-review' : ''}`}
+          className={`runtime-controls-compatibility${controlNeedsReview(payload.bidViewabilityAvailability,form.bidViewabilityEnabled || form.bidViewabilityFirePixels) ? ' needs-review' : ''}`}
           role="status"
         >
           {payload.bidViewabilityAvailability?.reason || 'Choose a compatible script and checked Prebid build before enabling feedback.'}
-          {form.bidViewabilityEnabled || form.bidViewabilityFirePixels ? ' Saved feedback needs review before you generate; turn it off or choose a compatible script and build.' : ''}
+          {(form.bidViewabilityEnabled || form.bidViewabilityFirePixels) && payload.bidViewabilityAvailability?.editable!==true ? ' Saved feedback needs review before you generate; turn it off or choose a compatible script and build.' : ''}
         </p> : null}
+        {payload.bidViewabilityAvailability?.validationIssue ? <button className="button secondary" onClick={()=>setForm(current=>current?{
+          ...current,bidViewabilityEnabled:false,bidViewabilityFirePixels:false,bidViewabilityTouched:true,
+        }:current)} type="button">Reset bid viewability to off</button> : null}
         <label className="runtime-controls-check">
           <input
             checked={form.bidViewabilityEnabled}
-            disabled={saving || (!payload.bidViewabilityAvailability?.eligible && !form.bidViewabilityEnabled)}
+            disabled={saving || (!controlEditable(payload.bidViewabilityAvailability) && !form.bidViewabilityEnabled)}
             onChange={(event) => setForm((current) => current ? { ...current,
               bidViewabilityEnabled: event.target.checked,
               bidViewabilityFirePixels: event.target.checked && current.bidViewabilityFirePixels,
+              bidViewabilityTouched: true,
             } : current)}
             type="checkbox"
           />
@@ -533,8 +554,8 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           <input
             checked={form.bidViewabilityFirePixels}
             disabled={saving || (!form.bidViewabilityEnabled && !form.bidViewabilityFirePixels)
-              || (!payload.bidViewabilityAvailability?.eligible && !form.bidViewabilityFirePixels)}
-            onChange={(event) => setForm((current) => current ? { ...current, bidViewabilityFirePixels: event.target.checked } : current)}
+              || (!controlEditable(payload.bidViewabilityAvailability) && !form.bidViewabilityFirePixels)}
+            onChange={(event) => setForm((current) => current ? { ...current, bidViewabilityFirePixels: event.target.checked, bidViewabilityTouched:true } : current)}
             type="checkbox"
           />
           <span>
@@ -594,7 +615,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
           <label className="runtime-controls-check">
             <input
               checked={form.dynamicFloorsEnabled}
-              disabled={!payload.dynamicFloorsAvailability?.eligible && !form.dynamicFloorsEnabled}
+              disabled={!controlEditable(payload.dynamicFloorsAvailability) && !form.dynamicFloorsEnabled}
               onChange={(event) => setForm((current) => current ? {
                 ...current, dynamicFloorsEnabled: event.target.checked, dynamicFloorsTouched: true,
               } : current)}
@@ -606,7 +627,7 @@ function RuntimeControlsScope({ publisherId, onChanged }: Props) {
             </span>
           </label>
           {!payload.dynamicFloorsAvailability?.eligible && !payload.dynamicFloorsValidationIssue ? (
-            <p className={`runtime-controls-compatibility${form.dynamicFloorsEnabled ? ' needs-review' : ''}`}>
+            <p className={`runtime-controls-compatibility${controlNeedsReview(payload.dynamicFloorsAvailability,form.dynamicFloorsEnabled) ? ' needs-review' : ''}`}>
               {payload.dynamicFloorsAvailability?.reason || 'Dynamic floor model support could not be verified. Refresh to retry.'}
             </p>
           ) : null}

@@ -107,6 +107,23 @@ test('combined Preview provenance has a distinct bounded literal closure without
 });
 
 
+test('universal HTML provenance owns a literal bounded closure without expanding earlier profiles',()=>{
+  const sourceManifest='scripts/prepare-runtime341.mjs',moduleHash='d'.repeat(64),source='export const value=42;';
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const paths=Array.from({length:454},(_,index)=>'worker/html341-'+index+'.mjs');
+  const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:hash(source)}))].sort((a,b)=>a.path.localeCompare(b.path,'en'));
+  const release={...next(),id:'ad-runtime-3.41.0',version:'3.41.0',sourceManifest,codeSha256:hash(JSON.stringify(components))};
+  const manifest=files=>`export const MODULE_SHA256='${moduleHash}';export const sourceFiles=${JSON.stringify(files)};`;
+  const read=text=>(_commit,path)=>path.startsWith('scripts/')?text:source;
+  assert.doesNotThrow(()=>verifyRuntimeReleaseProvenance([release],read(manifest(paths))));
+  assert.throws(()=>verifyRuntimeReleaseProvenance([release],read(manifest([...paths,'worker/extra.mjs']))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([release],read(`export const MODULE_SHA256='${moduleHash}';export const sourceFiles=[...new Set(${JSON.stringify(paths)})];`)),/repository files/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'other-3.41.0'}],read(manifest(paths))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,version:'3.41.1'}],read(manifest(paths))),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3401.mjs'}],read(manifest(paths))),/own exact source manifest/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'ad-runtime-3.40.1',version:'3.40.1',sourceManifest:'scripts/prepare-runtime3401.mjs'}],read(manifest(paths))),/bounded and unique/);
+});
+
 test('the exact pre-audit TEST 3.22.0 record may be imported only at its historical position',()=>{
   const current=history(), imported=current.find(r=>r.version==='3.22.0'), previous=current.filter(r=>r!==imported);
   assert.doesNotThrow(()=>checkRuntimeReleaseHistory(current,previous));

@@ -40,12 +40,13 @@ import {mkdtemp, readFile, readdir, mkdir, writeFile, rm} from 'node:fs/promises
 import {tmpdir} from 'node:os';
 import {join, resolve, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import {unzipSync} from 'fflate';
 import {Miniflare} from './local-miniflare.mjs';
 import {guardedModules, guardCalls, describeCalls} from './canonical-text-guard.mjs';
 import {countryResponse} from '../worker/geo-country.mjs';
 import {readPreviewSnapshot, runtimeDescriptor} from '../worker/runtime/builtin-preview-service.mjs';
-import {previewInput} from '../worker/runtime/preview-snapshot.mjs';
+import {previewInput, digest} from '../worker/runtime/preview-snapshot.mjs';
 import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 import {prebidRequirements, inspectPrebidArtifact} from '../worker/runtime/prebid-artifact-check-v2.mjs';
 import {buildArtifactCandidate as buildDefaultCandidate} from '../worker/runtime/artifact-candidate.mjs';
@@ -56,6 +57,7 @@ import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
 import {novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout3374.mjs';
 import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
+import {html341PackageInventory} from '../shared/runtime-341/artifact-profile.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -90,6 +92,9 @@ const PUBLISHER_COMPAT_VERSIONS = ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4',
 const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 // 3.39 keeps the ordinary GAM startup contract; it rejects Prebid/TakeOver.
 const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
+// Dual-mode HTML has an explicit matrix with real approved SDK bytes below;
+// it must not inherit GAM-only exclusions or the legacy mock's ownership.
+const DUAL_HTML_VERSIONS = ['3.41.0'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -105,6 +110,7 @@ const REWRITTEN = new Set(['README.txt', 'config.json', 'implementation.html', '
 
 let outbound = 0;
 const entries = [], failures = [], served = [], guard = {}, refusals = [];
+const dualHtmlSnapshots = new Map(), dualHtmlFixtures = [];
 await rm(output, {recursive: true, force: true});
 await mkdir(output, {recursive: true});
 const directory = await mkdtemp(join(tmpdir(), 'tessera-dist-generation-parity-'));
@@ -142,7 +148,70 @@ async function record(entry, bundled, direct, skip = new Set()) {
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
-  for (const name of ['ads.js', 'ads.min.js', 'implementation.html', ...(MANAGED_VERSIONS.includes(entry.version) ? ['min-height.css'] : [])]) {
+  if (entry.dualHtmlCase) {
+    assert.equal(differing.length, 0, '341 native qualification requires compiled/direct program equality first.');
+    const config = JSON.parse(new TextDecoder().decode(bundled['config.json']));
+    const directManifest = manifestOf(direct), prebidEnabled = entry.demand === 'prebid';
+    const inventory = html341PackageInventory(manifest.runtime, {prebidEnabled});
+    assert.deepEqual(Object.keys(bundled).sort(), inventory, '341 parity must retain the complete exact artifact inventory.');
+    assert.deepEqual(Object.keys(direct).sort(), inventory, '341 direct compilation must produce the same complete inventory.');
+    assert.equal(config.options.enablePrebid, prebidEnabled);
+    assert.deepEqual(manifest.mode, directManifest.mode);
+    assert.equal(manifest.mode.requestedPrebid, prebidEnabled);
+    assert.equal(manifest.mode.effectivePrebid, prebidEnabled);
+    assert.equal(manifest.mode.projection, prebidEnabled ? 'native' : entry.takeover === 'none' ? 'gam-only' : 'extended-gam');
+    assert.deepEqual(manifest.nativeBootstrap, config.nativeBootstrap);
+    assert.deepEqual(manifest.nativeBootstrap, directManifest.nativeBootstrap);
+    if (prebidEnabled) {
+      const bootstrap = manifest.nativeBootstrap;
+      assert.deepEqual(Object.keys(bootstrap).sort(), ['schemaVersion','protocol','namespace','asset','version','sha256','byteSize','integrity','requiredModules'].sort());
+      assert.equal(bootstrap.sha256, sha(bundled['prebid.js']));
+      assert.equal(bootstrap.byteSize, bundled['prebid.js'].byteLength);
+      assert.equal(bootstrap.integrity, 'sha384-' + createHash('sha384').update(bundled['prebid.js']).digest('base64'));
+      assert.deepEqual(bootstrap, JSON.parse(new TextDecoder().decode(direct['config.json'])).nativeBootstrap);
+    } else assert.equal(manifest.nativeBootstrap, null);
+    for (const [name, bytes] of Object.entries(bundled)) if (name !== 'manifest.json') {
+      assert.equal(manifest.files[name].sha256, sha(bytes), '341 original file checksum: ' + name);
+      assert.equal(manifest.files[name].byteSize, bytes.byteLength, '341 original file length: ' + name);
+    }
+    const snapshot = dualHtmlSnapshots.get(`${entry.site}:${manifest.buildTimestamp}:${entry.path}`);
+    assert(snapshot, '341 native qualification needs the exact snapshot actually passed to the direct builder.');
+    const snapshotHash = await digest(snapshot);
+    assert.equal(directManifest.configHash, snapshotHash);
+    if (entry.path === 'saved-package') {
+      assert.equal(manifest.kind, 'builtin-runtime-release');
+      assert.equal(manifest.completeRelease, true);
+      assert.equal(manifest.snapshotHash, snapshotHash);
+      assert.equal(manifest.configHash, sha(bundled['config.json']));
+    } else {
+      assert.equal(manifest.kind, 'builtin-runtime-candidate');
+      assert.equal(manifest.completeRelease, false);
+      assert.equal(manifest.configHash, snapshotHash);
+    }
+    const inputDirectory = join(output, 'runtime341-inputs', entry.dir);
+    await mkdir(inputDirectory, {recursive:true});
+    const snapshotPath = join(inputDirectory, 'original-snapshot.json');
+    const digestInputPath = join(inputDirectory, 'digest-input.txt');
+    const snapshotBytes = JSON.stringify(snapshot, null, 2) + '\n';
+    const digestInput = JSON.stringify(snapshot, (_key,item) => !item || typeof item !== 'object' || Array.isArray(item)
+      ? item : Object.fromEntries(Object.keys(item).sort().map(key => [key,item[key]])));
+    assert.equal(sha(digestInput), snapshotHash);
+    await writeFile(snapshotPath, snapshotBytes);
+    await writeFile(digestInputPath, digestInput);
+    const fixture = {key:entry.dir, filesDir:join(output,entry.dir),
+      sourceKind:manifest.kind, acquisition:{kind:'local-parity',route:entry.path,compiledWorkerSha256:sha(script)},
+      originalSnapshot:{path:snapshotPath,sha256:sha(snapshotBytes),digestInputPath,digestInputSha256:sha(digestInput),expectedConfigHash:snapshotHash},
+      sdkReference:prebidEnabled ? {profile:'feature1134',sha256:sha(bundled['prebid.js']),
+        modules:JSON.parse(await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid-config.json'),'utf8')).modules} : null,
+      roles:{primaryLogicalId:'Billboard',peerLogicalId:'P1',...(entry.takeover === 'none' ? {} : {takeoverLogicalId:'Overlay'})},
+      requiredCases:['initial-filled','initial-no-fill','pending-cmp']};
+    entry.dualHtmlExecution = {runtimeSha256:manifest.runtime.runtimeSha256,mode:manifest.mode,sourceKind:manifest.kind,
+      originalSnapshotSha256:snapshotHash,effectiveConfigSha256:sha(bundled['config.json']),nativeBootstrap:manifest.nativeBootstrap};
+    dualHtmlFixtures.push(fixture);
+  }
+  const exported = entry.dualHtmlCase ? Object.keys(bundled).sort()
+    : ['ads.js', 'ads.min.js', 'implementation.html', ...(MANAGED_VERSIONS.includes(entry.version) ? ['min-height.css'] : [])];
+  for (const name of exported) {
     assert(bundled[name], `${entry.dir}: ${name} missing from the package`);
     await writeFile(join(output, entry.dir, name), bundled[name]);
     entry.files[name] = sha(bundled[name]);
@@ -183,7 +252,7 @@ try {
   const readConfig = async site => JSON.parse((await db.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').bind(site).first()).config_json);
   const writeConfig = (site, value) => db.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').bind(JSON.stringify(value), site).run();
 
-  async function createSite(site, demand, frequency) {
+  async function createSite(site, demand, frequency, sdk = {bytes:PREBID_FILE, modules:MODULES}) {
     assert.equal((await call('/api/sites', {id: site, name: 'Generation parity ' + site, domain: site + '.example.invalid', gamPath: '/123/parity/'})).status, 201);
     for (const [name, rows] of Object.entries(MAPS)) await db.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)').bind(`${site}-${name}`, site, name, JSON.stringify(rows)).run();
     for (const [index, [code, type, map]] of UNITS.entries()) await db.prepare("INSERT INTO ad_units(id,publisher_id,code,type,media_type,size_map_key,enabled,sort_order) VALUES(?,?,?,?,'banner',?,1,?)").bind(`${site}-${code}`, site, code, type, map, index).run();
@@ -192,11 +261,11 @@ try {
     value.runtimeControls = {...value.runtimeControls, sticky: {bottomAdUnitId: ''}};
     if (demand === 'gam') value.enablePrebid = false;
     else {
-      await db.prepare('INSERT INTO bidders(id,publisher_id,bidder,params_json,enabled) VALUES(?,?,?,?,1)').bind(site + '-pubmatic', site, 'pubmatic', JSON.stringify({publisherId: 'parity-publisher', adSlot: 'default'})).run();
-      if (frequency !== null) await db.prepare("INSERT INTO bidder_overrides(id,publisher_id,bidder,scope_type,scope_key,params_json,enabled) VALUES(?,?,'pubmatic','adunit','Overlay',?,1)").bind(site + '-overlay', site, JSON.stringify({adSlot: 'overlay-slot'})).run();
+      await db.prepare('INSERT INTO bidders(id,publisher_id,bidder,params_json,enabled) VALUES(?,?,?,?,1)').bind(site + '-pubmatic', site, 'pubmatic', JSON.stringify(sdk.bidderParams ?? {publisherId:'parity-publisher',adSlot:'default'})).run();
+      if (frequency !== null) await db.prepare("INSERT INTO bidder_overrides(id,publisher_id,bidder,scope_type,scope_key,params_json,enabled) VALUES(?,?,'pubmatic','adunit','Overlay',?,1)").bind(site + '-overlay', site, JSON.stringify(sdk.overlayParams ?? {adSlot:'overlay-slot'})).run();
       const id = site + '-prebid', key = `publishers/${site}/prebid-builds/${id}/prebid.js`;
-      await bucket.put(key, PREBID_FILE, {customMetadata: {sha256: sha(PREBID_FILE), version: '11.34.0'}});
-      await db.prepare("INSERT INTO prebid_builds(id,publisher_id,version,file_key,modules_json,status) VALUES(?,?,'11.34.0',?,?,'current')").bind(id, site, key, JSON.stringify(MODULES)).run();
+      await bucket.put(key, sdk.bytes, {customMetadata: {sha256: sha(sdk.bytes), version: '11.34.0'}});
+      await db.prepare("INSERT INTO prebid_builds(id,publisher_id,version,file_key,modules_json,status) VALUES(?,?,'11.34.0',?,?,'current')").bind(id, site, key, JSON.stringify(sdk.modules)).run();
     }
     await writeConfig(site, value);
   }
@@ -232,8 +301,14 @@ try {
       config.runtimeControls = {...config.runtimeControls, integrationKitFormat: integrationKitFormat ?? 'both'};
       generationSnapshot.config.config_json = JSON.stringify(config);
     }
-    return (await buildArtifactCandidate({snapshot: generationSnapshot, pin: selected.pin, prebid: selected.prebid,
-      takeOver: takeOverForBuild(snapshot), buildTimestamp, countryTarget: 'main'})).files;
+    const before = DUAL_HTML_VERSIONS.includes(selected.pin.runtimeVersion) ? structuredClone(generationSnapshot) : null;
+    const candidate = await buildArtifactCandidate({snapshot: generationSnapshot, pin: selected.pin, prebid: selected.prebid,
+      takeOver: takeOverForBuild(snapshot), buildTimestamp, countryTarget: 'main'});
+    if (before) {
+      assert.deepEqual(generationSnapshot, before, '341 generation must not mutate its requested snapshot.');
+      dualHtmlSnapshots.set(`${site}:${buildTimestamp}:${route}`, before);
+    }
+    return candidate.files;
   }
   // Unbundled equivalent of handleArtifactBundle in worker/runtime/artifact-bundle-service.mjs.
   async function directDefault(site, buildTimestamp, takeOver) {
@@ -268,6 +343,11 @@ try {
       for (const name of Object.keys(manifestOf(bundled).files)) if (!bundled[name] && !REWRITTEN.has(name)) {
         const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${encodeURIComponent(name)}`);
         assert.equal(response.status, 200, `${name} download ${response.status}`);
+        bundled[name] = new Uint8Array(await response.arrayBuffer());
+      }
+      if (entry.dualHtmlCase) for (const name of ['config.json','README.txt']) {
+        const response = await call(`/api/publishers/${site}/builtin-releases/${generated.release.id}/files/${encodeURIComponent(name)}`);
+        assert.equal(response.status, 200, 'Original HTML 3.41 saved member: ' + name);
         bundled[name] = new Uint8Array(await response.arrayBuffer());
       }
       if (['3.30.1','3.30.2','3.30.3',REACT_DIV_VERSION].includes(entry.version)) {
@@ -395,6 +475,7 @@ try {
 
   for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
     if (selectedVersions && !publicCatalog.some(runtime => includesVersion(runtime.version)
+      && !DUAL_HTML_VERSIONS.includes(runtime.version)
       && !GAM_MANAGED_VERSIONS.includes(runtime.version)
       && (!([REACT_DIV_VERSION, ...GAM_AUTOSTART_VERSIONS].includes(runtime.version)) || demand === 'gam' && frequency === null)
       && (runtime.version !== reference || frequency === null))) continue;
@@ -427,6 +508,7 @@ try {
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
       if (!includesVersion(runtime.version)) continue;
+      if (DUAL_HTML_VERSIONS.includes(runtime.version)) continue;
       // This opt-in GAM-only managed program has its own positive format matrix
       // and explicit Prebid/special-format refusal checks below. All older
       // runtimes retain this exact legacy autostart/Prebid/TakeOver coverage.
@@ -466,6 +548,39 @@ try {
     guard[configName] = describeCalls(calls);
     if (calls.length) failures.push(`${configName}: Function.prototype.toString ran on ${calls.length} non-native functions in the compiled Worker: ${guard[configName].join('; ')}`);
     console.log(`${calls.length ? 'GUARD    ' : 'guard ok '} ${configName}${calls.length ? ': ' + guard[configName].join('; ') : ''}`);
+  }
+  for (const version of DUAL_HTML_VERSIONS.filter(includesVersion)) {
+    const sdkDirectory = resolve(root, 'vendor/prebid/ad-viewability-11.34.0-1');
+    const sdkConfig = JSON.parse(await readFile(join(sdkDirectory, 'prebid-config.json'), 'utf8'));
+    assert.equal(sdkConfig.version, '11.34.0');
+    const sdk = {bytes:new Uint8Array(await readFile(join(sdkDirectory, 'prebid.js'))), modules:[...sdkConfig.modules].sort(),
+      bidderParams:{publisherId:'20002',adSlot:'30003@300x250'},overlayParams:{adSlot:'30004@800x600'}};
+    const {inspectViewabilityBuild} = await import('../shared/bid-viewability/build-proof.mjs');
+    const verified = await inspectViewabilityBuild(sdk.bytes, {version:sdkConfig.version, sha256:sha(sdk.bytes), modules:sdk.modules});
+    assert.equal(verified.supported, true, '341 parity requires exact approved native HTML feedback bytes.');
+    for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
+      const configName = `html341-${demand}-${takeover}`, site = `parity-${configName}`;
+      await createSite(site, demand, frequency, sdk);
+      const runtimes = (await json(settingsPath(site))).runtimes;
+      const runtime = runtimes.find(row => row.version === version);
+      assert(runtime, 'The compiled Worker must offer explicit dual-mode HTML 3.41.0.');
+      await select(site, runtimes.find(row => row.version === reference), demand === 'prebid');
+      await select(site, runtime, demand === 'prebid');
+      if (frequency !== null) await addTakeOver(site, demand, frequency);
+      const common = {config:configName, site, demand, takeover, version, dualHtmlCase:true};
+      await savedPackage(site, {...common, path:'saved-package'});
+      const entry = {...common, path:'candidate-bundle'};
+      try {
+        const state = await json(settingsPath(site));
+        const response = await call(settingsPath(site), {action:'bundle', revision:state.revision, acknowledge:true});
+        if (response.status !== 200) throw Error(`Candidate ${response.status}: ${(await response.json()).error}`);
+        const bundled = await zipFiles(response);
+        await record(entry, bundled, await directSiteRuntime(site, manifestOf(bundled).buildTimestamp, undefined, {route:'candidate-bundle'}));
+      } catch (error) { failed(entry, error); }
+      const calls = await guardCalls(mf, origin);
+      guard[configName] = describeCalls(calls);
+      if (calls.length) failures.push(`${configName}: Function.prototype.toString ran on ${calls.length} non-native functions in the compiled Worker: ${guard[configName].join('; ')}`);
+    }
   }
   // The catalog matrix above leaves publisher compatibility dormant. Exercise
   // the actual Novosti aliases and legacy targeting through the compiled
@@ -651,6 +766,36 @@ try {
 } finally {
   await mf.dispose();
   await rm(directory, {recursive: true, force: true});
+}
+if (dualHtmlFixtures.length) {
+  const {descriptor, sourceComponents} = await import('../.generated/runtime-341-manifest.mjs');
+  const {runtimeReleaseHistory} = await import('../worker/runtime/runtime-release-history.mjs');
+  const release = runtimeReleaseHistory.find(row => row.id === descriptor.id && row.version === descriptor.version);
+  assert(release && release.codeSha256 === descriptor.codeSha256, '341 qualification needs a registered exact source descriptor.');
+  assert.equal(descriptor.id, 'ad-runtime-3.41.0');
+  assert.equal(descriptor.version, '3.41.0');
+  assert.equal(sha(JSON.stringify(sourceComponents)), descriptor.codeSha256, '341 component proof differs from its registered source hash.');
+  const seen = new Set();
+  for (const component of sourceComponents) {
+    assert(!seen.has(component.path), '341 component proof contains a duplicate source.');
+    seen.add(component.path);
+    const path = component.path === 'reference391.mjs' ? resolve(root,'.generated/reference391.mjs') : resolve(root,component.path);
+    assert(path.startsWith(root + '/'), '341 source component escapes the source root.');
+    assert.equal(sha(await readFile(path)), component.sha256, '341 source changed after registration: ' + component.path);
+  }
+  const proofDirectory = join(output,'runtime341-source');
+  await mkdir(proofDirectory, {recursive:true});
+  const proofs = {};
+  for (const [name,value] of [['descriptor',descriptor],['release',release],['components',sourceComponents]]) {
+    const path = join(proofDirectory,name + '.json'), bytes = JSON.stringify(value,null,2) + '\n';
+    await writeFile(path,bytes);
+    proofs[name] = {path,sha256:sha(bytes)};
+  }
+  const fixtureManifest = {schemaVersion:1,kind:'runtime341-native-fixtures',
+    source:{runtimeId:descriptor.id,version:descriptor.version,runtimeSha256:descriptor.codeSha256,
+      sourceHead:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceRoot:root,...proofs},
+    artifacts:dualHtmlFixtures};
+  await writeFile(join(output,'runtime341-native-fixtures.json'),JSON.stringify(fixtureManifest,null,2) + '\n');
 }
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; compiled production Worker (dist) vs unbundled Node compile; NOT hosted',
   selectedVersions: selectedVersions ? [...selectedVersions] : null,

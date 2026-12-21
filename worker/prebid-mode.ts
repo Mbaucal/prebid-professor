@@ -5,6 +5,7 @@ import { readPreviewSnapshot } from './runtime/builtin-preview-service.mjs';
 import { digest } from './runtime/preview-snapshot.mjs';
 import { runtimeCatalog, prepareSiteRuntimeSelection } from './test-workspace/runtime-catalog.mjs';
 import { commitSiteConfiguration } from './site-runtime/service.mjs';
+import {isHtml341Runtime} from '../shared/runtime-341/artifact-profile.mjs';
 import { bidCacheNoticedScriptApplies, bidCacheScriptVersions, bidCacheSettings, requireEligibleOverrides, supportsNamedScripts } from './site-runtime/prebid-cache-settings.mjs';
 import { CACHE_POSITIONS } from './experiments/position-cache-settings.mjs';
 import { BID_CACHE_RUNTIME_VERSION, bidCacheEligibleCodes, runtimeSupportsBidCache, type BidCacheUnitRow } from '../shared/bid-cache/eligibility.mjs';
@@ -204,9 +205,10 @@ export async function updatePrebidMode(
   }
   const previousEnabled = enabledFromConfig(config);
   const enabled = body.enabled;
+  const html341 = isHtml341Runtime(isRecord(config.builtinRuntimeSelection) ? config.builtinRuntimeSelection.runtime : null);
   const controls = isRecord(config.runtimeControls) ? config.runtimeControls : {};
   const positions = isRecord(controls.adPositions) ? controls.adPositions : {};
-  if (!enabled && Object.values(positions).some(value => isRecord(value) && value.demand === 'site')) {
+  if (!html341 && !enabled && Object.values(positions).some(value => isRecord(value) && value.demand === 'site')) {
     return apiError('This TakeOver uses Prebid + GAM. Change its demand to GAM only before disabling Prebid.', 422);
   }
   if (isRecord(config.builtinRuntimeSelection) && enabled !== previousEnabled) {
@@ -214,11 +216,14 @@ export async function updatePrebidMode(
       const saved = await readPreviewSnapshot(env.DB.withSession('first-primary'), siteId, { includePrebid: true });
       const current = JSON.parse(saved.config.config_json);
       if (await digest(current) !== await digest(config)) return apiError('Prebid settings changed. Reload before saving.', 409);
+      const requestedBuildId = html341 && current.builtinRuntimeSelection?.schemaVersion === 2
+        ? current.builtinRuntimeSelection.requestedPrebidBuildId
+        : enabled && saved.prebidBuilds.length===1 ? saved.prebidBuilds[0].id : null;
       const plan = await prepareSiteRuntimeSelection({siteId, snapshot:saved, catalog:runtimeCatalog,
         expectedRevision:await digest(saved), selection:{runtime:current.builtinRuntimeSelection.runtime,
-          allowPreview:true, enablePrebid:enabled, prebidBuildId:enabled && saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null}}, env.BUILDS);
+          allowPreview:true, enablePrebid:enabled, prebidBuildId:enabled ? requestedBuildId : null}}, env.BUILDS);
       const selectedConfig = JSON.parse(plan.configJson);
-      const nextConfig = enabled ? initializeMissingUserSync(selectedConfig) : selectedConfig;
+      const nextConfig = enabled && !html341 ? initializeMissingUserSync(selectedConfig) : selectedConfig;
       if (Object.hasOwn(body,'bidCache')) nextConfig.prebidBidCache = bidCache;
       await commitSiteConfiguration(env,saved,JSON.stringify(nextConfig),getActor(request),{audit:{
         action:'prebid_mode.updated',entityType:'prebid_mode',entityId:siteId,
@@ -233,7 +238,7 @@ export async function updatePrebidMode(
   config.enablePrebid = enabled;
   // Only turning Prebid on fills in a missing user sync setting, as Script setup does.
   // Saving bid caching or re-saving the same mode leaves user sync as it is.
-  if (enabled && !previousEnabled) Object.assign(config, initializeMissingUserSync(config));
+  if (enabled && !previousEnabled && !html341) Object.assign(config, initializeMissingUserSync(config));
   if (Object.hasOwn(body,'bidCache')) config.prebidBidCache = bidCache;
 
   const actor = getActor(request);

@@ -60,7 +60,7 @@ test('homogeneous 3.40.1 retains the same descriptive calculations and all repor
     {...current,arms:{A:{runtimeVersion:'3.40.0'},B:{runtimeVersion:'3.40.1'}}},
     {...current,arms:{A:{runtimeVersion:'3.40.1'},B:{runtimeVersion:'3.40.0'}}},
     {...current,arms:{A:{runtimeVersion:'3.39.0'},B:{runtimeVersion:'3.39.0'}}},
-    {...current,arms:{A:{runtimeVersion:'3.41.0'},B:{runtimeVersion:'3.41.0'}}},
+    {...current,arms:{A:{runtimeVersion:'3.41.1'},B:{runtimeVersion:'3.41.1'}}},
     {...current,prebidSha256:'a'.repeat(64)},
     {...current,identityKey:'TestId'},
     ...[{purpose:'prebid'},{metricFamily:'ad-server'},{revenueMetric:'cpm-cpc'},{revenueBasis:'unknown'},
@@ -68,6 +68,19 @@ test('homogeneous 3.40.1 retains the same descriptive calculations and all repor
   ]){
     assert.equal(reviewEligible(unsupported),false);
     assert.throws(()=>compareRevenue(unsupported,delivery(),census(),receipts(),'collection',rules),/overall GAM plan/);
+  }
+});
+test('same-version 3.41.0 OFF keeps the existing AdX review prerequisites while ON and mixed pairs stay unavailable',()=>{
+  const current={...plan,arms:{A:{runtimeVersion:'3.41.0'},B:{runtimeVersion:'3.41.0'}}};
+  assert.equal(reviewRuntimeVersion(current),'3.41.0');assert.equal(reviewEligible(current),true);
+  const report=compareRevenue(current,delivery(),census(),receipts(),'collection',rules);
+  assert.deepEqual(report,review());assert.equal(report.winner,null);assert.equal(report.sourceAuthenticated,false);
+  for(const changed of [{...current,prebidSha256:'a'.repeat(64)},
+    {...current,arms:{A:{runtimeVersion:'3.41.0'},B:{runtimeVersion:'3.40.1'}}},
+    {...current,report:{...current.report,revenueBasis:'unknown'}},
+    {...current,report:{...current.report,purpose:'prebid'}}]){
+    assert.equal(reviewEligible(changed),false);
+    assert.throws(()=>compareRevenue(changed,delivery(),census(),receipts(),'collection',rules),/overall GAM plan/);
   }
 });
 test('day, scope, package and inventory must match. Mixed grain, raw keys, invalid tuples or duplicate rows are rejected',()=>{

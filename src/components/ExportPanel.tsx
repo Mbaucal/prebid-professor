@@ -305,7 +305,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
     void (async()=>{
       try{
         const config=await requestJson<SavedExportConfig>(url,{cache:'no-store'}),runtime=config.runtime;
-        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2','3.39.0','3.40.0','3.40.1'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
+        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2','3.39.0','3.40.0','3.40.1','3.41.0'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
         let html='';
         if(cmp){
           if(typeof config.options?.enablePrebid!=='boolean'||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');
@@ -562,6 +562,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
             </div>
           </div>
           {cmpSetup?<p>Saved CMP startup instructions for script {savedSetup?.runtimeVersion}. Keep the approved CMP stub first, then the wrapper before native ad libraries. The full ZIP preserves this package's original instructions and integration files.</p>:null}
+          {cmpSetup&&savedSetup?.runtimeVersion==='3.41.0'?<p>Follow this saved package's demand mode. When enabled, its wrapper starts the verified Prebid file from the same ZIP after the CMP permits operation. Do not add a separate Prebid script tag. Saved Prebid preferences stay inactive in a GAM / AdX-only package.</p>:null}
           <pre className="export-code">{implementation || 'Generate a release to create implementation tags.'}</pre>
         </article>
 
@@ -615,7 +616,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
             <div><dt>Site</dt><dd>{site.name}</dd></div>
             <div><dt>Domain</dt><dd>{site.domain}</dd></div>
             <div><dt>GAM path</dt><dd><code>{site.gamPath}</code></dd></div>
-            <div><dt>Demand</dt><dd>{prebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'}</dd></div>
+            <div><dt>Demand</dt><dd>{effectivePrebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'}</dd></div>
             <div><dt>Version</dt><dd><code>{sourceVersion}</code></dd></div>
             <div><dt>Published</dt><dd>{formatTime(source === 'current' ? productionRelease?.publishedAt ?? null : source === 'staging' ? stagingRelease?.publishedAt ?? null : selectedRelease?.publishedAt ?? null)}</dd></div>
           </dl>
@@ -628,7 +629,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
           <div className="export-artifact-list">
             {ARTIFACT_ORDER.map((name) => {
               const url = artifacts[name];
-              const hiddenForAdx = name === 'prebid.js' && !prebidEnabled;
+              const hiddenForAdx = name === 'prebid.js' && !effectivePrebidEnabled;
               return (
                 <div className={hiddenForAdx ? 'inactive' : ''} key={name}>
                   <code>{name}</code>

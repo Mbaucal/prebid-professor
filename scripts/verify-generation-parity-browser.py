@@ -36,6 +36,8 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
 parser.add_argument('--qualify-full', action='store_true')
 parser.add_argument('--cmp-338-summary', type=Path, default=root / '.generated/runtime338-cmp/qualification-summary.json')
+parser.add_argument('--native-341-summary', type=Path, default=root / '.generated/runtime341-native/qualification.json')
+parser.add_argument('--native-341-release', type=Path, default=root / '.generated/runtime341-native/release-qualification.json')
 for suffix in ['3350', '3351', '3352', '3353', '3354']:
     tail = '' if suffix == '3350' else '-' + suffix
     parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
@@ -56,6 +58,7 @@ GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0', '3.40.0', '3.40.1')
 CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
 CMP_MANAGED_VERSIONS = ('3.38.1',)
 FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS
+DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0',)
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
@@ -321,13 +324,49 @@ def require_managed_audit(path, version, release, status=False):
             'executions': len(rows), 'assertions': receipt['assertions'],
             'baselineAccepted': baseline, 'correctedAcceptance': not baseline}
 
+def qualify_dual_html_handoffs(handoffs, registry):
+    rows = [row for row in handoffs if row['runtimeVersion'] == '3.41.0']
+    if not rows:
+        return []
+    sys.path.insert(0, str(root / 'tests/runtime341'))
+    from native_qualification import qualify_runtime341, qualify_runtime341_release
+    release = next(row for row in registry if row['id'] == 'ad-runtime-3.41.0' and row['version'] == '3.41.0')
+    expected_keys = [row['dir'] for row in rows]
+    assert len(set(expected_keys)) == len(rows), 'Duplicated dual HTML parity handoff'
+    assert all(row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True for row in rows)
+    proof = qualify_runtime341(output / 'runtime341-native-fixtures.json', args.native_341_summary, expected_keys)
+    assert proof['source']['runtimeSha256'] == release['codeSha256'] and proof['fullAcceptance'] is False
+    by_key = {row['key']:row for row in proof['artifacts']}
+    for row in rows:
+        artifact, execution = by_key[row['dir']], row['dualHtmlExecution']
+        assert artifact['mode'] == execution['mode'] and artifact['sourceKind'] == execution['sourceKind']
+        assert artifact['originalSnapshotSha256'] == execution['originalSnapshotSha256']
+        assert artifact['effectiveConfigSha256'] == execution['effectiveConfigSha256']
+    # The minimum exact-original matrix cannot grant whole-version acceptance.
+    # This validator independently checks refresh/identity/cache/Sticky/policy/AB
+    # and platform persistence receipts for the same registered source.
+    complete = qualify_runtime341_release(args.native_341_release, release['codeSha256'], proof['source']['sourceHead'])
+    assert complete['fullAcceptance'] is True and complete['source'] == proof['source']
+    return [{'runtimeVersion':'3.41.0', 'runtimeSha256':release['codeSha256'],
+             'compiledDirectParity':True, 'variants':len(rows), 'nativeMinimum':proof,
+             'wholeVersion':complete, 'qualified':True, 'fullAcceptance':True}]
+
 def qualify_full_handoffs():
     report = json.loads((output / 'browser-results.json').read_text())
     assert report['passed'] is True and report['legacyMockPassed'] is True
     handoffs = report['handedOff']
     assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
     registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
-    assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS for row in handoffs), 'Unknown full managed handoff'
+    assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS + DUAL_HTML_HANDOFF_VERSIONS for row in handoffs), 'Unknown native handoff'
+    dual_receipts = qualify_dual_html_handoffs(handoffs, registry)
+    if all(row['runtimeVersion'] in DUAL_HTML_HANDOFF_VERSIONS for row in handoffs):
+        assert dual_receipts, 'No independently qualified dual HTML source'
+        report['fullQualification'] = {'kind':'registered-dual-html-native-source-matrices', 'passed':True, 'receipts':dual_receipts, 'pending':[]}
+        report['fullyQualified'] = True
+        report['fullyQualifiedRuntimeVersions'] = ['3.41.0']
+        (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
+        print(json.dumps(report['fullQualification'], indent=1))
+        return
     pending = []
     for version in CMP_MANAGED_VERSIONS:
         rows = [row for row in handoffs if row['runtimeVersion'] == version]
@@ -398,11 +437,11 @@ def qualify_full_handoffs():
                          'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
                          'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
                          'qualified': qualified, 'fullAcceptance': qualified})
-    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts, 'pending': pending}
+    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts + dual_receipts, 'pending': pending}
     report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['runtimeVersion'] for row in pending})
-    report['fullyQualified'] = all(row['qualified'] for row in receipts) and not pending
-    report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts if row['qualified']]
-    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4']
+    report['fullyQualified'] = all(row['qualified'] for row in receipts + dual_receipts) and not pending
+    report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts + dual_receipts if row['qualified']]
+    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4'] + (['3.41.0'] if dual_receipts else [])
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
     print(json.dumps(report['fullQualification'], indent=1))
 
@@ -717,6 +756,18 @@ with sync_playwright() as pw:
         directory = output / entry['dir']
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
+        if entry['version'] in DUAL_HTML_HANDOFF_VERSIONS:
+            execution = entry['dualHtmlExecution']
+            assert entry.get('dualHtmlCase') is True and entry['identical'] is True
+            assert re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
+            assert execution['mode']['effectivePrebid'] is (entry['demand'] == 'prebid')
+            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'],
+                               'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': True,
+                               'programs': ['ads.js', 'ads.min.js'], 'dualHtmlExecution': execution,
+                               'execution': 'not-executed-in-legacy-mock', 'passed': None,
+                               'reason': 'Dual HTML owns its checked SDK. Execution requires exact original-artifact native qualification in Chromium, Firefox and WebKit; the legacy foreign pbjs mock cannot qualify it.'})
+            print('HANDOFF', entry['dir'], 'compiled/direct bytes only; exact native341 qualification required')
+            continue
         if entry['version'] in FULL_MANAGED_HANDOFF_VERSIONS:
             execution = entry['managedExecution']
             assert execution['profile'] == 'full' and re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
@@ -832,7 +883,7 @@ with sync_playwright() as pw:
     version = browser.version
     browser.close()
 
-report = {'scope': 'Legacy and GAM-only programs: Chromium %s, repository GPT/Prebid mock, granted TCF stub, external requests aborted, virtual clock. Full managed programs are separately handed off, not executed here.' % version,
+report = {'scope': 'Legacy and GAM-only programs: Chromium %s, repository GPT/Prebid mock, granted TCF stub, external requests aborted, virtual clock. Full managed and dual HTML programs are separately handed off, not executed here.' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': sum(len(row['programs']) for row in results), 'seconds': round(time.time() - started, 1),
           'abortedRequests': sorted(set(outbound)), 'results': results, 'handedOff': handed_off, 'failures': failures, 'legacyMockPassed': not failures, 'fullyQualified': not failures and not handed_off, 'passed': not failures}
 registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())

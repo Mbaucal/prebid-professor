@@ -5,6 +5,7 @@ import { bidViewabilityAvailability, dynamicFloorsAvailability } from './site-ru
 import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
 import { normalizeKeywordGate, readSavedKeywordGate } from '../shared/keyword-gate/settings.mjs';
 import { keywordGateAvailability } from '../shared/keyword-gate/availability.mjs';
+import { isHtml341Intent } from './site-runtime/html341-controls-availability.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -169,7 +170,7 @@ async function loadReferenceData(db: D1Database, siteId: string) {
   };
 }
 
-function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeControls | Response {
+function validateControls(body: JsonRecord, adUnitCodes: Set<string>, {deferPrebidPrerequisites = false} = {}): RuntimeControls | Response {
   const stickyInput = isRecord(body.sticky) ? body.sticky : {};
   const floorsInput = isRecord(body.floors) ? body.floors : {};
   const outputInput = isRecord(body.output) ? body.output : {};
@@ -205,10 +206,10 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   if (!/^[A-Z]{3}$/.test(currency)) {
     return apiError('Floor currency must be a three-letter ISO currency code.', 422);
   }
-  if (dynamicFloors.enabled && floorsInput.enabled !== true) {
+  if (!deferPrebidPrerequisites && dynamicFloors.enabled && floorsInput.enabled !== true) {
     return apiError('Enable manual floors before enabling a dynamic floor model.', 422);
   }
-  if (dynamicFloors.enabled && !['EUR', 'USD'].includes(currency)) {
+  if (!deferPrebidPrerequisites && dynamicFloors.enabled && !['EUR', 'USD'].includes(currency)) {
     return apiError('Dynamic floor models require manual floors in EUR or USD.', 422);
   }
 
@@ -310,7 +311,8 @@ export async function updateRuntimeControls(
       ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
     }} : {}),
   };
-  const controls = validateControls(input, new Set(references.adUnits.map((unit) => unit.code)));
+  const editablePrebidIntent = isHtml341Intent(config);
+  const controls = validateControls(input, new Set(references.adUnits.map((unit) => unit.code)), {deferPrebidPrerequisites: editablePrebidIntent});
   if (controls instanceof Response) return controls;
   if (config.builtinRuntimeSelection && (
     (controls.sticky.topAdUnitId && controls.sticky.topAdUnitId !== previous.sticky.topAdUnitId)
@@ -327,13 +329,13 @@ export async function updateRuntimeControls(
   );
   const legacyControls = {sticky: controls.sticky, floors: controls.floors, output: controls.output};
   // Older callers cannot erase flags they did not read. A saved incompatible ON
-  // stays visible for explicit recovery; every new activation needs byte proof.
+  // stays visible for explicit recovery; older profiles retain activation proof.
   const nextRuntimeControls = {...savedRuntimeControls, ...legacyControls,
     ...(requestedViewability ? {bidViewability: controls.bidViewability} : {}),
     ...(requestedDynamicFloors ? {dynamicFloors: controls.dynamicFloors} : {}),
     ...(requestedKeywordGate ? {keywordGate: controls.keywordGate} : {}),
   };
-  if (activatesFeedback) {
+  if (activatesFeedback && !editablePrebidIntent) {
     const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
     if (!available.eligible) return apiError(available.reason || 'Bid viewability feedback is unavailable for this script and build.', 422);
   }
@@ -342,7 +344,7 @@ export async function updateRuntimeControls(
     !previous.dynamicFloors.enabled || controls.dynamicFloors.endpoint !== previous.dynamicFloors.endpoint
     || savedDynamicFloors.validationIssue !== null
   );
-  if (activatesDynamicFloors) {
+  if (activatesDynamicFloors && !editablePrebidIntent) {
     const available = await dynamicFloorsAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
     if (!available.eligible) return apiError(available.reason || 'Dynamic floor models are unavailable for this script and build.', 422);
   }
@@ -353,7 +355,7 @@ export async function updateRuntimeControls(
     || controls.keywordGate.pauseRefresh !== previous.keywordGate.pauseRefresh
     || savedKeywordGate.validationIssue !== null
   );
-  if (activatesKeywordGate) {
+  if (activatesKeywordGate && !editablePrebidIntent) {
     const available = await keywordGateAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls});
     if (!available.eligible) return apiError(available.reason || 'The key-value Prebid rule is unavailable for this script.', 422);
   }

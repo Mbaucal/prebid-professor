@@ -1,0 +1,157 @@
+name: HTML 3.41 platform and UI intent
+
+on:
+  pull_request:
+    branches: [main, feature/isolated-runtime-workspace-v1]
+    paths:
+      - worker/**
+      - shared/**
+      - src/**
+      - scripts/**
+      - tests/**
+      - tools/**
+      - migrations/**
+      - vendor/**
+      - package.json
+      - package-lock.json
+      - wrangler.jsonc
+      - .github/workflows/html341-platform.yml
+  push:
+    branches: [main, feature/isolated-runtime-workspace-v1]
+    paths:
+      - worker/**
+      - shared/**
+      - src/**
+      - scripts/**
+      - tests/**
+      - tools/**
+      - migrations/**
+      - vendor/**
+      - package.json
+      - package-lock.json
+      - wrangler.jsonc
+      - .github/workflows/html341-platform.yml
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+# These jobs verify saved intent, package metadata and application UI. Native
+# SDK execution and generated-runtime qualification have a separate QA gate.
+jobs:
+  contracts:
+    name: Types, build and saved-intent contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+      TESSERA_TEST_TOOLCHAIN: isolated
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - name: Install locked isolated tools
+        run: node scripts/bootstrap-toolchain.mjs
+      - name: Check application, Worker and tooling types
+        run: node scripts/isolated-toolchain.mjs typecheck
+      - name: Prepare checked sources and compile the application locally
+        run: |
+          node scripts/isolated-toolchain.mjs build
+          node scripts/prepare-test-workspace.mjs
+      - name: Verify requested mode, build binding, controls and reporting contracts
+        run: |
+          mkdir -p .generated/html341-platform-ci
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/html341-selection-intent.test.mjs \
+            tests/runtime/html341-platform-intent.test.mjs \
+            tests/runtime/html341-catalog.test.mjs \
+            tests/runtime/html341-controls-availability.test.mjs \
+            tests/runtime/html341-controls-http.test.mjs \
+            tests/runtime/html341-reporting-adapters.test.mjs \
+            tests/runtime/html341-artifact-profile.test.mjs \
+            tests/runtime/html341-package-boundaries.test.mjs \
+            | tee .generated/html341-platform-ci/contracts.log
+      - name: Verify registered service persistence and original ON/OFF packages
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-html341-platform-persistence.mjs \
+            | tee .generated/html341-platform-ci/registered-persistence.log
+      - name: Save local contract and toolchain evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: html341-platform-contract-evidence
+          path: |
+            .generated/html341-platform-ci/**
+            .generated/html341-platform-persistence/**
+            .generated/toolchain-evidence/build.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui:
+    name: Desktop and narrow UI · ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [platform, controls, reporting]
+    env:
+      TZ: UTC
+      TESSERA_TEST_TOOLCHAIN: isolated
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked isolated tools and prepare local sources
+        run: |
+          node scripts/bootstrap-toolchain.mjs
+          node scripts/isolated-toolchain.mjs prepare
+      - name: Install pinned Chromium UI tools
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Prepare controlled reporting UI payloads
+        if: matrix.suite == 'reporting'
+        run: node scripts/prepare-html341-reporting-ui.mjs
+      - name: Verify OFF and pending ON persistence, errors and recovery at both widths
+        run: python scripts/verify-html341-${{ matrix.suite }}-ui.py
+      - name: Save synthetic UI evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: html341-platform-${{ matrix.suite }}-ui-evidence
+          path: |
+            .generated/html341-${{ matrix.suite }}-ui/*.json
+            .generated/html341-${{ matrix.suite }}-ui/*.png
+          if-no-files-found: ignore
+          retention-days: 14

@@ -13,6 +13,7 @@ import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 import * as full3354Guards from './runtime-3354/settings-guard.mjs';
 import {requirePublisherCompatibilityRuntime} from './runtime-3373/settings-guard.mjs';
 import {requireContainerLayoutRuntime} from './runtime-3374/settings-guard.mjs';
+import {previewInput as html341Input} from './runtime-341/snapshot.mjs';
 /** Mutable admin preflight. Historical compiler bytes remain unchanged. */
 import { assertSizeMapCompatibility } from './site-runtime/size-map-compatibility.mjs';
 export function assertCompilerStrings(value, field = 'Settings', depth = 0) {
@@ -45,6 +46,20 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
+  if(id==='ad-runtime-3.41.0'&&version==='3.41.0'){
+    // This profile validates its own requested/effective projection. Historical
+    // version guards remain unchanged and never receive a counterfeit identity.
+    const input=html341Input(snapshot,descriptor,'20000101_000000');
+    assertSizeMapCompatibility(snapshot,runtime);
+    const config=JSON.parse(snapshot.config.config_json);
+    if(config.enablePrebid){requireBidderAccounts(snapshot,runtime);requireAdaptiveTimeoutRuntime(config,runtime);}
+    assertCommonSnapshotData(snapshot,runtime,config,{nativeData:config.enablePrebid,runtimeStrings:config.enablePrebid});
+    // The private raw config retains dormant SSP preferences. Only normalized
+    // effective output enters GAM-only JavaScript, so absent/incomplete native
+    // setup must not become an OFF generation requirement.
+    if(!config.enablePrebid)assertCompilerStrings(input,'GAM settings');
+    return;
+  }
   // The frozen revenue guard knows only 3.40.0. The corrective child still
   // validates every saved setting through its parent snapshot compiler.
   const revenueChild=id==='ad-runtime-3.40.1'&&version==='3.40.1'&&descriptor.capabilities?.includes('revenue-optimization');
@@ -78,18 +93,24 @@ export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
     requireDynamicFloorsRuntime(config,cmpStatic??runtime);
     requireKeywordGateRuntime(config,cmpStatic??runtime);
   }
+  assertCommonSnapshotData(snapshot,runtime,config);
+}
+
+function assertCommonSnapshotData(snapshot,runtime,config,{nativeData=true,runtimeStrings=true}={}){
+  if(nativeData){
   for (const row of snapshot.bidders ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder ${row.bidder}.params`);
   for (const row of snapshot.overrides ?? []) assertCompilerStrings(JSON.parse(row.params_json), `Bidder override ${row.bidder}/${row.scope_key}.params`);
   assertCompilerStrings(config.userSync, 'User IDs');
-  assertCompilerStrings(config.runtimeControls, 'Runtime settings');
   assertSchainCompatibility(config.runtimeControls?.schain, runtime);
+  }
+  if(runtimeStrings)assertCompilerStrings(config.runtimeControls, 'Runtime settings');
   for (const [key, rule] of [
     ...(snapshot.rules ?? []).map(row => [row.rule_key, JSON.parse(row.rule_json)]),
     ...Object.entries(config.advancedUnitRules ?? {}),
   ]) if (rule?.timeout !== undefined && (!Number.isInteger(rule.timeout) || rule.timeout < 100 || rule.timeout > 30000)) {
     throw new Error(`Unit rule ${key}.timeout must be an integer between 100 and 30000. Review the saved rule before generating.`);
   }
-  for (const id of config.userSync?.userIds ?? []) if (id.name === 'id5Id' && (!Number.isInteger(id.params?.partner) || id.params.partner <= 0)) {
+  for (const id of nativeData?config.userSync?.userIds ?? []:[]) if (id.name === 'id5Id' && (!Number.isInteger(id.params?.partner) || id.params.partner <= 0)) {
     throw new Error('ID5 params.partner must be a positive integer. Open User ID modules and save the corrected Partner Number before generating.');
   }
 }

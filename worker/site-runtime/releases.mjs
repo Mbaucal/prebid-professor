@@ -17,6 +17,8 @@ import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegra
 import {assertManagedPackagePin,assertManagedIntegrationMetadata} from '../managed-display-package.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
 import {requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
+import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
+import {publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const ID=/^builtin-release-[a-f0-9]{64}$/;
@@ -42,8 +44,9 @@ export async function packageState(env,site,{testOnly=false}={}){
   assertPinnedRuntime(pin,descriptor,{configSchemaVersion:1,capabilities:['config-preview']});
   displayPin=pin;
  }catch{}}
+ const html341=isHtml341Runtime(displayPin);
  const reviewScriptSetup=isManagedIntegrationRuntime(displayPin)||isReactDivPackage(displayPin);
- const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup&&!publicBlocked)error=setup.setupMessage;
+ const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup&&!publicBlocked&&!html341)error=setup.setupMessage;
  const warnings=selected?refreshSummary(previewInput(selected.snapshot,selected.descriptor,'20000101_000000'),saved.units,selected.pin,saved.rules).warnings:[];
  if(setup.userSyncWarning&&!isReactDivPackage(displayPin))warnings.push(setup.userSyncWarning);
  // Generate checks the saved settings against the selected script (an adaptive auction timeout, bidder accounts,
@@ -52,7 +55,7 @@ export async function packageState(env,site,{testOnly=false}={}){
  // the Script setup guidance for bidder accounts and bidder rules comes before the bid caching refusal, and only the
  // bid caching refusal sends the site to Demand.
  const cacheDescriptor=selected?.descriptor??runtimeCatalog.find(r=>r.id===displayPin?.runtimeId&&r.version===displayPin?.runtimeVersion);
- let cacheBlocked=false;if(!refused)try{requireSupportedCacheGenerator(JSON.parse(saved.config.config_json),cacheDescriptor,saved.bidders??[]);}
+ let cacheBlocked=false;if(!refused&&!(html341&&error))try{requireSupportedCacheGenerator(JSON.parse(saved.config.config_json),cacheDescriptor,saved.bidders??[]);}
  catch(e){let guidance=null;try{guidance=scriptGuidance(savedScriptNeeds(saved),cacheDescriptor);}catch{}error=guidance??e.message;cacheBlocked=!guidance;}
  const rows=await db(env).prepare("SELECT * FROM releases WHERE publisher_id=? AND version LIKE ? ORDER BY created_at DESC,id DESC LIMIT 50").bind(site,testOnly?'builtin-draft-%':'builtin-release-%').all();
  // Keep prior production packages reachable after selecting a built-in runtime.
@@ -62,7 +65,7 @@ export async function packageState(env,site,{testOnly=false}={}){
      (a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id))) AS was_production
    FROM releases r WHERE r.publisher_id=? AND r.id NOT LIKE 'builtin-%' AND r.version NOT LIKE 'builtin-%'
    ORDER BY CASE WHEN r.status='production' OR EXISTS(SELECT 1 FROM audit_log a WHERE a.publisher_id=r.publisher_id AND a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id) THEN 0 ELSE 1 END,was_production DESC,r.created_at DESC,r.id DESC LIMIT 50`).bind(site).all();
- return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:publicBlocked?'versions':cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
+ return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,...(html341?{generationIssue:error}:{}),nextStep:publicBlocked?'versions':cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
 }
 async function build(env,site,revision,stamp,testOnly,integrationKitFormat){
  const saved=await snapshot(env,site);check(await digest(saved)===revision,'Settings changed. Reload before generating.');
@@ -98,16 +101,18 @@ export async function generatePackage(env,site,actor,body,{testOnly=false}={}){
  }
  const {descriptor}=await describeCandidate(site,candidate);
  const id=`builtin-release-${descriptor.packageSha256}`,files={...candidate.files};
- const reactDiv=isReactDivPackage(descriptor.runtime);
- const stable316=reactDiv||isManagedIntegrationRuntime(descriptor.runtime)||[['ad-runtime-3.40.1','3.40.1'],['ad-runtime-3.40.0','3.40.0'],['ad-runtime-3.39.0','3.39.0'],['ad-runtime-3.38.0','3.38.0'],['ad-runtime-3.38.2','3.38.2'],['tessera-3.16.0','3.16.0'],['tessera-3.16.1','3.16.1'],['tessera-3.16.2','3.16.2'],['tessera-3.17.0','3.17.0'],['tessera-3.18.0','3.18.0'],['tessera-3.19.0','3.19.0'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.32.0','3.32.0'],['ad-runtime-3.31.0','3.31.0'],['ad-runtime-3.30.3','3.30.3'],['ad-runtime-3.30.2','3.30.2'],['ad-runtime-3.30.1','3.30.1'],['ad-runtime-3.30.0','3.30.0'],['tessera-3.29.0','3.29.0'],['tessera-3.28.0','3.28.0'],['tessera-3.27.0','3.27.0'],['tessera-3.26.0','3.26.0'],['tessera-3.25.1','3.25.1'],['tessera-3.25.0','3.25.0'],['tessera-3.24.0','3.24.0'],['tessera-3.22.2','3.22.2'],['tessera-3.23.0','3.23.0'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1']].some(([id,version])=>descriptor.runtime.runtimeId===id&&descriptor.runtime.runtimeVersion===version);
+ const reactDiv=isReactDivPackage(descriptor.runtime),html341=isHtml341Runtime(descriptor.runtime);
+ const stable316=html341||reactDiv||isManagedIntegrationRuntime(descriptor.runtime)||[['ad-runtime-3.40.1','3.40.1'],['ad-runtime-3.40.0','3.40.0'],['ad-runtime-3.39.0','3.39.0'],['ad-runtime-3.38.0','3.38.0'],['ad-runtime-3.38.2','3.38.2'],['tessera-3.16.0','3.16.0'],['tessera-3.16.1','3.16.1'],['tessera-3.16.2','3.16.2'],['tessera-3.17.0','3.17.0'],['tessera-3.18.0','3.18.0'],['tessera-3.19.0','3.19.0'],['ad-runtime-3.33.0','3.33.0'],['ad-runtime-3.32.0','3.32.0'],['ad-runtime-3.31.0','3.31.0'],['ad-runtime-3.30.3','3.30.3'],['ad-runtime-3.30.2','3.30.2'],['ad-runtime-3.30.1','3.30.1'],['ad-runtime-3.30.0','3.30.0'],['tessera-3.29.0','3.29.0'],['tessera-3.28.0','3.28.0'],['tessera-3.27.0','3.27.0'],['tessera-3.26.0','3.26.0'],['tessera-3.25.1','3.25.1'],['tessera-3.25.0','3.25.0'],['tessera-3.24.0','3.24.0'],['tessera-3.22.2','3.22.2'],['tessera-3.23.0','3.23.0'],['tessera-3.22.1','3.22.1'],['tessera-3.22.0','3.22.0'],['tessera-3.21.2','3.21.2'],['tessera-3.21.1','3.21.1'],['tessera-3.21.0','3.21.0'],['tessera-3.20.1','3.20.1'],['tessera-3.20.0','3.20.0'],['tessera-3.19.1','3.19.1']].some(([id,version])=>descriptor.runtime.runtimeId===id&&descriptor.runtime.runtimeVersion===version);
  // Store the reviewed output as a complete, immutable release with exact source pins.
  const created=new Date().toISOString();
  // Manual hosting matches Pages publication: the compact wrapper keeps the public name ads.js.
- const neutralPublic=(descriptor.runtime.runtimeId==='ad-runtime-3.40.1'&&descriptor.runtime.runtimeVersion==='3.40.1')||(descriptor.runtime.runtimeId==='ad-runtime-3.40.0'&&descriptor.runtime.runtimeVersion==='3.40.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.39.0'&&descriptor.runtime.runtimeVersion==='3.39.0')||reactDiv||isManagedIntegrationRuntime(descriptor.runtime)||(descriptor.runtime.runtimeId==='ad-runtime-3.38.2'&&descriptor.runtime.runtimeVersion==='3.38.2')||(descriptor.runtime.runtimeId==='ad-runtime-3.38.0'&&descriptor.runtime.runtimeVersion==='3.38.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.33.0'&&descriptor.runtime.runtimeVersion==='3.33.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.32.0'&&descriptor.runtime.runtimeVersion==='3.32.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.31.0'&&descriptor.runtime.runtimeVersion==='3.31.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.3'&&descriptor.runtime.runtimeVersion==='3.30.3')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.2'&&descriptor.runtime.runtimeVersion==='3.30.2')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.1'&&descriptor.runtime.runtimeVersion==='3.30.1')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.0'&&descriptor.runtime.runtimeVersion==='3.30.0');
+ const neutralPublic=html341||(descriptor.runtime.runtimeId==='ad-runtime-3.40.1'&&descriptor.runtime.runtimeVersion==='3.40.1')||(descriptor.runtime.runtimeId==='ad-runtime-3.40.0'&&descriptor.runtime.runtimeVersion==='3.40.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.39.0'&&descriptor.runtime.runtimeVersion==='3.39.0')||reactDiv||isManagedIntegrationRuntime(descriptor.runtime)||(descriptor.runtime.runtimeId==='ad-runtime-3.38.2'&&descriptor.runtime.runtimeVersion==='3.38.2')||(descriptor.runtime.runtimeId==='ad-runtime-3.38.0'&&descriptor.runtime.runtimeVersion==='3.38.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.33.0'&&descriptor.runtime.runtimeVersion==='3.33.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.32.0'&&descriptor.runtime.runtimeVersion==='3.32.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.31.0'&&descriptor.runtime.runtimeVersion==='3.31.0')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.3'&&descriptor.runtime.runtimeVersion==='3.30.3')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.2'&&descriptor.runtime.runtimeVersion==='3.30.2')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.1'&&descriptor.runtime.runtimeVersion==='3.30.1')||(descriptor.runtime.runtimeId==='ad-runtime-3.30.0'&&descriptor.runtime.runtimeVersion==='3.30.0');
  // These exact new profiles need the wrapper to witness the initial CMP stub
  // before either native SDK starts. Historical package instructions stay intact.
  const consentLifecycle=[['ad-runtime-3.40.1','3.40.1'],['ad-runtime-3.40.0','3.40.0'],['ad-runtime-3.39.0','3.39.0'],['ad-runtime-3.38.0','3.38.0'],['ad-runtime-3.38.1','3.38.1'],['ad-runtime-3.38.2','3.38.2']].some(([id,version])=>descriptor.runtime.runtimeId===id&&descriptor.runtime.runtimeVersion===version)&&descriptor.runtime.capabilities.includes('consent-lifecycle');
- const nativeInstall=consentLifecycle
+ const nativeInstall=html341
+  ? ` Keep the approved CMP stub first. Load ads.js synchronously after the page's ad containers and before GPT.${descriptor.prebidBuild?' Host the unchanged prebid.js next to ads.js; the wrapper loads its verified SDK once. Keep the embedding order CMP, wrapper, GPT.':''} Install only one wrapper.`
+  : consentLifecycle
   ? ` Keep the approved CMP stub first. Load ads.js synchronously after the page's ad containers and before ${descriptor.prebidBuild?'the unchanged prebid.js and ':''}GPT. For the managed integration kit, use its loader, which preserves this order. A wrapper loaded after a native SDK cannot verify initial CMP handoff.`
   : descriptor.prebidBuild?' Upload prebid.js unchanged and load it before ads.js.':'';
  const install=`\nManual installation\nUpload ads.min.js and serve it under the public name ads.js, at the script URL your pages already load.${neutralPublic?' Pages publication does the same.':" Tessera's Pages publication does the same."}${nativeInstall} ads.js in this archive is the readable review copy of the same script; do not upload it, and load the ${neutralPublic?'ad':'Tessera'} script only once. The other files are for review and page setup and are not published with the script: ${Object.keys(files).filter(n=>!['ads.js','ads.min.js','prebid.js'].includes(n)).sort().join(', ')}.\n`;
@@ -159,6 +164,8 @@ export async function readPackage(env,site,id,{testOnly=false,requestedFile=null
  check(await sha256(bytes)===obj.customMetadata?.sha256,'Manifest checksum differs.');const m=JSON.parse(decode.decode(bytes));
  check(m.kind==='builtin-runtime-release'&&m.completeRelease===true&&m.siteId===site&&m.releaseId===id&&m.version===id&&m.configHash===row.config_hash,'Release identity differs.');
  check(m.files&&typeof m.files==='object'&&!Array.isArray(m.files),'Invalid file inventory.');
+ const html341=isHtml341Runtime(m.runtime),html341Names=html341PackageInventory(m.runtime,{prebidEnabled:m.mode?.effectivePrebid,includeManifest:false});
+ if(html341Names)check(JSON.stringify(Object.keys(m.files).sort())===JSON.stringify(html341Names),'HTML 3.41 release file set differs.');
  let integrationFiles=[];
  if(isManagedIntegrationRuntime(m.runtime)){
   assertManagedPackagePin(m.runtime);
@@ -169,18 +176,25 @@ export async function readPackage(env,site,id,{testOnly=false,requestedFile=null
   check(m.files['config.json']?.sha256===m.configHash,'Managed configuration identity differs.');
  }
  check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css'].every(n=>Object.hasOwn(m.files,n))&&Object.hasOwn(m.files,'prebid.js')===Boolean(m.prebidBuild),'Release file set differs.');
- check(Object.hasOwn(m.files,'deals-plan.json')===Boolean(hasDealsPlan(m.runtime)),'Deals plan differs from the selected runtime.');
+ check(Object.hasOwn(m.files,'deals-plan.json')===(html341?m.mode.effectivePrebid:Boolean(hasDealsPlan(m.runtime))),'Deals plan differs from the selected runtime.');
  const publisherFiles=hasPublisherIntegration(m.runtime)?['publisher-integration.csv']:[];
  check(Object.hasOwn(m.files,'publisher-integration.csv')===Boolean(publisherFiles.length),'Publisher integration differs from the selected runtime.');
  check(!requestedFile||requestedFile==='manifest.json'||Object.hasOwn(m.files,requestedFile),'File not found.',404);
  const files={'manifest.json':bytes};let total=bytes.length;
  for(const [name,entry] of Object.entries(m.files)){
   check(['README.txt','ads.js','ads.min.js','config.json','div-export.csv','implementation.html','min-height.css','sticky.css','prebid.js','gam-reporting.json','deals-plan.json',...publisherFiles,...integrationFiles].includes(name)&&name!=='manifest.json'&&entry.key===key(site,id,name)&&Number.isSafeInteger(entry.byteSize)&&entry.byteSize>0&&entry.byteSize<=8388608,'Invalid file inventory.');
-  total+=entry.byteSize;check(total<=12582912,'Package exceeds limit.');if(requestedFile&&name!==requestedFile&&!(integrationFiles.length&&['config.json','integration/manifest.json'].includes(name)))continue;const object=await env.BUILDS.get(entry.key);check(object&&object.size===entry.byteSize,'Release file is missing.');const data=new Uint8Array(await object.arrayBuffer());check(data.length===entry.byteSize&&await sha256(data)===entry.sha256,'Release checksum differs.');files[name]=data;
+  total+=entry.byteSize;check(total<=12582912,'Package exceeds limit.');if(requestedFile&&name!==requestedFile&&!(integrationFiles.length&&['config.json','integration/manifest.json'].includes(name))&&!(html341&&['config.json','publisher-integration.csv'].includes(name)))continue;const object=await env.BUILDS.get(entry.key);check(object&&object.size===entry.byteSize,'Release file is missing.');const data=new Uint8Array(await object.arrayBuffer());check(data.length===entry.byteSize&&await sha256(data)===entry.sha256,'Release checksum differs.');files[name]=data;
  }
  if(integrationFiles.length){
   assertManagedIntegrationMetadata(JSON.parse(decode.decode(files['config.json'])),JSON.parse(decode.decode(files['integration/manifest.json'])),m);
   if(m.prebidBuild)check(m.files['prebid.js']?.sha256===m.prebidBuild.sha256&&m.files['prebid.js']?.byteSize===m.prebidBuild.byteSize,'Managed Prebid artifact pin differs.');
+ }
+ if(html341){
+  const config=JSON.parse(decode.decode(files['config.json']));
+  const inventory=[...Object.entries(m.files).map(([name,entry])=>({name,byteSize:entry.byteSize,sha256:entry.sha256})),{name:'manifest.json',byteSize:bytes.length,sha256:await sha256(bytes)}];
+  assertHtml341PackageMetadata({runtime:m.runtime,manifest:m,config,prebidBuild:m.prebidBuild,sourceKind:'release',inventory});
+  check(decode.decode(files['publisher-integration.csv'])===publisherIntegrationCsv(config.publisherBindings),'HTML 3.41 publisher mapping CSV differs.');
+  if(files['prebid.js'])await assertHtml341NativeIntegrity(m,files['prebid.js']);
  }
  return {files,release:row,manifest:m};
 }
@@ -196,7 +210,7 @@ export async function packageAssetResponse(request,env,site,id,name){
   const files=Object.entries(p.manifest.files).map(([name,e])=>({name,byteSize:e.byteSize,sha256:e.sha256}));
   files.push({name:'manifest.json',byteSize:p.files['manifest.json'].length,sha256:await sha256(p.files['manifest.json'])});
   files.sort((a,b)=>a.name.localeCompare(b.name,'en'));
-  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)||hasPublisherIntegration(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat,prebidBuild:p.manifest.prebidBuild}:{})}});
+  return json({descriptor:{releaseId:id,siteId:site,files,...(isManagedIntegrationRuntime(p.manifest.runtime)||hasPublisherIntegration(p.manifest.runtime)?{runtime:p.manifest.runtime,integrationKitFormat:p.manifest.integrationKitFormat,prebidBuild:p.manifest.prebidBuild}:{}),...(isHtml341Runtime(p.manifest.runtime)?{mode:p.manifest.mode,nativeBootstrap:p.manifest.nativeBootstrap}:{})}});
  }catch(e){return json({error:e.message},e.status??422);}
 }
 export async function packageDownload(env,site,id,options){const p=await readPackage(env,site,id,options);return new Response(zip(p.files),{headers:{'content-type':'application/zip','cache-control':'private, no-store','content-disposition':`attachment; filename="${id}.zip"`}});}
