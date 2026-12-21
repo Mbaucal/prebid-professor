@@ -1,3 +1,4 @@
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
 import {normalizeGpid} from '../runtime-demand-v1/snapshot.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
@@ -97,7 +98,7 @@ export async function siteRuntimeSettings(env,siteId){
    lazy:Object.hasOwn(config.advancedUnitRules?.[u.code]??{},'lazy')?config.advancedUnitRules[u.code].lazy:JSON.parse(saved.rules.find(r=>r.rule_key===u.code)?.rule_json??'{}').lazy??null})),
   publishable:false};
 }
-export async function changeSiteRuntime(env,siteId,actor,body){
+export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={}){
  const saved=await read(env,siteId),config=JSON.parse(saved.config.config_json);
  if(typeof body?.revision!=='string'||body.revision!==await digest(saved))fail('Site settings changed. Reload before saving.',409);
  if(body.action==='auction-timeout'){
@@ -110,16 +111,28 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   keys(body,setupAction?['action','revision','runtime','allowPreview','enablePrebid']:['action','revision','runtime','allowPreview']);
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
+  const html341=isHtml341Runtime(body.runtime);
   const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}});
-  if(setup.nextStep==='prebid')fail(setup.setupMessage);
-  if(setupAction){
+  if(!html341&&setup.nextStep==='prebid')fail(setup.setupMessage);
+  if(setupAction&&!html341){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
    catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
-  const currentId=saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
+  const previousSelection=config.builtinRuntimeSelection;
+  const currentId=html341
+   ? isHtml341Runtime(previousSelection?.runtime)&&previousSelection.schemaVersion===2
+     ? previousSelection.requestedPrebidBuildId
+     : previousSelection?.schemaVersion===1?previousSelection.prebid?.id??null:null
+   : saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:runtimeCatalog,expectedRevision:body.revision,
    selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:enablePrebid?currentId:null}},env.BUILDS);
-  const nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
+  let nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true&&!html341?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
+  if(testOnly&&html341){
+   if(siteId!=='test-site')fail('Only the existing TEST site is allowed.',403);
+   const selectedConfig=JSON.parse(nextConfig);
+   selectedConfig.testPrebidDraft={...selectedConfig.testPrebidDraft,schemaVersion:1,candidateOnly:true};
+   nextConfig=JSON.stringify(selectedConfig);
+  }
   return commitSiteConfiguration(env,saved,nextConfig,actor);
  }
  if(body.action!=='position')fail('Unknown settings action.');
@@ -135,7 +148,7 @@ export async function changeSiteRuntime(env,siteId,actor,body){
   if(Object.keys(positions).some(code=>code!==p.code))fail('This site already has a TakeOver position.');
   if(config.runtimeControls.takeOver?.enabled)fail('Move the earlier TakeOver into Ad positions before changing its display settings.');
   positions[p.code]=normalizeOverlay(p.overlay);
-  if(positions[p.code].demand==='site'&&!config.enablePrebid)fail('Enable Prebid for this site before selecting Prebid + GAM demand.');
+  if(positions[p.code].demand==='site'&&!config.enablePrebid&&!isHtml341Runtime(pin))fail('Enable Prebid for this site before selecting Prebid + GAM demand.');
  }else{if(p.overlay!==null)fail('Overlay options belong to TakeOver only.');delete positions[p.code];}
  const oldSticky=Object.hasOwn(config.runtimeControls.sticky,'bottomAdUnitId')?config.runtimeControls.sticky.bottomAdUnitId:(saved.units.some(u=>u.code==='Sticky'&&u.enabled===1)?'Sticky':'');
  if(p.display==='sticky'){if(!unit.enabled)fail('Enable this ad unit before selecting bottom Sticky.');config.runtimeControls.sticky.bottomAdUnitId=p.code;}
@@ -196,6 +209,6 @@ export async function siteRuntimeResponse(request,env,siteId,actor,options={}){
   let size=0;const chunks=[];try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.length;if(size>24000){await reader.cancel();fail('Request exceeds 24 KB.',413);}chunks.push(item.value);}}finally{reader.releaseLock();}
   const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail('Invalid JSON.',400);}
-  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,{...options,actor}):json(await changeSiteRuntime(env,siteId,actor,body));
+  return body?.action==='bundle'?await siteRuntimeBundle(env,siteId,body,{...options,actor}):json(await changeSiteRuntime(env,siteId,actor,body,options));
  }catch(e){return json({error:e.status?e.message:'These saved settings need review before using this script version.'},e.status??422);}
 }

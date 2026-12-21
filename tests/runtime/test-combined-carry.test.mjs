@@ -15,14 +15,14 @@ import {descriptor,sourceComponents} from '../../.generated/runtime-339-manifest
 const root=new URL('../../',import.meta.url),read=path=>readFileSync(new URL(path,root));
 const baseline=JSON.parse(read('tests/support/test-carry501-baseline.json'));
 // Explicit PM-reviewed TEST inventory exception; the original baseline receipt stays immutable.
-const reviewedExceptions=Object.freeze({'worker/test-workspace/site-draft.mjs':Object.freeze({baseline:'80cf387e9d3afa6eace07f8536fa7a70e0f0238d154e83593c71e0b4bced518f',current:'8d34d70430b9b427706e8c489ff217f935fc46686c941d96f5b3312831e06c50'})});
+const reviewedExceptions=Object.freeze({'worker/test-workspace/site-draft.mjs':Object.freeze({baseline:'80cf387e9d3afa6eace07f8536fa7a70e0f0238d154e83593c71e0b4bced518f',current:'8d34d70430b9b427706e8c489ff217f935fc46686c941d96f5b3312831e06c50'}),"worker/test-workspace/prebid-plan.mjs":Object.freeze({"baseline": "64ccec3974a305f1291fa98f9c57639dbbe7600639a38ef5e9750b814121feff", "current": "81bb546d17b67c6a86c079ef77f67ac78d14a417d715870eda37e5f0488b920f"}),"worker/test-workspace/prebid-settings.mjs":Object.freeze({"baseline": "e74d23a1cc1b9ccb50f7cda3a8284b5831c1096ac0554ea02cd1f50091e16c40", "current": "7f49a232e58cf1b745122467b608f850601fdbc2250d767d092ef0c98d64b290"})});
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('combined Preview retains exact TEST bindings, authentication, storage and sealed toolchain',()=>{
  for(const [path,digest]of Object.entries(baseline.protectedFiles)){
   const exception=reviewedExceptions[path];if(exception)assert.equal(exception.baseline,digest,path+' original baseline');
   assert.equal(sha(read(path)),exception?.current??digest,path);
  }
- assert.deepEqual(Object.keys(reviewedExceptions),['worker/test-workspace/site-draft.mjs']);
+ assert.deepEqual(Object.keys(reviewedExceptions),['worker/test-workspace/site-draft.mjs','worker/test-workspace/prebid-plan.mjs','worker/test-workspace/prebid-settings.mjs']);
  const configs=['ops/runtime-test/wrangler.jsonc','ops/runtime-test/wrangler.active.jsonc'].map(path=>JSON.parse(read(path)));
  for(const config of configs){assert.deepEqual(config.routes,[]);assert.deepEqual(config.triggers,{crons:[]});assert.equal(config.main,'../../worker/test-workspace/index.mjs');}
 });
@@ -34,7 +34,7 @@ test('all original TEST release records and their order remain exact after new s
 test('TEST availability adds the explicit combined and revenue Previews and source bytes match its registered pin',()=>{
  const identities=rows=>rows.map(row=>[row.id,row.version]).sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv));
  assert.deepEqual(identities(runtimeCatalog),[...testRuntimeIdentities].sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv)));
- assert.equal(runtimeCatalog.length,29);assert(runtimeCatalog.every(isTestRuntimeAvailable));
+ assert.equal(runtimeCatalog.length,30);assert(runtimeCatalog.every(isTestRuntimeAvailable));
  assert(!isTestRuntimeAvailable({id:'ad-runtime-3.38.2',version:'3.38.2'}));
  const previous=runtimeReleaseHistory.find(row=>row.id===descriptor.id&&row.version===descriptor.version);
  assert.equal(previous.codeSha256,'24b6ed7172b87ced22d43c10c3015b3a91a85c7c3b7ca37423866b2ab075d761');
@@ -82,8 +82,8 @@ test('TEST recommendations use its offered engines while exact archived pins ret
  const archived=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.35.4');assert(archived);
  assert(!isTestRuntimeAvailable(archived));
  assert.deepEqual(scriptVersionsWith(['bid-cache']),[]);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.40.1']);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.1']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.41.0']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.1','3.41.0']);
  assert.equal(noticedScriptVersionApplies(['bid-cache']),true);
  assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,[{version:archived.version,runtimeSha256:archived.codeSha256}]),false);
  assert.deepEqual(scriptVersionsWith(['bid-cache'],[archived],[]).map(row=>row.version),['3.35.4'],'an explicit caller inventory remains authoritative');

@@ -1,3 +1,4 @@
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
 import {appendCompilerGenerationReceipt,prepareCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
@@ -41,8 +42,9 @@ export async function packageState(env,site,{testOnly=false}={}){
   assertPinnedRuntime(pin,descriptor,{configSchemaVersion:1,capabilities:['config-preview']});
   displayPin=pin;
  }catch{}}
+ const html341=isHtml341Runtime(displayPin);
  const reviewScriptSetup=isManagedIntegrationRuntime(displayPin)||isReactDivPackage(displayPin);
- const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup)error=setup.setupMessage;
+ const setup=siteSetupState(saved);if(error&&setup.setupMessage&&!reviewScriptSetup&&!html341)error=setup.setupMessage;
  const warnings=selected?refreshSummary(previewInput(selected.snapshot,selected.descriptor,'20000101_000000'),saved.units,selected.pin,saved.rules).warnings:[];
  if(setup.userSyncWarning&&!isReactDivPackage(displayPin))warnings.push(setup.userSyncWarning);
  // Generate checks the saved settings against the selected script (an adaptive auction timeout, bidder accounts,
@@ -51,7 +53,7 @@ export async function packageState(env,site,{testOnly=false}={}){
  // the Script setup guidance for bidder accounts and bidder rules comes before the bid caching refusal, and only the
  // bid caching refusal sends the site to Demand.
  const cacheDescriptor=selected?.descriptor??runtimeCatalog.find(r=>r.id===displayPin?.runtimeId&&r.version===displayPin?.runtimeVersion);
- let cacheBlocked=false;if(!refused)try{requireSupportedCacheGenerator(JSON.parse(saved.config.config_json),cacheDescriptor,saved.bidders??[]);}
+ let cacheBlocked=false;if(!refused&&!(html341&&error))try{requireSupportedCacheGenerator(JSON.parse(saved.config.config_json),cacheDescriptor,saved.bidders??[]);}
  catch(e){let guidance=null;try{guidance=scriptGuidance(savedScriptNeeds(saved),cacheDescriptor);}catch{}error=guidance??e.message;cacheBlocked=!guidance;}
  const rows=await db(env).prepare("SELECT * FROM releases WHERE publisher_id=? AND version LIKE ? ORDER BY created_at DESC,id DESC LIMIT 50").bind(site,testOnly?'builtin-draft-%':'builtin-release-%').all();
  // Keep prior production packages reachable after selecting a built-in runtime.
@@ -61,7 +63,7 @@ export async function packageState(env,site,{testOnly=false}={}){
      (a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id))) AS was_production
    FROM releases r WHERE r.publisher_id=? AND r.id NOT LIKE 'builtin-%' AND r.version NOT LIKE 'builtin-%'
    ORDER BY CASE WHEN r.status='production' OR EXISTS(SELECT 1 FROM audit_log a WHERE a.publisher_id=r.publisher_id AND a.action='builtin_release.production' AND json_extract(a.details_json,'$.previousReleaseId')=r.id) THEN 0 ELSE 1 END,was_production DESC,r.created_at DESC,r.id DESC LIMIT 50`).bind(site).all();
- return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,nextStep:cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
+ return {site:saved.site,enablePrebid:JSON.parse(saved.config.config_json).enablePrebid===true,revision,ready:!error,error,warnings,...(html341?{generationIssue:error}:{}),nextStep:cacheBlocked?'demand':error?(reviewScriptSetup?'versions':setup.nextStep):null,runtime:displayPin,testOnly,releases:rows.results.map(payload),earlierReleases:earlier.results.map(r=>({...payload(r),canRestore:r.status==='archived'&&Boolean(r.was_production)}))};
 }
 async function build(env,site,revision,stamp,testOnly,integrationKitFormat){
  const saved=await snapshot(env,site);check(await digest(saved)===revision,'Settings changed. Reload before generating.');

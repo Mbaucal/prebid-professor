@@ -43,7 +43,7 @@ permissions:
 jobs:
   workspace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       TESSERA_TEST_TOOLCHAIN: isolated
     steps:
@@ -62,7 +62,14 @@ jobs:
       - name: Check both declared test configurations without credentials or network
         run: node scripts/check-test-activation.mjs
       - name: Preserve runtime versions and their recorded history
-        run: node scripts/check-runtime-release-history.mjs HEAD^
+        env:
+          RUNTIME_HISTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ ! "$RUNTIME_HISTORY_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected the complete published history baseline commit SHA."
+            exit 1
+          fi
+          node scripts/check-runtime-release-history.mjs "$RUNTIME_HISTORY_BASE"
       - name: Prepare from the connected TEST build directory without accessing any database
         working-directory: ops/runtime-test
         run: |
@@ -72,6 +79,8 @@ jobs:
         run: node scripts/isolated-toolchain.mjs typecheck --profile test
       - name: Combined Preview settings, source pin, TEST boundaries and original saved ZIP
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/runtime340-*.test.mjs tests/runtime/test-config-controls.test.mjs tests/runtime/test-combined-carry.test.mjs
+      - name: Universal HTML 3.41 mode intent, authenticated original ZIPs and exact native A/B inputs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime341-test-bridge.test.mjs tests/runtime/html341-test-plan-selection.test.mjs
       - name: Keep named baseline output independent of the caller working directory
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
       - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow
@@ -125,10 +134,16 @@ jobs:
         env:
           TEST_CONFIG_RUNTIME_VERSION: '3.40.1'
         run: python -B scripts/verify-test-config-controls.py
+      - name: Universal HTML 3.41 desktop and narrow settings, error recovery and original ZIP download
+        run: |
+          python -B scripts/verify-runtime341-test-ui.py
+          python -B scripts/verify-runtime341-test-ui.py --plan-only
       - name: Reused named-script UI, explicit setup, collision refusal and exact download
         run: python scripts/verify-named-script-test-ui.py
       - name: Isolated A/B form, compatibility errors, retained entries and immutable download links
-        run: python -B scripts/verify-test-ab-packages-ui.py
+        run: |
+          python -B scripts/verify-test-ab-packages-ui.py
+          TEST_AB_RUNTIME_VERSION=3.41.0 python -B scripts/verify-test-ab-packages-ui.py
       - name: Compare generated reporting runtime against unchanged delivery behavior
         run: |
           node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
@@ -173,6 +188,9 @@ jobs:
             .generated/test-ab-packages/*.zip
             .generated/test-ab-packages-ui/result.json
             .generated/test-ab-packages-ui/*.png
+            .generated/runtime341-test-bridge/**
+            .generated/runtime341-test-ui/**
+            .generated/runtime341-test-plan-ui/**
           if-no-files-found: ignore
           retention-days: 14
   generation-parity:

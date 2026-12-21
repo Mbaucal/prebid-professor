@@ -2,6 +2,7 @@ import '../runtime-canonical/install-test-workspace.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {configControlsResponse,configControlsMethodAllowed} from './config-controls.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
 // First: functions embedded in generated code must serialize to their source text.
 import {countryResponse} from '../geo-country.mjs';
 import {inventoryImportResponse} from './inventory-imports.mjs';
@@ -70,7 +71,7 @@ async function candidate(settings, buildTimestamp, takeOverEnabled, bucket) {
   const resolved=await selectedWorkspaceRuntime(settings,bucket);
   const {prebidBuilds,...configuration}=settings;
   try {
-    return await buildArtifactCandidate({snapshot:configuration,pin:resolved.pin,
+    return await buildArtifactCandidate({snapshot:isHtml341Runtime(resolved.pin)?resolved.snapshot:configuration,pin:resolved.pin,
       buildTimestamp,countryTarget:'test',takeOver:takeOverForBuild(settings,takeOverEnabled),prebid:resolved.prebid});
   } catch(error) {
     // A guard refusal with its own 4xx status (bid caching, bidder rules) is a settings reason, not a storage failure.

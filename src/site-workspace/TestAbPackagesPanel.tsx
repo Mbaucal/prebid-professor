@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 
-type Arm={id:string;name:string;runtimeVersion:'3.40.1'};
+type Arm={id:string;name:string;runtimeVersion:'3.40.1'|'3.41.0'};
 type SavedTest={id:string;name:string;testId:string;trafficBPercent:number;createdAt:string;loaderVersion:string;pageCounting:boolean;zipSha256:string};
 type PackageState={siteId:'test-site';arms:Arm[];tests:SavedTest[];proposedTestId:string};
 type SaveResult={created:boolean;test:SavedTest};
@@ -60,7 +60,7 @@ export default function TestAbPackagesPanel(){
     const percent=Number(traffic);
     if(!traffic.trim()||!Number.isInteger(percent)||percent<0||percent>100){setSaveError('Enter a whole percentage from 0 to 100.');return;}
     if(!state?.arms.some(arm=>arm.id===releaseA)||!state.arms.some(arm=>arm.id===releaseB)){
-      setSaveError('Choose saved 3.40.1 versions for both arms. Reload A/B packages if a version is missing.');return;
+      setSaveError('Choose compatible saved 3.40.1 or 3.41.0 versions for both arms. Reload A/B packages if a version is missing.');return;
     }
     savingNow.current=true;setSaving(true);setSaveError('');setMessage('');
     try{
@@ -76,13 +76,13 @@ export default function TestAbPackagesPanel(){
   const disabled=saving||loading||Boolean(loadError)||!arms.length;
   return <section className="site-runtime-panel" aria-labelledby="test-ab-packages-heading" style={{marginTop:24}}>
     <h2 id="test-ab-packages-heading">A/B packages for isolated QA</h2>
-    <p>Combine saved 3.40.1 versions from this TEST copy. No ads run on this page. Saving or downloading a package does not publish it or change existing scripts.</p>
-    <p>Generate and save the versions above, then reload this list. Existing saved packages keep their original files.</p>
+    <p>Combine compatible saved 3.40.1 or 3.41.0 versions from this TEST copy. No ads run on this page. Saving or downloading a package does not publish it or change existing scripts.</p>
+    <p>Generate and save the versions above, then reload this list. Use the same script version, delivery mode and Prebid build for both arms. Existing saved packages keep their original files.</p>
     <div className="runtime-actions"><button type="button" disabled={loading||saving} onClick={()=>void reload()}>{loading?'Loading A/B packages…':'Reload A/B packages'}</button></div>
     {loadError?<p role="alert" className="runtime-error">{loadError}</p>:null}
     {message?<p role="status" className="runtime-message">{message}</p>:null}
     {saveError?<p role="alert" className="runtime-error">{saveError}</p>:null}
-    {!loading&&!loadError&&!arms.length?<p>No compatible 3.40.1 versions are saved yet.</p>:null}
+    {!loading&&!loadError&&!arms.length?<p>No compatible 3.40.1 or 3.41.0 versions are saved yet.</p>:null}
     <form onSubmit={event=>void save(event)} aria-busy={saving}>
       <div className="runtime-grid">
         <label style={{minWidth:0}}>A/B test name<input value={name} onChange={event=>setName(event.target.value)} maxLength={60} disabled={saving} required/></label>

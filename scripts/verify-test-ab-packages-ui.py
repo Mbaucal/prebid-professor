@@ -38,6 +38,9 @@ EXPECTED_POST = {
     'trafficBPercent': 63, 'pageCounting': True,
 }
 ENDPOINT = '/test-api/ab-packages'
+RUNTIME = os.environ.get('TEST_AB_RUNTIME_VERSION', '3.40.1')
+assert RUNTIME in ('3.40.1', '3.41.0')
+LOADER = '1.7.1' if RUNTIME == '3.41.0' else '1.6.3'
 
 
 class ControlledApi:
@@ -50,7 +53,7 @@ class ControlledApi:
         self.record = {
             'id': SAVED_ID, 'name': 'Preserved QA name', 'testId': 'test_qa_1',
             'trafficBPercent': 63, 'createdAt': '2026-12-21T14:00:00Z',
-            'loaderVersion': '1.6.3', 'pageCounting': True,
+            'loaderVersion': LOADER, 'pageCounting': True,
             'zipSha256': hashlib.sha256(self.zip_bytes).hexdigest(),
         }
         self.fail_get = False
@@ -93,8 +96,8 @@ class ControlledApi:
                 if self.fail_get:
                     return respond(503, {'error': 'Temporary TEST list failure. Reload the packages.'})
                 arms = [
-                    {'id': ARM_A, 'name': '3.40.1 QA - Sticky refresh only - original 1 with a long version name', 'runtimeVersion': '3.40.1'},
-                    {'id': ARM_B, 'name': '3.40.1 QA - Mixed display and Sticky refresh - original 2', 'runtimeVersion': '3.40.1'},
+                    {'id': ARM_A, 'name': '3.40.1 QA - Sticky refresh only - original 1 with a long version name', 'runtimeVersion': RUNTIME},
+                    {'id': ARM_B, 'name': '3.40.1 QA - Mixed display and Sticky refresh - original 2', 'runtimeVersion': RUNTIME},
                 ]
                 if self.remove_a:
                     arms = arms[1:]
