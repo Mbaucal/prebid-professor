@@ -47,6 +47,7 @@ jobs:
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-loader*.test.mjs tests/runtime/ab-bundle.test.mjs tests/runtime/ab-store*.test.mjs tests/runtime/ab-tests-api.test.mjs tests/runtime/ab-main-package3251.test.mjs tests/runtime/ab-tests-main.test.mjs tests/runtime/ab-history-main.test.mjs tests/runtime/ab-measurement*.test.mjs tests/runtime/ab-memory-adversarial-qa.test.mjs tests/runtime/gam-report-v2*.test.mjs tests/runtime/ab-version-id-main.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-page-count*.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab-tests-main-workerd.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab3401-main-workerd.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-original-sources.test.mjs
       - name: Install pinned browser tools
         run: |
@@ -57,6 +58,7 @@ jobs:
       - name: Verify MAIN A/B panel and downloaded bytes on desktop and mobile
         run: |
           python scripts/verify-ab-tests-main-ui.py
+          python scripts/verify-ab3401-main-ui.py
           python scripts/verify-ab-measurement-main-ui.py
           python scripts/verify-ab-page-count-ui.py
           python scripts/verify-measurement-navigation-ui.py
@@ -101,6 +103,7 @@ jobs:
           path: |
             .generated/observer435-functional-ci/**
             .generated/ab-tests-main-ui/**
+            .generated/ab3401-main-ui/**
             .generated/ab-measurement-main-ui/**
             .generated/ab-page-count-ui/**
             .generated/measurement-navigation-ui/**
@@ -110,6 +113,7 @@ jobs:
             .generated/gam-csv-import-ui/**
             .generated/original-sources-ui/**
             .generated/ab-tests-main-workerd/**
+            .generated/ab3401-main-workerd/**
             .generated/ab-loader-main-browser/**
             .generated/ab-page-count-native/**
             .generated/ab-page-count-native141/**

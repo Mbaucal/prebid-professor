@@ -1,4 +1,4 @@
-"""Offline qualification of actual 3.40.0 A/B downloads with a deferred CMP."""
+"""Offline qualification of original saved HTML A/B downloads with a deferred CMP."""
 import argparse
 import json
 import os
@@ -32,10 +32,12 @@ DECIDED = {'gdprApplies': True, 'cmpStatus': 'loaded', 'eventStatus': 'useractio
            'vendor': {'consents': {'755': False}}}
 
 
-def verify(browser, width, side, counted, fallback=False):
-    name = 'ab340_' + side.lower() + ('_counted' if counted else '')
-    record = json.loads((OUT / (name + '.json')).read_text())
-    with ZipFile(OUT / (name + '.zip')) as archive:
+def verify(browser, width, side, counted, fallback=False, runtime_version='3.40.0', fixture_dir=None):
+    suffix = '3401' if runtime_version == '3.40.1' else '340'
+    source = Path(fixture_dir).resolve() if fixture_dir else ROOT / ('.generated/ab' + suffix + '-browser')
+    name = 'ab' + suffix + '_' + side.lower() + ('_counted' if counted else '')
+    record = json.loads((source / (name + '.json')).read_text())
+    with ZipFile(source / (name + '.zip')) as archive:
         files = {ORIGIN + key: archive.read(key) for key in archive.namelist()}
     arm = ORIGIN + record['arms'][side]['path']
     order, receipts, errors = [], [], []
@@ -76,7 +78,7 @@ def verify(browser, width, side, counted, fallback=False):
         if fallback:
             path.append(ORIGIN + record['arms']['A']['path'])
         assert order == path + [GPT], (order, errors)
-        assert page.evaluate("window.ADOPS_GENERATOR_PROFILE") == 'ad-runtime-3.40.0'
+        assert page.evaluate("window.ADOPS_GENERATOR_PROFILE") == 'ad-runtime-' + runtime_version
         assert page.evaluate("typeof window.pbjs") == 'undefined'
         page.add_script_tag(content="let adsKeywords = Object.freeze({Variant:'publisher',VersionId:'publisher',articleTags:['foo','bar']});")
         page.evaluate("decision({gdprApplies:true,cmpStatus:'loaded',eventStatus:'cmpuishown'})")
@@ -114,6 +116,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', choices=['chromium', 'firefox', 'webkit'], default='chromium')
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--runtime-version', choices=['3.40.0', '3.40.1'], default='3.40.0')
+    parser.add_argument('--fixture-dir')
     args = parser.parse_args()
     results = []
     with sync_playwright() as pw:
@@ -124,7 +128,7 @@ def main():
                 for variant, fallback in [('A',False), ('B',False), ('B',True)]:
                     row = {'viewport':viewport, 'counted':counted, 'assigned':variant, 'fallback':fallback}
                     try:
-                        verify(browser, viewport, variant, counted, fallback)
+                        verify(browser, viewport, variant, counted, fallback, args.runtime_version, args.fixture_dir)
                         row['passed'] = True
                     except Exception as error:
                         row.update(passed=False, error=repr(error))

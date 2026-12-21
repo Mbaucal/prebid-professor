@@ -250,6 +250,7 @@ jobs:
           node scripts/prepare-runtime340-acceptance.mjs
           node scripts/prepare-loading340.mjs
           node scripts/prepare-ab340-browser.mjs
+          node scripts/prepare-ab3401-browser.mjs
       - name: Install the pinned verification engine
         run: |
           python -m pip install playwright==1.55.0
@@ -261,6 +262,7 @@ jobs:
           done
           python -B scripts/verify-loading340.py --browser ${{ matrix.browser }} --out .generated/loading340.json
           python -B scripts/verify-ab340-browser.py --browser ${{ matrix.browser }} --out .generated/ab340.json
+          python -B scripts/verify-ab340-browser.py --browser ${{ matrix.browser }} --runtime-version 3.40.1 --out .generated/ab3401.json
       - name: Preserve initial demand, eligibility, layout, CMP and native GPT checks
         run: python -B scripts/refresh-340-acceptance.py .generated/runtime340-acceptance --out .generated/qualified340-${{ matrix.browser }} --browser ${{ matrix.browser }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -271,6 +273,8 @@ jobs:
             .generated/runtime340-acceptance/manifest.json
             .generated/qualified340-${{ matrix.browser }}/
             .generated/ab340.json
+            .generated/ab3401.json
+            .generated/ab3401-browser/*.json
             .generated/loading340.json
             .generated/saved340/*.json
           if-no-files-found: warn
