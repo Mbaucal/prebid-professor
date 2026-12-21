@@ -8,7 +8,7 @@ const identities=[
   ['tessera-revenue-preview-2','3.16.0-revenue.preview.2'],
   ['tessera-revenue-preview-3','3.16.0-revenue.preview.3'],
   ...['3.16.0','3.16.1','3.16.2','3.17.0','3.18.0','3.19.0','3.19.1','3.20.0','3.20.1','3.21.0','3.21.1','3.21.2','3.22.0','3.22.1','3.22.2','3.23.0','3.24.0','3.25.0','3.25.1','3.26.0','3.27.0','3.28.0','3.29.0'].map(version=>['tessera-'+version,version]),
-  ...['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0','3.40.0'].map(version=>['ad-runtime-'+version,version]),
+  ...['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0','3.40.0','3.40.1'].map(version=>['ad-runtime-'+version,version]),
 ];
 const allowed=new Set(identities.map(([id,version])=>id+'|'+version));
 export const MAIN_RUNTIME_UNAVAILABLE='This script version is not available for new packages. Choose 3.39.0 for GAM / AdX only with CMP recovery, layout and article tags. For Prebid or React, choose an available script that supports your integration. Existing saved packages remain available.';

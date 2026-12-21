@@ -97,6 +97,15 @@ jobs:
         run: python scripts/verify-test-workspace.py
       - name: Shared Config panels save and reopen through isolated TEST handlers
         run: python scripts/verify-test-config-controls.py
+      - name: Sticky timer Preview retains saved Config and immutable ZIPs
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.1'
+        run: python scripts/verify-test-config-controls.py
+      - name: Preserve CMP-first A/B ownership, saved arms and optional counting
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-loader340.test.mjs tests/runtime/ab-loader3401.test.mjs
+          node scripts/prepare-ab3401-browser.mjs
+          python scripts/verify-ab340-browser.py --runtime-version 3.40.1 --out .generated/ab3401-test.json
       - name: Compare generated reporting runtime against unchanged delivery behavior
         run: |
           node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
@@ -116,6 +125,10 @@ jobs:
             .generated/test-workspace-evidence/*.png
             .generated/test-config-controls/*.json
             .generated/test-config-controls/*.png
+            .generated/test-config-controls3401/*.json
+            .generated/test-config-controls3401/*.png
+            .generated/ab3401-test.json
+            .generated/ab3401-browser/*.json
             .generated/tanjug-pilot-evidence/*.json
             .generated/tanjug-pilot-evidence/*.png
             .generated/delivery-evidence/*.json

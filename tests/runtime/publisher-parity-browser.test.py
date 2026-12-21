@@ -206,4 +206,25 @@ class CmpPublisherParityMutations(UniversalContainerParityMutations):
         self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
 
 
+class CombinedPublisherParityMutations(UniversalContainerParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.39.0'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
+class RevenuePublisherParityMutations(UniversalContainerParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.40.0'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
+class StickyRevenuePublisherParityMutations(UniversalContainerParityMutations):
+    def setUp(self):
+        super().setUp()
+        self.entry['version']='3.40.1'
+        self.slots=namespace['publisher_containers'](self.entry,self.html_slots)
+
+
 if __name__=='__main__': unittest.main()

@@ -115,3 +115,18 @@ test('the exact pre-audit TEST 3.22.0 record may be imported only at its histori
   const newer={...imported,id:'tessera-3.22.9',version:'3.22.9'};
   assert.throws(()=>checkRuntimeReleaseHistory([...previous,newer],previous),/New releases go before/);
 });
+
+test('Sticky lifecycle has a separate manifest and leaves the previous revenue source bound intact',()=>{
+  const sourceManifest='scripts/prepare-runtime3401.mjs',moduleHash='d'.repeat(64),source='export const value=42;';
+  const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const paths=Array.from({length:430},(_,index)=>'worker/lifecycle-'+index+'.mjs');
+  const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:hash(source)}))].sort((a,b)=>a.path.localeCompare(b.path,'en'));
+  const release={...next(),id:'ad-runtime-3.40.1',version:'3.40.1',sourceManifest,codeSha256:hash(JSON.stringify(components))};
+  const read=files=>(_commit,path)=>path.startsWith('scripts/')?"export const MODULE_SHA256='"+moduleHash+"';export const sourceFiles="+JSON.stringify(files)+";":source;
+  assert.doesNotThrow(()=>verifyRuntimeReleaseProvenance([release],read(paths)));
+  assert.throws(()=>verifyRuntimeReleaseProvenance([release],read([...paths,'worker/extra.mjs'])),/bounded and unique/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'other-3.40.1'}],read(paths)),/bounded and unique/);
+  const inherited={...release,sourceManifest:'scripts/prepare-runtime340.mjs'};
+  assert.throws(()=>verifyRuntimeReleaseProvenance([inherited],read(paths)),/own source manifest/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...inherited,id:'ad-runtime-3.40.0',version:'3.40.0'}],read(paths)),/bounded and unique/);
+});

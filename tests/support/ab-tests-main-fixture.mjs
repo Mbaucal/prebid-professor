@@ -10,7 +10,7 @@ export const MAIN_AB_SITES=['alpha-site','beta-site'];
 
 /** Actual MAIN router, SQLite and strict fake R2. All generated demand is GAM-only;
  * neither generated JavaScript nor a publisher ad request is ever executed. */
-export async function mainAbFixture({seed=true,workerOverride=worker}={}) {
+export async function mainAbFixture({seed=true,workerOverride=worker,runtimeVersion='3.25.1'}={}) {
   const f=workspaceStore(),r2=memoryR2({prefix:''});
   f.sqlite.exec(readFileSync('migrations/0001_initial.sql','utf8').split('INSERT OR IGNORE INTO publishers')[0]);
   applyBidderAccountSchema(f.sqlite);
@@ -34,11 +34,15 @@ export async function mainAbFixture({seed=true,workerOverride=worker}={}) {
     f.sqlite.prepare('INSERT INTO size_maps(id,publisher_id,name,map_json) VALUES(?,?,?,?)').run(site+'-map',site,'display',JSON.stringify([{minViewPort:[0,0],sizes:[[300,250]]}]));
     f.sqlite.prepare('INSERT INTO unit_rules(id,publisher_id,rule_key,rule_json) VALUES(?,?,?,?)').run(site+'-rule',site,'__DEFAULT__',JSON.stringify({timeout:800,refresh:{enabled:false}}));
     const endpoint='/api/publishers/'+site+'/builtin-site-settings',state=await json(endpoint);
-    const runtime=state.runtimes.find(row=>row.version==='3.25.1');assert(runtime);
+    const runtime=state.runtimes.find(row=>row.version===runtimeVersion);assert(runtime);
     await json(endpoint,{method:'POST',body:{action:'setup',revision:state.revision,runtime:runtime.pin,allowPreview:true,enablePrebid:false}});
     versions[site]=[];
     for(const [name,timeout] of [['Version A',800],['Version B',1200]]){
-      f.sqlite.prepare('UPDATE unit_rules SET rule_json=? WHERE publisher_id=?').run(JSON.stringify({timeout,refresh:{enabled:false}}),site);
+      if(runtimeVersion==='3.40.1'){
+        const row=f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get(site),config=JSON.parse(row.config_json);
+        config.runtimeControls.revenueOptimization={schemaVersion:1,scopes:{__DEFAULT__:{refreshBatchWindowMs:timeout===800?2000:250}}};
+        f.sqlite.prepare('UPDATE publisher_configs SET config_json=? WHERE publisher_id=?').run(JSON.stringify(config),site);
+      }else f.sqlite.prepare('UPDATE unit_rules SET rule_json=? WHERE publisher_id=?').run(JSON.stringify({timeout,refresh:{enabled:false}}),site);
       const packages='/api/publishers/'+site+'/builtin-releases',state=await json(packages);
       const result=await json(packages,{method:'POST',body:{action:'generate',revision:state.revision,notes:name}},201);
       versions[site].push(result.release.id);

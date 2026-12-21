@@ -62,7 +62,7 @@ test('publisher strings remain byte-exact while owned protocols are neutral; old
   const old=await composeAbBundle({...oldInput,loaderVersion:'1.2.0'}),auto=await composeAbBundle(oldInput);assert.equal(old.record.schema,'tessera-ab-test-1');assert.equal(auto.zipSha256,old.zipSha256);assert.deepEqual(auto.zip,old.zip);
   // Registration is append-only: existing release pins are unchanged.
   const historical=JSON.parse(execFileSync('git',['show','e43ff6dc2cf6d0a531ccc46fe2ca963d1c6fecb2:worker/experiments/ab-loader-registry.json'],{encoding:'utf8'}));
-  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1'].includes(key))),historical);
+  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1','1.6.2','1.6.3'].includes(key))),historical);
 });
 
 test('existing compatibility/save/download flow chooses neutral, reports mixed errors, and preserves CAS recovery',async()=>{

@@ -115,6 +115,8 @@ const installerOf = new Map(Object.entries(groups).flatMap(([installer, listed])
 const reviewedToString = {
   // CMP-first loader escapes five string characters. charCodeAt returns a numeric UTF-16 code unit.
   'worker/experiments/ab-loader-cmp.mjs': {'c.charCodeAt(0).toString()': 1},
+  // The separate 3.40.1 renderer uses the same numeric UTF-16 escape, not function source.
+  'worker/experiments/ab-loader-cmp3401.mjs': {'c.charCodeAt(0).toString()': 1},
   // The minified arm bytes (Buffer) that compact() returns.
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
@@ -593,8 +595,8 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const refused = [];let combinedOrdinary=false;
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
-      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)&&frequency!==null){
-        if(['ad-runtime-3.39.0','ad-runtime-3.40.0'].includes(descriptor.id)){
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id)&&frequency!==null){
+        if(['ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id)){
           const unsupported=configure(positionFixture(false),config=>{config.runtimeControls.adPositions.Overlay.frequencyMinutes=frequency;}),before=structuredClone(unsupported);
           await assert.rejects(catalog.buildArtifactCandidate({snapshot:unsupported,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261114_000000',prebid:null}),/supports Banner, Branding and Sticky\. Disable TakeOver and Outstream/);
           assert.deepEqual(unsupported,before,'rejecting TakeOver must not change the saved combined-profile fixture');

@@ -4,7 +4,7 @@ import {createInterface} from 'node:readline';
 import {build} from 'esbuild';
 import {mainAbFixture,MAIN_AB_ORIGIN} from '../tests/support/ab-tests-main-fixture.mjs';
 import {createHash} from 'node:crypto';
-const h=await mainAbFixture();
+const h=await mainAbFixture(process.argv.includes('--runtime-3401')?{runtimeVersion:'3.40.1'}:{});
 globalThis.fetch=()=>{throw Error('Outbound traffic forbidden in MAIN A/B fixture');};
 await h.json('/api/publishers/beta-site/ab-tests',{method:'POST',body:{a:h.versions['beta-site'][0],b:h.versions['beta-site'][1],name:'Beta existing test',testId:'beta_existing',trafficBPercent:50}},201);
 const initial=h.persistent();

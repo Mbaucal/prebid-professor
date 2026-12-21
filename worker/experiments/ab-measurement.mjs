@@ -15,8 +15,8 @@ const exact=(value,keys)=>isRecord(value)&&Object.keys(value).sort().join(',')==
 const side=value=>value==='A'||value==='B';
 // Only these frozen modules produce this envelope. 1.3.0 has snapshot(), but
 // no memory ledger; registration alone does not establish a measurement schema.
-const MEMORY_SCHEMAS=Object.freeze({'1.1.0':1,'1.1.1':2,'1.2.0':2,'1.4.0':2,'1.4.1':2,'1.5.0':2,'1.6.0':2,'1.6.1':2});
-const isNeutral=version=>[PUBLIC_AB_LOADER_VERSION,'1.6.0','1.6.1'].includes(version);
+const MEMORY_SCHEMAS=Object.freeze({'1.1.0':1,'1.1.1':2,'1.2.0':2,'1.4.0':2,'1.4.1':2,'1.5.0':2,'1.6.0':2,'1.6.1':2,'1.6.2':2,'1.6.3':2});
+const isNeutral=version=>[PUBLIC_AB_LOADER_VERSION,'1.6.0','1.6.1','1.6.2','1.6.3'].includes(version);
 function instant(value){return typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;}
 
 /** Schema 2 records arm identities, not attempt IDs. Keep all feasible matches

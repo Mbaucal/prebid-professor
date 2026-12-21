@@ -218,7 +218,7 @@ test('1.3.0 actually exports snapshot only; unsupported versions or forged pins 
     const value=structuredClone(source);value.loader={version,sha256:registry[version]?.sha256??'e'.repeat(64)};
     assert.throws(()=>validate(plan(value),value),/unsupported/);
   }
-  for(const version of ['1.6.0','1.6.1']){
+  for(const version of ['1.6.0','1.6.1','1.6.2','1.6.3']){
     const forged=structuredClone(source);forged.loader={version,sha256:registry[version].sha256};
     assert.throws(()=>validate(plan(forged),forged),/complete memory measurement export/);
   }
