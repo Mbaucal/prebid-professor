@@ -7,7 +7,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parent.parent
 VERSION=os.environ.get('TEST_CONFIG_RUNTIME_VERSION','3.39.0')
-OUT=ROOT/'.generated'/('test-config-controls340' if VERSION=='3.40.0' else 'test-config-controls');OUT.mkdir(exist_ok=True)
+REVENUE=VERSION in ('3.40.0','3.40.1')
+SUFFIX={'3.40.0':'340','3.40.1':'3401'}.get(VERSION,'')
+OUT=ROOT/'.generated'/('test-config-controls'+SUFFIX);OUT.mkdir(exist_ok=True)
 process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/site-workspace-browser-fixture.mjs'],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 events=[];errors=[];receipts=[]
 assert json.loads(process.stdout.readline())['ready']
@@ -31,7 +33,7 @@ try:
     layout=page.get_by_role('article',name='Container layout');layout.get_by_role('button',name='Save container layout',exact=True).wait_for()
     assert all(row['method']=='GET'for row in events),'Reading Config must not save settings'
     screen(page,'layout-desktop.png')
-    if VERSION in ('3.39.0','3.40.0'):
+    if VERSION in ('3.39.0','3.40.0','3.40.1'):
       layout.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click()
       layout.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       layout.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I)).select_option('publisher-css')
@@ -40,12 +42,12 @@ try:
     layout.get_by_role('button',name='Save container layout',exact=True).click();expect(layout).to_contain_text('Container layout settings saved')
     tab(page,'Publisher integration');publisher=page.locator('article').filter(has=page.get_by_role('heading',name='Publisher integration',exact=True)).first
     publisher.get_by_label('Enable publisher compatibility',exact=False).check();publisher.get_by_label('Send position targeting',exact=False).check()
-    if VERSION in ('3.39.0','3.40.0'):
+    if VERSION in ('3.39.0','3.40.0','3.40.1'):
       publisher.get_by_role('combobox',name=re.compile('^Article tag values',re.I)).select_option('multiple')
       publisher.get_by_role('checkbox',name=re.compile('^Use tags when articleTags is missing')).check()
     publisher.get_by_role('button',name='Save publisher integration',exact=True).click();expect(publisher).to_contain_text('Publisher integration settings saved')
     screen(page,'publisher-desktop.png')
-    if VERSION=='3.40.0':
+    if REVENUE:
       tab(page,'Revenue optimization');revenue=page.get_by_role('article',name='Revenue optimization')
       expect(revenue.get_by_label('Refresh batch window')).to_have_value('')
       revenue.get_by_label('Refresh batch window').select_option('250')
@@ -70,7 +72,7 @@ try:
     page.get_by_role('button',name='Save supply & consent',exact=True).click();expect(page.locator('.supply-consent-success')).to_contain_text('saved')
     screen(page,'consent-desktop.png')
     page.set_viewport_size({'width':390,'height':844});screen(page,'consent-mobile.png')
-    if VERSION=='3.40.0':
+    if REVENUE:
       tab(page,'Revenue optimization')
       expect(revenue.get_by_label('Refresh batch window')).to_have_value('250')
       expect(revenue.get_by_label('Exclude advertiser IDs')).to_have_value('12345')
@@ -83,7 +85,7 @@ try:
       screen(page,'revenue-mobile.png')
     tab(page,'Publisher integration');expect(page.get_by_label('Send position targeting',exact=False)).to_be_checked();screen(page,'publisher-mobile.png')
     tab(page,'Container layout')
-    if VERSION in ('3.39.0','3.40.0'):
+    if VERSION in ('3.39.0','3.40.0','3.40.1'):
       expect(page.get_by_role('checkbox',name=re.compile('^Recover empty ad containers'))).to_be_checked()
       page.locator('summary').filter(has_text=re.compile('^Optional layout rules')).click();page.locator('summary').filter(has_text=re.compile('^Billboard ·')).click()
       expect(page.get_by_role('combobox',name=re.compile('^Centering for Billboard',re.I))).to_have_value('publisher-css')
@@ -96,7 +98,13 @@ try:
     options=selector.locator('option').evaluate_all('(rows)=>rows.map(row=>({text:row.textContent,value:row.value}))')
     offered=[row for row in options if row['text'].startswith(VERSION+' ')or row['text']==VERSION]
     assert len(offered)==1,{'requiredVersion':VERSION,'offered':options}
-    selector.select_option(offered[0]['value']);page.get_by_role('button',name='Save script setup',exact=True).click()
+    selector.select_option(offered[0]['value'])
+    if VERSION=='3.40.1':
+      assert len([row for row in options if row['text'].startswith('3.40.0 ')])==1, options
+      expect(page.locator('.script-version-summary')).to_contain_text('Sticky timer fix · GAM only · Preview')
+      expect(page.get_by_text('the Sticky timer now counts only time in the foreground',exact=False)).to_be_visible()
+      screen(page,'sticky-timer-mobile.png')
+    page.get_by_role('button',name='Save script setup',exact=True).click()
     expect(page.get_by_role('button',name='Continue to Generate',exact=True)).to_be_visible()
     for name in ['Bridge original','Bridge unrelated change']:
       if name.endswith('change'):
@@ -113,15 +121,18 @@ try:
       with zipfile.ZipFile(io.BytesIO(raw))as archive:
         manifest=json.loads(archive.read('manifest.json'));config=json.loads(archive.read('config.json'))
         assert manifest['runtime']['runtimeVersion']==VERSION
+        if VERSION=='3.40.1':
+          assert manifest['runtime']['runtimeId']=='ad-runtime-3.40.1'
+          assert config['runtime']==manifest['runtime'] and config['core']['generatorProfileId']=='ad-runtime-3.40.1'
         for filename,entry in manifest['files'].items():assert hashlib.sha256(archive.read(filename)).hexdigest()==entry['sha256'],filename
         assert config['publisherCompatibility']['sendPosition']is True
         assert config['consentLifecycle']['mode']=='observe'
-        if VERSION in ('3.39.0','3.40.0'):
+        if VERSION in ('3.39.0','3.40.0','3.40.1'):
           assert config['publisherCompatibility']['articleTagsMode']=='multiple' and config['publisherCompatibility']['fallbackToTags']is True
           assert config['containerRecovery']['enabled']is True
           assert config['layoutPolicies']['Billboard']['centering']=='publisher-css'
           assert config['layoutPolicies']['Billboard']['recoverEmptyFixedParent']is True
-        if VERSION=='3.40.0':
+        if REVENUE:
           policy=config['revenueOptimization']
           assert policy['scopes']['__DEFAULT__']=={'refreshBatchWindowMs':250,'advertiserIds':[12345]}
           assert policy['units']['Billboard']['refreshBatchWindowMs']==0

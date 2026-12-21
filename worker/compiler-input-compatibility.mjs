@@ -45,7 +45,10 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
-  requireRevenue(JSON.parse(snapshot.config.config_json),descriptor);
+  // The frozen revenue guard knows only 3.40.0. The corrective child still
+  // validates every saved setting through its parent snapshot compiler.
+  const revenueChild=id==='ad-runtime-3.40.1'&&version==='3.40.1'&&descriptor.capabilities?.includes('revenue-optimization');
+  if(!revenueChild)requireRevenue(JSON.parse(snapshot.config.config_json),descriptor);
   requireRuntime339Settings(JSON.parse(snapshot.config.config_json),descriptor);
   requireConsentLifecycleRuntime(JSON.parse(snapshot.config.config_json),descriptor);
   requireContainerLayoutRuntime(JSON.parse(snapshot.config.config_json),descriptor);

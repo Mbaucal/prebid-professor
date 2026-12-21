@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { htmlDeliveryNote, isReactDivRuntime, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
+import { htmlDeliveryNote, isReactDivRuntime, isStickyTimerRuntime, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNotice, runtimeNoticeSuffix, runtimeNoticeText } from '../site-workspace/runtime-notices';
 import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
 import '../site-workspace/runtime.css';
@@ -87,13 +87,14 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const selected = state?.runtimes.find(item => samePin(item.pin, selection));
   const integration = integrationRuntimeProfile(selection);
   const reactDivs = isReactDivRuntime(selection);
+  const gamOnly = reactDivs || isStickyTimerRuntime(selection);
   const deliveryNote = htmlDeliveryNote(selection, prebid);
   const notice = runtimeNotice(selection);
   const unavailable = Boolean(state && !current);
   const isCurrent = Boolean(current && samePin(selection, current.pin));
   const earlierBuild = Boolean(selection && current && !isCurrent && runtimeLabel(selection.runtimeVersion) === runtimeLabel(current.version));
   const changedVersion = Boolean(state && !samePin(selection, state.selected));
-  const blockedBuild = prebid && (reactDivs || state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous');
+  const blockedBuild = prebid && (gamOnly || state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous');
   const dirty = state && (prebid !== state.enablePrebid || changedVersion);
   useEffect(()=>{onDirtyChange?.(Boolean(dirty||busy||stale||loading||!state));},[dirty,busy,stale,loading,state,onDirtyChange]);
   async function save() {
@@ -155,7 +156,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use current version</button> : null}
       </div>
       {selected?.channel === 'preview' ? <p className="script-prebid-note" role="note">Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.</p> : null}
-      {deliveryNote ? <p id={deliveryId} className={reactDivs && prebid ? 'runtime-error' : 'script-prebid-note'} role="note">{deliveryNote}</p> : null}
+      {deliveryNote ? <p id={deliveryId} className={gamOnly && prebid ? 'runtime-error' : 'script-prebid-note'} role="note">{deliveryNote}</p> : null}
       {integration ? <p className="script-prebid-note" role="note">
         {integration.demand === 'gam' ? 'HTML and React display pilot. Choose GAM / AdX only and ordinary display positions. Prebid and special formats are outside this pilot.' : 'HTML and React with the full ad wrapper. GAM / AdX works on its own; Prebid, Sticky and other supported formats are available when configured.'} Use the supplied integration kit; replacing an earlier ads.js alone is not sufficient.
       </p> : null}
@@ -163,18 +164,18 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       {notice ? <p id={noticeId} className="script-prebid-note" role="note">{runtimeNoticeText(notice, choices, current)}</p> : null}
       <p className="script-prebid-note">Changing the script version keeps your ad units, size maps, bidders and other site settings. Save the setup, then generate a new package to apply it.</p>
       {selected?.pin.capabilities?.includes('consent-readiness') ? <p className="script-prebid-note">
-        Waits for your CMP decision before requesting ads.{reactDivs ? '' : ' If Prebid fails to load, Google ads are requested only after consent is resolved.'}
+        Waits for your CMP decision before requesting ads.{gamOnly ? '' : ' If Prebid fails to load, Google ads are requested only after consent is resolved.'}
       </p> : null}
       {deliveryNote ? null : selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
       {selected?.pin.capabilities?.includes('gam-request-reporting') ? <p className="script-prebid-note">
-        GAM reporting: refresh count, bucket, interval and policy. {reactDivs ? 'The first request for a renewed position uses refresh_policy=user_action.' : prebid ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
+        GAM reporting: refresh count, bucket, interval and policy. {reactDivs ? 'The first request for a renewed position uses refresh_policy=user_action.' : prebid && !gamOnly ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
       </p> : null}
-      {prebid && !reactDivs ? <div className={blockedBuild ? 'runtime-error' : 'script-prebid-note'}>
+      {prebid && !gamOnly ? <div className={blockedBuild ? 'runtime-error' : 'script-prebid-note'}>
         <p>{state.prebid.status === 'off' ? 'Select a current Prebid.js build before enabling bidders.' : state.prebid.message}</p>
         {onOpenPrebid ? <button type="button" onClick={onOpenPrebid}>Open Prebid.js</button> : null}
       </div> : null}
       {state.validationIssue && !dirty ? <p className="runtime-error">{state.validationIssue}</p> : null}
-      {prebid && !reactDivs && state.userSyncWarning ? <p role="status" className="script-prebid-note">{state.userSyncWarning}</p> : null}
+      {prebid && !gamOnly && state.userSyncWarning ? <p role="status" className="script-prebid-note">{state.userSyncWarning}</p> : null}
       {state.refreshSummary?.warnings.map(warning => <p role="status" className="script-prebid-note" key={warning}>{warning}</p>)}
       <div className="runtime-actions">
         <button type="button" disabled={busy || stale || unavailable || !selected || blockedBuild || (!dirty && !state.validationIssue)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save script setup'}</button>

@@ -29,7 +29,13 @@ function isPublisherCompatibilityRuntime(pin: unknown) {
       || (pin.runtimeId === 'ad-runtime-3.37.3' && pin.runtimeVersion === '3.37.3'));
 }
 
+export function isStickyTimerRuntime(pin: unknown) {
+  return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
+    && pin.runtimeId === 'ad-runtime-3.40.1' && pin.runtimeVersion === '3.40.1';
+}
+
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (isStickyTimerRuntime(pin)) return compact ? ' · Revenue optimization' : ' · Revenue optimization · Sticky timer fix · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return compact ? ' · Revenue optimization' : ' · Revenue optimization · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return compact ? ' · Branding, tags & CMP' : ' · Branding, tags & CMP · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
@@ -48,6 +54,8 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 }
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
+  if (isStickyTimerRuntime(pin)) return (prebid ? 'Switch to GAM / AdX only before saving. ' : '')
+    + 'When refresh is off for all standard ad units, the Sticky timer now counts only time in the foreground. All 3.40.0 revenue settings remain available.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Recheck automatic refresh before sending. Configure grouping time, device loading distances, exclusions and local diagnostics. Includes layout, tags and safe CMP recovery.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Choose per-position centering and fixed-parent recovery under Container layout, and article tag values under Publisher integration. This Preview also includes CMP detection and safe recovery. Save your settings and explicitly generate a new package; previous packages and active site scripts stay unchanged.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin
