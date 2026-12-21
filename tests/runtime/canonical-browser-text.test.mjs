@@ -115,6 +115,8 @@ const installerOf = new Map(Object.entries(groups).flatMap(([installer, listed])
 const reviewedToString = {
   // CMP-first loader escapes five string characters. charCodeAt returns a numeric UTF-16 code unit.
   'worker/experiments/ab-loader-cmp.mjs': {'c.charCodeAt(0).toString()': 1},
+  // The separate 3.40.1 renderer uses the same numeric UTF-16 escape, not function source.
+  'worker/experiments/ab-loader-cmp3401.mjs': {'c.charCodeAt(0).toString()': 1},
   // The minified arm bytes (Buffer) that compact() returns.
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
