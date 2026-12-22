@@ -158,6 +158,14 @@ with sync_playwright() as pw:
             try:
                 page.goto(origin)
                 page.add_script_tag(content=mock)
+                if entry['version'] == '3.41.1' and entry.get('runtimeId') == 'ad-runtime-3.41.1':
+                    # The repaired profile verifies the SDK's targeting predicate
+                    # through its config API; retain callback identity in this mock.
+                    page.evaluate('''() => {
+                        const values = {}, record = pbjs.setConfig;
+                        pbjs.setConfig = value => {record(value); Object.assign(values, value);};
+                        pbjs.getConfig = topic => topic === undefined ? values : values[topic];
+                    }''')
                 page.evaluate(GRANT)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
                 if native_html:
