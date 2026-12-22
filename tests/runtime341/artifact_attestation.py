@@ -7,8 +7,10 @@ import base64
 import hashlib
 import json
 import re
+import stat
 import subprocess
 import zipfile
+from io import BytesIO
 from pathlib import Path, PurePosixPath
 
 from native_assets import load_sdk
@@ -38,6 +40,11 @@ MODULE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_]{0,119}$')
 CAPABILITY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$')
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_BYTES = 12 * 1024 * 1024
+HISTORICAL_PRIVATE_ZIP_SHA = 'edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe'
+RETAINED_PRIVATE_OUTER_SHA = '58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6'
+RETAINED_PRIVATE_INNER_SHA = 'e6af76c03a39f9ab943cbd74a023e00f1a18a040e5c18c669be868a92c4fc2c9'
+RETAINED_PRIVATE_SDK_SHA = 'e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2'
+RETAINED_PRIVATE_MEMBER = 'politika-restored-draft.zip'
 
 
 class AttestationError(AssertionError):
@@ -267,6 +274,53 @@ def _bootstrap(value, sdk):
           'Native bootstrap module requirements are not covered by the exact SDK')
 
 
+def _checked_private_member(raw, member):
+    with zipfile.ZipFile(BytesIO(raw)) as archive:
+        infos = archive.infolist()
+        names = archive.namelist()
+        check(0 < len(infos) <= 1000 and len(names) == len(set(names)) and
+              sum(info.file_size for info in infos) <= MAX_TOTAL_BYTES,
+              'Retained private ZIP inventory/size differs')
+        for info in infos:
+            path = PurePosixPath(info.filename)
+            check(not path.is_absolute() and '..' not in path.parts and '\\' not in info.filename and
+                  not info.flag_bits & 1 and not stat.S_ISLNK(info.external_attr >> 16),
+                  'Unsafe retained private ZIP member')
+        check(archive.testzip() is None, 'Retained private ZIP CRC differs')
+        check(member in names and not archive.getinfo(member).is_dir(), 'Retained original ZIP member is missing')
+        return archive.read(member)
+
+
+def attest_private_reference_provenance(reference, private_reference_zip, base):
+    """Explicit alternate provenance; never relabel it as the lost original."""
+    if 'sourceProvenance' not in reference:
+        if reference.get('profile') == 'reference1111' and private_reference_zip is not None:
+            read_file(Path(private_reference_zip), expected=HISTORICAL_PRIVATE_ZIP_SHA)
+        return None
+    check(reference.get('profile') == 'reference1111' and private_reference_zip is not None,
+          'Alternate source is only for the exact explicit private1111 reference')
+    provenance = record(reference['sourceProvenance'], 'Retained private reference source')
+    exact(provenance, ['kind', 'outerZip', 'innerMember', 'innerZipSha256', 'sdkMember', 'sdkSha256'],
+          'Retained private reference source')
+    outer = record(provenance['outerZip'], 'Retained Library outer ZIP')
+    exact(outer, ['path', 'sha256'], 'Retained Library outer ZIP')
+    check(provenance['kind'] == 'retained-library-outer-original-zip' and
+          outer['sha256'] == RETAINED_PRIVATE_OUTER_SHA and
+          provenance['innerMember'] == RETAINED_PRIVATE_MEMBER and
+          provenance['innerZipSha256'] == RETAINED_PRIVATE_INNER_SHA and
+          provenance['sdkMember'] == 'prebid.js' and provenance['sdkSha256'] == RETAINED_PRIVATE_SDK_SHA,
+          'Retained alternate private reference pins differ')
+    raw = read_file(resolve_path(outer['path'], base), expected=RETAINED_PRIVATE_OUTER_SHA)
+    inner = _checked_private_member(raw, RETAINED_PRIVATE_MEMBER)
+    check(sha256(inner) == RETAINED_PRIVATE_INNER_SHA and
+          inner == read_file(Path(private_reference_zip), expected=RETAINED_PRIVATE_INNER_SHA),
+          'Explicit private reference is not the exact retained original inner ZIP')
+    sdk = _checked_private_member(inner, 'prebid.js')
+    check(sha256(sdk) == RETAINED_PRIVATE_SDK_SHA,
+          'Retained original SDK differs from the unchanged private1111 baseline')
+    return provenance
+
+
 def attest_artifact(artifact, base, source, *, private_reference_zip=None):
     record(artifact, 'Artifact input')
     check(isinstance(artifact.get('key'), str) and artifact['key'], 'Artifact key is missing')
@@ -428,6 +482,7 @@ def attest_artifact(artifact, base, source, *, private_reference_zip=None):
     if enabled:
         reference = record(artifact.get('sdkReference'), 'Native SDK reference')
         check(reference.get('profile') in ['reference1111', 'feature1134'], 'Choose an explicit standard HTML native SDK reference')
+        attest_private_reference_provenance(reference, private_reference_zip, base)
         sdk = load_sdk(Path(source['sourceRoot']), reference['profile'], private_reference_zip)
         check(reference.get('sha256') == sdk.sha256 and sorted(reference.get('modules', [])) == list(sdk.modules),
               'Fixture SDK reference differs from approved bytes/modules')

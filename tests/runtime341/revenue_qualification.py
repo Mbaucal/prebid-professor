@@ -326,11 +326,27 @@ def _case(row, artifact, engine, gpt, gpt_pin):
             'binding': row['binding'], 'nativeHandoffs': dict(after_counts)}
 
 
-def qualify_runtime341_revenue(fixture_paths, engine_refs, expected_runtime_sha256, *, harness_root, harness_head, helper_root, helper_head):
+def _on_manifest_paths(fixture_paths, original_manifest_layout):
+    counts = {'legacy-split-v1': 2, 'unified-original-manifest-v1': 1}
+    check(isinstance(original_manifest_layout, str) and original_manifest_layout in counts,
+          'Choose an explicit supported revenue original-manifest layout')
+    check(isinstance(fixture_paths, (list, tuple)) and len(fixture_paths) == counts[original_manifest_layout],
+          'Revenue original manifest count differs from the explicit layout')
+    check(all(isinstance(path, (str, Path)) and str(path) for path in fixture_paths),
+          'Revenue original manifest paths must be explicit')
+    paths = [Path(path).resolve() for path in fixture_paths]
+    check(len(set(paths)) == len(paths), 'Revenue original manifest paths are duplicated aliases')
+    return paths
+
+
+def qualify_runtime341_revenue(fixture_paths, engine_refs, expected_runtime_sha256, *, harness_root, harness_head, helper_root, helper_head,
+                               original_manifest_layout='legacy-split-v1'):
     """Recompute the validator-owned five-case/two-program/three-engine matrix."""
     check(valid_hash(expected_runtime_sha256) and COMMIT.fullmatch(harness_head) and COMMIT.fullmatch(helper_head), 'Choose exact revenue runtime/driver/helper pins')
-    check(isinstance(fixture_paths, (list, tuple)) and len(fixture_paths) == 2, 'Revenue requires both public and supplemental original fixture groups')
+    fixture_paths = _on_manifest_paths(fixture_paths, original_manifest_layout)
     inputs = [attest_fixtures(path) for path in fixture_paths]; source = inputs[0]['source']; artifacts = {}
+    check(len({fixture['fixturesSha256'] for fixture in inputs}) == len(inputs),
+          'Revenue original manifests are identical copies')
     identity = {'runtimeId': source['pin']['runtimeId'], 'version': source['pin']['runtimeVersion'],
                 'runtimeSha256': source['runtimeSha256'], 'sourceHead': source['sourceHead']}
     check(identity['runtimeId'] == 'ad-runtime-3.41.0' and identity['version'] == '3.41.0'
@@ -392,6 +408,7 @@ def qualify_runtime341_revenue(fixture_paths, engine_refs, expected_runtime_sha2
     return {'schemaVersion': 1, 'kind': 'runtime341-revenue-cohort-qualification', 'status': 'PASS', 'completed': True,
         'scope': 'independent-original-native-revenue-cohort', 'runtime341Qualified': False, 'fullAcceptance': False,
         'source': identity, 'engines': references, 'total': len(rows), 'cases': rows,
+        'originalManifestLayout': original_manifest_layout,
         'harness': {'sourceRoot': str(root), 'sourceHead': harness_head, 'files': entries},
         'helper': {'sourceRoot': str(helper), 'sourceHead': helper_head, 'files': helpers},
         'limits': ['Native revenue-control behavior only; no hosted TEST, active publishers, SSP billing, RPM uplift or whole-release qualification.']}

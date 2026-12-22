@@ -282,8 +282,9 @@ jobs:
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    # Direct/compiled comparison alone takes ~8 minutes; retain all native baselines.
-    timeout-minutes: 60
+    # CI8 reached its 60 minute limit while the retained native audits were running.
+    # Use the same bounded budget as the acceptance jobs above and retain all checks.
+    timeout-minutes: 120
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated

@@ -58,7 +58,7 @@ def git(root,*parts):
 
 def helper_inventory(root):
     paths=list((root/'scripts').glob('verify-runtime341-*.py'))+[root/'scripts/check-runtime341-native-qualification.py',root/'scripts/seal-runtime341-native.py']
-    paths+=list((root/'tests/runtime341').glob('*.py'))+list((root/'tests/runtime341').glob('*.js'))
+    paths+=list((root/'tests/runtime341').glob('*.py'))+list((root/'tests/runtime341').glob('*.js'))+list((root/'tests/runtime341').glob('*.mjs'))
     return {p.relative_to(root).as_posix():sha(read(p))for p in sorted(paths)}
 
 def committed_inputs(helper,helper_head,driver,entry_commit,module_commit):

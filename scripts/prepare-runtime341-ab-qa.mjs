@@ -36,7 +36,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   return JSON.parse(execFileSync('python3',['-c',program,path],{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:1024*1024}));
 }
 
-export async function prepareRuntime341AbQa({out,sourceRoot=ROOT,privateReferenceZip=null,modes=['ON','OFF'],trafficBPercent=50,now=new Date()}={}){
+export async function prepareRuntime341AbQa({out,sourceRoot=ROOT,privateReferenceZip=null,privateReferenceLibraryZip=null,modes=['ON','OFF'],trafficBPercent=50,now=new Date()}={}){
+  assert(!(privateReferenceZip&&privateReferenceLibraryZip),'Choose only one explicit private original source.');
   assert(out,'Choose a new empty A/B fixture output directory.');out=resolve(out);
   assert(Array.isArray(modes)&&modes.length&&new Set(modes).size===modes.length&&modes.every(mode=>['ON','OFF'].includes(mode)),'Choose ON and/or OFF explicitly.');
   assert(Number.isInteger(trafficBPercent)&&trafficBPercent>=0&&trafficBPercent<=100,'Choose an integer B traffic percentage from 0 to 100.');
@@ -70,10 +71,10 @@ export async function prepareRuntime341AbQa({out,sourceRoot=ROOT,privateReferenc
   const {memoryR2}=await imported(source.root,'tests/support/memory-r2.mjs');
   const builder=createArtifactBuilder341(source.descriptor),artifacts=[],abBundles=[];
   const specs=modes.map(mode=>({key:mode.toLowerCase()+'-public',mode,seed:mode==='ON'?'on-refresh':'off-refresh'}));
-  if(privateReferenceZip&&modes.includes('ON'))specs.push({key:'on-reference1111',mode:'ON',seed:'on-reference1111'});
+  if((privateReferenceZip||privateReferenceLibraryZip)&&modes.includes('ON'))specs.push({key:'on-reference1111',mode:'ON',seed:'on-reference1111'});
   for(const spec of specs){
     const seedPrefix='seeds/'+spec.key,seedOut=resolve(out,seedPrefix);
-    const seed=await prepareRuntime341Qa({out:seedOut,sourceRoot:source.root,privateReferenceZip,cases:[spec.seed]});
+    const seed=await prepareRuntime341Qa({out:seedOut,sourceRoot:source.root,privateReferenceZip,privateReferenceLibraryZip,cases:[spec.seed]});
     const original=seed.artifacts[0],control=prefixArtifact(original,seedPrefix,spec.key+'-control');
     const aSnapshot=JSON.parse(await readFile(resolve(out,control.originalSnapshot.path),'utf8'));
     const aFiles={};for(const name of await readdir(resolve(out,control.filesDir)))aFiles[name]=new Uint8Array(await readFile(resolve(out,control.filesDir,name)));
@@ -170,9 +171,11 @@ export async function prepareRuntime341AbQa({out,sourceRoot=ROOT,privateReferenc
 
 if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename)){
   const options={};for(let index=2;index<process.argv.length;index++){
-    const name=process.argv[index];assert(['--out','--source-root','--private-reference-zip','--modes','--traffic-b-percent'].includes(name)&&!Object.hasOwn(options,name),'Use known explicit A/B fixture options.');
+    const name=process.argv[index];assert(['--out','--source-root','--private-reference-zip','--private-reference-library-zip','--modes','--traffic-b-percent'].includes(name)&&!Object.hasOwn(options,name),'Use known explicit A/B fixture options.');
     const value=process.argv[++index];assert(value&&!value.startsWith('--'),'Missing '+name+' value.');options[name]=value;
   }
-  const result=await prepareRuntime341AbQa({out:options['--out'],sourceRoot:options['--source-root']??ROOT,privateReferenceZip:options['--private-reference-zip']??null,modes:options['--modes']?.split(',')??['ON','OFF'],trafficBPercent:options['--traffic-b-percent']===undefined?50:Number(options['--traffic-b-percent'])});
+  const result=await prepareRuntime341AbQa({out:options['--out'],sourceRoot:options['--source-root']??ROOT,privateReferenceZip:options['--private-reference-zip']??null,
+    privateReferenceLibraryZip:options['--private-reference-library-zip']??null,
+    modes:options['--modes']?.split(',')??['ON','OFF'],trafficBPercent:options['--traffic-b-percent']===undefined?50:Number(options['--traffic-b-percent'])});
   console.log(JSON.stringify({fixtures:resolve(options['--out'],'fixtures.json'),originalArms:result.artifacts.length,bundles:result.abBundles.length,runtimeSha256:result.source.runtimeSha256,runtime341Qualified:false}));
 }

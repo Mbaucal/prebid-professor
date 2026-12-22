@@ -73,6 +73,21 @@ class ReleaseBoundaryControls(unittest.TestCase):
                 'coverage':{'total':216,'rows':[{'binding':{'runtimeSha256':PIN}}for _ in range(216)]},'artifacts':[{'key':'invented'}]}
         with patch('release_qualification._execute_reader',return_value=(result,'f'*64)),self.assertRaisesRegex(AttestationError,'compiled saved/candidate'):
             _read_cohort('parity',{'fixtures_path':'unit','report_path':'unit','expected_artifact_keys':['invented']},PIN)
+    def test_distinct_identity28_requires_exact_count_and_caller_selected_generation(self):
+        description={'epoch_summary_path':'unit','binding_summary_path':'unit','helpers_root':'unit',
+                     'fixtures_path':'unit','crossed_fixtures_path':'unit',
+                     'modern_execution':{'kind':'first-refresh-native-identity-28'}}
+        result={'status':'PASS','kind':'runtime341-first-refresh-material-identity-qualification',
+                'source':{'runtimeId':'ad-runtime-3.41.0','version':'3.41.0','runtimeSha256':PIN},
+                'coverage':{'total':28,'rows':[{}for _ in range(28)]}}
+        with patch('release_qualification._execute_reader',return_value=(result,'f'*64)):
+            self.assertEqual(_read_cohort('identity',description,PIN)[1]['nativeCases'],28)
+        for total,kind in [(24,result['kind']),(27,result['kind']),(29,result['kind']),(28,'runtime341-precommitted-identity-qualification')]:
+            changed={**result,'kind':kind,'coverage':{'total':total,'rows':[{}for _ in range(total)]}}
+            with patch('release_qualification._execute_reader',return_value=(changed,'f'*64)),self.assertRaises(AttestationError):
+                _read_cohort('identity',description,PIN)
+        with patch('release_qualification._execute_reader',return_value=(result,'f'*64)),self.assertRaises(AttestationError):
+            _read_cohort('identity',{k:v for k,v in description.items()if k!='modern_execution'},PIN)
     def test_unrelated_source_does_not_reach_any_cohort(self):
         with patch('release_qualification.attest_fixtures',return_value=copy.deepcopy(PRIMARY)):
             with tempfile.TemporaryDirectory()as directory:

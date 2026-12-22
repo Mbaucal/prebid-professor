@@ -19,14 +19,14 @@ READERS={
  'sticky':('sticky_qualification','qualify_runtime341_sticky',('fixtures_path','summary_path',None),('driver_commit','private_reference_zip'),('driver_commit',),24),
  'cache-baseline':('cache_qualification','qualify_runtime341_cache_baseline',('fixtures_path','engine_refs',None),('helper_root','helper_head','driver_root','entry_commit','module_commit'),('helper_root','helper_head','driver_root','entry_commit','module_commit'),24),
  'cache-context':('cache_qualification','qualify_runtime341_cache_contexts',('fixtures_path','engine_refs',None),('helper_root','helper_head','driver_root','entry_root','entry_commit','module_commit'),('helper_root','helper_head','driver_root','entry_root','entry_commit','module_commit'),12),
- 'identity':('identity_qualification','qualify_runtime341_identity',('epoch_summary_path','binding_summary_path',None),('helpers_root','fixtures_path','crossed_fixtures_path'),('helpers_root','fixtures_path','crossed_fixtures_path'),24),
+ 'identity':('identity_qualification','qualify_runtime341_identity',('epoch_summary_path','binding_summary_path',None),('helpers_root','fixtures_path','crossed_fixtures_path','modern_execution'),('helpers_root','fixtures_path','crossed_fixtures_path'),24),
  'consent':('consent_qualification','qualify_runtime341_consent',('fixtures_path','engine_refs',None),('driver_root','driver_commit','helper_root','helper_head'),('driver_root','driver_commit','helper_root','helper_head'),54),
  'sdk-startup':('startup_qualification','qualify_runtime341_startup',('fixtures_path','engine_refs','artifact_key',None),('harness_root','harness_head','private_reference_zip'),('harness_root','harness_head'),24),
  'sdk-ownership':('sdk_ownership_qualification','qualify_runtime341_sdk_ownership',('fixtures_path','engine_refs',None),('helper_root','helper_head','driver_root','entry_commit','module_commit'),('helper_root','helper_head','driver_root','entry_commit','module_commit'),12),
  'ab':('ab_qualification','qualify_runtime341_ab',('bundle_fixture_paths','engine_refs',None),('harness_root','harness_head','private_reference_zip'),('harness_root','harness_head'),120),
  'policy':('policy_qualification','qualify_runtime341_policy',('fixtures_path','engine_refs',None),('helper_root','helper_head','driver_root','entry_commit','module_commit'),('helper_root','helper_head','driver_root','entry_commit','module_commit'),48),
  'formats':('formats_qualification','qualify_runtime341_formats',('fixtures_path','engine_refs',None),('harness_root','harness_head'),('harness_root','harness_head'),54),
- 'revenue-on':('revenue_qualification','qualify_runtime341_revenue',('fixture_paths','engine_refs',None),('harness_root','harness_head','helper_root','helper_head'),('harness_root','harness_head','helper_root','helper_head'),30),
+ 'revenue-on':('revenue_qualification','qualify_runtime341_revenue',('fixture_paths','engine_refs',None),('harness_root','harness_head','helper_root','helper_head','original_manifest_layout'),('harness_root','harness_head','helper_root','helper_head'),30),
  'revenue-off':('revenue_qualification','qualify_runtime341_revenue_off',('fixture_paths','engine_refs',None),('harness_root','harness_head','helper_root','helper_head'),('harness_root','harness_head','helper_root','helper_head'),18),
  'publisher-compatibility':('compatibility_qualification','qualify_runtime341_compatibility',('fixtures_path','engine_refs',None),('harness_root','harness_head','helper_root','helper_head'),('harness_root','harness_head','helper_root','helper_head'),48),
  'native-visibility':('visibility_qualification','qualify_runtime341_visibility',('fixture_groups',None),('baseline_proof_path',),('baseline_proof_path',),48),
@@ -89,6 +89,9 @@ def _read_cohort(name,description,runtime_sha):
     elif isinstance(coverage,list):total,rows=result.get('total'),coverage
     elif name=='ab':total,rows=result.get('total'),None
     else:total,rows=result.get('total',result.get('qualified',0)),result.get('cases',[])
+    if name=='identity' and isinstance(description.get('modern_execution'),dict) and description['modern_execution'].get('kind')=='first-refresh-native-identity-28':
+        check(result.get('kind')=='runtime341-first-refresh-material-identity-qualification','Wrong distinct fixed28 identity reader result')
+        minimum=28
     check(type(total)is int and (total>=minimum if name=='hosted-test'else total==minimum),'Independent native coverage is incomplete for '+name)
     if minimum and name!='ab':
         check(isinstance(rows,list)and len(rows)==total,'Independent native case proof rows are incomplete: '+name)

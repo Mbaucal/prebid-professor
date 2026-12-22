@@ -30,7 +30,7 @@ def main():
     assert helper_head==args.expected_helper_head
     paths=[own,module];hashes={str(p):sha256(p.read_bytes())for p in paths}
     for p in paths:assert sha256(git(repo,'show',head+':'+p.relative_to(repo).as_posix()))==hashes[str(p)]
-    helper_paths=list((helper/'scripts').glob('verify-runtime341-*.py'))+[helper/'scripts/check-runtime341-native-qualification.py',helper/'scripts/seal-runtime341-native.py']+list((helper/'tests/runtime341').glob('*.py'))+list((helper/'tests/runtime341').glob('*.js'))
+    helper_paths=list((helper/'scripts').glob('verify-runtime341-*.py'))+[helper/'scripts/check-runtime341-native-qualification.py',helper/'scripts/seal-runtime341-native.py']+list((helper/'tests/runtime341').glob('*.py'))+list((helper/'tests/runtime341').glob('*.js'))+list((helper/'tests/runtime341').glob('*.mjs'))
     helper_hashes={p.relative_to(helper).as_posix():sha256(p.read_bytes())for p in sorted(helper_paths)}
     for relative,digest in helper_hashes.items():assert sha256(git(helper,'show',helper_head+':'+relative))==digest
     from native_http import network_snapshot,assert_private_network

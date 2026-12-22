@@ -352,10 +352,12 @@ def _epoch(row, artifact, native):
             'sameNativeOwnership':True, 'cacheEnabled':bool((artifact['config'].get('bidCache') or {}).get('defaultEnabled'))}
 
 
-def _retirement(row, artifact, native):
+def _retirement(row, artifact, native, *, first_refresh=False):
     points = row['checkpoints']; labels = ['initialHeld', 'replacementBeforeOldResponse', 'afterOldResponse']
+    if first_refresh: labels.append('followingNaturalRefresh')
     need(set(points) == set(labels), 'Retirement lifecycle checkpoints are incomplete')
-    initial, current, final = [_checkpoint(points[label], artifact, native) for label in labels]
+    states = [_checkpoint(points[label], artifact, native) for label in labels]
+    initial, current, final = states[:3]
     captured, owners = _held(row, initial, artifact)
     _abort_evidence(row)
     primary, peer = artifact['roles']['primaryLogicalId'], artifact['roles']['peerLogicalId']
@@ -397,8 +399,16 @@ def _retirement(row, artifact, native):
         _immutable(state, captured)
         need(not any(slot['nativeId'] == owners[primary]['nativeId'] for call in state['gamCalls'][len(initial['gamCalls']):] for slot in call['slots']),
              'A retired old native slot received a later GAM request')
-    _positive_after(initial, current, artifact, native, replacement,
-                    original_auctions={request['auctionId'] for request in captured.values()})
+    original_auctions={request['auctionId'] for request in captured.values()}
+    if first_refresh:
+        need(_counts(current,artifact,native)[primary]>_counts(initial,artifact,native)[primary] and
+             _cycles(current)[primary][0]!=_cycles(initial)[primary][0] and _cycles(current)[primary][1]==1,
+             'The new physical primary generation did not commit exactly its own initial cycle')
+        _fresh_peer(initial,current,artifact,primary,replacement[primary],excluded_auctions=original_auctions)
+        _positive_after(initial,current,artifact,native,{peer:replacement[peer]})
+        _fresh_peer(initial,current,artifact,peer,replacement[peer])
+    else:
+        _positive_after(initial,current,artifact,native,replacement,original_auctions=original_auctions)
     need(_ownership(final, artifact) == replacement, 'Late transport relabeled the replacement native generation')
     _unchanged_delivery(points['replacementBeforeOldResponse'], points['afterOldResponse'])
     retired = {key:value for key, value in captured.items() if value['logicalId'] == primary}
@@ -406,14 +416,44 @@ def _retirement(row, artifact, native):
     outcome = row['nativeLateOutcome']; held = row['heldTransport']
     path = 'wrapper-rejected-retired-context' if contexts else 'native-xhr-aborted-before-release' if held['failureBeforeRelease'] else \
            'native-late-old-code-without-wrapper-context' if bids else 'native-no-late-bidResponse'
-    need(row['state'] == final and outcome['path'] == path and outcome['oldPrimaryNativeBids'] == bids and
+    need(row['state'] == states[-1] and outcome['path'] == path and outcome['oldPrimaryNativeBids'] == bids and
          outcome['oldResponseContexts'] == contexts and outcome['requestContextsAloneUsed'] is (not bool(contexts)),
          'Retired late-response outcome or final snapshot was misclassified')
+    if first_refresh:
+        following=states[-1]
+        need([points[label]['at'] for label in labels]==sorted(points[label]['at'] for label in labels),
+             'First-refresh retirement lifecycle is out of order')
+        _immutable(following,captured)
+        need(_ownership(following,artifact)==replacement,'Following refresh changed replacement ownership')
+        following_bids,following_contexts=_old_bids(following,retired,reason='retired')
+        need(following_bids==bids and following_contexts==contexts,'Following refresh changed the real retired bid/context')
+        _quarantine(points['followingNaturalRefresh'],bids)
+        _positive_after(final,following,artifact,native,replacement,original_auctions=original_auctions)
+        need(not any(slot['nativeId']==owners[primary]['nativeId']
+                     for call in following['gamCalls'][len(initial['gamCalls']):] for slot in call['slots']),
+             'Following refresh requested the retired old physical slot')
     return {'nativeLatePath':path, 'actualLateNativeBidCount':len(bids), 'wrapperConsumedOldContexts':len(contexts),
             'physicalOldSlotRetired':True, 'newNativeGeneration':True, 'healthyPeer':True}
 
 
-def _case(row, artifact, native):
+def _fresh_peer(before,after,artifact,logical,owner,excluded_auctions=()):
+    prior={value for call in before['gamCalls'] for slot in call['slots']
+           if slot['nativeId']==owner['nativeId'] for value in slot['targeting'].get('hb_adid',[])}
+    epoch=after['runtime']['readiness']['consent']['epoch'];requests=_requests(after)
+    fresh={bid['adId'] for bid in after['seenNativeBids'] if bid['nativeId']==owner['nativeId'] and
+           bid.get('status')=='rendered' and bid['adId'] not in prior and bid['auctionId'] not in excluded_auctions and bid.get('requestId') in requests and
+           requests[bid['requestId']]['nativeId']==owner['nativeId'] and
+           requests[bid['requestId']]['logicalId']==logical and
+           requests[bid['requestId']]['generation']==owner['generation'] and
+           requests[bid['requestId']]['consentEpoch']==epoch and
+           requests[bid['requestId']]['auctionId']==bid['auctionId'] and not requests[bid['requestId']]['ambiguous']}
+    rendered={event['adId'] for event in after['renders']}
+    need(any(slot['nativeId']==owner['nativeId'] and set(slot['targeting'].get('hb_adid',[])) & fresh & rendered
+             for call in after['gamCalls'][len(before['gamCalls']):] for slot in call['slots']),
+         'Healthy peer reused its initial adId or lacks fresh current native demand')
+
+
+def _case(row, artifact, native, *, first_refresh_retirement=False):
     expected_kind = 'runtime341-native-identity-case' if row['case'] == 'identity-late-old-epoch' else 'runtime341-native-case'
     need(type(row['schemaVersion']) is int and row['schemaVersion'] == 1 and row['kind'] == expected_kind and
          row['passed'] is True and not row['errors'] and not row.get('error') and
@@ -435,7 +475,7 @@ def _case(row, artifact, native):
     if row['case'] == 'identity-late-old-epoch':
         return _epoch(row, artifact, native)
     if row['case'] == 'identity-retirement':
-        return _retirement(row, artifact, native)
+        return _retirement(row, artifact, native,first_refresh=first_refresh_retirement)
     need(row['case'] == 'identity-cross-namespace', 'Unrecognized identity native scenario')
     bindings = artifact['logicalBindings']; keys = set(bindings)
     need({value['domId'] for value in bindings.values()} == keys and all(key != value['domId'] for key, value in bindings.items()),
@@ -507,7 +547,7 @@ def read_driver_envelope(receipt_path, inputs, *, helpers_root, helper_head, mod
             'receiptRef':{'path':str(receipt_path), 'sha256':digest(raw_file(receipt_path))}}
 
 
-def _negative_controls(raw_by_key, native):
+def _negative_controls(raw_by_key, native, case_validator=None):
     """Controlled evidence mutations only, never another browser execution."""
     epoch = raw_by_key[('webkit', 'ads.min.js', 'on-cache', 'identity-late-old-epoch')]
     abort = raw_by_key[('chromium', 'ads.js', 'on-refresh', 'identity-late-old-epoch')]
@@ -518,7 +558,7 @@ def _negative_controls(raw_by_key, native):
         row, artifact = copy.deepcopy(sample[0]), copy.deepcopy(sample[1])
         mutate(row, artifact)
         try:
-            _case(row, artifact, native)
+            (case_validator or _case)(row, artifact, native)
         except (ValueError, AssertionError, KeyError) as error:
             controls.append({'control':name, 'rejected':True, 'reason':str(error)})
             return
@@ -536,7 +576,10 @@ def _negative_controls(raw_by_key, native):
     reject('duplicate-native-sdk-resource', cross, lambda row, _: row['resources'].append(copy.deepcopy(next(value for value in row['resources'] if value['kind']=='sdk'))))
     reject('native-getter-relabelled-as-logical', cross, set_value(['state','nativeSlots',0,'nativeId'], 'Primary'))
     reject('saved-hardcross-key-collision-removed', cross, lambda row, artifact: artifact['logicalBindings']['Primary'].update(domId='unrelated-D'))
-    reject('old-request-context-epoch-reassigned', epoch, set_value(['checkpoints','followingNaturalRefresh','state','runtime','operations','requests',0,'consentEpoch'], 999))
+    def captured_request(row,label):
+        ids={request['requestId'] for request in row['capturedOldRequests']}
+        return next(request for request in row['checkpoints'][label]['state']['runtime']['operations']['requests'] if request['requestId'] in ids)
+    reject('old-request-context-epoch-reassigned', epoch, lambda row,_:captured_request(row,'followingNaturalRefresh').update(consentEpoch=999))
     reject('captured-old-context-summary-reassigned', epoch, set_value(['capturedOldRequests',0,'nativeId'], 'other-native'))
     reject('pending-consent-marked-ready', epoch, set_value(['checkpoints','consentPending','state','runtime','readiness','consent','ready'], True))
     reject('restored-epoch-not-advanced', epoch, set_value(['checkpoints','newEpochBeforeOldResponse','state','runtime','readiness','consent','epoch'], 2))
@@ -556,10 +599,15 @@ def _negative_controls(raw_by_key, native):
     reject('active-cache-disabled', epoch, set_value(['checkpoints','followingNaturalRefresh','state','runtime','cache','status'], 'inactive'))
     reject('still-valid-old-cache-pool-not-rejected', epoch, set_value(['checkpoints','followingNaturalRefresh','state','runtime','cache','counters','filterRejections','untracked'], 0))
     reject('late-release-increments-committed-cycles', epoch, set_value(['checkpoints','afterOldResponse','state','runtime','revenue','positions',0,'cycles'], 99))
-    reject('replacement-generation-reuses-old-generation', retire, set_value(['checkpoints','replacementBeforeOldResponse','state','runtime','publisher','slots',0,'generation'], 1))
+    def old_generation(row,artifact):
+        logical=artifact['roles']['primaryLogicalId']
+        old=next(slot for slot in row['checkpoints']['initialHeld']['state']['runtime']['publisher']['slots'] if slot['logicalId']==logical and slot['current'])
+        current=next(slot for slot in row['checkpoints']['replacementBeforeOldResponse']['state']['runtime']['publisher']['slots'] if slot['logicalId']==logical and slot['current'])
+        current['generation']=old['generation']
+    reject('replacement-generation-reuses-old-generation', retire, old_generation)
     reject('physical-old-gpt-slot-still-registered', retire, lambda row, _: row['checkpoints']['replacementBeforeOldResponse']['state']['nativeSlots'].append(copy.deepcopy(row['checkpoints']['initialHeld']['state']['nativeSlots'][0])))
     reject('replacement-markup-not-original-authored-D', retire, set_value(['replacementAction','originalMarkup','attributes','id'], 'foreign-D'))
-    reject('retirement-late-request-context-remapped-to-new-N', retire, set_value(['checkpoints','afterOldResponse','state','runtime','operations','requests',0,'nativeId'], 'ad-slot-341-3'))
+    reject('retirement-late-request-context-remapped-to-new-N', retire, lambda row,_:captured_request(row,'afterOldResponse').update(nativeId='ad-slot-341-3'))
     def swap_native_creatives(row, _):
         for label in ('newEpochBeforeOldResponse','afterOldResponse'):
             point = row['checkpoints'][label]
@@ -578,7 +626,9 @@ def _negative_controls(raw_by_key, native):
         owner = _ownership(initial['state'], artifact)[peer]['nativeId']
         prior = next(slot['targeting'] for call in initial['state']['gamCalls'] for slot in call['slots'] if slot['nativeId']==owner)
         saved = {key:copy.deepcopy(value) for key,value in prior.items() if key=='hb_adid' or key.startswith('hb_adid_')}
-        for label in ('replacementBeforeOldResponse', 'afterOldResponse'):
+        labels=['replacementBeforeOldResponse','afterOldResponse']
+        if 'followingNaturalRefresh' in row['checkpoints']:labels.append('followingNaturalRefresh')
+        for label in labels:
             point = row['checkpoints'][label]
             targets = [slot['targeting'] for call in point['state']['gamCalls'][len(initial['state']['gamCalls']):]
                        for slot in call['slots'] if slot['nativeId']==owner]
@@ -587,7 +637,7 @@ def _negative_controls(raw_by_key, native):
                 for key in list(target):
                     if key=='hb_adid' or key.startswith('hb_adid_'):del target[key]
                 target.update(copy.deepcopy(saved))
-        row['state'] = copy.deepcopy(row['checkpoints']['afterOldResponse']['state'])
+        row['state'] = copy.deepcopy(row['checkpoints'][labels[-1]]['state'])
     reject('healthy-peer-reuses-already-submitted-initial-bid', retire, reuse_submitted_peer)
     need(len(controls) == 27, 'Identity negative-control inventory changed')
     return {'kind':'controlled-raw-evidence-calibration', 'nativeBrowserRerun':False,
@@ -596,8 +646,18 @@ def _negative_controls(raw_by_key, native):
 
 def qualify_runtime341_identity(epoch_summary_path, binding_summary_path, expected_runtime_sha256,
                                 expected_source_head=None, *, helpers_root=None, fixtures_path=None,
-                                crossed_fixtures_path=None, negative_controls=False):
+                                crossed_fixtures_path=None, negative_controls=False, modern_execution=None):
     """Recompute bounded native identity evidence; never qualify a whole release."""
+    if modern_execution is not None:
+        if isinstance(modern_execution,dict) and modern_execution.get('kind')=='first-refresh-native-identity-28':
+            return qualify_runtime341_identity_material_refresh(epoch_summary_path,binding_summary_path,
+                expected_runtime_sha256,expected_source_head,helpers_root=helpers_root,
+                fixtures_path=fixtures_path,crossed_fixtures_path=crossed_fixtures_path,
+                execution=modern_execution,negative_controls=negative_controls)
+        return qualify_runtime341_identity_precommitted(epoch_summary_path,binding_summary_path,
+            expected_runtime_sha256,expected_source_head,helpers_root=helpers_root,
+            fixtures_path=fixtures_path,crossed_fixtures_path=crossed_fixtures_path,
+            execution=modern_execution,negative_controls=negative_controls)
     epoch_summary_path, binding_summary_path = Path(epoch_summary_path).resolve(), Path(binding_summary_path).resolve()
     root = epoch_summary_path.parent.parent
     need(binding_summary_path.parent.parent == root, 'Identity summary source witnesses must share the reviewed execution root')
@@ -702,6 +762,400 @@ def qualify_runtime341_identity(epoch_summary_path, binding_summary_path, expect
                       'Scenario modules have exact Git witnesses; generated entries were captured before execution and independently reviewed later, with no pre-run Git seal claim.',
                       'Eleven old-epoch and five retirement paths are real native aborts; other paths preserve native late objects. No wrapper-consumed response context is inferred from an empty observation.',
                       'No application changes, native execution reruns, HTTP/CORS, storage/ID synchronization or whole-version release qualification.']}
+
+
+def modern_execution_contract(value):
+    """Pins come from the independently selected release inputs, not receipts."""
+    keys={'helper_head','driver_root','entry_commit','epoch_module_commit','binding_module_commit'}
+    need(isinstance(value,dict) and set(value)==keys,'Exact precommitted identity caller witness required')
+    for key in keys-{'driver_root'}:
+        need(isinstance(value[key],str) and re.fullmatch(r'[a-f0-9]{40}',value[key]),'Full reviewed identity commit required: '+key)
+    need(isinstance(value['driver_root'],str) and value['driver_root'] and '\0' not in value['driver_root'],
+         'Explicit precommitted identity driver root required')
+    return value
+
+
+def modern_identity_refs(path,family):
+    from artifact_attestation import parsed,read_file,schema_one
+    value=parsed(read_file(path),'Precommitted identity references')
+    need(isinstance(value,dict) and set(value)=={'schemaVersion','kind','receipts'} and
+         schema_one(value['schemaVersion']) and value['kind']=='runtime341-precommitted-identity-'+family+'-refs',
+         'Distinct precommitted identity reference envelope required')
+    refs=value['receipts'];need(isinstance(refs,list) and len(refs)==6,'Six actual identity processes required per family')
+    for ref in refs:
+        need(isinstance(ref,dict) and set(ref)=={'engine','path','sha256'} and ref['engine'] in ENGINES and
+             isinstance(ref['path'],str) and ref['path'] and re.fullmatch(r'[a-f0-9]{64}',str(ref['sha256'])),
+             'Exact engine/path/checksum identity reference required')
+    need(len({ref['path'] for ref in refs})==6,'Identity process reference reused')
+    return refs
+
+
+def modern_identity_row(row,artifact,engine,native,helper,case_validator=None):
+    """Reuse every independent identity assertion, add exact modern resources."""
+    from artifact_attestation import read_file,sha256
+    from artifact_browser import fixture_page,ORIGIN
+    from native_assets import load_gpt
+    need(row.get('engine')==engine,'Identity process/row engine differs')
+    result=(case_validator or _case)(row,artifact,native)
+    html=fixture_page(read_file(Path(artifact['filesDir'])/'implementation.html',expected=artifact['files']['implementation.html']['sha256']),row['program'],artifact['logicalBindings']).encode()
+    need(row.get('fixturePage')=={'originalHtmlSha256':artifact['files']['implementation.html']['sha256'],
+         'servedHtmlSha256':sha256(html),'changes':['select-original-readable-or-minified-program','synthetic-container-geometry']},
+         'Identity original/canonical surrounding fixture bytes differ')
+    gpt,pin=load_gpt(helper);need(row.get('gptPin')==pin,'Identity native GPT reference differs')
+    expected=[{'kind':'wrapper','url':ORIGIN+'/original/'+row['program'],**artifact['files'][row['program']]},
+              {'kind':'sdk','url':ORIGIN+'/original/prebid.js',**artifact['files']['prebid.js']}]
+    expected += [{'kind':'gpt','url':url,'sha256':sha256(data),'byteSize':len(data)} for url,data in gpt.items()]
+    actual=[]
+    for resource in row['resources']:
+        need(isinstance(resource,dict) and set(resource)=={'kind','url','sha256','byteSize'},'Unknown identity resource fields')
+        if resource['kind'] in ('wrapper','sdk','gpt'):actual.append(resource);continue
+        prefix=ORIGIN+'/original/';need(resource['kind']=='package-asset' and resource['url'].startswith(prefix),'Unknown identity executed resource')
+        member=resource['url'][len(prefix):]
+        need(member in artifact['files'] and member not in PROGRAMS|{'prebid.js'} and
+             resource=={'kind':'package-asset','url':prefix+member,**artifact['files'][member]},'Identity package asset bytes differ')
+    sort=lambda rows:sorted(rows,key=lambda r:(r['kind'],r['url']))
+    need(sort(actual)==sort(expected),'Identity wrapper/SDK/GPT URL, multiplicity or bytes differ')
+    return result
+
+
+def qualify_runtime341_identity_precommitted(epoch_summary_path,binding_summary_path,expected_runtime_sha256,
+        expected_source_head=None,*,helpers_root,fixtures_path,crossed_fixtures_path,execution,negative_controls=False):
+    """New raw runs only; historical captured-entry admission stays unchanged."""
+    execution=modern_execution_contract(execution)
+    need(helpers_root is not None and fixtures_path is not None and crossed_fixtures_path is not None,
+         'Explicit helper and both genuine original fixture paths required')
+    from artifact_attestation import attest_fixtures,read_file,sha256,parsed
+    import native_qualification as native
+    from bounded_qualification import read_bounded_receipt
+    helper=Path(helpers_root).resolve()
+    need(Path(native.__file__).resolve()==helper/'tests/runtime341/native_qualification.py','Foreign modern identity neutral helper')
+    inputs=[attest_fixtures(path) for path in (fixtures_path,crossed_fixtures_path)]
+    source=native.source_identity(inputs[0])
+    need(source['runtimeSha256']==expected_runtime_sha256 and
+         (expected_source_head is None or source['sourceHead']==expected_source_head) and
+         native.source_identity(inputs[1])==source,'Precommitted identity original source differs')
+    refs={'epoch':modern_identity_refs(epoch_summary_path,'epoch'),
+          'binding':modern_identity_refs(binding_summary_path,'binding')}
+    expected={(engine,program,key,name) for engine in ENGINES for program in PROGRAMS for key,name in
+              [('on-refresh','identity-late-old-epoch'),('on-cache','identity-late-old-epoch'),
+               ('on-identity-crossed','identity-cross-namespace'),('on-identity','identity-retirement')]}
+    coverage=[];seen=set();runs=set();processes=set();raw_by_key={};provenance=[]
+    for family,values in refs.items():
+        for ref in values:
+            # Original crossed key collisions have their own genuine snapshot.
+            # Select from the fixed expected original identities using the raw
+            # receipt only to locate input, then rejoin its entire descriptor.
+            raw=read_file(ref['path'],expected=ref['sha256'],maximum=128*1024*1024)
+            record=parsed(raw,'Precommitted identity native process');key=record.get('artifact',{}).get('key')
+            allowed={'on-refresh','on-cache'} if family=='epoch' else {'on-identity','on-identity-crossed'}
+            need(key in allowed,'Unknown identity process original')
+            original=inputs[1] if key=='on-identity-crossed' else inputs[0]
+            need(any(a['key']==key for a in original['artifacts']),'Identity process original is unavailable')
+            receipt,artifact,pin=read_bounded_receipt(ref,original,family,
+                helper_root=helper,helper_head=execution['helper_head'],driver_root=execution['driver_root'],
+                entry_commit=execution['entry_commit'],module_path='tests/runtime341/identity_'+('scenarios.py' if family=='epoch' else 'binding_scenarios.py'),
+                module_commit=execution[family+'_module_commit'])
+            process=(family,ref['engine'],key)
+            need(process not in processes and len(receipt['cases'])==2,'Identity process is duplicate or lacks both original programs')
+            processes.add(process);provenance.append(pin)
+            for row in receipt['cases']:
+                obligation=(ref['engine'],row.get('program'),key,row.get('case'))
+                need(obligation in expected and obligation not in seen and row.get('runId') not in runs,
+                     'Identity raw coverage is missing, duplicate or unexpected')
+                proof=modern_identity_row(row,artifact,ref['engine'],native,helper)
+                seen.add(obligation);runs.add(row['runId'])
+                coverage.append({'engine':ref['engine'],'program':row['program'],'artifactKey':key,'case':row['case'],
+                                 'runId':row['runId'],'receipt':ref['path'],'receiptSha256':ref['sha256'],**proof})
+                raw_by_key[(ref['engine'],row['program'],key,row['case'])]=(row,artifact)
+            need(sha256(read_file(ref['path'],maximum=128*1024*1024))==ref['sha256'],'Identity raw receipt changed during reading')
+    need(seen==expected and len(processes)==12,'Precommitted identity coverage is incomplete')
+    need(len([r for r in coverage if r.get('nativeLatePath')=='native-xhr-aborted-before-release'])==16 and
+         any(r.get('nativeLatePath')=='native-late-bid-excluded-from-current-response-view' and r.get('cacheEnabled') for r in coverage) and
+         any(r.get('nativeLatePath')=='native-late-old-code-without-wrapper-context' for r in coverage),
+         'Actual native abort and positive late-bid branches are both mandatory')
+    # The new admission always replays the existing27 raw mutation controls.
+    controls=_negative_controls(raw_by_key,native)
+    final=[attest_fixtures(path) for path in (fixtures_path,crossed_fixtures_path)]
+    need(all(a['fixturesSha256']==b['fixturesSha256'] and native.source_identity(b)==source for a,b in zip(inputs,final)),
+         'Identity source or original fixture acquisition changed during qualification')
+    return {'schemaVersion':1,'kind':'runtime341-precommitted-identity-qualification','status':'PASS',
+            'scope':'bounded-native-identity-old-epoch-hardcross-retirement','runtime341Qualified':False,'fullAcceptance':False,
+            'source':source,'coverage':{'total':len(coverage),'rows':coverage},'processProvenance':provenance,
+            'callerExecutionWitness':execution,'negativeControls':controls,
+            'limits':['New original native runs with precommitted entry/module/helper witnesses; historical captured-entry receipts are not reconstructed.',
+                      'Same fixed24 native obligations and independent row assertions; controlled browser clock and synthetic demand only.']}
+
+
+def material_execution_contract(value):
+    need(isinstance(value,dict) and set(value)=={'kind','baseline','material'} and
+         value['kind']=='first-refresh-native-identity-28','Distinct fixed28 identity caller plan required')
+    baseline=modern_execution_contract(value['baseline'])
+    material=value['material']
+    keys={'driver_root','entry_commit','epoch_module_commit','binding_module_commit','refs_path','refs_sha256'}
+    need(isinstance(material,dict) and set(material)==keys,'Exact first-refresh source/reference profile required')
+    modern_execution_contract({'helper_head':baseline['helper_head'],
+        **{key:material[key] for key in keys-{'refs_path','refs_sha256'}}})
+    need(isinstance(material['refs_path'],str) and material['refs_path'] and '\0' not in material['refs_path'] and
+         isinstance(material['refs_sha256'],str) and re.fullmatch('[a-f0-9]{64}',material['refs_sha256']),
+         'First-refresh references require an independent path/checksum pin')
+    return value
+
+
+def material_refs(profile):
+    from artifact_attestation import read_file,parsed,schema_one
+    value=parsed(read_file(profile['refs_path'],expected=profile['refs_sha256']),'First-refresh native references')
+    need(isinstance(value,dict) and set(value)=={'schemaVersion','kind','receipts'} and
+         schema_one(value['schemaVersion']) and value['kind']=='runtime341-precommitted-identity-first-refresh-material-refs',
+         'Distinct material first-refresh reference envelope required')
+    refs=value['receipts'];need(isinstance(refs,list) and len(refs)==4,'Four material native processes required')
+    for ref in refs:
+        need(isinstance(ref,dict) and set(ref)=={'family','engine','program','path','sha256'} and
+             ref['family'] in {'epoch','binding'} and ref['engine']=='webkit' and ref['program'] in PROGRAMS and
+             isinstance(ref['path'],str) and ref['path'] and '\0' not in ref['path'] and
+             isinstance(ref['sha256'],str) and re.fullmatch('[a-f0-9]{64}',ref['sha256']),
+             'Exact material engine/family/program/path/checksum reference required')
+    need({(ref['family'],ref['program']) for ref in refs}=={(family,program) for family in ['epoch','binding'] for program in PROGRAMS} and
+         len({ref['path'] for ref in refs})==4,'Material native program/family coverage is incomplete or reused')
+    return refs
+
+
+def first_refresh_identity_row(row,artifact,engine,native,helper):
+    need(engine=='webkit' and row.get('transportProfile')=='hold-first-natural-refresh-v1' and
+         (artifact['key'],row.get('case')) in {('on-cache','identity-late-old-epoch'),('on-identity','identity-retirement')},
+         'Unknown first-refresh material native source profile')
+    result=modern_identity_row(row,artifact,engine,native,helper,
+        case_validator=lambda r,a,n:_case(r,a,n,first_refresh_retirement=True))
+    _material_accounting(row,artifact)
+    initial=row['checkpoints']['initialHeld'];state=initial['state']
+    captured,owners=_held(row,state,artifact)
+    old_auction=next(iter(captured.values()))['auctionId']
+    auctions=[event for event in state['auctions'] if event['auctionId']==old_auction]
+    need(len(auctions)==1,'Held refresh auction has no unique actual native start')
+    initial_calls=state['gamCalls'];need(initial_calls,'Initial genuine GAM request is missing')
+    first_at=max(call['at'] for call in initial_calls)
+    for logical in owners:
+        core=artifact['config']['core'];rule=core.get('adUnitRules',{}).get(logical,core.get('adUnitRules',{}).get('__DEFAULT__',{}))
+        policy=rule.get('refresh',core.get('globalRefresh',{}))
+        need(policy.get('enabled') is True and policy.get('minSeconds')==30 and
+             auctions[0]['at']-first_at>=policy['minSeconds']*1000,
+             'Held POST is not a genuine post-initial saved30-second natural refresh')
+    ops=state['runtime']['operations']['operations']
+    need(any(op['kind']=='refresh' and op['phase']=='auction-captured' and
+             op['consentEpoch']==state['runtime']['readiness']['consent']['epoch'] and
+             {(position['logicalId'],position['nativeId'],position['generation'],position['status']) for position in op['positions']}==
+             {(logical,owner['nativeId'],owner['generation'],'reserved') for logical,owner in owners.items()} for op in ops),
+         'Held demand lacks an actual pending refresh reservation for both current owners')
+    first_auctions={bid['auctionId'] for bid in state['seenNativeBids'] if bid.get('status')=='rendered'}
+    need(first_auctions and old_auction not in first_auctions,'Held demand was the initial-render auction')
+    pubmatic=[request for request in row['bidderRequests'] if request['bidder']=='pubmatic']
+    held=row['heldTransport']
+    need(len(pubmatic)>=2 and pubmatic[0]['held'] is False and pubmatic[1]['held'] is True and
+         pubmatic[1]['requestId']==held['requestId'] and sum(request['held'] is True for request in pubmatic)==1,
+         'Held POST is not exactly the first actual post-initial PubMatic request')
+    for request in pubmatic:
+        need(set(request)=={'bidder','requestId','impressionIds','held','syntheticEmpty','responseSha256','responseByteSize'} and
+             type(request['held']) is bool and type(request['syntheticEmpty']) is bool,
+             'Unknown material synthetic transport observation')
+        need(request.get('syntheticEmpty') is (request['held'] is not True),'Unexpected synthetic PubMatic reserve demand')
+        if request['held'] is not True:
+            raw=json.dumps({'id':request['requestId'],'cur':'EUR','seatbid':[]}).encode()
+            need(request.get('responseSha256')==digest(raw) and request.get('responseByteSize')==len(raw),
+                 'Unheld PubMatic response is not the exact genuine ORTB no-bid')
+    first_ids=set(pubmatic[0]['impressionIds'])
+    need(len(first_ids)==2 and all(any(event['bidId']==request_id and event['bidder']=='pubmatic'
+         for event in state['noBids']) for request_id in first_ids) and
+         not any(bid.get('requestId') in first_ids for bid in state['seenNativeBids']),
+         'Initial native no-bid evidence does not rule out an unused PubMatic cache reserve')
+    timeline=row.get('transportTimeline')
+    need(isinstance(timeline,list) and len(timeline)==2 and
+         [event.get('kind') for event in timeline]==['held-natural-refresh-post','release-after-new-delivery'] and
+         all(type(event.get('at')) is int and isinstance(event.get('wallMs'),(int,float)) and
+             not isinstance(event['wallMs'],bool) and 0<=event['wallMs']<1e9 for event in timeline) and
+         0<=initial['at']-timeline[0]['at']<=50 and timeline[0]['wallMs']<timeline[1]['wallMs'] and
+         auctions[0]['at']<=timeline[0]['at']<=timeline[1]['at']<auctions[0]['at']+3000 and
+         timeline[1]['at']==held['releaseAt'] and held['failureBeforeRelease'] is None and held['failureAfterRelease'] is None and
+         not any(failure.get('heldRequest') is True for failure in row['failedRequests']),
+         'Material old transport was not genuinely alive within the native fetch timeout window')
+    label='newEpochBeforeOldResponse' if row['case']=='identity-late-old-epoch' else 'replacementBeforeOldResponse'
+    need(row['checkpoints'][label]['at']<=held['releaseAt'] and
+         all(call['at']<=held['releaseAt'] for call in row['checkpoints'][label]['state']['gamCalls']),
+         'Old response was released before the new actual native delivery')
+    need(result['actualLateNativeBidCount']==(2 if row['case']=='identity-late-old-epoch' else 1) and
+         result['nativeLatePath'] in {'native-late-bid-excluded-from-current-response-view','wrapper-rejected-old-epoch',
+                                      'native-late-old-code-without-wrapper-context','wrapper-rejected-retired-context'},
+         'Required material native late responses did not actually occur')
+    old_ids=set(captured)
+    late=[bid for bid in row['checkpoints']['afterOldResponse']['state']['seenNativeBids'] if bid.get('requestId') in old_ids]
+    need(late and all(held['releaseAt']<=bid['responseTimestamp']<=row['checkpoints']['afterOldResponse']['at'] for bid in late),
+         'Native old response timestamp precedes its actual transport release')
+    return {**result,'materialFirstNaturalRefresh':True,'nativeTransportAliveAtRelease':True,
+            'holdVirtualMs':timeline[1]['at']-timeline[0]['at'],
+            'holdWallMs':timeline[1]['wallMs']-timeline[0]['wallMs']}
+
+
+def _material_accounting(row,artifact):
+    """Join actual cumulative per-N handoffs to each current revenue instance."""
+    instances={};native_by_label={}
+    for label,point in row['checkpoints'].items():
+        state=point['state'];owners=_ownership(state,artifact);metrics=_cycles(state)
+        counts=Counter(slot['nativeId'] for call in state['gamCalls'] for slot in call['slots'])
+        native_by_label[label]=counts
+        for logical,owner in owners.items():
+            native_id=owner['nativeId'];instance,cycles=metrics[logical]
+            need(type(instance) is int and instance>0 and type(cycles) is int and cycles==counts[native_id],
+                 'Material per-instance cycle count differs from actual physical native handoffs')
+            if native_id in instances:
+                need(instances[native_id]==instance,'Same physical native slot acquired another revenue instance')
+            else:
+                need(instance not in instances.values(),'New physical native slot reused another revenue instance')
+                instances[native_id]=instance
+    label='newEpochBeforeOldResponse' if row['case']=='identity-late-old-epoch' else 'replacementBeforeOldResponse'
+    current=_ownership(row['checkpoints'][label]['state'],artifact)
+    initial=_ownership(row['checkpoints']['initialHeld']['state'],artifact)
+    for logical,owner in current.items():
+        native_id=owner['nativeId'];before=native_by_label['initialHeld'][native_id]
+        need(native_by_label[label][native_id]==before+1,
+             'Before old release a current physical slot did not commit exactly one new native handoff')
+        need(native_by_label['followingNaturalRefresh'][native_id]==native_by_label['afterOldResponse'][native_id]+1,
+             'Following control did not commit exactly one natural handoff per current physical slot')
+        if native_id!=initial[logical]['nativeId']:
+            need(native_by_label[label][native_id]==1,'Replacement physical slot has duplicate initial native handoffs')
+
+
+def _material_negative_controls(raw_by_key,native,helper):
+    epoch=raw_by_key[('webkit','ads.min.js','on-cache','identity-late-old-epoch')]
+    retire=raw_by_key[('webkit','ads.js','on-identity','identity-retirement')]
+    controls=[]
+    def reject(name,sample,mutate):
+        row,artifact=copy.deepcopy(sample[0]),copy.deepcopy(sample[1]);mutate(row,artifact)
+        try:first_refresh_identity_row(row,artifact,'webkit',native,helper)
+        except (ValueError,AssertionError,KeyError) as error:
+            controls.append({'control':name,'rejected':True,'reason':str(error)});return
+        raise ValueError('Material identity checker accepted negative control: '+name)
+    reject('material-profile-not-explicit',epoch,lambda r,a:r.pop('transportProfile'))
+    reject('held-post-is-initial-auction',epoch,lambda r,a:next(e for e in r['checkpoints']['initialHeld']['state']['auctions']
+        if e['auctionId']==r['capturedOldRequests'][0]['auctionId']).update(at=r['checkpoints']['initialHeld']['state']['gamCalls'][0]['at']))
+    reject('held-operation-not-refresh',epoch,lambda r,a:r['checkpoints']['initialHeld']['state']['runtime']['operations']['operations'][0].update(kind='initial'))
+    reject('initial-pubmatic-reserve-present',epoch,lambda r,a:next(q for q in r['bidderRequests'] if q['bidder']=='pubmatic').update(syntheticEmpty=False))
+    reject('native-initial-no-bid-evidence-missing',epoch,lambda r,a:r['checkpoints']['initialHeld']['state'].update(noBids=[]))
+    reject('initial-sspresponses-not-exact-nobid',epoch,lambda r,a:next(q for q in r['bidderRequests'] if q['bidder']=='pubmatic').update(responseSha256='0'*64))
+    reject('material-held-request-already-aborted',epoch,lambda r,a:r['heldTransport'].update(failureBeforeRelease='Load request cancelled'))
+    def late_release(row,artifact):
+        auction=row['capturedOldRequests'][0]['auctionId']
+        at=next(e['at'] for e in row['checkpoints']['initialHeld']['state']['auctions'] if e['auctionId']==auction)+3000
+        row['heldTransport']['releaseAt']=at;row['transportTimeline'][1]['at']=at
+    reject('release-after-native-fetch-deadline',epoch,late_release)
+    reject('following-selection-control-missing',retire,lambda r,a:r['checkpoints'].pop('followingNaturalRefresh'))
+    def wrong_instance(row,artifact):
+        logical=artifact['roles']['primaryLogicalId'];initial=next(p for p in row['checkpoints']['initialHeld']['state']['runtime']['revenue']['positions'] if p['id']==logical)
+        next(p for p in row['checkpoints']['replacementBeforeOldResponse']['state']['runtime']['revenue']['positions'] if p['id']==logical)['instance']=initial['instance']
+    reject('new-physical-generation-reuses-old-revenue-instance',retire,wrong_instance)
+    reject('cancelled-old-refresh-counted-as-new-primary-cycle',retire,lambda r,a:next(p for p in r['checkpoints']['replacementBeforeOldResponse']['state']['runtime']['revenue']['positions']
+        if p['id']==a['roles']['primaryLogicalId']).update(cycles=2))
+    def following_selection(row,artifact):
+        old=row['nativeLateOutcome']['oldPrimaryNativeBids'][0]['adId']
+        row['checkpoints']['followingNaturalRefresh']['wire'][-1]['entries'][0]['targeting']['hb_adid_pubmatic']=[old]
+    reject('following-retirement-selection-targets-old-native-adid',retire,following_selection)
+    def duplicate_replacement_handoff(row,artifact):
+        from synthetic_responses import gam_wire_id
+        primary=artifact['roles']['primaryLogicalId']
+        for label in ['replacementBeforeOldResponse','afterOldResponse','followingNaturalRefresh']:
+            point=row['checkpoints'][label];state=point['state']
+            native_id=_ownership(state,artifact)[primary]['nativeId']
+            call=next(call for call in state['gamCalls'] if len(call['slots'])==1 and call['slots'][0]['nativeId']==native_id)
+            state['gamCalls'].insert(state['gamCalls'].index(call)+1,copy.deepcopy(call))
+            event=next(event for event in state['gptEvents'] if event['type']=='slotRequested' and event['slot']['nativeId']==native_id)
+            state['gptEvents'].insert(state['gptEvents'].index(event)+1,copy.deepcopy(event))
+            wire=next(wire for wire in point['wire'] if len(wire['entries'])==1 and wire['entries'][0]['wireId']==gam_wire_id(native_id))
+            point['wire'].insert(point['wire'].index(wire)+1,copy.deepcopy(wire))
+        row['state']=copy.deepcopy(row['checkpoints']['followingNaturalRefresh']['state'])
+        row['wire']=copy.deepcopy(row['checkpoints']['followingNaturalRefresh']['wire'])
+    reject('coherent-duplicate-new-primary-handoff-without-new-cycle',retire,duplicate_replacement_handoff)
+    return controls
+
+
+def qualify_runtime341_identity_material_refresh(epoch_summary_path,binding_summary_path,expected_runtime_sha256,
+        expected_source_head=None,*,helpers_root,fixtures_path,crossed_fixtures_path,execution,negative_controls=False):
+    """Fixed28: retain all24 abort/hardcross controls and add four real late positives."""
+    execution=material_execution_contract(execution);base=execution['baseline'];profile=execution['material']
+    from artifact_attestation import attest_fixtures,read_file,sha256,parsed
+    import native_qualification as native
+    from bounded_qualification import read_bounded_receipt
+    helper=Path(helpers_root).resolve()
+    need(Path(native.__file__).resolve()==helper/'tests/runtime341/native_qualification.py','Foreign modern identity neutral helper')
+    inputs=[attest_fixtures(path) for path in (fixtures_path,crossed_fixtures_path)]
+    source=native.source_identity(inputs[0])
+    need(source['runtimeSha256']==expected_runtime_sha256 and
+         (expected_source_head is None or source['sourceHead']==expected_source_head) and
+         native.source_identity(inputs[1])==source,'Material identity original source differs')
+    refs={'epoch':modern_identity_refs(epoch_summary_path,'epoch'),'binding':modern_identity_refs(binding_summary_path,'binding')}
+    expected={(engine,program,key,name) for engine in ENGINES for program in PROGRAMS for key,name in
+              [('on-refresh','identity-late-old-epoch'),('on-cache','identity-late-old-epoch'),
+               ('on-identity-crossed','identity-cross-namespace'),('on-identity','identity-retirement')]}
+    coverage=[];seen=set();runs=set();processes=set();raw_by_key={};provenance=[];paths=set()
+    for family,values in refs.items():
+        for ref in values:
+            record=parsed(read_file(ref['path'],expected=ref['sha256'],maximum=128*1024*1024),'Identity baseline process')
+            key=record.get('artifact',{}).get('key');allowed={'on-refresh','on-cache'} if family=='epoch' else {'on-identity','on-identity-crossed'}
+            need(key in allowed,'Unknown identity baseline original')
+            original=inputs[1] if key=='on-identity-crossed' else inputs[0]
+            receipt,artifact,pin=read_bounded_receipt(ref,original,family,helper_root=helper,helper_head=base['helper_head'],
+                driver_root=base['driver_root'],entry_commit=base['entry_commit'],
+                module_path='tests/runtime341/identity_'+('scenarios.py' if family=='epoch' else 'binding_scenarios.py'),
+                module_commit=base[family+'_module_commit'])
+            process=(family,ref['engine'],key)
+            need(process not in processes and ref['path'] not in paths and len(receipt['cases'])==2,'Duplicate/incomplete baseline process')
+            processes.add(process);paths.add(ref['path']);provenance.append(pin)
+            for row in receipt['cases']:
+                obligation=(ref['engine'],row.get('program'),key,row.get('case'))
+                need(obligation in expected and obligation not in seen and row.get('runId') not in runs and
+                     'transportProfile' not in row,'Unknown, reused or relabeled baseline identity row')
+                proof=modern_identity_row(row,artifact,ref['engine'],native,helper)
+                seen.add(obligation);runs.add(row['runId']);raw_by_key[obligation]=(row,artifact)
+                coverage.append({'engine':ref['engine'],'program':row['program'],'artifactKey':key,'case':row['case'],
+                    'runId':row['runId'],'receipt':ref['path'],'receiptSha256':ref['sha256'],'profile':'initial-held-abort-control',**proof})
+            need(sha256(read_file(ref['path'],maximum=128*1024*1024))==ref['sha256'],'Baseline receipt changed during qualification')
+    need(seen==expected and len(processes)==12 and
+         sum(row.get('nativeLatePath')=='native-xhr-aborted-before-release' for row in coverage)==18 and
+         sum(row.get('realLogicalDomKeySetCollision') is True for row in coverage)==6,
+         'All24 original controls with18 actual aborts and6 hardcross cases remain mandatory')
+    material=material_refs(profile)
+    for ref in material:
+        family=ref['family'];key='on-cache' if family=='epoch' else 'on-identity'
+        selected={name:ref[name] for name in ['engine','path','sha256']}
+        receipt,artifact,pin=read_bounded_receipt(selected,inputs[0],family,helper_root=helper,helper_head=base['helper_head'],
+            driver_root=profile['driver_root'],entry_commit=profile['entry_commit'],
+            module_path='tests/runtime341/identity_refresh_'+('epoch' if family=='epoch' else 'binding')+'_scenarios.py',
+            module_commit=profile[family+'_module_commit'])
+        need(ref['path'] not in paths and artifact['key']==key and len(receipt['cases'])==1,'Reused or wrong material process original')
+        paths.add(ref['path']);provenance.append(pin);row=receipt['cases'][0]
+        need(row.get('program')==ref['program'] and row.get('runId') not in runs,'Material program/run identity differs')
+        proof=first_refresh_identity_row(row,artifact,'webkit',native,helper);runs.add(row['runId'])
+        coverage.append({'engine':'webkit','program':row['program'],'artifactKey':key,'case':row['case'],
+            'runId':row['runId'],'receipt':ref['path'],'receiptSha256':ref['sha256'],'profile':'first-natural-refresh-material-positive',**proof})
+        raw_by_key[('webkit',row['program'],key,row['case'])]=(row,artifact)
+        need(sha256(read_file(ref['path'],maximum=128*1024*1024))==ref['sha256'],'Material receipt changed during qualification')
+    need(len(coverage)==28 and len(runs)==28,'Fixed28 identity coverage is incomplete')
+    def validate_control(row,artifact,native):
+        if row.get('transportProfile')=='hold-first-natural-refresh-v1':
+            return first_refresh_identity_row(row,artifact,row['engine'],native,helper)
+        return modern_identity_row(row,artifact,row['engine'],native,helper)
+    original_controls=_negative_controls(raw_by_key,native,case_validator=validate_control)
+    extra_controls=_material_negative_controls(raw_by_key,native,helper)
+    all_controls=original_controls['controls']+extra_controls
+    controls={'kind':'controlled-raw-evidence-calibration','nativeBrowserRerun':False,
+              'total':len(all_controls),'rejected':len(all_controls),'controls':all_controls}
+    final=[attest_fixtures(path) for path in (fixtures_path,crossed_fixtures_path)]
+    need(all(a['fixturesSha256']==b['fixturesSha256'] and native.source_identity(b)==source for a,b in zip(inputs,final)),
+         'Material identity source or original inputs changed')
+    material_refs(profile)
+    return {'schemaVersion':1,'kind':'runtime341-first-refresh-material-identity-qualification','status':'PASS',
+        'scope':'bounded-native-identity-fixed28-abort-hardcross-and-material-late-demand',
+        'runtime341Qualified':False,'fullAcceptance':False,'source':source,
+        'coverage':{'total':28,'rows':coverage},'processProvenance':provenance,'callerExecutionWitness':execution,
+        'negativeControls':controls,'limits':['All24 abort/hardcross originals retained unchanged; four additional real first-refresh late-positive cases.',
+            'Native SDK/GPT with controlled browser clock and synthetic demand; no HTTP/CORS or paid-demand claim.',
+            'Actual response context is reported only if observed; native late bidResponse alone is never relabeled as wrapper consumption.']}
 
 
 def main():

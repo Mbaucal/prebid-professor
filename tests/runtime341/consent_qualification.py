@@ -141,7 +141,7 @@ def codec_vectors():
 def helper_files(root):
     paths = list((root / 'scripts').glob('verify-runtime341-*.py'))
     paths += [root / 'scripts/check-runtime341-native-qualification.py', root / 'scripts/seal-runtime341-native.py']
-    paths += list((root / 'tests/runtime341').glob('*.py')) + list((root / 'tests/runtime341').glob('*.js'))
+    paths += list((root / 'tests/runtime341').glob('*.py')) + list((root / 'tests/runtime341').glob('*.js')) + list((root / 'tests/runtime341').glob('*.mjs'))
     return {p.relative_to(root).as_posix():digest(read(p)) for p in sorted(paths)}
 
 
@@ -165,6 +165,9 @@ def provenance(receipt, directory, driver_root, driver_commit, helper_root, help
                            'sha256':digest(driver_raw)},
                 'helpers':{'sourceRoot':str(helper_root), 'sourceHead':helper_head, 'files':files}}
     require(receipt.get('harness') == expected, 'Captured runner/helper closure differs')
+    if helper_head != 'c3f6b9b2b1ea04607b9405add129e752a2370697':
+        require(receipt.get('helperGeneration') == 'modern-precommitted-helper',
+                'Modern consent run lacks its explicit precommitted helper admission')
     read(directory / 'harness-snapshot/consent-runner.py', digest(driver_raw))
     for path, sha in files.items():
         require(digest(git(helper_root, 'show', helper_head + ':' + path)) == sha, 'Uncommitted helper: ' + path)

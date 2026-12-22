@@ -16,6 +16,9 @@ const RUNTIME_ID='ad-runtime-3.41.0', VERSION='3.41.0';
 const BASELINE='02cd8ff2b30057441a5e7ca7a6f005edcbd946a8';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
+const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
+const RETAINED_INNER_SHA='e6af76c03a39f9ab943cbd74a023e00f1a18a040e5c18c669be868a92c4fc2c9';
+const RETAINED_INNER_MEMBER='politika-restored-draft.zip';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const json=value=>JSON.stringify(value,null,2)+'\n';
 const git=(root,...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:16*1024*1024}).trim();
@@ -181,29 +184,61 @@ export async function registeredRuntime341(sourceRoot=ROOT){
   return {root,descriptor,pin:pinRuntime(descriptor,{allowPreview:true}),release,components:sourceComponents,head:git(root,'rev-parse','HEAD')};
 }
 
-async function sdkFor(source,profile,privateReferenceZip){
+function checkedPrivateMember(bytes,member){
+  const program=`import sys,zipfile,io,pathlib,stat
+raw=sys.stdin.buffer.read(16*1024*1024+1);assert 0<len(raw)<=16*1024*1024
+with zipfile.ZipFile(io.BytesIO(raw)) as z:
+ infos=z.infolist();names=z.namelist()
+ assert 0<len(infos)<=1000 and len(names)==len(set(names))
+ assert sum(i.file_size for i in infos)<=16*1024*1024
+ for i in infos:
+  p=pathlib.PurePosixPath(i.filename)
+  assert not p.is_absolute() and '..' not in p.parts and '\\\\' not in i.filename and not i.flag_bits&1 and not stat.S_ISLNK(i.external_attr>>16)
+ assert z.testzip() is None
+ sys.stdout.buffer.write(z.read(sys.argv[1]))`;
+  return execFileSync('python3',['-c',program,member],{input:bytes,stdio:['pipe','pipe','pipe'],maxBuffer:16*1024*1024});
+}
+
+export async function loadRuntime341PrivateReference({privateReferenceZip=null,privateReferenceLibraryZip=null}={}){
+  assert(Boolean(privateReferenceZip)!==Boolean(privateReferenceLibraryZip),'Choose exactly one explicit private original source.');
+  if(privateReferenceLibraryZip){
+    const path=resolve(privateReferenceLibraryZip),outer=await ordinaryFile(path);
+    assert.equal(sha(outer),RETAINED_OUTER_SHA,'Retained Library outer ZIP differs.');
+    const inner=checkedPrivateMember(outer,RETAINED_INNER_MEMBER);
+    assert.equal(sha(inner),RETAINED_INNER_SHA,'Retained original inner ZIP differs.');
+    const bytes=checkedPrivateMember(inner,'prebid.js');assert.equal(sha(bytes),PRIVATE_SDK_SHA,'Retained exact SDK differs.');
+    return {bytes,sourceProvenance:{kind:'retained-library-outer-original-zip',
+      outerZip:{path,sha256:RETAINED_OUTER_SHA},innerMember:RETAINED_INNER_MEMBER,
+      innerZipSha256:RETAINED_INNER_SHA,sdkMember:'prebid.js',sdkSha256:PRIVATE_SDK_SHA}};
+  }
+  const zip=await ordinaryFile(resolve(privateReferenceZip));assert.equal(sha(zip),PRIVATE_ZIP_SHA,'Private original ZIP differs.');
+  const files=unzipSync(zip),bytes=files['prebid.js'];assert(bytes instanceof Uint8Array,'Original ZIP has no prebid.js.');
+  return {bytes};
+}
+
+async function sdkFor(source,profile,privateReferenceZip,privateReferenceLibraryZip){
   const {parsePrebidHeader}=await imported(source.root,'worker/runtime/prebid-artifact-check-v2.mjs');
-  let bytes,expected;
+  let bytes,expected,sourceProvenance;
   if(profile==='feature1134'){
     const {approvedViewabilityBuilds}=await imported(source.root,'shared/bid-viewability/approved-builds.mjs');
     expected=approvedViewabilityBuilds.find(row=>row.variant==='ad-viewability-1');assert(expected,'Use the approved standard HTML v1 SDK.');
     bytes=await ordinaryFile(resolve(source.root,expected.artifact));
   }else{
-    assert.equal(profile,'reference1111');assert(privateReferenceZip,'The private original ZIP must be supplied explicitly.');
-    const zip=await ordinaryFile(resolve(privateReferenceZip));assert.equal(sha(zip),PRIVATE_ZIP_SHA,'Private original ZIP differs.');
-    const files=unzipSync(zip);bytes=files['prebid.js'];assert(bytes instanceof Uint8Array,'Original ZIP has no prebid.js.');
+    assert.equal(profile,'reference1111');
+    ({bytes,sourceProvenance}=await loadRuntime341PrivateReference({privateReferenceZip,privateReferenceLibraryZip}));
     expected={sha256:PRIVATE_SDK_SHA,version:'11.11.0'};
   }
   assert.equal(sha(bytes),expected.sha256,'Original SDK bytes differ.');
   const header=parsePrebidHeader(new TextDecoder('utf-8',{fatal:true}).decode(bytes));assert.equal(header.version,expected.version);
   if(expected.modules)assert.deepEqual(header.modules,[...expected.modules]);
-  return {bytes:Uint8Array.from(bytes).buffer,version:header.version,sha256:sha(bytes),modules:header.modules};
+  return {bytes:Uint8Array.from(bytes).buffer,version:header.version,sha256:sha(bytes),modules:header.modules,sourceProvenance};
 }
 
-export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZip=null,cases=null,buildTimestamp='20261221_120000'}={}){
+export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZip=null,privateReferenceLibraryZip=null,cases=null,buildTimestamp='20261221_120000'}={}){
+  assert(!(privateReferenceZip&&privateReferenceLibraryZip),'Choose only one explicit private original source.');
   assert(out,'Choose an empty output directory.');out=resolve(out);const source=await registeredRuntime341(sourceRoot);
   assert.equal((await readdir(out).catch(error=>{if(error.code==='ENOENT')return [];throw error;})).length,0,'Do not overwrite QA inputs.');
-  const chosen=runtime341QaSnapshots({includePrivateReference:Boolean(privateReferenceZip)});
+  const chosen=runtime341QaSnapshots({includePrivateReference:Boolean(privateReferenceZip||privateReferenceLibraryZip)});
   if(cases){assert(Array.isArray(cases)&&cases.length&&new Set(cases).size===cases.length,'Choose unique explicit fixture keys.');for(const key of cases)assert(chosen.some(row=>row.key===key),'Unknown fixture: '+key);}
   const rows=cases?chosen.filter(row=>cases.includes(row.key)):chosen;
   const {previewInput}=await imported(source.root,'worker/runtime-341/snapshot.mjs');
@@ -219,7 +254,7 @@ export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZ
   for(const row of rows){
     const snapshot=row.snapshot,original=structuredClone(snapshot);let prebid=null,sdk=null;
     if(row.sdkProfile){
-      if(!sdks.has(row.sdkProfile))sdks.set(row.sdkProfile,await sdkFor(source,row.sdkProfile,privateReferenceZip));sdk=sdks.get(row.sdkProfile);
+      if(!sdks.has(row.sdkProfile))sdks.set(row.sdkProfile,await sdkFor(source,row.sdkProfile,privateReferenceZip,privateReferenceLibraryZip));sdk=sdks.get(row.sdkProfile);
       const id='qa-'+row.sdkProfile,key='publishers/'+snapshot.site.id+'/prebid-builds/'+id+'/prebid.js';
       const build={id,publisher_id:snapshot.site.id,status:'current',version:sdk.version,file_key:key,modules_json:JSON.stringify(sdk.modules),uploaded_at:'2026-12-21T12:00:00.000Z'};
       snapshot.prebidBuilds=[build];original.prebidBuilds=structuredClone(snapshot.prebidBuilds);
@@ -234,7 +269,8 @@ export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZ
     assert.equal(await digest(original),sha(serialized),'Canonical original snapshot differs from app digest.');
     artifacts.push({key:row.key,filesDir:'artifacts/'+row.key,sourceKind:candidate.manifest.kind,acquisition:{kind:'local-parity'},
       originalSnapshot:{...snapshotProof,expectedConfigHash:sha(serialized),digestInputPath:digestProof.path,digestInputSha256:digestProof.sha256},
-      sdkReference:sdk?{profile:row.sdkProfile,sha256:sdk.sha256,modules:sdk.modules}:null,roles:row.roles,requiredCases:[]});
+      sdkReference:sdk?{profile:row.sdkProfile,sha256:sdk.sha256,modules:sdk.modules,
+        ...(sdk.sourceProvenance?{sourceProvenance:sdk.sourceProvenance}:{})}:null,roles:row.roles,requiredCases:[]});
   }
   assert.equal(git(source.root,'rev-parse','HEAD'),source.head,'Source HEAD changed while exporting.');
   assert.equal(git(source.root,'status','--porcelain','--untracked-files=normal'),'','Source changed while exporting.');
@@ -248,10 +284,11 @@ export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZ
 
 if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename)){
   const options={};for(let index=2;index<process.argv.length;index++){
-    const name=process.argv[index];assert(['--out','--source-root','--private-reference-zip','--cases','--build-timestamp'].includes(name)&&!Object.hasOwn(options,name),'Use explicit known fixture options.');
+    const name=process.argv[index];assert(['--out','--source-root','--private-reference-zip','--private-reference-library-zip','--cases','--build-timestamp'].includes(name)&&!Object.hasOwn(options,name),'Use explicit known fixture options.');
     const value=process.argv[++index];assert(value&&!value.startsWith('--'),'Missing '+name+' value.');options[name]=value;
   }
   const result=await prepareRuntime341Qa({out:options['--out'],sourceRoot:options['--source-root']??ROOT,privateReferenceZip:options['--private-reference-zip']??null,
+    privateReferenceLibraryZip:options['--private-reference-library-zip']??null,
     cases:options['--cases']?.split(','),buildTimestamp:options['--build-timestamp']??'20261221_120000'});
   console.log(JSON.stringify({fixtures:resolve(options['--out'],'fixtures.json'),artifacts:result.artifacts.length,runtimeSha256:result.source.runtimeSha256,runtime341Qualified:false}));
 }

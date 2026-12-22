@@ -21,6 +21,155 @@ ARCHIVE_ZIP_SHA='3a441b8b54157bc558fc20df27d7a233cb9a22dfd0cefe4ae70cde7834780a3
 DISPATCH_SHA='19b8b41daa8edb273ba0dc783719291bcbff8a9f6eaefb84661aad00e91b204d'
 PAGE='https://qa341-native-tabs.example.invalid/original/implementation.html'
 
+# A separate, newly reviewed receipt. The unavailable legacy9414 bytes are never
+# reconstructed, and immutable CI8 producer labels continue to name that history.
+RECOVERY_BASELINE_SHA='967c08cb866bfae1b621ef7a06c8756017fc82a84123327e7078147cf4b63604'
+RECOVERY_SOURCE_HEAD='f85434578f09208a255e1e7321830647383f14e7'
+RECOVERY_FIXTURES_SHA='12024a6b22a44b00e74699f5a26a61e4ef2a69747d5e335221273af20a370dbf'
+RECOVERY_OUTER_SHA='21f53da8958dcb80a5d03f3a26a39390564c43c14ffe71d288eefe37eccc0cba'
+RECOVERY_ADS_SHA='2df05fad2e8da653abf62c3d9d1e68968b05b79ff3068b91a89158ac73d8e540'
+RECOVERY_FUNCTIONS=[{'name': 'active',
+  'header': 'function active() {',
+  'bytes': 73,
+  'sha256': '5308e48c9c8a2c7011c2aa4a0d8c7d3764635028fb1d6ef6888988a41e53283b'},
+ {'name': 'createGamPageRequestMarker',
+  'header': 'function createGamPageRequestMarker(win, config) {',
+  'bytes': 5091,
+  'sha256': '421c5f486f38c196ff27e13ed30fd884d1847c9c673d0a5b504f2c24f3638bf0'},
+ {'name': 'decision',
+  'header': 'function decision(item) {',
+  'bytes': 1030,
+  'sha256': '0cc6e4f3563021e323feb8db5638459b39fffd995f37fef049bc15eb65695632'},
+ {'name': 'deliver',
+  'header': 'function deliver(service, pending, settings, retried) {',
+  'bytes': 1522,
+  'sha256': '2fe41b6cf713df6c4c891fc0af569ec191cd4e72234283043302f769065bdddc'},
+ {'name': 'dispatch',
+  'header': 'function dispatch(service, list, options, send, state) {',
+  'bytes': 5906,
+  'sha256': '537e80bbfca6b31c3487c3e8f7adb78806f3f6ffe8d42bb41197b6b665a8a064'},
+ {'name': 'fetchBidsAndRefresh',
+  'header': 'function fetchBidsAndRefresh(slotList) {',
+  'bytes': 685,
+  'sha256': 'da9525890143e6da19963ec7a421074fa0b08d1584b2ba7bfc6ab784d8c79d2d'},
+ {'name': 'pageActive',
+  'header': 'function pageActive() {',
+  'bytes': 185,
+  'sha256': 'b719729cdefe8f74c06c26f629796f444a25b6b71e05c734d6eaf39826f509b1'},
+ {'name': 'slotHasCurrentViewportSizes',
+  'header': 'function slotHasCurrentViewportSizes(code) {',
+  'bytes': 640,
+  'sha256': 'f76f6b1adf82521d188a1f97c29fadea1048bd884692a88c22ac97927a2a4360'},
+ {'name': 'startATF',
+  'header': 'function startATF(slots) {',
+  'bytes': 511,
+  'sha256': '51228e7c0b7dfbe1ff6a293b273630aecc7433718fd585d3ea8e1113de6c0af9'},
+ {'name': 'startATFConfigured',
+  'header': 'function startATFConfigured(atfSlots) {',
+  'bytes': 650,
+  'sha256': 'b0f9a68b0933de9f02d5a57f9aa2d31979edacb44f3b2822a80a3afcb2f0864c'},
+ {'name': 'whenConsent',
+  'header': 'function whenConsent(fn) {',
+  'bytes': 674,
+  'sha256': 'ddc02447d3e3da01aeaadbce12f9f224e000cae9959d45882c022b5e3cb14150'}]
+RECOVERY_SLOT_FILTERS={'withSticky': {'header': 'function adViewportInitialSlots(slots) {',
+                'bytes': 375,
+                'sha256': '7d50f7bf5c14fad4e41d1c78a06f02b8ef4588c4b2ef2238141ca2cdd09042a4'},
+ 'withoutSticky': {'header': 'function adViewportInitialSlots(slots) {',
+                   'bytes': 330,
+                   'sha256': '89f2b2c26bcaea830745e18d0c83b506d663c11751a135034e9e0e288af6249e'}}
+
+
+def _policy_function(raw,pin):
+    """Exact reviewed complete-function byte windows; no permissive JS parser."""
+    header=pin['header'].encode('ascii')
+    check(raw.count(header)==1,'Recovered policy function is missing or duplicated: '+pin.get('name',pin['header']))
+    start=raw.index(header);body=raw[start:start+pin['bytes']]
+    check(len(body)==pin['bytes']and body.endswith(b'}')and sha256(body)==pin['sha256'],
+          'Recovered policy function body/length/hash differs: '+pin.get('name',pin['header']))
+    return body
+
+
+def _policy_bodies(raw):
+    bodies={pin['name']:_policy_function(raw,pin)for pin in RECOVERY_FUNCTIONS}
+    check(b'if (!operations) return true;'in bodies['dispatch']and
+          b'if (!active()) return "inactive";'in bodies['decision']and
+          b'document.visibilityState !== "visible"'in bodies['pageActive']and
+          b'if (!consent.ready)'in bodies['whenConsent']and b'lifecycle.consume()'in bodies['whenConsent']and
+          b'consent.epoch !== deliveryEpoch'in bodies['deliver']and
+          b'_adInitialStarted.has(slot)'in bodies['startATF']and b'_adInitialStarted.add(slot)'in bodies['startATF']and
+          all(b'document.hidden'not in bodies[name]and b'visibilityState'not in bodies[name]
+              for name in ['whenConsent','deliver','startATF']),
+          'Recovered initial/consent/automatic-refresh policy semantics differ')
+    return bodies
+
+
+def _recovered_baseline(baseline):
+    exact(baseline,['schemaVersion','kind','recovery','actualArchived3401','source','fixture','criticalFunctionPins',
+                    'initialSlotFilterPins','comparedOriginalKeys','comparison','native3401ExecutionClaimed','policy','limits'],
+          'New recovered baseline receipt')
+    check(schema_one(baseline['schemaVersion'])and baseline['kind']=='runtime341-recovered-original-initial-policy'and
+          same(baseline['recovery'],{'lostComparisonSha256':BASELINE_SHA,'lostComparisonAvailable':False,'oldBytesRecreated':False,
+                                    'reason':'execution-environment-filesystem-rollback'})and
+          baseline['native3401ExecutionClaimed']is False and baseline['comparison']=='exact-pinned-function-body-bytes-with-explicit-Sticky-specialization'and
+          baseline['comparedOriginalKeys']==['off-refresh','off-sticky-global-off']and
+          same(baseline['criticalFunctionPins'],RECOVERY_FUNCTIONS)and same(baseline['initialSlotFilterPins'],RECOVERY_SLOT_FILTERS),
+          'Recovered receipt impersonated legacy bytes or changed its bounded comparison')
+    archived=record(baseline['actualArchived3401'],'Retained actual3401 archive')
+    check(archived.get('archiveSha256')==RECOVERY_OUTER_SHA and archived.get('originalZipSha256')==ARCHIVE_ZIP_SHA and
+          archived.get('adsJsSha256')==RECOVERY_ADS_SHA and archived.get('innerMember')=='originals/Tessera-3.40.1-TEST-mixed-original.zip',
+          'Recovered baseline is not the retained actual hosted3401 original')
+    outer_raw=read_file(Path(archived['archive']),expected=RECOVERY_OUTER_SHA)
+    with ZipFile(BytesIO(outer_raw))as outer:
+        check(outer.testzip()is None,'Recovered outer acquisition archive CRC differs')
+        original=outer.read(archived['innerMember'])
+    check(sha256(original)==ARCHIVE_ZIP_SHA,'Recovered original3401 ZIP hash differs')
+    with ZipFile(BytesIO(original))as package:
+        check(package.testzip()is None,'Recovered original3401 ZIP CRC differs')
+        ads=package.read('ads.js')
+    check(sha256(ads)==RECOVERY_ADS_SHA,'Recovered original3401 wrapper differs')
+    _policy_bodies(ads);_policy_function(ads,RECOVERY_SLOT_FILTERS['withSticky'])
+    return {'kind':'newly-recomputed-retained-original-policy','receiptSha256':RECOVERY_BASELINE_SHA,
+            'legacyComparisonSha256':BASELINE_SHA,'legacyComparisonBytesAvailable':False,
+            'archivedOriginalZipSha256':ARCHIVE_ZIP_SHA,'functionBodySha256':{p['name']:p['sha256']for p in RECOVERY_FUNCTIONS},
+            'native3401ExecutionClaimed':False,'sourceHead':RECOVERY_SOURCE_HEAD}
+
+
+def _recovered_baseline_inputs(baseline,inputs):
+    check(same(baseline['source'],source_identity(inputs))and inputs['source']['sourceHead']==RECOVERY_SOURCE_HEAD and
+          inputs['fixturesSha256']==RECOVERY_FIXTURES_SHA==baseline['fixture']['sha256']and
+          Path(inputs['fixturesPath']).resolve()==Path(baseline['fixture']['path']).resolve(),
+          'Recovered baseline is not bound to exact independently attested CI8 source/originals')
+    found=set()
+    for artifact in inputs['artifacts']:
+        if artifact['key']not in ['off-refresh','off-sticky-global-off']:continue
+        check(artifact['mode']['effectivePrebid']is False,'Recovered policy comparison requires original OFF wrappers')
+        raw=read_file(Path(artifact['filesDir'])/'ads.js',expected=artifact['programHashes']['ads.js'])
+        _policy_bodies(raw)
+        sticky=bool(artifact['roles'].get('stickyLogicalId'))
+        check(sticky==(artifact['key']=='off-sticky-global-off'),'Recovered original Sticky role/specialization differs')
+        _policy_function(raw,RECOVERY_SLOT_FILTERS['withSticky'if sticky else'withoutSticky'])
+        found.add(artifact['key'])
+    check(found=={'off-refresh','off-sticky-global-off'},'Recovered baseline omitted a genuine current OFF original')
+
+
+def _initial_policy_baseline(path,expected_runtime_sha256):
+    raw=read_file(Path(path));digest=sha256(raw)
+    check(digest in [BASELINE_SHA,RECOVERY_BASELINE_SHA],'Initial policy receipt is neither exact historical nor reviewed recovery proof')
+    baseline=record(parsed(raw,'Reviewed initial policy'),'Initial policy')
+    if digest==RECOVERY_BASELINE_SHA:
+        check(baseline.get('source',{}).get('runtimeSha256')==expected_runtime_sha256,'Recovered policy runtime differs')
+        return baseline,_recovered_baseline(baseline)
+    check(baseline.get('source',{}).get('runtimeSha256')==expected_runtime_sha256 and baseline.get('dispatchIdentical')is True and
+          set(baseline.get('dispatchCanonicalHashes',{}).values())=={DISPATCH_SHA},'Initial delivery classification/source differs')
+    archived=baseline['actualArchived3401'];archive=read_file(Path(archived['archive']),expected=archived['archiveSha256'])
+    with ZipFile(BytesIO(archive))as outer:
+        check(outer.testzip()is None,'Historical acquisition archive CRC differs');original=outer.read(archived['innerMember'])
+    check(sha256(original)==ARCHIVE_ZIP_SHA,'Actual archived3401 ZIP differs')
+    with ZipFile(BytesIO(original))as package:check(package.testzip()is None and sha256(package.read('ads.js'))==archived['adsJsSha256'],'Historical original wrapper/CRC differs')
+    return None,{'kind':'original-reviewed-receipt','receiptSha256':BASELINE_SHA,'archivedOriginalZipSha256':ARCHIVE_ZIP_SHA,'native3401ExecutionClaimed':False}
+
+
 
 V2_KEYS=frozenset(['networkNamespace','userNamespace','interfaces','devicesSha256','routesSha256','ipv6RoutesSha256','routes','ipv6Routes','loopbackFlags','loopbackUp'])
 V2_SOURCE={'url':'https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux.git/+/627b7865c062ff642c0000f3a4775f1a44b986a4/net/ipv6/ip6_fib.c',
@@ -460,18 +609,12 @@ def _browser_bridge(value,engine,source_sha):
 
 
 def qualify_runtime341_visibility(fixture_groups,expected_runtime_sha256,*,baseline_proof_path):
-    raw=read_file(Path(baseline_proof_path),expected=BASELINE_SHA);baseline=record(parsed(raw,'Reviewed initial policy'),'Initial policy')
-    check(baseline.get('source',{}).get('runtimeSha256')==expected_runtime_sha256 and baseline.get('dispatchIdentical')is True and
-          set(baseline.get('dispatchCanonicalHashes',{}).values())=={DISPATCH_SHA},'Initial delivery classification/source differs')
-    archived=baseline['actualArchived3401'];archive=read_file(Path(archived['archive']),expected=archived['archiveSha256'])
-    with ZipFile(BytesIO(archive))as outer:
-        check(outer.testzip()is None,'Historical acquisition archive CRC differs');original=outer.read(archived['innerMember'])
-    check(sha256(original)==ARCHIVE_ZIP_SHA,'Actual archived3401 ZIP differs')
-    with ZipFile(BytesIO(original))as package:check(package.testzip()is None and sha256(package.read('ads.js'))==archived['adsJsSha256'],'Historical original wrapper/CRC differs')
+    recovered,baseline_proof=_initial_policy_baseline(baseline_proof_path,expected_runtime_sha256)
     check(isinstance(fixture_groups,list)and fixture_groups,'Native visibility raw fixture/receipt groups are mandatory')
     expected={(engine,key,program,name)for engine in ENGINES for key in KEYS for program in PROGRAMS for name in CASES};seen=set();coverage=[];refs=[]
     for group in fixture_groups:
         exact(group,['fixturesPath','harnessRoot','harnessHead','receipts'],'Native visibility input group');inputs=attest_fixtures(group['fixturesPath']);check(inputs['source']['runtimeSha256']==expected_runtime_sha256,'Native visibility original source differs')
+        if recovered is not None:_recovered_baseline_inputs(recovered,inputs)
         artifacts={a['key']:a for a in inputs['artifacts']};root=Path(group['harnessRoot']).resolve();head=group['harnessHead']
         check(isinstance(head,str)and COMMIT.fullmatch(head)and git(root,'rev-parse','HEAD').decode().strip()==head,'Native visibility harness witness HEAD differs')
         files=harness_files(root);check('tests/runtime341/native_visibility_bridge.mjs'in files,'Native bridge is outside declared closure')
@@ -528,7 +671,7 @@ def qualify_runtime341_visibility(fixture_groups,expected_runtime_sha256,*,basel
             refs.append({**ref,'isolation':isolation,'harnessRoot':str(root),'harnessHead':head,'fixturesSha256':inputs['fixturesSha256']})
     check(seen==expected,'Native visibility requires all16 original cases in each of Chromium/Firefox/WebKit')
     return {'schemaVersion':1,'kind':'runtime341-native-visibility-qualification','status':'PASS','scope':'partial-native-window-visibility',
-            'runtime341Qualified':False,'fullAcceptance':False,'runtimeSha256':expected_runtime_sha256,'receipts':refs,
+            'runtime341Qualified':False,'fullAcceptance':False,'runtimeSha256':expected_runtime_sha256,'receipts':refs,'initialPolicyBaseline':baseline_proof,
             'coverage':{'total':len(coverage),'rows':coverage},
             'timingModel':{'kind':'controlled-browser-clock','wallTimeIntervalClaimed':False,'savedPoliciesModified':False},
             'limits':['Reviewed native XTest tab accelerators, owned-window control or WebKit native-page visibility transitions; exact controller kind is retained. Initial once-only delivery preserves the reviewed actual archived3401 policy.',

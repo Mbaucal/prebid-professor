@@ -24,6 +24,21 @@ ORIGIN = 'https://qa341-consent.example.invalid'
 PAGE = ORIGIN + '/original/implementation.html'
 
 
+def admit_helper_head(actual, expected, modern=None):
+    """Keep the historical default; new runs name a reviewed committed closure.
+
+    The modern pin is a caller input, never taken from an observation receipt.
+    main still verifies every helper against Git and captures it before launch;
+    the independent reader independently rejoins that complete closure.
+    """
+    if modern is None:
+        assert actual == expected == HELPER_HEAD, 'Use the exact historical helper witness'
+        return 'historical-frozen-helper'
+    assert isinstance(modern, str) and re.fullmatch(r'[a-f0-9]{40}', modern), 'Full reviewed modern helper commit required'
+    assert modern != HELPER_HEAD and actual == expected == modern, 'Explicit modern helper witness differs'
+    return 'modern-precommitted-helper'
+
+
 def tc_string(revision=0):
     """Standard TCFv2 core layout already used by the pinned native QA vectors.
 
@@ -423,6 +438,7 @@ def main():
     parser.add_argument('--expected-runtime-sha256',required=True)
     parser.add_argument('--expected-source-head',required=True)
     parser.add_argument('--expected-helper-head',default=HELPER_HEAD)
+    parser.add_argument('--modern-helper-head',help='Explicit independently reviewed new helper commit; historical default stays unchanged')
     parser.add_argument('--engine',choices=('chromium','firefox','webkit'),required=True)
     parser.add_argument('--artifact-key',action='append',default=[])
     parser.add_argument('--case',choices=CASES,action='append',default=[])
@@ -435,7 +451,7 @@ def main():
     from native_qualification import harness_files,source_identity
     own=Path(__file__).resolve();own_root=own.parent.parent.parent
     helper_head=git(args.helpers_root,'rev-parse','HEAD').decode().strip()
-    assert helper_head==args.expected_helper_head==HELPER_HEAD,'Use the exact committed native helper witness'
+    helper_generation=admit_helper_head(helper_head,args.expected_helper_head,args.modern_helper_head)
     helpers=harness_files(args.helpers_root)
     for path,digest in helpers.items():assert sha256(git(args.helpers_root,'show',helper_head+':'+path))==digest,'Uncommitted helper: '+path
     own_head=git(own_root,'rev-parse','HEAD').decode().strip();own_path=own.relative_to(own_root).as_posix()
@@ -483,7 +499,7 @@ def main():
     result={'schemaVersion':1,'kind':'runtime341-consent-native-observations','scope':'partial-consent-recovery-cohort',
         'status':'PASS' if passed else 'FAIL','completed':True,'runtime341Qualified':False,'fullAcceptance':False,
         'source':source,'fixturesSha256':attested['fixturesSha256'],'artifacts':[public_artifact(artifact)for artifact in selected],
-        'engine':args.engine,'browserVersion':version,'harness':closure,'tcCodecProof':codec_proof(),
+        'engine':args.engine,'browserVersion':version,'harness':closure,'helperGeneration':helper_generation,'tcCodecProof':codec_proof(),
         'networkIsolation':{'before':before,'after':after},'cases':rows,'total':len(rows),'passed':sum(row['passed']for row in rows),
         'limits':['Synthetic TCF provider events with genuine true GDPR scope and standard valid synthetic consent strings; no real user data.',
             'Exact original wrapper/SDK/GPT and native callbacks/results; external responses and their timing are controlled offline.',
