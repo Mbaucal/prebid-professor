@@ -375,11 +375,12 @@ jobs:
           python scripts/verify-managed-visibility-consent-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/audit.json --mode fixed
           node scripts/prepare-managed-status-react-qa.mjs --fixtures .generated/managed-audit-3354
           python scripts/verify-managed-status-react-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/status.json --mode fixed
-      - name: Bind every full-runtime parity handoff to its registered native and special-format receipts
+      - name: Bind retained native receipts and attest compiled341 handoffs without claiming its separate release gate
         run: |
           python tests/runtime/gpt-queue-receipt.test.py
           python tests/runtime/managed-audit-receipt.test.py
-          python scripts/verify-generation-parity-browser.py --qualify-full
+          python tests/runtime/retained-parity-receipt.test.py
+          python scripts/verify-generation-parity-browser.py --qualify-retained-ci
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

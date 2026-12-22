@@ -1,5 +1,6 @@
 import { runtimeCatalog, descriptorForPin, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
 import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {savedPrebidBuildIntent,runtimeVersionPrebidBuildIntent} from '../site-runtime/prebid-build-intent.mjs';
 import { assertWorkspaceSiteScope } from './site-draft.mjs';
 /** Authenticated TEST settings service. The router enforces host, session,
  * same-origin, methods and request size before calling these functions.
@@ -46,8 +47,9 @@ export async function readRuntimeSelectionSettings(env) {
 export async function saveRuntimeSelectionSettings(env,actor,body) {
   const {saved,config} = await savedSettings(env);
   if(body?.selection?.enablePrebid!==config.enablePrebid || body?.selection?.prebidBuildId!==savedBuildId(config))throw new WorkspaceError(422,'Use Prebid and bidders to change Prebid mode or file. The script-version form preserves that choice.');
+  const selection={...body.selection,prebidBuildId:runtimeVersionPrebidBuildIntent(config,body.selection.runtime).id};
   const plan = await prepareSiteRuntimeSelection({siteId:TEST_SITE,snapshot:saved,catalog:runtimeCatalog,
-    expectedRevision:body.expectedRevision,selection:body.selection},env.BUILDS);
+    expectedRevision:body.expectedRevision,selection},env.BUILDS);
   const result = await commitTestRuntimeSelection({isolation:'explicit-test-store',db:env.DB},
     {snapshot:saved,configJson:plan.changed?plan.configJson:saved.config.config_json,actor});
   return {...result,runtimeVersion:plan.selection.runtime.runtimeVersion};
@@ -72,6 +74,5 @@ export async function selectedWorkspaceRuntime(settings,bucket) {
 export async function selectedWorkspacePin(settings,bucket){return (await selectedWorkspaceRuntime(settings,bucket)).pin;}
 
 function savedBuildId(config){
-  const selection=config.builtinRuntimeSelection;
-  return selection?.schemaVersion===2&&isHtml341Runtime(selection.runtime)?selection.requestedPrebidBuildId:selection?.prebid?.id??null;
+  return savedPrebidBuildIntent(config).id;
 }

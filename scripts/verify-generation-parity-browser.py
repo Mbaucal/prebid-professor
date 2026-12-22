@@ -34,7 +34,10 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
-parser.add_argument('--qualify-full', action='store_true')
+qualification_mode = parser.add_mutually_exclusive_group()
+qualification_mode.add_argument('--qualify-full', action='store_true')
+qualification_mode.add_argument('--qualify-retained-ci', action='store_true',
+    help='Qualify all retained managed receipts; attest compiled341 originals without claiming its separate release gate')
 parser.add_argument('--cmp-338-summary', type=Path, default=root / '.generated/runtime338-cmp/qualification-summary.json')
 parser.add_argument('--native-341-summary', type=Path, default=root / '.generated/runtime341-native/qualification.json')
 parser.add_argument('--native-341-release', type=Path, default=root / '.generated/runtime341-native/release-qualification.json')
@@ -351,15 +354,34 @@ def qualify_dual_html_handoffs(handoffs, registry):
              'compiledDirectParity':True, 'variants':len(rows), 'nativeMinimum':proof,
              'wholeVersion':complete, 'qualified':True, 'fullAcceptance':True}]
 
-def qualify_full_handoffs():
+def pending_dual_html_handoffs(handoffs, registry):
+    """A CI compilation obligation is never native or whole-release acceptance."""
+    sys.path.insert(0, str(root / 'tests/runtime341'))
+    from artifact_attestation import attest_fixtures
+    from native_qualification import public_artifact
+    from ci_parity import bind_pending_dual_html
+    fixture = attest_fixtures(output / 'runtime341-native-fixtures.json')
+    source = fixture['source']
+    assert Path(source['sourceRoot']).resolve() == root.resolve()
+    import subprocess
+    assert source['sourceHead'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    artifacts = [public_artifact(row) for row in fixture['artifacts']]
+    manifest = json.loads((output / 'manifest.json').read_text())
+    assert manifest['passed'] is True and manifest['outbound'] == 0
+    return bind_pending_dual_html(handoffs, registry, artifacts, source['runtimeSha256'], manifest['entries'])
+
+
+def qualify_full_handoffs(*, retained_ci=False):
     report = json.loads((output / 'browser-results.json').read_text())
     assert report['passed'] is True and report['legacyMockPassed'] is True
     handoffs = report['handedOff']
     assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
     registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
     assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS + DUAL_HTML_HANDOFF_VERSIONS for row in handoffs), 'Unknown native handoff'
-    dual_receipts = qualify_dual_html_handoffs(handoffs, registry)
+    dual_pending = pending_dual_html_handoffs(handoffs, registry) if retained_ci else []
+    dual_receipts = [] if retained_ci else qualify_dual_html_handoffs(handoffs, registry)
     if all(row['runtimeVersion'] in DUAL_HTML_HANDOFF_VERSIONS for row in handoffs):
+        assert not retained_ci, 'Retained CI mode requires every existing managed native matrix'
         assert dual_receipts, 'No independently qualified dual HTML source'
         report['fullQualification'] = {'kind':'registered-dual-html-native-source-matrices', 'passed':True, 'receipts':dual_receipts, 'pending':[]}
         report['fullyQualified'] = True
@@ -437,9 +459,10 @@ def qualify_full_handoffs():
                          'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
                          'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
                          'qualified': qualified, 'fullAcceptance': qualified})
-    report['fullQualification'] = {'kind': 'registered-native-and-special-source-matrices', 'passed': True, 'receipts': receipts + dual_receipts, 'pending': pending}
+    report['fullQualification'] = {'kind': 'retained-ci-native-and-special-source-matrices' if retained_ci else 'registered-native-and-special-source-matrices',
+        'passed': True, 'receipts': receipts + dual_receipts, 'pending': pending + dual_pending}
     report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['runtimeVersion'] for row in pending})
-    report['fullyQualified'] = all(row['qualified'] for row in receipts + dual_receipts) and not pending
+    report['fullyQualified'] = all(row['qualified'] for row in receipts + dual_receipts) and not (pending + dual_pending)
     report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts + dual_receipts if row['qualified']]
     assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4'] + (['3.41.0'] if dual_receipts else [])
     (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
@@ -447,6 +470,9 @@ def qualify_full_handoffs():
 
 if args.qualify_full:
     qualify_full_handoffs()
+    raise SystemExit(0)
+if args.qualify_retained_ci:
+    qualify_full_handoffs(retained_ci=True)
     raise SystemExit(0)
 manifest = json.loads((output / 'manifest.json').read_text())
 mock = (root / 'tests/runtime/mock-ad-libraries.js').read_text()

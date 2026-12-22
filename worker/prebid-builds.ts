@@ -412,8 +412,9 @@ export async function activatePrebidBuild(
       const enabled = config.enablePrebid === true;
       const html341=isHtml341Runtime(config.builtinRuntimeSelection.runtime);
       const plan = await prepareSiteRuntimeSelection({siteId,snapshot:projected,catalog:runtimeCatalog,
+        replacePrebidBuildIntent:true,
         expectedRevision:await digest(projected),selection:{runtime:config.builtinRuntimeSelection.runtime,
-          allowPreview:true,enablePrebid:enabled,prebidBuildId:enabled||html341?buildId:null}},env.BUILDS);
+          allowPreview:true,enablePrebid:enabled,prebidBuildId:buildId}},env.BUILDS);
       configJson = plan.configJson;
       if(html341&&'readiness' in plan){
         const readiness=plan.readiness as {issues?:Array<{message?:string}>};

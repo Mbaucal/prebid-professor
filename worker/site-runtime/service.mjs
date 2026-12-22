@@ -23,6 +23,7 @@ import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/p
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 import {publicMainRuntimeCatalog,publicMainRuntimeHistory,requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
 import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -121,14 +122,12 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   }
   // Script setup preserves an existing 3.41 build choice. Only an explicit
   // Upload / Set current action may bind a replacement SDK for that script.
-  const previousSelection=config.builtinRuntimeSelection;
+  const preference=runtimeVersionPrebidBuildIntent(config,body.runtime);
   const currentId=html341
-   ? isHtml341Runtime(previousSelection?.runtime)&&previousSelection.schemaVersion===2
-     ? previousSelection.requestedPrebidBuildId
-     : previousSelection?.schemaVersion===1?previousSelection.prebid?.id??null:null
-   : saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
+   ? preference.id
+   : enablePrebid?saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null:preference.present?preference.id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:testOnly?runtimeCatalog:publicMainRuntimeCatalog(runtimeCatalog),expectedRevision:body.revision,
-   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:enablePrebid?currentId:null}},env.BUILDS);
+   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:currentId}},env.BUILDS);
   const nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true&&!html341?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
   return commitSiteConfiguration(env,saved,nextConfig,actor);
  }

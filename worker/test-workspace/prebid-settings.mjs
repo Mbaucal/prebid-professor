@@ -14,6 +14,7 @@ import { assertRevenueDraftPreserved } from './revenue-draft-guard.mjs';
 import { savedNoticedScriptApplies, savedScriptVersionLabels, savedSelectedScriptApplies } from '../site-runtime/script-version-guidance.mjs';
 import {describeRuntimeReleases} from '../runtime/runtime-release-history.mjs';
 import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {savedPrebidBuildIntent} from '../site-runtime/prebid-build-intent.mjs';
 export const prebidStore = (env) => ({isolation:'explicit-test-store', db:env.DB, bucket:env.BUILDS});
 export async function prebidSnapshot(env) {
   const snapshot = await readPreviewSnapshot(env.DB.withSession('first-primary'), TEST_SITE, {includePrebid:true});
@@ -22,7 +23,8 @@ export async function prebidSnapshot(env) {
   return {snapshot,config};
 }
 function editorDraft(snapshot, config) {
-  return {enablePrebid:config.enablePrebid,buildId:html341Intent(config)?config.builtinRuntimeSelection.requestedPrebidBuildId:snapshot.prebidBuilds[0]?.id ?? null,
+  const intent=savedPrebidBuildIntent(config);
+  return {enablePrebid:config.enablePrebid,buildId:intent.present?intent.id:snapshot.prebidBuilds[0]?.id ?? null,
     bidders:snapshot.bidders.map((b)=>({bidder:b.bidder,params:JSON.parse(b.params_json),enabled:b.enabled===1,...(b.account_json&&b.account_json!=='{}'?normalizeBidderAccount(JSON.parse(b.account_json),{bidder:b.bidder}):{})})),
     overrides:snapshot.overrides.map((o)=>({bidder:o.bidder,scopeType:o.scope_type,scopeKey:o.scope_key,params:JSON.parse(o.params_json),enabled:o.enabled===1}))};
 }
@@ -30,7 +32,7 @@ export async function getPrebidSettings(env) {
   const {snapshot,config} = await prebidSnapshot(env);
   const files=await listPrebidFiles(prebidStore(env));
   const draft=editorDraft(snapshot,config);
-  const version=html341Intent(config)?config.testPrebidDraft?.requestedBuildVersion??config.testPrebidPlan?.version??files.find(file=>file.id===draft.buildId)?.version??'11.11.0':snapshot.prebidBuilds[0]?.version??'11.11.0';
+  const version=html341Intent(config)||dormantLegacyIntent(config)?config.testPrebidDraft?.requestedBuildVersion??config.testPrebidPlan?.version??files.find(file=>file.id===draft.buildId)?.version??'11.11.0':snapshot.prebidBuilds[0]?.version??'11.11.0';
   const guidanceHistory=describeRuntimeReleases(runtimeCatalog).filter(release=>release.available);
   let validationIssue = null;
   try { await readPinnedSiteRuntime({siteId:TEST_SITE,snapshot,catalog:runtimeCatalog},env.BUILDS); }
@@ -83,46 +85,50 @@ export async function preparePrebidSettings(env, body) {
   const {snapshot:before,config}=await prebidSnapshot(env);
   if(typeof body.expectedRevision!=='string'||await digest(before)!==body.expectedRevision)throw new WorkspaceError(409,'Settings changed. Reload saved settings before saving.');
   if(config.testPrebidPlan&&!withPlan)throw new WorkspaceError(422,'Reload the updated Prebid form to retain the saved build preparation.');
-  const html341=html341Intent(config);
+  const html341=html341Intent(config),dormantOff=dormantLegacyIntent(config)&&body.draft?.enablePrebid===false;
   const draft=html341?normalizeHtml341Intent(body.draft,before.units):normalizePrebidDraft(body.draft,before.units);
   // Saving 341 records typed intent even while setup is incomplete. Preparing a
   // download plan remains a separate strict operation; a saved form is no proof
   // that bidder mappings, an SDK or a generated package are ready.
-  const intent=html341&&withPlan?{version:normalizePlanVersion(body.version),options:normalizePlanOptions(body.options)}:null;
-  const buildPlan=withPlan&&!html341?await makePrebidPlan(before,config,{draft,version:body.version,options:body.options}):null;
+  const intent=(html341||dormantOff)&&withPlan?{version:normalizePlanVersion(body.version),options:normalizePlanOptions(body.options)}:null;
+  const buildPlan=withPlan&&!html341&&!dormantOff?await makePrebidPlan(before,config,{draft,version:body.version,options:body.options}):null;
   const applied=intent?applyPrebidDraft(before,config,draft,intent.options):null;
   const after=applied?.after??buildPlan?.after??structuredClone(before);
   let selected=null;
   // OFF does not consume file bytes. Preserve the already-current record so an
   // unavailable/corrupt object cannot trap the user in enabled mode. Choosing a
   // different file still verifies it, even while OFF; ON always verifies bytes.
+  const savedIntent=savedPrebidBuildIntent(config);
   const retained341=html341&&draft.buildId===config.builtinRuntimeSelection.requestedPrebidBuildId;
-  if(retained341){/* Saving unchanged intent must not activate an ambient current replacement. */}
+  const retainedOff=!draft.enablePrebid&&Object.hasOwn(config,'builtinRuntimePrebidIntent')&&savedIntent.present&&draft.buildId===savedIntent.id;
+  if(retained341||retainedOff){/* Saving unchanged intent must not activate an ambient current replacement. */}
   else if(!draft.enablePrebid && draft.buildId && draft.buildId===before.prebidBuilds[0]?.id)selected={row:structuredClone(before.prebidBuilds[0])};
   else if(draft.buildId)selected=await readPrebidFile(prebidStore(env),draft.buildId);
   else if(!html341&&before.prebidBuilds.length)throw new WorkspaceError(422,'Keep the stored file selected when turning Prebid off. Uploaded files are retained.');
-  const chosenVersion=selected?.row.version??(retained341?before.prebidBuilds.find(row=>row.id===draft.buildId)?.version:null);
+  const chosenVersion=selected?.row.version??(retained341||retainedOff?before.prebidBuilds.find(row=>row.id===draft.buildId)?.version:null);
   if(draft.enablePrebid&&buildPlan&&chosenVersion&&chosenVersion!==buildPlan.version)throw new WorkspaceError(422,`Build version mismatch: the plan requires ${buildPlan.version}; the selected file is ${chosenVersion}. Return the file for the planned version or explicitly change the plan version.`);
   after.bidders=draft.bidders.map((b)=>({bidder:b.bidder,params_json:JSON.stringify(b.params),account_json:Object.hasOwn(b,'baseAdapter')?JSON.stringify(normalizeBidderAccount({baseAdapter:b.baseAdapter,displayName:b.displayName,schain:b.schain},{bidder:b.bidder})):(before.bidders.find(row=>row.bidder===b.bidder)?.account_json??'{}'),enabled:b.enabled?1:0}));
   after.overrides=draft.overrides.map((o)=>({bidder:o.bidder,scope_type:o.scopeType,scope_key:o.scopeKey,params_json:JSON.stringify(o.params),enabled:o.enabled?1:0}));
-  after.prebidBuilds=selected?[{...selected.row,status:'current'}]:html341?structuredClone(before.prebidBuilds):[];
-  const next={...(applied?.config??buildPlan?.config??config),enablePrebid:draft.enablePrebid,testPrebidDraft:{...(html341?config.testPrebidDraft:{}),schemaVersion:1,candidateOnly:true,...(intent?{requestedBuildVersion:intent.version}:{})}};
+  after.prebidBuilds=selected?[{...selected.row,status:'current'}]:html341||retainedOff?structuredClone(before.prebidBuilds):[];
+  const next={...(applied?.config??buildPlan?.config??config),enablePrebid:draft.enablePrebid,testPrebidDraft:{...(html341||dormantOff?config.testPrebidDraft:{}),schemaVersion:1,candidateOnly:true,...(intent?{requestedBuildVersion:intent.version}:{})}};
   // A plan always describes the enabled native build, regardless of today's
   // delivery mode. Toggling 341 must retain that authored preparation. buildId
   // is deliberately outside its hash; keep it aligned with the saved choice.
   const retainedPlan=next.testPrebidPlan;
-  const planDraft=html341&&typeof retainedPlan?.draft?.enablePrebid==='boolean'?{...draft,enablePrebid:retainedPlan.draft.enablePrebid}:draft;
-  if(!html341||intent&&retainedPlan?.hash!==await planIntentHash(planDraft,intent.version,intent.options))delete next.testPrebidPlan;
-  else if(html341&&retainedPlan)next.testPrebidPlan={...retainedPlan,draft:{...retainedPlan.draft,buildId:draft.buildId}};
+  const planDraft=(html341||dormantOff)&&typeof retainedPlan?.draft?.enablePrebid==='boolean'?{...draft,enablePrebid:retainedPlan.draft.enablePrebid}:draft;
+  if(!(html341||dormantOff)||intent&&retainedPlan?.hash!==await planIntentHash(planDraft,intent.version,intent.options))delete next.testPrebidPlan;
+  else if((html341||dormantOff)&&retainedPlan)next.testPrebidPlan={...retainedPlan,draft:{...retainedPlan.draft,buildId:draft.buildId}};
   after.config.config_json=JSON.stringify(next);
   assertRevenueDraftPreserved(before,after);
   const planned=await prepareSiteRuntimeSelection({siteId:TEST_SITE,snapshot:after,catalog:runtimeCatalog,expectedRevision:await digest(after),
-    selection:{runtime:config.builtinRuntimeSelection.runtime,allowPreview:true,enablePrebid:draft.enablePrebid,prebidBuildId:html341||draft.enablePrebid?draft.buildId:null}},env.BUILDS);
+    replacePrebidBuildIntent:draft.buildId!==savedIntent.id,
+    selection:{runtime:config.builtinRuntimeSelection.runtime,allowPreview:true,enablePrebid:draft.enablePrebid,prebidBuildId:draft.buildId}},env.BUILDS);
   after.config.config_json=planned.configJson;
   return {before,after,selectedRow:selected?.row??null};
 }
 
 function html341Intent(config){return config.builtinRuntimeSelection?.schemaVersion===2&&isHtml341Runtime(config.builtinRuntimeSelection.runtime);}
+function dormantLegacyIntent(config){return config.enablePrebid===false&&config.builtinRuntimeSelection?.schemaVersion===1&&config.builtinRuntimeSelection.prebid===null&&Object.hasOwn(config,'builtinRuntimePrebidIntent');}
 function normalizeHtml341Intent(input,units){
   fields(input,['enablePrebid','buildId','bidders','overrides'],'Prebid settings');
   if(typeof input.enablePrebid!=='boolean')throw new WorkspaceError(422,'Choose an explicit Prebid mode.');

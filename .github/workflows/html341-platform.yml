@@ -83,6 +83,7 @@ jobs:
             tests/runtime/html341-selection-intent.test.mjs \
             tests/runtime/html341-platform-intent.test.mjs \
             tests/runtime/html341-test-plan-selection.test.mjs \
+            tests/runtime/html341-legacy-selection-transition.test.mjs \
             tests/runtime/html341-catalog.test.mjs \
             tests/runtime/html341-controls-availability.test.mjs \
             tests/runtime/html341-controls-http.test.mjs \
