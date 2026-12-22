@@ -1,7 +1,7 @@
 import { zipSync } from 'fflate';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../../shared/integration-kit/profiles.mjs';
-import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
-import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
+import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile-current.mjs';
+import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={}) {
  const main=siteId!==null;

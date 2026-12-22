@@ -1,3 +1,4 @@
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 import {PAGE_COUNT_ENDPOINT,PAGE_COUNT_LIMITS as L,PAGE_COUNT_FLAGS,normalizePageCountingOptions,validatePageCountingConfig,validatePageCountReceipt,pageCountCanonical as canonical,pageCountFail as fail,pageCountDay,emptyPageCountTotals} from './ab-page-count-contracts.mjs';
 import {pageCountDdl,validPageCountObjects} from './ab-page-count-schema.mjs';
@@ -26,7 +27,7 @@ async function source(pkg,site){
   let manifest;try{manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['manifest.json']));}catch{fail(422,'The saved source manifest is invalid.');}
   check(manifest.siteId===site,422,'Both counted source versions must belong to this site.');
   let lineage=null,config;
-  if(manifest.runtime?.runtimeId==='ad-runtime-3.41.0'&&manifest.runtime?.runtimeVersion==='3.41.0'){
+  if(isHtml341Runtime(manifest.runtime)){
     try{config=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['config.json']));lineage=await html341SourceLineage(files,manifest,config,id.startsWith('builtin-draft-')?'candidate':'release');}
     catch{fail(422,'The saved HTML 3.41 counting source metadata differs.');}
   }
@@ -75,9 +76,9 @@ export function createPageCountingProvider({env,site,endpoint,actor,domain=null,
       check(row,409,'The prepared page-counting configuration is missing. Retry the original save.');
       const stored=await verifyCollection(row),identity=JSON.parse(row.identity_json);
       check(record.site===site&&row.site===site&&record.testId===row.test_id&&ABX.test(record.id)&&HASH.test(recordSha256??'')&&await hash(JSON.stringify(record,null,2)+'\n')===recordSha256&&HASH.test(record.bundle?.zipSha256??''),409,'The saved counted test does not match its immutable record.');
-      check(canonical(stored)===canonical(config)&&['1.4.0','1.4.1','1.6.1','1.6.3','1.7.1'].includes(record.loader?.version),409,'The saved loader does not match this counting configuration.');
+      check(canonical(stored)===canonical(config)&&['1.4.0','1.4.1','1.6.1','1.6.3','1.7.1','1.7.3'].includes(record.loader?.version),409,'The saved loader does not match this counting configuration.');
       for(const side of ['A','B'])check(record.arms?.[side]?.release===identity.sources[side].release&&record.arms[side].sha256===identity.sources[side].scriptSha256,409,'The counted source files differ from the prepared versions.');
-      if(record.loader.version==='1.7.1'||['A','B'].some(side=>identity.sources[side].lineage))for(const side of ['A','B'])check(record.loader.version==='1.7.1'&&identity.sources[side].lineage&&canonical(record.sources?.[side])===canonical(identity.sources[side].lineage)&&record.nativeBootstrap!==undefined&&canonical(record.nativeBootstrap)===canonical(identity.sources[side].nativeBootstrap),409,'The counted HTML 3.41 source lineage differs from the saved record.');
+      if(['1.7.1','1.7.3'].includes(record.loader.version)||['A','B'].some(side=>identity.sources[side].lineage))for(const side of ['A','B'])check(['1.7.1','1.7.3'].includes(record.loader.version)&&identity.sources[side].lineage&&canonical(record.sources?.[side])===canonical(identity.sources[side].lineage)&&record.nativeBootstrap!==undefined&&canonical(record.nativeBootstrap)===canonical(identity.sources[side].nativeBootstrap),409,'The counted HTML 3.41 source lineage differs from the saved record.');
       check((record.prebid?.sha256??null)===identity.sources.A.prebidSha256,409,'The counted Prebid file differs from the prepared version.');
       await batch(db,[db.prepare('UPDATE abpc_collections SET record_id=?,record_sha256=?,zip_sha256=? WHERE id=? AND (record_id IS NULL OR (record_id=? AND record_sha256=? AND zip_sha256=?))').bind(record.id,recordSha256,record.bundle.zipSha256,config.id,record.id,recordSha256,record.bundle.zipSha256)]);
       const saved=await db.prepare('SELECT record_id,record_sha256,zip_sha256 FROM abpc_collections WHERE id=?').bind(config.id).first();

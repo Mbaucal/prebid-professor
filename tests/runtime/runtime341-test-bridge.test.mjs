@@ -11,12 +11,13 @@ import worker from '../../worker/test-workspace/index.mjs';
 import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD} from '../support/test-workspace-store.mjs';
 import {digest} from '../../worker/runtime/preview-snapshot.mjs';
 import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {testRuntimeIdentities} from '../../worker/test-workspace/runtime-availability.mjs';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
 import {descriptor,sourceComponents} from '../../.generated/runtime-341-manifest.mjs';
 import {runtime341Source} from '../../scripts/prepare-runtime341.mjs';
 import {readPreviewSnapshot} from '../../worker/runtime/builtin-preview-service.mjs';
 import {saveDraftRelease} from '../../worker/runtime/draft-release-store.mjs';
-const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),decode=bytes=>new TextDecoder().decode(bytes),BASE='2e747340e30abaabc65a3774262f90a29cf9fa3f';
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),decode=bytes=>new TextDecoder().decode(bytes),BASE='7b5cc6ae7ce5d820fd723fa8b4a70a87d9300b23';
 const sdk=new Uint8Array(readFileSync('vendor/prebid/ad-viewability-11.34.0-1/prebid.js')),fixtures=[];
 const output=resolve(process.env.TESSERA341_TEST_EVIDENCE_DIR??'.generated/runtime341-test-bridge'),cases=[],gates=[];
 const sourceHead=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cleanSource=execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim()==='';
@@ -39,7 +40,7 @@ async function fixture(userSync){const f=workspaceStore({prebidFiles:true});fixt
 const state=f=>readPreviewSnapshot(f.env.DB,'test-site',{includePrebid:true});
 const config=f=>JSON.parse(f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json);
 async function choose(f,version){const s=await json(f,'/test-api/runtime-selection'),runtime=s.runtimes.find(row=>row.version===version);assert(runtime,version);return json(f,'/test-api/runtime-selection',{method:'POST',body:{expectedRevision:s.revision,selection:{runtime:runtime.pin,allowPreview:true,enablePrebid:s.enablePrebid,prebidBuildId:s.prebidBuildId}}});}
-async function sharedSetup(f,enabled){const s=await json(f,'/test-api/site-runtime'),runtime=s.runtimes.find(row=>row.version==='3.41.0');assert.equal(s.runtimes.length,30);return json(f,'/test-api/site-runtime',{method:'POST',body:{action:'setup',revision:s.revision,runtime:runtime.pin,allowPreview:true,enablePrebid:enabled}});}
+async function sharedSetup(f,enabled){const s=await json(f,'/test-api/site-runtime'),runtime=s.runtimes.find(row=>row.version==='3.41.0');assert.equal(s.runtimes.length,31);return json(f,'/test-api/site-runtime',{method:'POST',body:{action:'setup',revision:s.revision,runtime:runtime.pin,allowPreview:true,enablePrebid:enabled}});}
 async function mode(f,enabled,id=null){const s=await json(f,'/test-api/prebid-settings');return json(f,'/test-api/prebid-settings',{method:'POST',body:{expectedRevision:s.revision,acknowledge:true,version:'11.34.0',options:s.options,draft:{...s.draft,enablePrebid:enabled,buildId:id??s.draft.buildId,bidders:id?[{bidder:'pubmatic',params:{publisherId:'synthetic',adSlot:'synthetic'},enabled:true}]:s.draft.bidders}}});}
 async function generate(f,note,{shared=false}={}){
  const {prebidBuilds,...original}=await state(f);let result,saved,id;
@@ -55,10 +56,10 @@ async function generate(f,note,{shared=false}={}){
 }
 function invariant(snapshot){const value=structuredClone(snapshot),c=JSON.parse(value.config.config_json);delete c.enablePrebid;c.builtinRuntimeSelection.prebid=null;value.config.config_json=JSON.stringify(c);return value;}
 
-test('TEST retains all 59 prior history rows byte-for-byte, offers only 29 old choices plus exact 341, and matches the root source closure',async()=>{
- const before=execFileSync('git',['show',BASE+':worker/runtime/runtime-releases.json'],{encoding:'utf8'}),now=readFileSync('worker/runtime/runtime-releases.json','utf8');assert.equal(JSON.parse(before).length,59);assert.equal(runtimeReleaseHistory.length,60);assert.deepEqual(runtimeReleaseHistory.slice(1),JSON.parse(before));assert(now.endsWith(before.slice(before.indexOf('\n')+1)));
- assert.equal(runtimeCatalog.length,30);assert.equal(runtimeCatalog.filter(row=>row.id==='ad-runtime-3.41.0').length,1);assert(runtimeCatalog.some(row=>row.id==='tessera-demand-v1'));assert(runtimeCatalog.some(row=>row.id==='tessera-creatives-preview-1'));
- const fresh=await runtime341Source(process.cwd());assert.equal(fresh.codeSha256,descriptor.codeSha256);assert.deepEqual(fresh.components,sourceComponents);assert.equal(sourceComponents.length,455);assert.equal(runtimeReleaseHistory[0].sourceCommit,'61f5bcb046253164c8dac382f8af4bf87fc1da14');gates.push('source-registry');
+test('TEST retains all 60 prior history rows byte-for-byte, offers only 30 old choices plus exact 3411, and matches the frozen 341 source closure',async()=>{
+ const before=execFileSync('git',['show',BASE+':worker/runtime/runtime-releases.json'],{encoding:'utf8'}),now=readFileSync('worker/runtime/runtime-releases.json','utf8');assert.equal(JSON.parse(before).length,60);assert.equal(runtimeReleaseHistory.length,61);assert.deepEqual(runtimeReleaseHistory.slice(1),JSON.parse(before));assert(now.endsWith(before.slice(before.indexOf('\n')+1)));
+ assert.equal(runtimeCatalog.length,31);assert.deepEqual(testRuntimeIdentities.map(([id,version])=>id+'@'+version).sort(),runtimeCatalog.map(row=>row.id+'@'+row.version).sort());assert.equal(runtimeCatalog.filter(row=>row.id==='ad-runtime-3.41.0').length,1);assert(runtimeCatalog.some(row=>row.id==='tessera-demand-v1'));assert(runtimeCatalog.some(row=>row.id==='tessera-creatives-preview-1'));
+ const fresh=await runtime341Source(process.cwd());assert.equal(fresh.codeSha256,descriptor.codeSha256);assert.deepEqual(fresh.components,sourceComponents);assert.equal(sourceComponents.length,455);assert.equal(runtimeReleaseHistory[1].sourceCommit,'61f5bcb046253164c8dac382f8af4bf87fc1da14');gates.push('source-registry');
 });
 for(const userSync of [undefined,false])test(`authenticated TEST original packages and A/B retain schema2 mode/build intent, userSync ${String(userSync)}`,async()=>{
  const f=await fixture(userSync);await choose(f,'3.40.1');const old=await generate(f,'Original 3401 retained');if(userSync===false)await sharedSetup(f,true);else await choose(f,'3.41.0');

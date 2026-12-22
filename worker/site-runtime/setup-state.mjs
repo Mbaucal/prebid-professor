@@ -1,4 +1,4 @@
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 /** Read-only setup guidance. A current row is not a verified artifact: saving
  * the version and generating still check the original file and its modules. */
 export function siteSetupState(saved) {

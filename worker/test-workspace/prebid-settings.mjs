@@ -13,7 +13,7 @@ import { makePrebidPlan, publicPlan, planOptions, USER_IDS, applyPrebidDraft, no
 import { assertRevenueDraftPreserved } from './revenue-draft-guard.mjs';
 import { savedNoticedScriptApplies, savedScriptVersionLabels, savedSelectedScriptApplies } from '../site-runtime/script-version-guidance.mjs';
 import {describeRuntimeReleases} from '../runtime/runtime-release-history.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {savedPrebidBuildIntent} from '../site-runtime/prebid-build-intent.mjs';
 export const prebidStore = (env) => ({isolation:'explicit-test-store', db:env.DB, bucket:env.BUILDS});
 export async function prebidSnapshot(env) {

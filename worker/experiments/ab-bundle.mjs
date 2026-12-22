@@ -18,7 +18,9 @@ import * as cmpSticky from './ab-loader-1.6.2.mjs';
 import * as cmpStickyCounted from './ab-loader-1.6.3.mjs';
 import * as dualHtml from './ab-loader-1.7.0.mjs';
 import * as dualHtmlCounted from './ab-loader-1.7.1.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import * as repairedHtml from './ab-loader-1.7.2.mjs';
+import * as repairedHtmlCounted from './ab-loader-1.7.3.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {html341SourceLineage,isInactiveHtml341Source} from './html341-source.mjs';
 import {PUBLIC_STARTUP_FLAG,PUBLIC_AB_TEST_SCHEMA,PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE} from '../../shared/runtime-branding/public-contract-v1.mjs';
 import * as originalLoader from './ab-loader-1.3.0.mjs';
@@ -62,11 +64,14 @@ const same=(a,b)=>canonical(a)===canonical(b);
 const sorted=list=>[...new Set(list)].sort();
 const only=(list,other)=>list.filter(x=>!other.includes(x));
 const stickyCmpVersion=version=>version===cmpSticky.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION;
-const dualHtmlVersion=version=>version===dualHtml.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
+const repairedHtmlVersion=version=>version===repairedHtml.AB_LOADER_VERSION||version===repairedHtmlCounted.AB_LOADER_VERSION;
+const dualHtmlVersion=version=>repairedHtmlVersion(version)||version===dualHtml.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
 const cmpVersion=version=>dualHtmlVersion(version)||version===cmpFirst.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||stickyCmpVersion(version);
 const neutralProtocol=version=>version===neutralLoader.AB_LOADER_VERSION||cmpVersion(version);
-const countedProtocol=version=>version===previousCountingLoader.AB_LOADER_VERSION||version===countingLoader.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
+const countedProtocol=version=>version===repairedHtmlCounted.AB_LOADER_VERSION||version===previousCountingLoader.AB_LOADER_VERSION||version===countingLoader.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
 function loaderFor(version=currentLoader.AB_LOADER_VERSION){
+  if(version===repairedHtml.AB_LOADER_VERSION)return repairedHtml;
+  if(version===repairedHtmlCounted.AB_LOADER_VERSION)return repairedHtmlCounted;
   if(version===dualHtml.AB_LOADER_VERSION)return dualHtml;
   if(version===dualHtmlCounted.AB_LOADER_VERSION)return dualHtmlCounted;
   if(version===cmpSticky.AB_LOADER_VERSION)return cmpSticky;
@@ -176,7 +181,7 @@ async function compatibilityChecks(site,A,B,loaderVersion){
   if(dualHtmlVersion(loaderVersion)){
     for(const v of [A,B]){
       const c=v.config;
-      if(!isHtml341Runtime(v.runtime)||!same(v.runtime,c.runtime)||c.siteId!==site||c.core?.generatorProfileId!=='ad-runtime-3.41.0'||!v.lineage||
+      if(!isHtml341Runtime(v.runtime)||!same(v.runtime,c.runtime)||c.siteId!==site||c.core?.generatorProfileId!==v.runtime.runtimeId||v.runtime.runtimeVersion!==(repairedHtmlVersion(loaderVersion)?'3.41.1':'3.41.0')||!v.lineage||
         !['neutral-publisher-output','consent-lifecycle','refresh-dispatch','revenue-optimization'].every(key=>v.runtime.capabilities?.includes(key))||
         !c.core?.gamPath||!c.consentLifecycle||!c.publisherBindings||!record(c.revenueOptimization?.scopes)||c.managedDisplay||c.integrationKitFormat)
         refuse('cmp-package-invalid','Choose two verified HTML 3.41 packages with the same mode and startup protocol.','startup');
@@ -345,7 +350,7 @@ function configDiff(A,B){
   // Display a single changed scope once, even when hundreds of positions
   // inherit it. The resolved per-position copies are generated from scopes.
   let ca=A.config,cb=B.config;
-  if([A,B].every(v=>['3.40.0','3.40.1','3.41.0'].includes(v.runtime.runtimeVersion)&&record(v.config.revenueOptimization?.scopes))){
+  if([A,B].every(v=>['3.40.0','3.40.1','3.41.0','3.41.1'].includes(v.runtime.runtimeVersion)&&record(v.config.revenueOptimization?.scopes))){
     const scopesA=ca.revenueOptimization.scopes,scopesB=cb.revenueOptimization.scopes;
     const changed=sorted([...Object.keys(scopesA),...Object.keys(scopesB)]).filter(k=>!same(scopesA[k],scopesB[k]));
     const values=scopes=>Object.fromEntries(changed.map(k=>[k,scopes[k]??null]));
@@ -397,7 +402,8 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   if([A,B].some(v=>isHtml341Runtime(v.runtime))||dualHtmlVersion(loaderVersion)){
     if(![A,B].every(v=>isHtml341Runtime(v.runtime)))refuse('cmp-pair-required','Select two saved HTML 3.41 scripts; mixed runtime versions are not supported.','startup');
     if(reportingKey!==undefined&&reportingKey!=='VersionId')refuse('neutral-version-id-required','Use Version ID reporting with HTML 3.41.','identity');
-    const expected=pageCounting===undefined?dualHtml.AB_LOADER_VERSION:dualHtmlCounted.AB_LOADER_VERSION;
+    const repaired=A.runtime.runtimeVersion==='3.41.1';
+    const expected=pageCounting===undefined?(repaired?repairedHtml.AB_LOADER_VERSION:dualHtml.AB_LOADER_VERSION):(repaired?repairedHtmlCounted.AB_LOADER_VERSION:dualHtmlCounted.AB_LOADER_VERSION);
     if(loaderVersion!==undefined&&loaderVersion!==expected)refuse('cmp-loader-required','Use the matching HTML 3.41 loader and select page counting explicitly if needed.','startup');
     return expected;
   }
@@ -438,7 +444,7 @@ function cmpExample(v,{loadGpt=!v.inactive}={}){
   try{source=decode.decode(v.files['implementation.html']);}catch{/* Reject invalid examples below. */}
   // MAIN release assembly already renames the reviewed candidate tag to its
   // public ads.js URL. This example is authenticated by that release manifest.
-  const public3401=['3.40.1','3.41.0'].includes(v.runtime.runtimeVersion)&&v.id.startsWith('builtin-release-');
+  const public3401=['3.40.1','3.41.0','3.41.1'].includes(v.runtime.runtimeVersion)&&v.id.startsWith('builtin-release-');
   const script='<script src="./'+(public3401?'ads.js':'ads.min.js')+'"></script>';
   const gpt='<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" crossorigin="anonymous"></script>';
   if(isHtml341Runtime(v.runtime)&&v.inactive){

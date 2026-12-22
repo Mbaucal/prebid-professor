@@ -1,9 +1,14 @@
+import {previewInput as html3411Input} from '../runtime-3411/snapshot.mjs';
+import {prebidRequirements as html3411Requirements} from '../runtime-3411/prebid-requirements.mjs';
+import {createArtifactBuilder3411} from '../runtime-3411/artifact-candidate.mjs';
+import {prepareSiteRuntimeSelection as prepare3411,readPinnedSiteRuntime as read3411} from '../runtime-3411/site-runtime-selection.mjs';
+import {descriptor as html3411} from '../../.generated/runtime-3411-manifest.mjs';
 import {descriptor as html341} from '../../.generated/runtime-341-manifest.mjs';
 import {previewInput as html341Input} from '../runtime-341/snapshot.mjs';
 import {prebidRequirements as html341Requirements} from '../runtime-341/prebid-requirements.mjs';
 import {createArtifactBuilder341} from '../runtime-341/artifact-candidate.mjs';
 import {prepareSiteRuntimeSelection as prepare341,readPinnedSiteRuntime as read341} from '../runtime-341/site-runtime-selection.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime,isHtml3411Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {descriptor as opt3401} from '../../.generated/runtime-3401-manifest.mjs';
 import {buildArtifactCandidate as opt3401Candidate} from '../runtime-3401/artifact-candidate.mjs';
 import {previewInput as opt3401Input} from '../runtime-3401/snapshot.mjs';
@@ -236,7 +241,7 @@ import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-setti
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibility.mjs';
 import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibility.mjs';
-export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(creative),validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(demand),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(unified339),validateRuntimeDescriptor(opt340),validateRuntimeDescriptor(opt3401),validateRuntimeDescriptor(html341)];
+export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(creative),validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(demand),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(unified339),validateRuntimeDescriptor(opt340),validateRuntimeDescriptor(opt3401),validateRuntimeDescriptor(html341),validateRuntimeDescriptor(html3411)];
 export const runtimeDescriptor=runtimeCatalog[0];
 // New placement metadata remains in the saved snapshot and its provenance hash.
 // Frozen generators receive only their historical settings; never rewrite them.
@@ -287,7 +292,7 @@ export function descriptorForPin(pin){
 export function previewInput(snapshot,descriptor,time,takeOver){
   if(isHtml341Runtime({runtimeId:descriptor?.id,runtimeVersion:descriptor?.version})){
     assertSnapshotCompilerCompatibility(snapshot,descriptor);
-    return html341Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
+    return (descriptor.id===html3411.id?html3411Input:html341Input)(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
   }
   requireRuntime339Settings(JSON.parse(snapshot.config.config_json),descriptor);
   if(descriptor.id===opt3401.id){assertSnapshotCompilerCompatibility(snapshot,descriptor);return opt3401Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));}
@@ -370,7 +375,7 @@ export function previewInput(snapshot,descriptor,time,takeOver){
 // Keep the full catalog for versioned selectors and validate unexpected rows.
 function selectorArgs(args,legacy,id){
   const noGeoProfiles=[noGeo3301,noGeo3302,noGeo3303,reactDiv3304,publisher337,publisher3371,publisher3372,publisher3373,container3374];
-  const excluded=[html341,...([creative,demand].filter(runtime=>runtime.id!==id)),opt3401,opt340,unified339,cmp3382,cmp3381,cmp338,full3354,full3353,full3352,full3351,full335,managed3341,managed334,keyword333,dynamic332,
+  const excluded=[html3411,html341,...([creative,demand].filter(runtime=>runtime.id!==id)),opt3401,opt340,unified339,cmp3382,cmp3381,cmp338,full3354,full3353,full3352,full3351,full335,managed3341,managed334,keyword333,dynamic332,
     ...noGeoProfiles.filter(runtime=>runtime.id!==id)];
   if(noGeoProfiles.some(runtime=>runtime.id===id))excluded.push(viewability331);
   const historicalTestIds=[next,reference,creative,reporting,demand,readiness,revenue,revenueV2,revenueV3,stable316,patch3161,patch3162,conditional317,geo318,geo319,maps320,codes3191,combined3201,contextual321,rules322,patch3211,patch3212,accounts3221,cache323,lazy3222,combined324].map(runtime=>runtime.id);
@@ -391,13 +396,14 @@ export async function prepareSiteRuntimeSelection(args,bucket){
   const requested=checkedBuildIntentId(args.selection?.prebidBuildId),html341=isHtml341Runtime(args.selection?.runtime);
   let plan;
   if(html341){
-    try{plan=await prepare341({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);}
+    const prepareHtml=isHtml3411Runtime(args.selection.runtime)?prepare3411:prepare341;
+    try{plan=await prepareHtml({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);}
     catch(error){
       // A dormant authoritative choice can be unavailable after a legacy OFF
       // visit. Preserve intent, never inherit readiness from an ambient SDK.
       if(!(error instanceof RuntimeSelectionError)||error.code!=='prebid_selection_required'||!memo.present||memo.id===null||requested!==memo.id||
          previous341||ownedCurrentBuildIntent(args.snapshot,args.siteId,requested))throw error;
-      plan=await prepare341({...args,selection:{...args.selection,prebidBuildId:null},inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
+      plan=await prepareHtml({...args,selection:{...args.selection,prebidBuildId:null},inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
       const next=JSON.parse(plan.configJson),selection={...plan.selection,requestedPrebidBuildId:requested,prebid:null};
       next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
       if(args.selection.enablePrebid)plan.readiness={...plan.readiness,status:'setup-required',artifactReady:false,issues:[{code:error.code,message:error.message}]};
@@ -418,12 +424,15 @@ export async function prepareSiteRuntimeSelection(args,bucket){
   }
   let next=JSON.parse(plan.configJson);
   if(args.replacePrebidBuildIntent)next=rememberPrebidBuildIntent(next,requested);
+  else if(!html341&&previous341&&prior.present){
+    next=rememberLegacyPrebidBuildIntent(rememberPrebidBuildIntent(next,prior.id),requested??prior.id);
+  }
   else if(!html341&&args.selection.enablePrebid===false&&(prior.present||requested!==null))next=(previous341?rememberPrebidBuildIntent:rememberLegacyPrebidBuildIntent)(next,requested??prior.id);
   return {...plan,configJson:JSON.stringify(next),changed:await digest(config)!==await digest(next)};
 }
 export function readPinnedSiteRuntime(args,bucket){
   const config=JSON.parse(args.snapshot.config.config_json),pin=config.builtinRuntimeSelection?.runtime;
-  if(isHtml341Runtime(pin))return read341({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
+  if(isHtml341Runtime(pin))return (isHtml3411Runtime(pin)?read3411:read341)({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
   // GAM-only profiles have a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
@@ -450,7 +459,7 @@ export async function buildArtifactCandidate(args){
   if(isHtml341Runtime(args.pin)){
     const descriptor=descriptorForPin(args.pin);
     assertSnapshotCompilerCompatibility(args.snapshot,descriptor);
-    return createArtifactBuilder341(descriptor)(args);
+    return (isHtml3411Runtime(args.pin)?createArtifactBuilder3411:createArtifactBuilder341)(descriptor)(args);
   }
   const descriptor=descriptorForPin(args.pin);
   requireSupportedCacheGenerator(JSON.parse(args.snapshot.config.config_json),descriptor,args.snapshot.bidders??[]);
@@ -466,6 +475,7 @@ export async function buildArtifactCandidate(args){
 
 /** Requirements follow the exact selected runtime and native version, never a global upgrade. */
 export function prebidRequirementsForRuntime(input,config,nativeVersion){
+  if(input.core?.generatorProfileId==='ad-runtime-3.41.1')return html3411Requirements(input,config,nativeVersion);
   if(input.core?.generatorProfileId==='ad-runtime-3.41.0')return html341Requirements(input,config,nativeVersion);
   return (input.core?.generatorProfileId===opt3401.id?opt3401Requirements:input.core?.generatorProfileId===opt340.id?opt340Requirements:input.core?.generatorProfileId===unified339.id?unified339Requirements:[cmp338.id,cmp3381.id,cmp3382.id].includes(input.core?.generatorProfileId)?cmp338Requirements:input.core?.generatorProfileId===container3374.id?container3374Requirements:input.core?.generatorProfileId===publisher3373.id?publisher3373Requirements:input.core?.generatorProfileId===publisher3372.id?publisher3372Requirements:input.core?.generatorProfileId===publisher3371.id?publisher3371Requirements:input.core?.generatorProfileId===publisher337.id?publisher337Requirements:input.core?.generatorProfileId===full3354.id?full3354Requirements:input.core?.generatorProfileId===full3353.id?full3353Requirements:input.core?.generatorProfileId===full3352.id?full3352Requirements:input.core?.generatorProfileId===full3351.id?full3351Requirements:input.core?.generatorProfileId===full335.id?full335Requirements:input.core?.generatorProfileId===keyword333.id?keyword333Requirements:input.core?.generatorProfileId===dynamic332.id?dynamic332Requirements:input.core?.generatorProfileId===viewability331.id?viewability331Requirements:legacyPrebidRequirements)(input,config,nativeVersion);
 }
