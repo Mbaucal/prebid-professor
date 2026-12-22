@@ -402,6 +402,12 @@ export async function prepareSiteRuntimeSelection(args,bucket){
       next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
       if(args.selection.enablePrebid)plan.readiness={...plan.readiness,status:'setup-required',artifactReady:false,issues:[{code:error.code,message:error.message}]};
     }
+    // Historical OFF-null retention belongs to its checked legacy selection.
+    // An owned dormant 341 null is instead the explicit pending choice.
+    if(!previous341&&memo.present&&memo.id===null&&requested===null&&args.selection.enablePrebid===false){
+      const next=JSON.parse(plan.configJson),selection={...plan.selection,requestedPrebidBuildId:null,prebid:null};
+      next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
+    }
   }else{
   const id=args.selection?.runtime?.runtimeId,select=[opt3401.id,opt340.id,unified339.id].includes(id)?prepare3354:id===cmp3382.id?prepare333:[cmp338.id,cmp3381.id].includes(id)?prepare3354:id===full3354.id?prepare3354:id===full3353.id?prepare3353:id===full3352.id?prepare3352:id===full3351.id?prepare3351:id===full335.id?prepare335:id===managed3341.id||id===managed334.id||id===keyword333.id?prepare333:id===dynamic332.id?prepare332:id===viewability331.id?prepare331:prepare;
     if(args.selection.enablePrebid===false){

@@ -208,3 +208,56 @@ test('metadata-only preference change is persisted once and concurrent CAS mutat
  await assert.rejects(select(f,'3.41.0'),e=>e.status===409);assert.equal(config(f).concurrent,'preserved');assert.equal(config(f).builtinRuntimeSelection.runtime.runtimeVersion,'3.40.1');
  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log').get().n,audits);
 });
+
+async function legacyOnWithNullIntent(){
+ const {f,id}=await ready();await mode(f,false);
+ // A valid saved 341 pending choice can coexist with an available current SDK.
+ const c=config(f);c.builtinRuntimeSelection.requestedPrebidBuildId=null;c.builtinRuntimeSelection.prebid=null;
+ c.builtinRuntimePrebidIntent={schemaVersion:1,requestedPrebidBuildId:null};write(f,c);
+ await select(f,'3.24.0');await mainMode(f,true);
+ assert.equal(config(f).builtinRuntimeSelection.prebid.id,id);
+ assert.equal(config(f).builtinRuntimePrebidIntent.requestedPrebidBuildId,null);
+ return {f,id};
+}
+
+test('combined MAIN setup legacy ON→341 OFF preserves authoritative null without reading or adopting its SDK',async()=>{
+ const {f}=await legacyOnWithNullIntent(),before=await snapshot(f),reads=f.log.gets.length;
+ const body={action:'setup',revision:await digest(before),runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false};
+ for(const mutate of [v=>v.revision='0'.repeat(64),v=>v.runtime.runtimeSha256='0'.repeat(64),v=>v.allowPreview=false]){
+  const invalid=structuredClone(body);mutate(invalid);await assert.rejects(changeSiteRuntime(f.env,'test-site',actor,invalid,{testOnly:true}));assert.deepEqual(await snapshot(f),before);
+ }
+ const prepared=await prepareSiteRuntimeSelection({siteId:'test-site',snapshot:before,catalog:runtimeCatalog,expectedRevision:body.revision,
+  selection:{runtime:body.runtime,allowPreview:true,enablePrebid:false,prebidBuildId:null}},f.env.BUILDS);
+ assert.equal(prepared.basedOnRevision,body.revision);assert.deepEqual(prepared.selection.runtime,body.runtime);
+ assert.equal(prepared.selection.requestedPrebidBuildId,null);assert.equal(prepared.selection.prebid,null);
+ assert.equal(prepared.readiness.mode,'gam-adx-only');assert.equal(prepared.readiness.status,'off');assert.deepEqual(prepared.readiness.issues,[]);
+ assert.equal(prepared.readiness.artifactReady,false);assert.equal(prepared.persisted,false);assert.equal(prepared.publishable,false);
+ await changeSiteRuntime(f.env,'test-site',actor,body,{testOnly:true});
+ assert.equal(config(f).enablePrebid,false);assert.deepEqual(config(f).builtinRuntimeSelection.runtime,pin('3.41.0'));
+ assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,null);assert.equal(config(f).builtinRuntimeSelection.prebid,null);
+ assert.equal(config(f).builtinRuntimePrebidIntent.requestedPrebidBuildId,null);assert.deepEqual(inventory(await snapshot(f)),inventory(before));
+ assert.equal((await strict(f)).prebid,null);assert.equal(f.log.gets.length,reads);
+ await mainMode(f,true);assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,null);
+ await assert.rejects(strict(f),e=>e.code==='prebid_selection_required');assert.equal(f.log.gets.length,reads);
+});
+
+test('null reconciliation leaves current341 retain semantics and historical migration without a memo intact',async()=>{
+ const {f,id}=await ready();await mode(f,false);const original=config(f);original.builtinRuntimePrebidIntent={schemaVersion:1,requestedPrebidBuildId:null};write(f,original);
+ const s=await snapshot(f),args={siteId:'test-site',snapshot:s,catalog:runtimeCatalog,expectedRevision:await digest(s),
+  selection:{runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false,prebidBuildId:null}};
+ const retained=await prepareSiteRuntimeSelection(args,f.env.BUILDS);assert.equal(retained.selection.requestedPrebidBuildId,id);
+ await select(f,'3.24.0');await mainMode(f,true);const legacy=config(f);delete legacy.builtinRuntimePrebidIntent;write(f,legacy);
+ await changeSiteRuntime(f.env,'test-site',actor,{action:'setup',revision:await digest(await snapshot(f)),runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false},{testOnly:true});
+ assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,id);assert.equal(config(f).builtinRuntimeSelection.prebid,null);
+});
+
+test('legacy OFF transition keeps its effective SDK and a non-null341 choice still wins combined setup',async()=>{
+ const {f,id:a}=await legacyOnWithNullIntent();const b=await secondBuild(f);makeCurrent(f,b);
+ // Explicit legacy enable retains its existing current-file repair behavior.
+ await mainMode(f,false);await mainMode(f,true);const c=config(f);c.builtinRuntimePrebidIntent={schemaVersion:1,requestedPrebidBuildId:a,legacyPrebidBuildId:b};write(f,c);
+ await changeSiteRuntime(f.env,'test-site',actor,{action:'setup',revision:await digest(await snapshot(f)),runtime:pin('3.24.0'),allowPreview:true,enablePrebid:false},{testOnly:true});
+ assert.equal(config(f).builtinRuntimeSelection.prebid,null);assert.equal(config(f).builtinRuntimePrebidIntent.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimePrebidIntent.legacyPrebidBuildId,b);
+ await mainMode(f,true);const reads=f.log.gets.length;
+ await changeSiteRuntime(f.env,'test-site',actor,{action:'setup',revision:await digest(await snapshot(f)),runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false},{testOnly:true});
+ assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimeSelection.prebid,null);assert.equal(f.log.gets.length,reads);
+});
