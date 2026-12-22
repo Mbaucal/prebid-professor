@@ -26,6 +26,8 @@ CMP waiting, unknown scope, errors and timeout never grant permission. Authorita
 
 The SDK load deadline permits consent-gated GAM fallback when the checked Prebid SDK is slow. A subsequently loaded, still-owned and verified SDK may participate in a later naturally eligible auction. Late SDK completion must not itself cause another GAM request or auction, retry a failed identity check, or override the CMP. A changed namespace, incompatible SDK or lost ownership requires reload rather than adopting a foreign object.
 
+Valid native deals at zero CPM keep their SDK-generated targeting. With the SDK's default zero-price winner policy, those values may appear only in bidder-specific `hb_*_<bidder>` keys. The wrapper does not invent generic winner keys or change SDK pricing policy. Plain zero-price responses and malformed or no-longer-current deals cannot suppress an eligible cached bid. Zero-price deals are not admitted as reusable cached bids.
+
 ## SSP reporting identifiers
 
 The wrapper keeps three separate identifiers: the saved logical placement, its existing publisher DOM container and a unique native slot child. OpenX `imp.ext.divid`, PubMatic `pbcode` and other adapter fields derived from Prebid adUnitCode can therefore contain a generated `ad-slot-3411-N` identifier. Its number depends on slot creation and responsive replacement. It is not a stable publisher reporting name. GAM paths, configured GPID/adserver placement signals and logical policy/targeting use their separately saved values. Review SSP reporting mappings if they previously grouped by divid/adUnitCode.

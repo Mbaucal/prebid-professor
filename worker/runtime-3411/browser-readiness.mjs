@@ -10,6 +10,8 @@ export function createReadiness3411(win, options) {
   function nativeCode(code){return options.nativeCode?options.nativeCode(code):code;}
   function slotCode(slot){return options.code(slot);}
   function ownsNative(pb){return !!(sdk&&sdk.owns(pb));}
+  function bidMetadata(bid){return !!(bid&&bid.adId&&typeof bid.cpm==='number'&&Number.isFinite(bid.cpm)&&bid.cpm>=0&&
+    (bid.cpm>0||typeof bid.dealId==='string'&&bid.dealId.trim()));}
   function discard(codes){if(options.discard)options.discard(codes);}
   function accept(data,success){
     var ready=success===true&&data&&(data.gdprApplies===false||data.gdprApplies===true&&data.cmpStatus==='loaded'&&
@@ -48,7 +50,7 @@ export function createReadiness3411(win, options) {
           if(!bid||bid.adUnitCode!==code||!bid.adId)return;
           var captured=options.operations.contextForBid(bid),ttl=Number(bid.ttl),received=Number(bid.responseTimestamp);
           if(!captured||captured.nativeId!==code)return;
-          if(captured.current&&captured.epoch===consent.epoch&&Number.isFinite(ttl)&&ttl>0&&
+          if(bidMetadata(bid)&&captured.current&&captured.epoch===consent.epoch&&Number.isFinite(ttl)&&ttl>0&&
             Number.isFinite(received)&&received>0&&received+Math.max(0,ttl-1)*1000>Date.now()&&options.bidCurrent(bid,captured))return;
           // Native targeting reduces each bidder's pool before its exclusion
           // callback. Temporarily mask only an owned invalid response so the
@@ -78,7 +80,7 @@ export function createReadiness3411(win, options) {
     if(targetingPb===pb&&previous===targetingFilter)return;
     var filter=function(bid,all){
       if(typeof previous==='function'&&!previous(bid,all))return false;
-      if(!consume()||keyword()||!ownsNative(pb)||!bid)return false;
+      if(!consume()||keyword()||!ownsNative(pb)||!bidMetadata(bid))return false;
       var captured=options.operations.contextForBid(bid),ttl=Number(bid.ttl),received=Number(bid.responseTimestamp);
       return !!(captured&&captured.current&&captured.epoch===consent.epoch&&
         Number.isFinite(ttl)&&ttl>0&&Number.isFinite(received)&&received>0&&received+Math.max(0,ttl-1)*1000>Date.now()&&
@@ -117,7 +119,7 @@ export function createReadiness3411(win, options) {
       installTargetingFilter(pb);
       var candidate=nativeCandidate(pb,code,record.allowed);
       var ids=Object.keys(candidate).filter(function(key){return key==='hb_adid'||key.indexOf('hb_adid_')===0;});
-      if(!ids.length||!ids.every(function(key){return (Array.isArray(candidate[key])?candidate[key]:[candidate[key]]).every(function(id){var detail=record.details&&record.details[String(id)],captured=detail&&options.operations.contextForBid(detail);return typeof record.allowed[String(id)]==='number'&&record.allowed[String(id)]>Date.now()&&(!detail||captured&&captured.current&&(!options.bidCurrent||options.bidCurrent(detail,captured)));});}))return {};
+      if(!ids.length||!ids.every(function(key){return (Array.isArray(candidate[key])?candidate[key]:[candidate[key]]).every(function(id){var detail=record.details&&record.details[String(id)],captured=detail&&options.operations.contextForBid(detail);return typeof record.allowed[String(id)]==='number'&&record.allowed[String(id)]>Date.now()&&(!detail||bidMetadata(detail)&&captured&&captured.current&&(!options.bidCurrent||options.bidCurrent(detail,captured)));});}))return {};
       return Object.assign({},candidate);
     }catch(_){return {};}
   }
@@ -152,7 +154,7 @@ export function createReadiness3411(win, options) {
             (row&&Array.isArray(row.bids)?row.bids:[]).forEach(function(bid){
               var captured=options.operations.contextForBid(bid);
               if(!captured||!captured.current||captured.epoch!==epoch||captured.auctionId!==auctionId||captured.nativeId!==code||
-                typeof bid.cpm!=='number'||!Number.isFinite(bid.cpm)||bid.cpm<0||bid.cpm===0&&!(typeof bid.dealId==='string'&&bid.dealId.trim())||!bid.adId||options.bidCurrent&&!options.bidCurrent(bid,captured))return;
+                !bidMetadata(bid)||options.bidCurrent&&!options.bidCurrent(bid,captured))return;
               var ttl=Number(bid.ttl),received=Number(bid.responseTimestamp);
               if(Number.isFinite(ttl)&&ttl>0&&Number.isFinite(received)&&received>0){allowed[String(bid.adId)]=received+Math.max(0,ttl-1)*1000;details[String(bid.adId)]=bid;}
             });

@@ -55,6 +55,23 @@ class CacheResultTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'Valid lower-price fresh deal'):
             self.verify()
 
+    def test_zero_deal_native_targeting_cannot_be_replaced_by_cached_reserve(self):
+        row = self.row('zero-deal')
+        self.primary('zero-deal')['targeting']['hb_adid'] = [row['initialReserves']['Primary']['adId']]
+        with self.assertRaisesRegex(AssertionError, 'Zero-deal native selectors'):
+            self.verify()
+
+    def test_plain_zero_cannot_replace_eligible_cached_reserve(self):
+        self.primary('plain-zero')['targeting']['hb_adid'] = ['invalid-plain-zero-selector']
+        with self.assertRaisesRegex(AssertionError, 'Eligible unused reserve'):
+            self.verify()
+
+    def test_zero_deal_requires_actual_native_deal_id(self):
+        for bid in self.row('zero-deal')['nativeZeroEvidence']:
+            bid['lookupDealId'] = None
+        with self.assertRaisesRegex(AssertionError, 'native zero-deal identity'):
+            self.verify()
+
     def test_mutated_native_ttl_rejected(self):
         self.row('reuse')['checkpoints']['final']['seenNativeBids'][0]['ttl'] = 0
         with self.assertRaisesRegex(AssertionError, 'Native TTL was not restored'):

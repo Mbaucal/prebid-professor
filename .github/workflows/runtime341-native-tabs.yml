@@ -56,6 +56,7 @@ jobs:
         run: |
           python tests/runtime/retained-parity-receipt.test.py
           python tests/runtime341/test_public_ci.py
+          python tests/runtime341/test_artifact_attestation.py
       - name: Compile exact12 public originals, record pending handoffs and seal once before native collection
         id: originals
         env:
@@ -276,6 +277,8 @@ jobs:
         run: |
           node scripts/bootstrap-toolchain.mjs
           node scripts/isolated-toolchain.mjs prepare
+          python tests/runtime3411/test_cache_reader_semantics.py
+          node --test tests/runtime/runtime341-original-catalog.test.mjs
           node scripts/prepare-runtime3411-qa.mjs
           node tests/runtime3411/prepare-cache-peer-native.mjs --out .generated/runtime3411-cache-ci
           TESSERA_3411_CACHE_INPUTS=.generated/runtime3411-cache-ci/inputs.json python tests/runtime3411/test_cache_admission.py

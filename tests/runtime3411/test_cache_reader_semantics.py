@@ -1,0 +1,92 @@
+"""Controlled reader contract examples. These are not native execution evidence."""
+import copy
+import unittest
+from native_admission import validate_cache_row
+
+SDK_SHA = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc'
+
+
+def bid(ad_id, native_id, cpm, auction='initial'):
+    return {'adId': ad_id, 'nativeId': native_id, 'cpm': cpm, 'auctionId': auction,
+            'bidder': 'pubmatic', 'ttl': 360, 'status': 'bidReceived', 'width': 300, 'height': 250}
+
+
+def example(scenario):
+    reserves = {'Primary': bid('reserve-p', 'native-p', 1), 'Peer': bid('reserve-q', 'native-q', 1)}
+    primary_bid = bid('fresh-p', 'native-p', 0 if scenario != 'valid-deal' else .25, 'refresh')
+    peer_bid = {**bid('fresh-q', 'native-q', 2, 'refresh'), 'bidder': 'openx'}
+    native = {'hb_adid': 'fresh-p', 'hb_pb': '0.00' if scenario != 'valid-deal' else '0.25', 'hb_deal': 'qa-native-deal'}
+    if scenario == 'zero-deal':
+        primary_target = {'hb_adid_pubmatic': ['fresh-p'], 'hb_pb_pubmatic': ['0.00'],
+                          'hb_deal_pubmatic': ['qa-native-deal'], 'aq_bid_origin': ['none']}
+    elif scenario == 'plain-zero':
+        primary_target = {'hb_adid': ['reserve-p'], 'hb_adid_pubmatic': ['reserve-p'],
+                          'hb_pb': ['1.00'], 'hb_bidder': ['pubmatic'], 'aq_bid_origin': ['cached']}
+    else:
+        primary_target = {'hb_adid': ['fresh-p'], 'hb_bidder': ['pubmatic'], 'hb_pb': ['0.25'],
+                          'hb_deal': ['qa-native-deal'], 'aq_bid_origin': ['fresh']}
+    peer_target = {'hb_adid': ['fresh-q'], 'hb_bidder': ['openx'], 'hb_pb': ['2.00']}
+    pubmatic = {'price': 0 if scenario != 'valid-deal' else .25, 'w': 300, 'h': 250}
+    if scenario != 'plain-zero':
+        pubmatic['dealid'] = 'qa-native-deal'
+    initial = {'auctions': [{'auctionId': 'initial'}], 'runtime': {'publisher': {'slots': [
+        {'logicalId': key, 'nativeId': value['nativeId'], 'current': True} for key, value in reserves.items()]}},
+        'seenNativeBids': list(reserves.values())}
+    final = {'auctions': [{'auctionId': 'initial'}, {'auctionId': 'refresh'}], 'errors': [],
+             'prebidVersion': '11.34.0', 'instrumentation': {'nativeRequestPointerUnchanged': True},
+             'runtime': {'cache': {'status': 'active'}, 'readiness': {'sdk': {'sha256': SDK_SHA, 'requests': 1}}},
+             'seenNativeBids': [*copy.deepcopy(list(reserves.values())), primary_bid, peer_bid]}
+    zero = [] if scenario == 'valid-deal' else [{'adId': 'fresh-p', 'nativeId': 'native-p',
+        'bidder': 'pubmatic', 'auctionId': 'refresh', 'cpm': 0, 'cpmType': 'number',
+        'lookupAdId': 'fresh-p', 'lookupCpm': 0, 'lookupCpmType': 'number',
+        'dealId': None if scenario == 'plain-zero' else 'qa-native-deal',
+        'lookupDealId': None if scenario == 'plain-zero' else 'qa-native-deal',
+        'nativeAdserverTargeting': native}]
+    return {'key': '1134-' + scenario, 'scenario': scenario, 'pageErrors': [],
+        'sdkVersion': '11.34.0', 'sdkSha256': SDK_SHA, 'initialReserves': reserves,
+        'checkpoints': {'initial': initial, 'final': final}, 'nativeZeroEvidence': zero,
+        'wire': [{'stage': 'initial', 'entries': []}, {'stage': 'refresh', 'entries': [
+            {'wirePath': '/123/site/CustomPrimary', 'targeting': primary_target},
+            {'wirePath': '/123/site/CustomPeer', 'targeting': peer_target}]}],
+        'bidderRequests': [{'stage': 'refresh', 'bidder': 'pubmatic', 'response': {'seatbid': [{'bid': [
+            pubmatic, {'price': 9, 'w': 1, 'h': 1}]}]}}]}
+
+
+class CacheReaderSemantics(unittest.TestCase):
+    def test_zero_deal_accepts_genuine_bidder_keys_without_generic_winner_or_fresh_origin(self):
+        row = example('zero-deal')
+        self.assertNotIn('hb_adid', row['wire'][1]['entries'][0]['targeting'])
+        validate_cache_row(row, 'zero-deal')
+
+    def test_plain_zero_cannot_displace_eligible_cached_reserve(self):
+        validate_cache_row(example('plain-zero'), 'plain-zero')
+
+    def test_positive_025_control_keeps_its_generic_native_shape(self):
+        validate_cache_row(example('valid-deal'), 'valid-deal')
+
+    def test_zero_role_does_not_require_or_accept_025_deal_price(self):
+        row = example('zero-deal')
+        row['nativeZeroEvidence'][0]['nativeAdserverTargeting']['hb_pb'] = '0.25'
+        row['wire'][1]['entries'][0]['targeting']['hb_pb_pubmatic'] = ['0.25']
+        with self.assertRaisesRegex(AssertionError, 'zero-deal price bucket'):
+            validate_cache_row(row, 'zero-deal')
+
+    def test_plain_zero_cannot_be_relabelled_as_zero_deal(self):
+        with self.assertRaises(AssertionError):
+            validate_cache_row(example('plain-zero'), 'zero-deal')
+
+    def test_zero_deal_cannot_be_relabelled_as_plain_zero(self):
+        with self.assertRaises(AssertionError):
+            validate_cache_row(example('zero-deal'), 'plain-zero')
+
+    def test_coherent_unrelated_zero_selector_fails_independent_bid_response_witness(self):
+        row = example('zero-deal'); observed = row['nativeZeroEvidence'][0]
+        observed.update(adId='foreign-zero', lookupAdId='foreign-zero')
+        observed['nativeAdserverTargeting']['hb_adid'] = 'foreign-zero'
+        row['wire'][1]['entries'][0]['targeting']['hb_adid_pubmatic'] = ['foreign-zero']
+        with self.assertRaisesRegex(AssertionError, 'event witness'):
+            validate_cache_row(row, 'zero-deal')
+
+
+if __name__ == '__main__':
+    unittest.main()

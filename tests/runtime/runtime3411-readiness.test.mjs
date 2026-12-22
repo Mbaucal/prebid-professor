@@ -120,6 +120,45 @@ for(const [name,extra,allowed]of [
  assert.deepEqual(fresh,before,'native CPM, deal, TTL and response identity remain untouched');
 });
 
+const lateZeroChanges=[
+ ['removed deal',bid=>{delete bid.dealId;}],['empty deal',bid=>{bid.dealId='';}],
+ ['whitespace deal',bid=>{bid.dealId=' \t ';}],['numeric deal',bid=>{bid.dealId=123;}],
+ ['object deal',bid=>{bid.dealId={};}],['negative CPM',bid=>{bid.cpm=-1;}],
+ ['NaN CPM',bid=>{bid.cpm=NaN;}],['infinite CPM',bid=>{bid.cpm=Infinity;}],
+ ['negative infinite CPM',bid=>{bid.cpm=-Infinity;}],['string CPM',bid=>{bid.cpm='0';}],
+ ['removed native adId',bid=>{delete bid.adId;}],
+];
+for(const [name,invalidate]of lateZeroChanges)for(const phase of ['before targeting','inside native getter'])test('late zero-deal '+name+' is rejected '+phase+' while native alternatives survive',async()=>{
+ const h=harness();h.decision();h.options.bidCurrent=()=>true;
+ h.ready.request(h.pb,{adUnits:h.units()});await h.flush();
+ const fresh=h.bid(0,'LA',{cpm:0,dealId:'native-deal'}),alternative=h.bid(0,'LA',{adId:'positive-alternative'}),peer=h.bid(0,'LB');
+ h.complete(0,[fresh,alternative,peer]);
+ const nativeZero={hb_adid_example:[fresh.adId],hb_pb_example:['0.00'],hb_deal_example:['native-deal']};
+ const nativeAlternative={hb_adid:[alternative.adId],hb_pb:['1.50'],hb_bidder:['example']};
+ const nativePeer={hb_adid:[peer.adId],hb_pb:['1.50'],hb_bidder:['example']};
+ const bids=[fresh,alternative,peer],observedTtls=[];let mutateInside=phase==='inside native getter';
+ h.pb.getBidResponsesForAdUnitCode=code=>({bids:bids.filter(bid=>bid.adUnitCode===code)});
+ h.pb.getBidResponseByAdId=id=>bids.find(bid=>bid.adId===id);
+ h.pb.getAdserverTargetingForAdUnitCode=code=>{
+  if(code==='native-N2')return nativePeer;
+  observedTtls.push(fresh.ttl);const filter=h.pb.getConfig('bidTargetingExclusion');
+  if(mutateInside){mutateInside=false;assert.equal(filter(fresh,bids),true);invalidate(fresh);return nativeZero;}
+  return filter(fresh,bids)?nativeZero:nativeAlternative;
+ };
+ if(phase==='before targeting')invalidate(fresh);
+ if(phase==='inside native getter')assert.deepEqual(h.ready.targetingNative('native-N1'),{},'a metadata change inside native targeting cannot leak its former allowed ID');
+ const afterInvalidation=structuredClone(fresh);
+ assert.deepEqual(h.ready.targetingNative('native-N1'),nativeAlternative);
+ const filter=h.pb.getConfig('bidTargetingExclusion');assert.equal(filter(fresh,bids),false);assert.equal(filter(peer,bids),true);
+ if(fresh.adId)assert.equal(observedTtls.at(-1),0,'owned invalid metadata is scoped out before native selection');
+ assert.deepEqual(fresh,afterInvalidation,'temporary TTL filtering restores the native response exactly');
+ h.ready.dispatch(h.service,[h.row('LA').slot,h.row('LB').slot]);await h.flush();
+ assert.equal(h.requests.length,1);assert.equal(h.nativeGam.length,1);
+ assert.deepEqual(h.applied.map(row=>row.value),[nativeAlternative,nativePeer]);
+ assert.deepEqual(h.cacheApplied.map(row=>row.value),[nativeAlternative,nativePeer]);
+ assert.deepEqual(fresh,afterInvalidation);
+});
+
 test('zero eligible or explicitly empty units never become an unscoped native auction',async()=>{
   for(const mode of ['operation','last-unit-filter','explicit-empty']){
     const h=harness();h.decision();let callbacks=0;const slot=h.row('LA').slot;

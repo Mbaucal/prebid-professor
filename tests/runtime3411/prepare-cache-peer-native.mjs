@@ -25,10 +25,10 @@ if(!old){const current=await runtime3411Source(root);assert.equal(current.codeSh
 const sha=value=>createHash('sha256').update(value instanceof ArrayBuffer?new Uint8Array(value):value).digest('hex');
 const sdks=[{name:'1134',bytes:await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid.js'))}];
 if(process.env.TESSERA_3411_PRIVATE_SDK_ZIP){const bytes=unzipSync(await readFile(process.env.TESSERA_3411_PRIVATE_SDK_ZIP))['prebid.js'];assert.equal(sha(bytes),'c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098');sdks.push({name:'1111',bytes});}
-const artifacts=[];
-for(const sdk of sdks)for(const scenario of (old?['reuse']:['reuse','expiry','rule','consent','return','invalid-deal','valid-deal'])){
+const artifacts=[],originals=new Map();
+for(const sdk of sdks)for(const scenario of (old?['reuse']:['reuse','expiry','rule','consent','return','invalid-deal','valid-deal','zero-deal','plain-zero'])){
  const snapshot=structuredClone(runtime341QaSnapshots().find(row=>row.key==='on-cache-long').snapshot),config=JSON.parse(snapshot.config.config_json);
- snapshot.site={...snapshot.site,id:'cache3411-'+sdk.name+'-'+scenario};
+ snapshot.site={...snapshot.site,id:'cache3411-native'};
  config.prebidBidCache={enabled:true,maxBidAgeSeconds:180,positionOverrides:{Primary:true,Peer:true}};
  config.runtimeControls.bidderRules={schemaVersion:1,enabled:true,rules:[{id:'pubmatic-desktop',name:'Primary desktop only',enabled:true,bidder:'pubmatic',positions:['Primary'],countries:{mode:'all',values:[],unknown:'allow'},devices:['desktop']}]};
  // Both viewports retain the same sizes; the rule test isolates bidder policy.
@@ -37,11 +37,13 @@ for(const sdk of sdks)for(const scenario of (old?['reuse']:['reuse','expiry','ru
  const bytes=Uint8Array.from(sdk.bytes).buffer,header=parsePrebidHeader(new TextDecoder().decode(bytes)),input=(old?priorInput:previewInput)(snapshot,descriptor,'20261222_190000'),requirements=(old?priorRequirements:prebidRequirements)(input,undefined,header.version);
  const build={id:'cache-sdk',publisher_id:snapshot.site.id,status:'current',version:header.version,file_key:'publishers/'+snapshot.site.id+'/prebid-builds/cache-sdk/prebid.js',modules_json:JSON.stringify(header.modules)};
  const report=await inspectPrebidArtifact({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return{size:bytes.byteLength,customMetadata:{sha256:sha(bytes),version:header.version},async arrayBuffer(){return bytes.slice(0);}};}});assert.equal(report.status,'checked',JSON.stringify(report.issues));
- const candidate=await (old?createArtifactBuilder341:createArtifactBuilder3411)(descriptor)({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261222_190000',prebid:{bytes,report}});
- const key=sdk.name+'-'+scenario,folder=resolve(out,key);await mkdir(folder,{recursive:true});
+ const key=sdk.name+'-'+scenario,originalKey=JSON.stringify({snapshot,sdkSha256:sha(bytes)});
+ let original=originals.get(originalKey);
+ if(!original){original={key,candidate:await (old?createArtifactBuilder341:createArtifactBuilder3411)(descriptor)({snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261222_190000',prebid:{bytes,report}})};originals.set(originalKey,original);}
+ const candidate=original.candidate,folder=resolve(out,key);await mkdir(folder,{recursive:true});
  await writeFile(resolve(folder,'snapshot.json'),JSON.stringify(snapshot,null,2)+'\n');
- const zip=zipSync(candidate.files);await writeFile(resolve(folder,'original.zip'),zip);
- artifacts.push({key,scenario,matrix:'cache-peer',mode:'on',explicit:true,projection:candidate.manifest.mode.projection,privateSdk:sdk.name==='1111',sdkVersion:header.version,sdkSha256:sha(bytes),folder,zipSha256:sha(zip),files:Object.fromEntries(Object.entries(candidate.files).map(([name,body])=>[name,{sha256:sha(body),byteSize:body.byteLength}]))});
+ const zip=original.zip??(original.zip=zipSync(candidate.files));await writeFile(resolve(folder,'original.zip'),zip);
+ artifacts.push({key,scenario,generatedOriginalKey:original.key,matrix:'cache-peer',mode:'on',explicit:true,projection:candidate.manifest.mode.projection,privateSdk:sdk.name==='1111',sdkVersion:header.version,sdkSha256:sha(bytes),folder,zipSha256:sha(zip),files:Object.fromEntries(Object.entries(candidate.files).map(([name,body])=>[name,{sha256:sha(body),byteSize:body.byteLength}]))});
 }
 await writeFile(resolve(out,'inputs.json'),JSON.stringify({kind:'runtime3411-independent-cache-originals',runtime:descriptor,sourceComponents,sourceHead:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),artifacts},null,2)+'\n');
 console.log(JSON.stringify({artifacts:artifacts.length,inputs:resolve(out,'inputs.json'),runtimeSha256:descriptor.codeSha256}));

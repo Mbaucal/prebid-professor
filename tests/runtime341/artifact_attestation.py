@@ -21,7 +21,7 @@ BASELINE_COMMIT = '02cd8ff2b30057441a5e7ca7a6f005edcbd946a8'
 # A catalog addition is not execution qualification for the later runtime. This
 # immutable reviewed tree only permits replaying the frozen 3.41.0 gate beside
 # the exact separately owned 3.41.1 release; it admits no arbitrary future rows.
-LATER_CATALOG_COMMIT = 'c56ff45a1cc10fac84ae62938874439f1226d892'
+LATER_CATALOG_COMMIT = '45e5f96fc6977ecc99ace8c728eeed2ce58650dc'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -274,8 +274,8 @@ def attest_registry_history(root, registry, previous):
           'Historical runtime entries changed or extra unqualified releases were introduced')
     successors = [row for row in approved if row.get('id') == 'ad-runtime-3.41.1']
     check(len(successors) == 1 and successors[0].get('version') == '3.41.1' and
-          successors[0].get('codeSha256') == 'ecec4c70e5084c59428ef14638ea1a5f380cdd80c6d6d510d9c7ebbeed61275e' and
-          successors[0].get('sourceCommit') == '49925777ae77b39ab77b8a35cb16fa4ab904cde2' and
+          successors[0].get('codeSha256') == '1f5583b7f1d1d75488da44f31b060bf4073ffda8fd7c0b3a6b59e0490a70e769' and
+          successors[0].get('sourceCommit') == 'c0464ccbeec935d007d38c5083ae32b2364fabdd' and
           same([row for row in historical if row.get('id') != 'ad-runtime-3.41.1'], previous),
           'Reviewed later catalog did not preserve the complete historical release records')
 

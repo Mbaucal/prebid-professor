@@ -20,7 +20,7 @@ class CacheAdmissionTests(unittest.TestCase):
     def test_complete_current_source_cache_originals_pass(self):
         witness = admit(ROOT, self.inputs)
         self.assertEqual(witness['matrix'], 'cache-peer')
-        self.assertIn(len(witness['artifacts']), (7, 14))
+        self.assertIn(len(witness['artifacts']), (9, 18))
 
     def test_missing_cache_role_rejected(self):
         value = copy.deepcopy(self.inputs)

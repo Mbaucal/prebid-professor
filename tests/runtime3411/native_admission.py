@@ -97,13 +97,21 @@ def admit(root, inputs):
         required['tab-' + mode] = (mode, True, 'tabs')
     provided = {row['key'] for row in inputs['artifacts']}
     if cache:
-        roles = ('reuse', 'expiry', 'rule', 'consent', 'return', 'invalid-deal', 'valid-deal')
+        roles = ('reuse', 'expiry', 'rule', 'consent', 'return', 'invalid-deal', 'valid-deal', 'zero-deal', 'plain-zero')
         public = {'1134-' + role for role in roles}; private = {'1111-' + role for role in roles}
         check(provided == public or provided == public | private, 'Mandatory cache fixture inventory differs')
         for artifact in inputs['artifacts']:
             sdk, scenario = artifact['key'].split('-', 1)
             check(scenario == artifact['scenario'] and artifact['mode'] == 'on' and artifact['explicit'] is True and artifact.get('matrix') == 'cache-peer' and bool(artifact.get('privateSdk')) == (sdk == '1111'), 'Cache native fixture role differs')
             admit_artifact(artifact, descriptor)
+        by_key = {row['key']: row for row in inputs['artifacts']}; first = {}
+        for artifact in inputs['artifacts']:
+            snapshot = (Path(artifact['folder']) / 'snapshot.json').read_bytes()
+            signature = (sha(snapshot), artifact['sdkSha256'])
+            first.setdefault(signature, artifact['key'])
+            check(artifact.get('generatedOriginalKey') == first[signature], 'Cache generated-original lineage differs')
+            original = by_key[artifact['generatedOriginalKey']]
+            check(artifact['files'] == original['files'] and artifact['zipSha256'] == original['zipSha256'], 'Cache original alias bytes differ')
     else:
         private_pair = {'mixed-size-1111', 'valid-size-1111'}
         check(provided == set(required) or provided == set(required) | private_pair, 'Mandatory native fixture inventory differs')
@@ -253,10 +261,12 @@ def validate_cache_row(row, scenario):
     primary = next((entry for entry in later if entry['wirePath'].endswith('/CustomPrimary')), None)
     peer = next((entry for entry in later if entry['wirePath'].endswith('/CustomPeer')), None)
     check(primary and peer and peer['targeting'].get('hb_bidder') == ['openx'] and peer['targeting'].get('hb_pb') == ['2.00'], 'Healthy fresh peer was lost')
-    if scenario in ('reuse', 'invalid-deal'):
+    if scenario in ('reuse', 'invalid-deal', 'plain-zero'):
         check(primary['targeting'].get('hb_adid') == [reserves['Primary']['adId']] and primary['targeting'].get('aq_bid_origin') == ['cached'], 'Eligible unused reserve lost to invalid fresh response')
     elif scenario == 'valid-deal':
         check(primary['targeting'].get('hb_bidder') == ['pubmatic'] and primary['targeting'].get('hb_pb') == ['0.25'] and primary['targeting'].get('hb_deal') == ['qa-native-deal'] and primary['targeting'].get('aq_bid_origin') == ['fresh'] and primary['targeting'].get('hb_adid') != [reserves['Primary']['adId']], 'Valid lower-price fresh deal was lost to cache')
+    elif scenario == 'zero-deal':
+        check(primary['targeting'].get('hb_deal_pubmatic') == ['qa-native-deal'] and primary['targeting'].get('hb_adid_pubmatic') and primary['targeting'].get('hb_pb_pubmatic') and reserves['Primary']['adId'] not in adids(primary['targeting']), 'Zero-deal native selectors missing or replaced by cache')
     else:
         check(primary['targeting'].get('hb_bidder') == ['openx'] and not any(key.endswith('_pubmatic') for key in primary['targeting']), 'Current valid primary winner lost or invalid bidder keys remain')
         invalid = [reserves['Primary']] if scenario in ('rule', 'return') else list(reserves.values())
@@ -265,16 +275,36 @@ def validate_cache_row(row, scenario):
     check(invalid_fresh and any(bid['w'] == bid['h'] == 1 and bid['price'] == 9 for bid in invalid_fresh), 'Missing real invalid-size transport control')
     if scenario == 'invalid-deal':
         check(all(bid.get('dealid') == 'qa-native-deal' for bid in invalid_fresh), 'Invalid-deal transport control missing')
-    elif scenario == 'valid-deal':
-        check(any(bid.get('dealid') == 'qa-native-deal' and bid['w'] == 300 and bid['h'] == 250 and bid['price'] == 0.25 for bid in invalid_fresh), 'Valid fresh-deal transport control missing')
+    elif scenario in ('valid-deal', 'zero-deal'):
+        check(any(bid.get('dealid') == 'qa-native-deal' and bid['w'] == 300 and bid['h'] == 250 and bid['price'] == (0 if scenario == 'zero-deal' else 0.25) for bid in invalid_fresh), 'Valid fresh-deal transport control missing')
     fresh_peer_ids = {bid['adId'] for bid in final['seenNativeBids'] if bid['auctionId'] == final['auctions'][1]['auctionId'] and bid['width'] == 300 and bid['height'] == 250 and bid['nativeId'] == owners['Peer']}
     check(adids(peer['targeting']) <= fresh_peer_ids | {reserves['Peer']['adId']}, 'Peer leaked invalid or consumed native selectors')
-    if scenario in ('reuse', 'invalid-deal'):
+    if scenario in ('reuse', 'invalid-deal', 'plain-zero'):
         check(adids(primary['targeting']) <= {reserves['Primary']['adId']}, 'Cached primary leaked invalid fresh selectors')
-    if scenario in ('invalid-deal', 'valid-deal'):
+    if scenario in ('invalid-deal', 'valid-deal', 'zero-deal', 'plain-zero'):
         check(not any('qa-native-deal' in values for name, values in peer['targeting'].items() if name.startswith('hb_deal')), 'Peer leaked invalid deal targeting')
-        if scenario == 'invalid-deal':
+        if scenario in ('invalid-deal', 'plain-zero'):
             check(not any('qa-native-deal' in values for name, values in primary['targeting'].items() if name.startswith('hb_deal')), 'Invalid fresh deal targeting leaked to cache request')
+    if scenario in ('zero-deal', 'plain-zero'):
+        observed = row['nativeZeroEvidence']
+        check(isinstance(observed, list), 'Native zero response evidence missing')
+        check(all(bid['nativeId'] == owners['Primary'] and bid['bidder'] == 'pubmatic' and bid['cpmType'] == bid['lookupCpmType'] == 'number' and bid['cpm'] == bid['lookupCpm'] == 0 and bid['lookupAdId'] == bid['adId'] for bid in observed), 'Native zero public API values disagree')
+        if scenario == 'zero-deal':
+            actual = next((bid for bid in observed if primary['targeting'].get('hb_adid_pubmatic') == [bid['adId']] and bid['dealId'] == bid['lookupDealId'] == 'qa-native-deal'), None)
+            check(actual, 'Actual native zero-deal identity was not delivered')
+            check(actual['auctionId'] == final['auctions'][1]['auctionId'] and any(bid['adId'] == actual['adId'] and bid['nativeId'] == owners['Primary'] and bid['bidder'] == 'pubmatic' and bid['cpm'] == 0 and bid['auctionId'] == actual['auctionId'] for bid in final['seenNativeBids']), 'Native zero-deal event witness differs')
+            check(actual['nativeAdserverTargeting'].get('hb_pb') in ('0.00', ['0.00']), 'Native zero-deal price bucket differs')
+            for key in ('hb_adid', 'hb_pb', 'hb_deal'):
+                expected = actual['nativeAdserverTargeting'].get(key)
+                check(expected is not None, 'Native zero-deal targeting field missing')
+                expected = expected if isinstance(expected, list) else [str(expected)]
+                check(primary['targeting'].get(key + '_pubmatic') == expected, 'Native zero-deal value changed: ' + key)
+                if key in primary['targeting']:
+                    check(primary['targeting'][key] == expected, 'Optional generic zero-deal value changed')
+            check(adids(primary['targeting']) == {actual['adId']}, 'Zero-deal carried unrelated native selectors')
+        else:
+            check(all(not bid['dealId'] and not bid['lookupDealId'] and bid['adId'] not in adids(primary['targeting']) for bid in observed), 'Native plain zero leaked or became a deal')
+            check(any(bid.get('dealid') is None and bid['price'] == 0 and bid['w'] == 300 and bid['h'] == 250 for bid in invalid_fresh), 'Plain-zero transport control missing')
     if scenario == 'consent':
         revoked = row['checkpoints']['revoked']
         check(revoked['runtime']['readiness']['consent']['ready'] is False and len(revoked['auctions']) == len(initial['auctions']) and len(revoked['gamCalls']) == len(initial['gamCalls']), 'Revoked consent made a native ad request')
