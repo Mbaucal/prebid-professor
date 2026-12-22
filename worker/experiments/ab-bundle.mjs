@@ -16,6 +16,10 @@ import * as cmpFirst from './ab-loader-1.6.0.mjs';
 import * as cmpCounted from './ab-loader-1.6.1.mjs';
 import * as cmpSticky from './ab-loader-1.6.2.mjs';
 import * as cmpStickyCounted from './ab-loader-1.6.3.mjs';
+import * as dualHtml from './ab-loader-1.7.0.mjs';
+import * as dualHtmlCounted from './ab-loader-1.7.1.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {html341SourceLineage,isInactiveHtml341Source} from './html341-source.mjs';
 import {PUBLIC_STARTUP_FLAG,PUBLIC_AB_TEST_SCHEMA,PUBLIC_EXISTING_RUNTIME_GUARD_SOURCE} from '../../shared/runtime-branding/public-contract-v1.mjs';
 import * as originalLoader from './ab-loader-1.3.0.mjs';
 import * as previousCountingLoader from './ab-loader-1.4.0.mjs';
@@ -58,10 +62,13 @@ const same=(a,b)=>canonical(a)===canonical(b);
 const sorted=list=>[...new Set(list)].sort();
 const only=(list,other)=>list.filter(x=>!other.includes(x));
 const stickyCmpVersion=version=>version===cmpSticky.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION;
-const cmpVersion=version=>version===cmpFirst.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||stickyCmpVersion(version);
+const dualHtmlVersion=version=>version===dualHtml.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
+const cmpVersion=version=>dualHtmlVersion(version)||version===cmpFirst.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||stickyCmpVersion(version);
 const neutralProtocol=version=>version===neutralLoader.AB_LOADER_VERSION||cmpVersion(version);
-const countedProtocol=version=>version===previousCountingLoader.AB_LOADER_VERSION||version===countingLoader.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION;
+const countedProtocol=version=>version===previousCountingLoader.AB_LOADER_VERSION||version===countingLoader.AB_LOADER_VERSION||version===cmpCounted.AB_LOADER_VERSION||version===cmpStickyCounted.AB_LOADER_VERSION||version===dualHtmlCounted.AB_LOADER_VERSION;
 function loaderFor(version=currentLoader.AB_LOADER_VERSION){
+  if(version===dualHtml.AB_LOADER_VERSION)return dualHtml;
+  if(version===dualHtmlCounted.AB_LOADER_VERSION)return dualHtmlCounted;
   if(version===cmpSticky.AB_LOADER_VERSION)return cmpSticky;
   if(version===cmpStickyCounted.AB_LOADER_VERSION)return cmpStickyCounted;
   if(version===cmpFirst.AB_LOADER_VERSION)return cmpFirst;
@@ -137,9 +144,12 @@ async function savedVersion(pkg,side){
       try{assertManagedIntegrationContents(files,config,manifest);}catch{refuse('package-unverified',unverified,'packages');}
     }
   }
+  let lineage=null,inactive=false;
+  try{lineage=await html341SourceLineage(files,manifest,config,id.startsWith('builtin-draft-')?'candidate':'release');if(lineage)inactive=isInactiveHtml341Source(manifest,config);}
+  catch{refuse('package-unverified',unverified,'packages');}
   const note=pkg.release.note??pkg.release.notes;
   return {side,id,siteId:manifest.siteId,name:typeof note==='string'&&note.trim()?note.trim():'Generated package',
-    runtime:manifest.runtime,prebidVersion:manifest.prebidBuild?.version??null,config,files};
+    runtime:manifest.runtime,prebidVersion:manifest.prebidBuild?.version??null,config,files,manifest,lineage,inactive};
 }
 
 /** Hard compatibility checks, in a fixed order; the first failure refuses the test. */
@@ -163,7 +173,23 @@ async function compatibilityChecks(site,A,B,loaderVersion){
   if(loaderVersion==='1.3.0')refuse('original-sources-required','This loader is only for the reviewed original scripts.','sources');
   if(neutralProtocol(loaderVersion)||loaderVersion==='1.0.2'||loaderVersion==='1.1.0'||loaderVersion==='1.1.1'||loaderVersion==='1.2.0'||loaderVersion==='1.4.0'||loaderVersion==='1.4.1')for(const v of [A,B])if(!startupGuard(v.files,neutralProtocol(loaderVersion)))refuse('startup-guard-missing',`Version ${v.side} has no supported runtime startup guard. Choose a verified built-in version before creating this test.`,'startup');
   if(neutralProtocol(loaderVersion))checks.push({check:'public-output',result:'neutral-owned-protocol'});
-  if(cmpVersion(loaderVersion)){
+  if(dualHtmlVersion(loaderVersion)){
+    for(const v of [A,B]){
+      const c=v.config;
+      if(!isHtml341Runtime(v.runtime)||!same(v.runtime,c.runtime)||c.siteId!==site||c.core?.generatorProfileId!=='ad-runtime-3.41.0'||!v.lineage||
+        !['neutral-publisher-output','consent-lifecycle','refresh-dispatch','revenue-optimization'].every(key=>v.runtime.capabilities?.includes(key))||
+        !c.core?.gamPath||!c.consentLifecycle||!c.publisherBindings||!record(c.revenueOptimization?.scopes)||c.managedDisplay||c.integrationKitFormat)
+        refuse('cmp-package-invalid','Choose two verified HTML 3.41 packages with the same mode and startup protocol.','startup');
+      cmpExample(v);
+    }
+    if(!same(A.runtime,B.runtime))refuse('cmp-runtime-differs','Generate both HTML 3.41 versions with the same exact runtime.','startup');
+    if(A.manifest.mode.effectivePrebid!==B.manifest.mode.effectivePrebid||!same(A.config.nativeBootstrap,B.config.nativeBootstrap))
+      refuse('prebid-differs','Both HTML 3.41 arms must use the same mode and exact native SDK descriptor.','prebid');
+    if(!same(A.config.consentLifecycle,B.config.consentLifecycle))refuse('consent-differs','Use the same CMP mode and stall threshold for both versions.','consent');
+    if(!same(A.config.publisherBindings,B.config.publisherBindings)||['bottomAdUnitId','topAdUnitId'].some(k=>A.config.options.sticky?.[k]!==B.config.options.sticky?.[k]))
+      refuse('inventory-differs','Both versions must use the same ad unit paths, placement bindings and Sticky containers.','inventory');
+    checks.push({check:'startup',result:'cmp-wrapper-before-gpt'});
+  }else if(cmpVersion(loaderVersion)){
     const version=stickyCmpVersion(loaderVersion)?'3.40.1':'3.40.0';
     for(const v of [A,B]){
       const c=v.config;
@@ -319,7 +345,7 @@ function configDiff(A,B){
   // Display a single changed scope once, even when hundreds of positions
   // inherit it. The resolved per-position copies are generated from scopes.
   let ca=A.config,cb=B.config;
-  if([A,B].every(v=>['3.40.0','3.40.1'].includes(v.runtime.runtimeVersion)&&record(v.config.revenueOptimization?.scopes))){
+  if([A,B].every(v=>['3.40.0','3.40.1','3.41.0'].includes(v.runtime.runtimeVersion)&&record(v.config.revenueOptimization?.scopes))){
     const scopesA=ca.revenueOptimization.scopes,scopesB=cb.revenueOptimization.scopes;
     const changed=sorted([...Object.keys(scopesA),...Object.keys(scopesB)]).filter(k=>!same(scopesA[k],scopesB[k]));
     const values=scopes=>Object.fromEntries(changed.map(k=>[k,scopes[k]??null]));
@@ -337,6 +363,7 @@ function configDiff(A,B){
 export function abTestIdentity(record){
   return canonical({schema:record.schema,layout:record.bundle.layout,site:record.site,name:record.name,testId:record.testId,
     trafficBPercent:record.trafficBPercent,arms:record.arms,prebid:record.prebid,loader:record.loader,
+    ...(dualHtmlVersion(record.loader?.version)?{nativeBootstrap:record.nativeBootstrap,sources:record.sources}:{}),
     ...(record.pageCounting?{pageCounting:record.pageCounting}:{}),
     files:record.bundle.files.filter(f=>f.path!=='ads.js')});
 }
@@ -367,6 +394,13 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   // Mixed original/generated sources belong to the source compatibility gate,
   // before comparing the generated arm's public runtime format.
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
+  if([A,B].some(v=>isHtml341Runtime(v.runtime))||dualHtmlVersion(loaderVersion)){
+    if(![A,B].every(v=>isHtml341Runtime(v.runtime)))refuse('cmp-pair-required','Select two saved HTML 3.41 scripts; mixed runtime versions are not supported.','startup');
+    if(reportingKey!==undefined&&reportingKey!=='VersionId')refuse('neutral-version-id-required','Use Version ID reporting with HTML 3.41.','identity');
+    const expected=pageCounting===undefined?dualHtml.AB_LOADER_VERSION:dualHtmlCounted.AB_LOADER_VERSION;
+    if(loaderVersion!==undefined&&loaderVersion!==expected)refuse('cmp-loader-required','Use the matching HTML 3.41 loader and select page counting explicitly if needed.','startup');
+    return expected;
+  }
   if([A,B].some(v=>['3.38.0','3.38.1','3.38.2','3.39.0'].includes(v.runtime.runtimeVersion)&&v.runtime.runtimeId==='ad-runtime-'+v.runtime.runtimeVersion))
     refuse('cmp-compatible-loader-required','CMP lifecycle scripts 3.38.0, 3.38.1, 3.38.2 and 3.39.0 require an A/B loader that starts the wrapper before native ad libraries. The current A/B loader waits for GPT first. Use these packages individually; existing saved A/B packages stay unchanged.','startup');
   const usesRevenue=v=>['3.40.0','3.40.1'].some(version=>v.runtime.runtimeVersion===version||v.runtime.runtimeId==='ad-runtime-'+version);
@@ -399,14 +433,20 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
 }
 // A dynamic arm may finish after a sibling async GPT tag. The A/B example
 // explicitly transfers just that tag to the loader, keeping the same slots.
-function cmpExample(v){
+function cmpExample(v,{loadGpt=!v.inactive}={}){
   let source='';
   try{source=decode.decode(v.files['implementation.html']);}catch{/* Reject invalid examples below. */}
   // MAIN release assembly already renames the reviewed candidate tag to its
   // public ads.js URL. This example is authenticated by that release manifest.
-  const public3401=v.runtime.runtimeVersion==='3.40.1'&&v.id.startsWith('builtin-release-');
+  const public3401=['3.40.1','3.41.0'].includes(v.runtime.runtimeVersion)&&v.id.startsWith('builtin-release-');
   const script='<script src="./'+(public3401?'ads.js':'ads.min.js')+'"></script>';
   const gpt='<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" crossorigin="anonymous"></script>';
+  if(isHtml341Runtime(v.runtime)&&v.inactive){
+    const externalTags=source.match(/<script\b[^>]*\bsrc\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>/gi)??[];
+    if(source.split(script).length!==2||(source.includes('ads.min.js')&&public3401)||externalTags.length!==1||externalTags[0]!==script.replace('</script>','')||source.includes('data-ad-gpt='))
+      refuse('cmp-example-invalid','Regenerate the inactive HTML 3.41 example without a native ad library tag.','startup');
+    return encode.encode(source.replace(script,'<script'+(loadGpt?' data-ad-gpt="after-wrapper"':'')+' src="./ads.js"></script>'));
+  }
   if((public3401&&source.includes('<script src="./ads.min.js"></script>'))||source.split(script).length!==2||source.split(gpt).length!==2||source.indexOf(script)>source.indexOf(gpt))
     refuse('cmp-example-invalid','Regenerate both versions with the HTML example that starts the wrapper before GPT.','startup');
   return encode.encode(source.replace(script,'<script data-ad-gpt="after-wrapper" src="./ads.js"></script>').replace(gpt,''));
@@ -417,7 +457,7 @@ const zip=files=>zipSync(Object.fromEntries(Object.keys(files).sort().map(p=>[p,
 
 async function arm(v){
   const bytes=v.files['ads.min.js'];
-  return {release:v.id,name:v.name,runtimeVersion:v.runtime.runtimeVersion,path:`r/${v.id}/ads.js`,sha256:await sha256(bytes),integrity:await sri(bytes)};
+  return {release:v.id,name:v.name,runtimeVersion:v.runtime.runtimeVersion,path:`r/${v.id}/ads.js`,sha256:await sha256(bytes),integrity:await sri(bytes),...(isHtml341Runtime(v.runtime)?{noRequests:v.inactive}:{})};
 }
 function validate({site,a,b,trafficBPercent,testId,name}){
   if(typeof site!=='string'||!SITE.test(site))invalid('Choose a site for the test.');
@@ -475,24 +515,25 @@ export async function composeAbBundle({site,a,b,trafficBPercent,testId,name,load
   if(A.original)files['README.txt']=encode.encode(`Original Politika scripts\n\nReplace the existing A/B ads.js loader. Do not add another ads.js tag.\nKeep the existing CMP, GPT, Prebid.js, ad positions and page styles. These dependencies are not bundled.\nThe new loader sends VersionId=${testId} and Variant=A/B. It does not change historical requests.\nOne arm is loaded per page, without load-error or timeout fallback. Original A lacks a native startup guard.\nResults measure all script differences, not only caching. Config snapshots and assignment collection are unavailable.\n\nA: ${A.original.url}\nSHA256: ${A.original.sha256}\nB: ${B.original.url}\nSHA256: ${B.original.sha256}\n`);
   if(pageCounting)files['README.txt']=encode.encode('Optional received page counting\n\nThis new ZIP explicitly selects the all-assigned-v1 population independently of the advertising CMP. Existing CMP, Prebid and ad-serving decisions are unchanged. The publisher must approve this counting population and its permitted deployment before installing the package.\nEvery randomized document assignment is attempted, including failed arms and pages with no ad. Forced QA and pre-assignment exclusions are not assigned pages. Background receipt delivery never delays ads.\nNo cookie, persistent visitor ID, page URL, TC data or IP is included in the application payload. Page-scoped deduplication records expire after 24 hours; daily totals after 90 days. Received counts are not guaranteed complete site pageviews, impressions, revenue, page RPM or a winner.\nThe page origins, collection window and time zone are fixed in this saved package. Changing them requires a new Version ID and ZIP. Existing packages are never upgraded automatically.\n');
   if(cmpVersion(selectedLoader.AB_LOADER_VERSION)){
-    files['implementation.html']=cmpExample(A);
+    files['implementation.html']=cmpExample(A,{loadGpt:!A.inactive||!B.inactive});
     files['README.txt']=encode.encode(`GAM / AdX HTML A/B test · ${A.runtime.runtimeVersion}
 
 Deploy the complete ZIP preserving paths. Keep your approved CMP stub first, your site keywords and existing ad containers. Replace the old wrapper and the separate GPT tag with the single script shown in implementation.html. Do not run the standalone wrapper alongside the test.
-The data-ad-gpt="after-wrapper" attribute loads GPT once after the selected wrapper starts. Omit that attribute only when your site owns GPT startup and guarantees that same order. If GPT is already present, the wrapper retains its safe CMP checks.
+${dualHtmlVersion(selectedLoader.AB_LOADER_VERSION)&&files['prebid.js']?'Keep the unchanged prebid.js beside the root ads.js. The selected wrapper starts its one verified SDK only after the real CMP permits its operation. Do not include another Prebid script tag.\n':''}${A.inactive&&B.inactive?'Both saved arms are inactive GAM-only projections: they have no active ad inventory. The selected wrapper finishes without GPT, Prebid, auctions or ad requests. Keep the implementation example without an extra ad library tag. Assignment observations are not ad requests, impressions or revenue.':`The data-ad-gpt="after-wrapper" attribute loads GPT once after the selected wrapper starts. Omit that attribute only when your site owns GPT startup and guarantees that same order. If GPT is already present, the wrapper retains its safe CMP checks.${A.inactive||B.inactive?' An explicitly inactive arm finishes without loading or waiting for GPT or Prebid.':''}`}
 Report by VersionId=${testId} and Variant=A/B, including refreshes. Forced ad_variant QA visits are excluded. Compare assignment and execution in window.AdVariant.snapshot(). An unsuccessful load may use the control script without changing the original assignment.
 To stop, restore the standalone control wrapper and its matching GPT tag together.
-${stickyCmpVersion(selectedLoader.AB_LOADER_VERSION)?'Reserve the GAM keys VersionId and Variant for this A/B loader at page and slot level. Remove competing targeting or native API overrides before installing. A foreign VersionId matching this test or lost native ownership holds the document before native handoff; correct the integration and reload. Other reserved-key conflicts exclude measurement while preserving unmeasured delivery. Other publisher targeting is preserved.\n':''}\
+${stickyCmpVersion(selectedLoader.AB_LOADER_VERSION)||dualHtmlVersion(selectedLoader.AB_LOADER_VERSION)?'Reserve the GAM keys VersionId and Variant for this A/B loader at page and slot level. Remove competing targeting or native API overrides before installing. A foreign VersionId matching this test or lost native ownership holds the document before native handoff; correct the integration and reload. Other reserved-key conflicts exclude measurement while preserving unmeasured delivery. Other publisher targeting is preserved.\n':''}\
 ${pageCounting?'\n'+decode.decode(files['README.txt']):'Page counting is off. No assignment is sent to a collector.\n'}`);
   }
   const inventory=async()=>Promise.all(Object.keys(files).sort().map(async path=>({path,sha256:await sha256(files[path]),bytes:files[path].length})));
   const loader={version:selectedLoader.AB_LOADER_VERSION,sha256:registry[selectedLoader.AB_LOADER_VERSION].sha256};
   const prebid=files['prebid.js']?{sha256:await sha256(files['prebid.js']),version:A.prebidVersion}:null;
-  const record={schema:neutralProtocol(selectedLoader.AB_LOADER_VERSION)?PUBLIC_AB_TEST_SCHEMA:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,...(pageCounting?{pageCounting}:{}),
+  const lineage=dualHtmlVersion(loader.version)?{nativeBootstrap:A.config.nativeBootstrap,sources:{A:A.lineage,B:B.lineage}}:{};
+  const record={...lineage,schema:neutralProtocol(selectedLoader.AB_LOADER_VERSION)?PUBLIC_AB_TEST_SCHEMA:AB_TEST_SCHEMA,id:null,site,name,testId,trafficBPercent,arms,prebid,loader,...(pageCounting?{pageCounting}:{}),
     compatibility:{checks,warnings:warnings(A,B)},configDiff:sourceDiff(A,B),
     bundle:{layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:null},createdBy:null,createdAt:null};
   record.id='abx-'+await sha256(encode.encode(abTestIdentity(record)));
-  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'||loader.version==='1.4.1'||neutralProtocol(loader.version)?{site}:{}),testId,name,trafficBPercent,arms,loader,...(pageCounting?{pageCounting}:{})}));
+  files['ads.js']=encode.encode(selectedLoader.renderAbLoader({schema:selectedLoader.AB_LOADER_CONFIG_SCHEMA,id:record.id,...(loader.version==='1.1.0'||loader.version==='1.1.1'||loader.version==='1.2.0'||loader.version==='1.4.0'||loader.version==='1.4.1'||neutralProtocol(loader.version)?{site}:{}),testId,name,trafficBPercent,arms,loader,...(dualHtmlVersion(loader.version)?{nativeBootstrap:A.config.nativeBootstrap}:{}),...(pageCounting?{pageCounting}:{})}));
   const ordered=Object.fromEntries(Object.keys(files).sort().map(p=>[p,files[p]]));
   const archive=zip(ordered);
   record.bundle={layout:AB_BUNDLE_LAYOUT,files:await inventory(),zipSha256:await sha256(archive)};

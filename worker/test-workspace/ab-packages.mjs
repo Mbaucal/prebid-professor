@@ -12,10 +12,10 @@ const HASH=/^[a-f0-9]{64}$/;
 const encoder=new TextEncoder();
 const json=(body,headers,status=200)=>new Response(JSON.stringify(body),{status,headers:{...headers,'content-type':'application/json; charset=utf-8'}});
 const isolatedStore=env=>({isolation:'explicit-test-store',db:env.DB,bucket:env.BUILDS});
-const supported=pin=>pin?.runtimeId==='ad-runtime-3.40.1'&&pin?.runtimeVersion==='3.40.1';
+const supported=pin=>(pin?.runtimeId==='ad-runtime-3.40.1'&&pin?.runtimeVersion==='3.40.1')||(pin?.runtimeId==='ad-runtime-3.41.0'&&pin?.runtimeVersion==='3.41.0');
 
 function requireSupported(pin){
-  if(!supported(pin))throw new WorkspaceError(422,'Choose two saved 3.40.1 TEST versions. Other script versions are not enabled in this TEST flow.');
+  if(!supported(pin))throw new WorkspaceError(422,'Choose two compatible saved 3.40.1 or 3.41.0 TEST versions. Other script versions are not enabled in this TEST flow.');
   // Verify the complete registered pin; the caller cannot supply or replace it.
   descriptorForPin(pin);
 }
@@ -29,7 +29,7 @@ async function arms(env){
       throw new WorkspaceError(409,'Saved TEST version metadata is inconsistent. No package was changed.');
     if(!supported(descriptor.runtime))continue;
     requireSupported(descriptor.runtime);
-    result.push({id:row.release_id,name:typeof row.note==='string'&&row.note.trim()?row.note.trim():'Generated package',runtimeVersion:'3.40.1'});
+    result.push({id:row.release_id,name:typeof row.note==='string'&&row.note.trim()?row.note.trim():'Generated package',runtimeVersion:descriptor.runtime.runtimeVersion});
   }
   return result;
 }

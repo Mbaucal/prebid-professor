@@ -1,6 +1,7 @@
 import { zipSync } from 'fflate';
 import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,integrationRuntimeProfile,managedPackageInventory,hasManagedDocumentOnlyInventory} from '../../shared/integration-kit/profiles.mjs';
 import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
+import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={}) {
  const main=siteId!==null;
@@ -10,6 +11,8 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  if(!indexResponse.ok)throw Error('Cannot read saved package. Sign in and try again.');
  const {descriptor}=await indexResponse.json(),files={};
  const managed=isManagedIntegrationRuntime(descriptor?.runtime);
+ const html341=isHtml341Runtime(descriptor?.runtime);
+ const html341Names=html341PackageInventory(descriptor?.runtime,{prebidEnabled:descriptor?.mode?.effectivePrebid});
  const publisher=hasPublisherIntegration(descriptor?.runtime),publisherFiles=publisher?['publisher-integration.csv']:[];
  if(publisher&&(descriptor.runtime.schemaVersion!==1||descriptor.runtime.configSchemaVersion!==1||!/^[a-f0-9]{64}$/.test(descriptor.runtime.runtimeSha256)))throw Error('Invalid publisher package identity.');
  let integrationFiles=[];
@@ -17,7 +20,8 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
   if(typeof descriptor.integrationKitFormat!=='string'||descriptor.runtime.schemaVersion!==1||descriptor.runtime.configSchemaVersion!==1||!/^[a-f0-9]{64}$/.test(descriptor.runtime.runtimeSha256))throw Error('Invalid managed package identity.');
   integrationFiles=expectedIntegrationKitFiles(descriptor.integrationKitFormat);
  }
- if(!descriptor||descriptor.releaseId!==id||descriptor.siteId!==(main?siteId:'test-site')||!Array.isArray(descriptor.files)||descriptor.files.length<9||descriptor.files.length>(managed?managedPackageInventory(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12))throw Error('Invalid package inventory.');
+ if(!descriptor||descriptor.releaseId!==id||descriptor.siteId!==(main?siteId:'test-site')||!Array.isArray(descriptor.files)||descriptor.files.length<9||descriptor.files.length>(html341Names?.length??(managed?managedPackageInventory(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12)))throw Error('Invalid package inventory.');
+ if(html341Names&&JSON.stringify(descriptor.files.map(entry=>entry.name).sort())!==JSON.stringify(html341Names))throw Error('HTML 3.41 package file set differs.');
  if(managed){
   const expected=managedPackageInventory(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)});
   if(JSON.stringify(descriptor.files.map(entry=>entry.name).sort())!==JSON.stringify(expected))throw Error('Managed package file set differs.');
@@ -40,7 +44,11 @@ export async function downloadStoredPackage(id, progress=()=>{}, {siteId=null}={
  if(publisher){
   const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['manifest.json'][0]));
   const config=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(files['config.json'][0]));
-  if(JSON.stringify(manifest.runtime)!==JSON.stringify(descriptor.runtime)||JSON.stringify(config.runtime)!==JSON.stringify(descriptor.runtime)||manifest.prebidBuild!==null||config.prebidBuild!==null||config.options?.enablePrebid!==false||Object.hasOwn(files,'prebid.js')||!config.publisherCompatibility||!config.publisherBindings)throw Error('Publisher package identity differs.');
+  if(html341){
+   assertHtml341PackageMetadata({runtime:descriptor.runtime,manifest,config,prebidBuild:descriptor.prebidBuild,sourceKind:main?'release':'candidate',inventory});
+   if(JSON.stringify(descriptor.mode)!==JSON.stringify(manifest.mode)||JSON.stringify(descriptor.nativeBootstrap)!==JSON.stringify(manifest.nativeBootstrap))throw Error('HTML 3.41 saved descriptor differs.');
+   await assertHtml341NativeIntegrity(manifest,files['prebid.js']?.[0]);
+  }else if(JSON.stringify(manifest.runtime)!==JSON.stringify(descriptor.runtime)||JSON.stringify(config.runtime)!==JSON.stringify(descriptor.runtime)||manifest.prebidBuild!==null||config.prebidBuild!==null||config.options?.enablePrebid!==false||Object.hasOwn(files,'prebid.js')||!config.publisherCompatibility||!config.publisherBindings)throw Error('Publisher package identity differs.');
   if(manifest.schemaVersion!==1||config.schemaVersion!==1||manifest.siteId!==descriptor.siteId||config.siteId!==descriptor.siteId||(!main&&(manifest.kind!=='builtin-runtime-candidate'||manifest.completeRelease!==false)))throw Error('Publisher package identity differs.');
   if(new TextDecoder('utf-8',{fatal:true}).decode(files['publisher-integration.csv'][0])!==publisherIntegrationCsv(config.publisherBindings))throw Error('Publisher mapping CSV differs from the saved configuration.');
  }

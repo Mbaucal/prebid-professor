@@ -1,5 +1,5 @@
 """Actual TEST entry + authenticated TEST routes, SQLite and synthetic demand only."""
-import base64,json,subprocess
+import base64,json,os,subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
@@ -9,7 +9,7 @@ out=root/'.generated/test-unit-rules-evidence';out.mkdir(parents=True,exist_ok=T
 origin='https://prebid-professor-test.mbaucal.workers.dev'
 base='/api/publishers/test-site';results=[]
 with sync_playwright() as pw:
- browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
+ browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox'])
  for width in [1440,390]:
   process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/site-workspace-browser-fixture.mjs'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
   assert json.loads(process.stdout.readline())['ready']
@@ -46,6 +46,8 @@ with sync_playwright() as pw:
    page.get_by_role('button',name='＋ New rule',exact=True).click();dialog=page.get_by_role('dialog')
    dialog.get_by_label('Rule target',exact=False).select_option('Billboard')
    dialog.get_by_role('button',name='＋ Country mapping',exact=True).click()
+   guidance=dialog.get_by_text('In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0 and 3.41.0, Default, ATF and BTF conditions apply only to those formats;',exact=False)
+   expect(guidance).to_be_visible();guidance.scroll_into_view_if_needed();screen('html341-group-guidance')
    mapping=dialog.locator('.conditional-mapping-card').last
    mapping.get_by_label('Value',exact=True).fill('XX')
    mapping.get_by_label('Use size map',exact=False).select_option('display')
@@ -78,7 +80,7 @@ with sync_playwright() as pw:
    assert data('/test-api/site-runtime')['selected']==pin
    assert any(row['method']=='PATCH' and row['status']==200 for row in requests)
    assert not errors,errors
-   results.append({'width':width,'passed':True,'loadRecovery':True,'invalidCountryRecovery':True,'createEditAndBookmarkReload':True,'fallbackPresetSaved':True,'versionUnchanged':True,'requests':requests})
+   results.append({'width':width,'passed':True,'html341GroupRuleGuidance':True,'loadRecovery':True,'invalidCountryRecovery':True,'createEditAndBookmarkReload':True,'fallbackPresetSaved':True,'versionUnchanged':True,'requests':requests})
   except Exception:
    page.screenshot(path=str(out/f'failure-{width}.png'),full_page=True)
    print(page.locator('body').inner_text());raise

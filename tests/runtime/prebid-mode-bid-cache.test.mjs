@@ -214,6 +214,8 @@ const byVersion = (a, b) => { const x = numbers(a.version), y = numbers(b.versio
 const availableHistory = runtimeReleaseHistory.filter(release => runtimeCatalog.some(runtime => runtime.id === release.id && runtime.version === release.version && runtime.codeSha256 === release.codeSha256));
 function cacheVersions(needs, history = availableHistory, notices = runtimeNotices) {
   const offered = history.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && ['bid-cache', ...needs].every(capability => release.capabilities.includes(capability))
+    && (!release.capabilities.includes('bidder-rules') || release.capabilities.includes('country-rules'))
+    && (!release.capabilities.includes('publisher-compatibility') || needs.includes('publisher-compatibility'))
     && !notices.some(notice => notice.version === release.version && notice.runtimeSha256 === release.codeSha256)).sort(byVersion);
   if (!offered.length) return [];
   const fewest = Math.min(...offered.map(release => release.capabilities.length));
@@ -376,4 +378,18 @@ test('saving bid caching leaves the saved user sync setting as it is', async () 
   const again = await put({enabled: true, revision: (await read(g)).revision, bidCache: {enabled: false, maxBidAgeSeconds: 60}}, g);
   assert.equal(again.status, 200, await again.clone().text());
   assert.deepEqual(g.readConfig().userSync, {syncEnabled: false, userIds: []});
+});
+
+
+test('cache advice keeps publisher integration opt-in and country qualification explicit',()=>{
+  const dual=runtimeCatalog.find(row=>row.id==='ad-runtime-3.41.0');
+  assert(dual.capabilities.includes('country-rules')&&dual.capabilities.includes('publisher-compatibility'));
+  const requested={runtimeControls:{publisherCompatibility:{schemaVersion:1,enabled:true}}};
+  assert.deepEqual(cacheVersions([],[dual],[]),[]);
+  assert.deepEqual(bidCacheScriptVersions({},[],[dual],[]),[]);
+  assert.deepEqual(cacheVersions(['publisher-compatibility'],[dual],[]),['3.41.0 (Preview)']);
+  assert.deepEqual(bidCacheScriptVersions(requested,[],[dual],[]),['3.41.0 (Preview)']);
+  const unsupported={...dual,id:'synthetic-no-country',capabilities:dual.capabilities.filter(value=>value!=='country-rules')};
+  assert.deepEqual(cacheVersions(['publisher-compatibility'],[unsupported],[]),[]);
+  assert.deepEqual(bidCacheScriptVersions(requested,[],[unsupported],[]),[]);
 });

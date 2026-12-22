@@ -1,15 +1,24 @@
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
 /** Read-only setup guidance. A current row is not a verified artifact: saving
  * the version and generating still check the original file and its modules. */
 export function siteSetupState(saved) {
  const config=JSON.parse(saved.config.config_json),current=saved.prebidBuilds;
+ const selection=config.builtinRuntimeSelection,html341=isHtml341Runtime(selection?.runtime)&&selection.schemaVersion===2;
+ const selectedId=html341?selection.requestedPrebidBuildId:null;
  const prebid=config.enablePrebid!==true
   ? {status:'off',message:'Prebid is off. This site uses GAM / AdX only.'}
+  : html341&&current.length===1&&selectedId!==current[0].id
+   ? {status:selectedId===null?'unselected':'selection-changed',id:current[0].id,version:current[0].version,message:selectedId===null
+     ? 'Prebid is enabled in your saved setup. Open Prebid.js and use a build for this script before generating.'
+     : 'The current Prebid file differs from this script’s saved choice. Open Prebid.js and choose the file explicitly before generating.'}
   : current.length===1
-   ? {status:'current',id:current[0].id,version:current[0].version,message:`Current Prebid file: ${current[0].version}. Its contents are checked when saving the script version and generating a package.`}
+   ? {status:'current',id:current[0].id,version:current[0].version,message:html341
+     ? `Selected Prebid file: ${current[0].version}. Its contents and required modules are checked when generating a package.`
+     : `Current Prebid file: ${current[0].version}. Its contents are checked when saving the script version and generating a package.`}
    : {status:current.length?'ambiguous':'missing',message:current.length
      ? 'More than one Prebid file is marked current. Open Prebid.js and set one file as current.'
      : 'No current Prebid file is selected for this site. Open Prebid.js, upload the site’s prebid.js or use Set current on an existing file, then return here.'};
- const needsPrebid=prebid.status==='missing'||prebid.status==='ambiguous';
+ const needsPrebid=['missing','ambiguous','unselected','selection-changed'].includes(prebid.status);
  return {
   prebid,
   userSyncWarning:config.enablePrebid===true&&!Object.hasOwn(config,'userSync')

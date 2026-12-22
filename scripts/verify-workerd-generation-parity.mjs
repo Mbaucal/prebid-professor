@@ -51,8 +51,17 @@ const config = JSON.parse(await readFile(resolve(root, 'ops/runtime-test/wrangle
 const origin = config.vars.TEST_PUBLIC_ORIGIN;
 const password = randomBytes(24).toString('hex');
 const bindings = {...config.vars, TEST_ADMIN_EMAIL: 'tester@example.invalid', TEST_ADMIN_PASSWORD: password, TEST_SESSION_SECRET: randomBytes(48).toString('hex')};
-// Synthetic Prebid file: the generated scripts only reference it; the browser check uses the repository mock.
-const PREBID_FILE = '/* prebid.js v11.11.0\nModules: adfBidAdapter, adformBidAdapter, pubmaticBidAdapter, consentManagementTcf, tcfControl, currency, gptPreAuction, priceFloors, userId, sharedIdSystem, schain */\nwindow.fixtureOnly=true;';
+// Synthetic SDK for this MOCK execution matrix only. 3.41 owns and loads these
+// exact uploaded bytes with its original SRI; a preloaded foreign pbjs is refused.
+// Native SDK qualification is covered by the separate original-package runners.
+const PREBID_FILE = `/* prebid.js v11.11.0
+Modules: adfBidAdapter, adformBidAdapter, pubmaticBidAdapter, consentManagementTcf, tcfControl, currency, gptPreAuction, priceFloors, userId, sharedIdSystem, schain */
+(function(){
+  if(!window.__testAds||!window.__testPrebidMock||!window.pbjs||!Array.isArray(window.pbjs.que))throw Error('Mock-only SDK fixture');
+  var pending=window.pbjs.que.slice();
+  Object.assign(window.pbjs,window.__testPrebidMock,{version:'11.11.0',libLoaded:true});
+  pending.forEach(function(callback){callback();});
+})();`;
 const TAKEOVERS = {none: null, 'interval-0': 0, 'interval-5': 5};
 // Only the reference runtime predates ad-position TakeOver and refuses it.
 const reference = runtimeCatalog[1].version;
@@ -168,7 +177,9 @@ async function record(entry, bundled, direct) {
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
-  for (const name of ['ads.js', 'ads.min.js', 'implementation.html']) {
+  const browserFiles = ['ads.js', 'ads.min.js', 'implementation.html'];
+  if(entry.version==='3.41.0'&&entry.demand==='prebid')browserFiles.push('prebid.js');
+  for (const name of browserFiles) {
     assert(bundled[name], `${entry.dir}: ${name} missing from the package`);
     await writeFile(join(output, entry.dir, name), bundled[name]);
     entry.files[name] = sha(bundled[name]);
@@ -188,7 +199,9 @@ function checkBidCache(entry, bundled, expected) {
   const problems = [];
   if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`config.json bidCache ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
   if (entry.takeover !== 'none' && actual && Object.hasOwn(actual.positions ?? {}, 'Overlay')) problems.push('config.json bidCache lists the TakeOver position');
-  for (const name of ['ads.js', 'ads.min.js']) if (!decode(name).includes('createTesseraBidCache')) problems.push(`${name} has no bid cache helper`);
+  const runtime=JSON.parse(decode('manifest.json')).runtime;
+  const helper=entry.version==='3.41.0'&&runtime.runtimeId==='ad-runtime-3.41.0'?'createAdBidCache341':'createTesseraBidCache';
+  for (const name of ['ads.js', 'ads.min.js']) if (!decode(name).includes(helper)) problems.push(`${name} has no ${helper} bid cache helper`);
   if (problems.length) failures.push(`${entry.dir}: ${problems.join('; ')}`);
   entry.bidCache = {expected, matches: problems.length === 0};
 }
