@@ -14,6 +14,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import select
 import secrets
 import shutil
@@ -152,6 +153,36 @@ def visibility(page):
       events:__qaNativeVisibility.slice()})''')
 
 
+def select_owned_x11_window(inventory,expected_title,page_geometry,root_geometry,*,retained=None,currently_hidden=False):
+    """Pure admission check; it never creates a native-visibility observation."""
+    def normal_owned(entry):
+        return entry['pidOwned'] is True and entry['windowClass']==1 and entry['overrideRedirect'] is False
+    visible=[entry for entry in inventory if normal_owned(entry) and entry['mapState']==2]
+    if retained is None:
+        assert not currently_hidden and len(visible)==1,'Expected exactly one visible normal PID-owned original browser window: '+json.dumps(inventory)
+        selected=visible[0]
+    else:
+        matches=[entry for entry in inventory if entry['window']==retained['window'] and entry['pid']==retained['pid']]
+        assert len(matches)==1 and normal_owned(matches[0]),'Retained original native window lost its exact PID/window identity'
+        selected=matches[0]
+        assert selected['mapState']==(0 if currently_hidden else 2),'Retained original native window changed its native mapped state'
+        assert visible==([] if currently_hidden else [selected]),'Native window control became ambiguous after original admission'
+    assert isinstance(expected_title,str) and expected_title,'The exact original page must retain its document title'
+    title=selected['title']
+    assert title is None or isinstance(title,str),'Native X11 title has an invalid representation'
+    assert title in (None,'') or expected_title in title,'Nonempty native window title does not identify the original page'
+    assert all(type(page_geometry.get(key)) is int and page_geometry[key]>0
+               for key in ('innerWidth','innerHeight','outerWidth','outerHeight')),'Native original page geometry is unavailable'
+    geometry=selected['geometry']
+    assert all(type(geometry.get(key)) is int for key in ('x','y','width','height')),'Native X11 window geometry is unavailable'
+    assert all(type(root_geometry.get(key)) is int and root_geometry[key]>0 for key in ('width','height')),'Private Xvfb root geometry is unavailable'
+    assert geometry['width']==page_geometry['outerWidth'] and geometry['height']==page_geometry['outerHeight'], 'Native window outer geometry does not bind the one original page'
+    assert geometry['width']>=page_geometry['innerWidth'] and geometry['height']>=page_geometry['innerHeight'], 'Native window cannot contain the original viewport'
+    assert geometry['x']<root_geometry['width'] and geometry['y']<root_geometry['height'] and geometry['x']+geometry['width']>0 and geometry['y']+geometry['height']>0,'Native window does not intersect its private Xvfb display'
+    reason='sole-owned-normal-window-with-empty-title' if title in (None,'') else 'sole-owned-normal-window-with-original-title'
+    return selected,reason
+
+
 class OwnedX11Window:
     """Only the admitted private Xvfb and a descendant of our owned browser PID."""
     class Attributes(ctypes.Structure):
@@ -185,34 +216,51 @@ class OwnedX11Window:
         self.lib.XSync.argtypes=[ptr,ctypes.c_int]
         self.display=self.lib.XOpenDisplay(display.encode());assert self.display,'Private authenticated X display unavailable'
         try:
-            atom=self.lib.XInternAtom(self.display,b'_NET_WM_PID',True);assert atom,'Owned browser exposes no native window PID'
-            root=self.lib.XDefaultRootWindow(self.display);root_out,parent=ul(),ul();children=ctypes.POINTER(ul)();count=ctypes.c_uint()
-            assert self.lib.XQueryTree(self.display,root,ctypes.byref(root_out),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count))
-            matches=[];inventory=[];expected_title=page.title();assert expected_title,'Original page title must identify its owned native window'
-            try:
-                for index in range(count.value):
-                    window=children[index];actual_type,remaining,nitems=ul(),ul(),ul();actual_format=ctypes.c_int();data=ptr()
-                    status=self.lib.XGetWindowProperty(self.display,window,atom,0,1,False,6,ctypes.byref(actual_type),ctypes.byref(actual_format),ctypes.byref(nitems),ctypes.byref(remaining),ctypes.byref(data))
-                    pid=None
-                    try:
-                        if status==0 and actual_type.value==6 and actual_format.value==32 and nitems.value==1 and data.value:
-                            pid=ctypes.cast(data,ctypes.POINTER(ul))[0]
-                    finally:
-                        if data.value:self.lib.XFree(data)
-                    attrs=self.Attributes();assert self.lib.XGetWindowAttributes(self.display,window,ctypes.byref(attrs))
-                    title_ptr=ptr();self.lib.XFetchName(self.display,window,ctypes.byref(title_ptr))
-                    title=ctypes.string_at(title_ptr).decode(errors='replace') if title_ptr.value else ''
-                    if title_ptr.value:self.lib.XFree(title_ptr)
-                    entry={'window':window,'pid':pid,'mapState':attrs.map_state,'title':title};inventory.append(entry)
-                    if pid and attrs.map_state==2 and self.owned_pid(pid) and expected_title in title:matches.append(entry)
-            finally:
-                if children:self.lib.XFree(children)
-            assert len(matches)==1,'Expected one visible PID-owned original browser window: '+json.dumps(inventory)
-            self.window=matches[0]['window'];self.pid=matches[0]['pid']
+            self.atom=self.lib.XInternAtom(self.display,b'_NET_WM_PID',True);assert self.atom,'Owned browser exposes no native window PID'
+            root=self.lib.XDefaultRootWindow(self.display);attrs=self.Attributes()
+            assert self.lib.XGetWindowAttributes(self.display,root,ctypes.byref(attrs))
+            self.root_geometry={'width':attrs.width,'height':attrs.height}
+            self.expected_title=page.title()
+            self.page_geometry=page.evaluate('''() => ({innerWidth,innerHeight,outerWidth,outerHeight})''')
+            viewport=page.viewport_size
+            assert viewport and self.page_geometry['innerWidth']==viewport['width'] and self.page_geometry['innerHeight']==viewport['height'],'The one original page no longer has its authored test viewport'
+            admitted=bridge.call('prepare',page)
+            assert admitted['ownedPageCount']==1,'X11 admission requires one exact owned original page GUID and URL'
+            inventory=self.inventory()
+            selected,reason=select_owned_x11_window(inventory,self.expected_title,self.page_geometry,self.root_geometry)
+            self.window=selected['window'];self.pid=selected['pid']
             self.proof={'control':'native-owned-X11-window-unmap-map','window':self.window,'windowPid':self.pid,
                 'browserPid':self.browser_pid,'xvfbPid':xvfb,'display':display,'networkNamespace':current_ns,
-                'title':matches[0]['title'],'tabSwitchClaimed':False,'inventory':inventory}
+                'title':selected['title'],'admissionReason':reason,'originalPageTitle':self.expected_title,
+                'originalPageGeometry':self.page_geometry,'rootGeometry':self.root_geometry,'windowGeometry':selected['geometry'],
+                'pageGuid':admitted['pageGuid'],'pageUrl':admitted['url'],'tabSwitchClaimed':False,'inventory':inventory}
         except Exception:self.close();raise
+
+    def inventory(self):
+        ptr=ctypes.c_void_p;ul=ctypes.c_ulong
+        root=self.lib.XDefaultRootWindow(self.display);root_out,parent=ul(),ul();children=ctypes.POINTER(ul)();count=ctypes.c_uint()
+        assert self.lib.XQueryTree(self.display,root,ctypes.byref(root_out),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count))
+        result=[]
+        try:
+            for index in range(count.value):
+                window=children[index];actual_type,remaining,nitems=ul(),ul(),ul();actual_format=ctypes.c_int();data=ptr()
+                status=self.lib.XGetWindowProperty(self.display,window,self.atom,0,1,False,6,ctypes.byref(actual_type),ctypes.byref(actual_format),ctypes.byref(nitems),ctypes.byref(remaining),ctypes.byref(data))
+                pid=None
+                try:
+                    if status==0 and actual_type.value==6 and actual_format.value==32 and nitems.value==1 and remaining.value==0 and data.value:
+                        pid=ctypes.cast(data,ctypes.POINTER(ul))[0]
+                finally:
+                    if data.value:self.lib.XFree(data)
+                attrs=self.Attributes();assert self.lib.XGetWindowAttributes(self.display,window,ctypes.byref(attrs))
+                title_ptr=ptr();self.lib.XFetchName(self.display,window,ctypes.byref(title_ptr))
+                title=ctypes.string_at(title_ptr).decode(errors='replace') if title_ptr.value else None
+                if title_ptr.value:self.lib.XFree(title_ptr)
+                result.append({'window':window,'pid':pid,'pidOwned':bool(pid and self.owned_pid(pid)),
+                    'mapState':attrs.map_state,'title':title,'windowClass':attrs.window_class,'overrideRedirect':bool(attrs.override_redirect),
+                    'geometry':{'x':attrs.x,'y':attrs.y,'width':attrs.width,'height':attrs.height}})
+        finally:
+            if children:self.lib.XFree(children)
+        return result
 
     def owned_pid(self,pid):
         seen=set()
@@ -227,10 +275,15 @@ class OwnedX11Window:
     def set_hidden(self,hidden):
         admitted=self.bridge.call('prepare',self.page)
         assert admitted['ownedPageCount']==1,'X11 control requires one exact owned native page, never an ambiguous multi-tab window'
+        assert admitted['pageGuid']==self.proof['pageGuid'] and admitted['url']==self.proof['pageUrl'],'Native control no longer owns the exact original page GUID and URL'
         assert self.owned_pid(self.pid),'Native window no longer belongs to the owned browser'
+        inventory=self.inventory()
+        selected,reason=select_owned_x11_window(inventory,self.expected_title,self.page_geometry,self.root_geometry,
+            retained={'window':self.window,'pid':self.pid},currently_hidden=not hidden)
         (self.lib.XUnmapWindow if hidden else self.lib.XMapRaised)(self.display,self.window)
         self.lib.XSync(self.display,False)
-        return {**self.proof,'hidden':hidden,'pageGuid':admitted['pageGuid'],'pageUrl':admitted['url']}
+        return {**self.proof,'hidden':hidden,'title':selected['title'],'admissionReason':reason,'inventory':inventory,
+                'pageGuid':admitted['pageGuid'],'pageUrl':admitted['url']}
 
     def close(self):
         if getattr(self,'display',None):self.lib.XCloseDisplay(self.display);self.display=None
@@ -308,6 +361,30 @@ def execution_hashes(root):
     name='tests/runtime341/native_visibility_bridge.mjs'
     result[name]=sha256(read_file(Path(root)/name))
     return result
+
+
+def parent_topology_proof(before,after):
+    """Keep raw /proc/net/dev digests while comparing stable network facts."""
+    required={'networkNamespace','userNamespace','interfaces','devicesSha256','routesSha256',
+              'ipv6RoutesSha256','routes','ipv6Routes','loopbackFlags','loopbackUp'}
+    assert required<=set(before) and set(before)==set(after),'Parent snapshot fields are missing or changed'
+    for sample in (before,after):
+        for key,prefix in (('networkNamespace','net'),('userNamespace','user')):
+            assert re.fullmatch(prefix+r':\[[0-9]+\]',str(sample[key])),'Parent namespace identity is invalid'
+        names=sample['interfaces']
+        assert isinstance(names,list) and names and all(isinstance(name,str) and name for name in names) and names==sorted(set(names)) and 'lo' in names,'Parent interface identities are invalid'
+        assert type(sample['loopbackFlags']) is int and sample['loopbackFlags']>=0 and sample['loopbackFlags']&8,'Parent loopback flags are invalid'
+        assert type(sample['loopbackUp']) is bool and sample['loopbackUp']==bool(sample['loopbackFlags']&1),'Parent loopback state contradicts its flags'
+        assert isinstance(sample['devicesSha256'],str) and re.fullmatch(r'[a-f0-9]{64}',sample['devicesSha256']),'Raw parent device-counter digest is invalid'
+        for digest,text in (('routesSha256','routes'),('ipv6RoutesSha256','ipv6Routes')):
+            assert isinstance(sample[text],str) and sample[digest]==sha256(sample[text].encode()),'Parent route text does not match its retained digest'
+    project=lambda value:{key:item for key,item in value.items() if key!='devicesSha256'}
+    first,last=project(before),project(after)
+    digest=lambda value:sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode())
+    return {'before':before,'after':after,'unchanged':before==after,
+        'topologyUnchanged':first==last,'devicesDigestChanged':before['devicesSha256']!=after['devicesSha256'],
+        'comparison':{'schemaVersion':1,'kind':'all-network-facts-except-proc-net-dev-full-counter-digest',
+                      'excludedFields':['devicesSha256'],'beforeSha256':digest(first),'afterSha256':digest(last)}}
 
 
 def checkpoint(page,row):
@@ -551,10 +628,14 @@ def main():
         after=network_snapshot();path=output/'early-tab-native.json'
         result=json.loads(path.read_text()) if path.exists() else {'kind':'native-early-tab-bridge-calibration','passed':False,'error':'Private child did not produce proof'}
         after_hashes=execution_hashes(root)
-        result.update(parentIsolation={'before':before,'after':after,'unchanged':before==after},processExitCode=code,
+        try:parent_isolation=parent_topology_proof(before,after)
+        except (AssertionError,TypeError,ValueError) as error:
+            parent_isolation={'before':before,'after':after,'unchanged':before==after,
+                              'topologyUnchanged':False,'comparisonError':str(error)}
+        result.update(parentIsolation=parent_isolation,processExitCode=code,
                       harnessSha256=hashes,harnessAfterSha256=after_hashes,harnessUnchanged=hashes==after_hashes,committedHarness=witness)
-        if before!=after or hashes!=after_hashes:
-            result.update(status='FAIL',passed=False,error='Parent isolation or exact QA/native bridge source changed');code=code or 1
+        if not parent_isolation['topologyUnchanged'] or hashes!=after_hashes:
+            result.update(status='FAIL',passed=False,error='Parent network topology/proof or exact QA/native bridge source changed');code=code or 1
         path.write_text(json.dumps(result,indent=2)+'\n')
         return code
     parent=json.loads(os.environ['QA341_EARLY_TAB_PARENT']);before,enabled=enable_private_loopback(parent)

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from artifact_attestation import AttestationError
 from artifact_browser import fixture_page
-from native_qualification import _case, _isolation, _logical_slot, _native_ledger, case_binding, qualify_runtime341_release
+from native_qualification import _ad_selectors,_case,_isolation,_logical_slot,_native_ledger,_selected_native_authority,case_binding,qualify_runtime341_release
 from synthetic_responses import gam_wire_id
 
 
@@ -27,6 +27,26 @@ def wire(native_id,path):
 
 
 class NativeQualificationBoundaries(unittest.TestCase):
+    def test_selected_bid_requires_its_actual_request_account_epoch_and_generation(self):
+        bid={'requestId':'req-1','auctionId':'auction-1','bidder':'openx'};slot={'nativeId':'N1'}
+        state={'bidRequests':[{'auctionId':'auction-1','bidder':'openx','bids':[{'bidId':'req-1','nativeId':'N1'}]}]}
+        context={'readiness':{'consent':{'ready':True,'epoch':1},'sdk':{'status':'ready'}},
+                 'publisher':{'slots':[{'logicalId':'L1','nativeId':'N1','generation':1,'current':True}]},
+                 'operations':{'requests':[{'requestId':'req-1','auctionId':'auction-1','logicalId':'L1','nativeId':'N1',
+                                            'generation':1,'consentEpoch':1,'ambiguous':False}]}}
+        _selected_native_authority(state,{'context':context},slot,bid,'L1')
+        for mutate in [lambda s,c:c['publisher']['slots'][0].update(generation=101),
+                       lambda s,c:c['readiness']['consent'].update(ready=False),
+                       lambda s,c:c['readiness']['consent'].update(epoch=2),
+                       lambda s,c:s['bidRequests'][0].update(bidder='pubmatic'),
+                       lambda s,c:s['bidRequests'][0]['bids'][0].update(nativeId='N2'),
+                       lambda s,c:c['operations']['requests'][0].update(ambiguous=True),
+                       lambda s,c:c['operations']['requests'][0].update(logicalId='other'),
+                       lambda s,c:c['readiness']['sdk'].update(status='unavailable')]:
+            changed_state,changed_context=copy.deepcopy(state),copy.deepcopy(context);mutate(changed_state,changed_context)
+            with self.assertRaises(AttestationError):_selected_native_authority(changed_state,{'context':changed_context},slot,bid,'L1')
+        with self.assertRaises(AttestationError):_ad_selectors({'hb_adid':['first','second']})
+
     def test_actual_native_ids_and_saved_paths_are_independent_in_the_ledger(self):
         slot={'nativeId':'fresh-N','path':'/123,456/site/path-L','ancestorIds':['fresh-N','authored-D']}
         state={'gamCalls':[{'returned':True,'error':None,'slots':[slot]}],
@@ -61,6 +81,8 @@ class NativeQualificationBoundaries(unittest.TestCase):
         with self.assertRaisesRegex(AttestationError,'another or unknown native position'):_native_ledger(crossed,crossed_wire,a)
         wrong_wire=copy.deepcopy(serialized);wrong_wire[0]['entries'][0]['targeting']['hb_adid']=['bid-2']
         with self.assertRaisesRegex(AttestationError,'bid selectors differ'):_native_ledger(state,wrong_wire,a)
+        wrong_event=copy.deepcopy(state);wrong_event['gptEvents'][0]['slot']['path']='/foreign/path'
+        with self.assertRaisesRegex(AttestationError,'object/path/ancestry'):_native_ledger(wrong_event,serialized,a)
 
     def test_oop_fallback_requires_actual_same_object_definition_and_original_policy_path(self):
         a=artifact();a['roles']={'takeoverLogicalId':'saved-L'};a['fallbackGamPath']='/123/site/Interstitial'

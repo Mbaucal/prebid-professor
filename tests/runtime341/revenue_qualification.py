@@ -79,6 +79,10 @@ def _logical(slot, artifact):
     return matches[0]
 
 
+def _slot_identity(slot):
+    return (slot.get('object'), slot.get('nativeId'), slot.get('path'), tuple(slot.get('ancestorIds', [])))
+
+
 def _owned(state, logical):
     rows = [row for row in state['runtime']['publisher']['slots'] if row.get('logicalId') == logical and row.get('current') is True]
     check(len(rows) == 1 and type(rows[0].get('generation')) is int and rows[0]['generation'] > 0, 'Revenue current native generation is ambiguous')
@@ -103,15 +107,16 @@ def _native(state, wire, artifact, bidder_requests):
           and [value.get('auctionId') for value in state['auctions']] == auction_ids
           and [value.get('auctionId') for value in state['ends']] == auction_ids,
           'Revenue actual request/auction/end identities differ')
-    native_auctions = {}
+    native_auctions, auction_epochs = {}, {}
     for call, auction, end in zip(state['calls'], state['auctions'], state['ends']):
         ids = [unit['nativeId'] for unit in call['units']]
         consent = call['context']['readiness']['consent']
         check(ids and len(ids) == len(set(ids)) and ids == auction.get('nativeIds') == end.get('nativeIds')
               and all(_number(value.get('at')) for value in (call, auction, end))
-              and call['at'] <= auction['at'] <= end['at'] and consent.get('ready') is True
+              and call['at'] <= auction['at'] <= end['at'] and consent.get('ready') is True and consent.get('phase') == 'decision-ready'
               and type(consent.get('epoch')) is int and consent['epoch'] > 0,
               'Revenue real native auction membership/clock/consent differs')
+        auction_epochs[call['auctionId']] = consent['epoch']
         for native in ids: native_auctions.setdefault(native, []).append((call['auctionId'], end['at']))
     bid_requests = {(request.get('bidder'), impression) for request in bidder_requests
                     for impression in request.get('impressionIds', [])}
@@ -136,7 +141,10 @@ def _native(state, wire, artifact, bidder_requests):
         return result
     handed, native_slots, counts, handed_maps, handed_auctions = [], [], Counter(), {}, {}
     for call in state['gamCalls']:
+        consent = call['context']['readiness']['consent']
         check(call.get('returned') is True and call.get('error') is None and call.get('slots'), 'Revenue native GAM handoff did not return')
+        check(consent.get('ready') is True and consent.get('phase') == 'decision-ready'
+              and type(consent.get('epoch')) is int and consent['epoch'] > 0, 'Revenue native GAM handoff lacks a ready actual CMP decision')
         for slot in call['slots']:
             logical = _logical(slot, artifact); native = slot['nativeId']
             check(_owned(state, logical) == native, 'Revenue handoff references a retired native generation')
@@ -145,14 +153,22 @@ def _native(state, wire, artifact, bidder_requests):
             check(isinstance(chosen, list) and len(chosen) == 1 and (native, chosen[0]) in rendered & actual_rendered,
                   'Revenue actual GAM selection/rendered native bid belongs to another N')
             selected = by_ad[chosen[0]]
+            check(consent['epoch'] == auction_epochs.get(selected['auctionId']), 'Revenue consent changed between actual native auction and GAM handoff')
             handed_auctions.setdefault(native, []).append((selected['auctionId'], call['at']))
             handed_maps.setdefault(native, []).append(selectors(slot['targeting'], native))
     check(handed, 'Revenue positive lacks native GAM handoffs')
-    requested, requested_maps = [], {}
+    requested, requested_maps, filled_maps = [], {}, {}
+    captured_identities = {_slot_identity(slot) for slot in native_slots}
     for event in state['gptEvents']:
+        _logical(event['slot'], artifact)
+        check(_slot_identity(event['slot']) in captured_identities,
+              'Revenue actual GPT event getter object/native/path/ancestry differs from its handoff')
         if event.get('type') == 'slotRequested':
             native = event['slot']['nativeId']; requested.append(native)
             requested_maps.setdefault(native, []).append(selectors(event['slot']['targeting'], native))
+        if event.get('type') == 'slotRenderEnded' and event.get('empty') is False:
+            native = event['slot']['nativeId']
+            filled_maps.setdefault(native, []).append(selectors(event['slot']['targeting'], native))
     serialized, wire_maps, wire_slots = [], {}, []
     for request in wire:
         check(request.get('idEncoding') == 'gpt-dom-id-utf16-prefix-30'
@@ -164,7 +180,7 @@ def _native(state, wire, artifact, bidder_requests):
             native, path = next(iter(matches)); serialized.append(native); wire_slots.append((native, path, entry))
             wire_maps.setdefault(native, []).append(selectors(entry['targeting'], native))
     check(Counter(handed) == Counter(requested) == Counter(serialized) and same(handed_maps, wire_maps)
-          and same(handed_maps, requested_maps),
+          and same(handed_maps, requested_maps) and same(handed_maps, filled_maps),
           'Revenue same-N handoff/requested/wire selectors or accounting disagree')
     check(set(native_auctions) == set(handed_auctions) and all(
           len(native_auctions[native]) == len(handed_auctions[native])
@@ -387,11 +403,16 @@ def _off_native(state, wire, artifact):
                   'wins', 'ends', 'noBids', 'timeouts', 'nativeBids', 'seenNativeBids'))
           and state.get('instrumentation') == {'requestHook': 'waiting', 'nativeRequestPointerUnchanged': None}
           and state['runtime']['readiness'].get('sdk') is None, 'OFF revenue loaded, awaited or dispatched native Prebid')
+    current_consent = state['runtime']['readiness']['consent']
+    check(current_consent.get('ready') is True and current_consent.get('phase') == 'decision-ready'
+          and type(current_consent.get('epoch')) is int and current_consent['epoch'] > 0,
+          'OFF revenue fixed-cohort current CMP decision is not ready')
     counts, handed, captured, selectors = Counter(), [], [], {}
     for call in state['gamCalls']:
         consent = call['context']['readiness']['consent']
         check(call.get('returned') is True and call.get('error') is None and call.get('slots')
-              and consent.get('ready') is True and type(consent.get('epoch')) is int and consent['epoch'] > 0,
+              and consent.get('ready') is True and consent.get('phase') == 'decision-ready'
+              and type(consent.get('epoch')) is int and consent['epoch'] == current_consent['epoch'],
               'OFF revenue native GAM handoff lacks real consent or did not complete')
         for slot in call['slots']:
             logical = _logical(slot, artifact); binding = artifact['logicalBindings'][logical]; native = slot['nativeId']
@@ -402,11 +423,18 @@ def _off_native(state, wire, artifact):
             counts[logical] += 1; handed.append(native); captured.append(slot)
             selectors.setdefault(native, []).append({key: value for key, value in slot['targeting'].items() if key != 'aq_page_request'})
     check(handed, 'OFF revenue lacks actual native GAM handoffs')
-    requested, requested_maps = [], {}
+    requested, requested_maps, filled_maps = [], {}, {}
+    captured_identities = {_slot_identity(slot) for slot in captured}
     for event in state['gptEvents']:
+        _logical(event['slot'], artifact)
+        check(_slot_identity(event['slot']) in captured_identities,
+              'OFF actual GPT event getter object/native/path/ancestry differs from its handoff')
         if event.get('type') == 'slotRequested':
             native = event['slot']['nativeId']; requested.append(native)
             requested_maps.setdefault(native, []).append({key: value for key, value in event['slot']['targeting'].items() if key != 'aq_page_request'})
+        if event.get('type') == 'slotRenderEnded' and event.get('empty') is False:
+            native = event['slot']['nativeId']
+            filled_maps.setdefault(native, []).append({key: value for key, value in event['slot']['targeting'].items() if key != 'aq_page_request'})
     serialized, wire_maps, wire_slots = [], {}, []
     for request in wire:
         check(request.get('idEncoding') == 'gpt-dom-id-utf16-prefix-30'
@@ -419,7 +447,7 @@ def _off_native(state, wire, artifact):
             native, path = next(iter(matches)); serialized.append(native); wire_slots.append((native, path, entry))
             wire_maps.setdefault(native, []).append({key: value for key, value in entry['targeting'].items() if key != 'aq_page_request'})
     check(Counter(handed) == Counter(requested) == Counter(serialized) and same(selectors, wire_maps)
-          and same(selectors, requested_maps), 'OFF per-D native handoff/requested/wire targeting queues or counts differ')
+          and same(selectors, requested_maps) and same(selectors, filled_maps), 'OFF per-D native handoff/requested/wire targeting queues or counts differ')
     for logical, count in counts.items():
         check(_cycles(state, artifact['logicalBindings'][logical]['domId']) == count, 'OFF D cycle count differs from actual same-position GAM handoffs')
     filled = Counter(event['slot']['nativeId'] for event in state['gptEvents'] if event.get('type') == 'slotRenderEnded' and event.get('empty') is False)
@@ -461,6 +489,17 @@ def _off_case(row, artifact, engine, gpt, gpt_pin):
           and not row['bidderRequests'] and not any(resource.get('kind') in ('sdk', 'foreign-sdk') for resource in row['resources']),
           'OFF revenue exact original mode/source/program/no-SDK binding differs')
     check(row.get('checks') and all(value.get('passed') is True for value in row['checks']), 'OFF revenue producer did not complete its assertions')
+    for resource in row['resources']:
+        if resource.get('kind') not in ('wrapper', 'gpt'):
+            prefix = ORIGIN + '/original/'; url = resource.get('url', '')
+            member = url[len(prefix):] if isinstance(url, str) and url.startswith(prefix) else None
+            check(resource.get('kind') == 'package-asset' and member in artifact['files']
+                  and resource.get('sha256') == artifact['files'][member]['sha256']
+                  and resource.get('byteSize') == artifact['files'][member]['byteSize'],
+                  'OFF revenue resource is not exact native GPT or an original no-SDK package member')
+    check(not any(value.get('host') in ('rtb.openx.net', 'hbopenbid.pubmatic.com')
+                  or str(value.get('path', '')).rstrip('/').endswith('/prebid.js') for value in row['blocked']),
+          'OFF revenue attempted a blocked native SDK or SSP transport')
     wrappers = [value for value in row['resources'] if value.get('kind') == 'wrapper']
     check(len(wrappers) == 1 and wrappers[0] == {'kind': 'wrapper', 'url': ORIGIN + '/original/' + program,
           **artifact['files'][program]}, 'OFF revenue wrapper is not exact original packaged bytes')

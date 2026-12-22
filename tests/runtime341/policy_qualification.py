@@ -74,6 +74,8 @@ def committed_inputs(helper,helper_head,driver,entry_commit,module_commit):
     return records,inventory
 
 def provenance(receipt,directory,records,helper,head,inventory):
+    need(receipt.get('completed')is True and type(receipt.get('processExitCode'))is int and receipt['processExitCode']==0,
+         'Native policy execution did not complete successfully')
     expected={'entry':records[ENTRY],'module':records[MODULE],
       'helperWitness':{'root':str(helper),'head':head,'files':inventory}}
     need(receipt.get('executionInputs')==expected,'Executed entry/module/helper closure differs')
@@ -98,6 +100,31 @@ def logical(slot,artifact,context):
 
 def hb(target):return tuple(sorted((k,tuple(v))for k,v in target.items()if k.startswith('hb_')))
 def selected(target):return {str(v)for k,vs in target.items()if k=='hb_adid'or k.startswith('hb_adid_')for v in vs}
+
+BID_FACT_KEYS=('object','adId','requestId','auctionId','nativeId','bidder','cpm','currency','width','height','ttl','responseTimestamp')
+OWNER_KEYS=('logicalId','domId','nativeId','generation','current')
+SLOT_KEYS=('object','nativeId','path','ancestorIds')
+
+
+def bid_facts(bid):
+    need(all(key in bid for key in BID_FACT_KEYS),'Native bid immutable facts missing')
+    return tuple(bid[key]for key in BID_FACT_KEYS)
+
+
+def owner_facts(owner):return tuple(owner.get(key)for key in OWNER_KEYS)
+def slot_facts(slot):return tuple(slot.get(key)for key in SLOT_KEYS)
+
+
+def current_authority(context,epoch,sdk_hash):
+    consent=context['readiness']['consent'];lifecycle=context['readiness']['consentLifecycle']
+    need(consent=={'ready':True,'phase':'decision-ready','epoch':epoch}and integer(epoch,1),
+         'Native boundary consent phase/readiness/epoch differs from captured request')
+    need(lifecycle.get('ready')is True and lifecycle.get('phase')=='decision-ready'and
+         lifecycle.get('nativeLocked')is True and lifecycle.get('reloadRequired')is False and lifecycle.get('apiChanged')is False,
+         'Native boundary lost healthy current CMP lifecycle authority')
+    sdk=context['readiness']['sdk'];need(sdk.get('status')=='ready'and sdk.get('sha256')==sdk_hash,
+         'Native boundary lost exact SDK readiness')
+
 
 def active_deals(config,bidder,code):
     time='2026-12-21T12:00:00.000Z'
@@ -178,6 +205,22 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
     owners={o['nativeId']:o for o in call['context']['publisher']['slots']if o['current']}
     need(len(owners)==2 and {o['logicalId']for o in owners.values()}==set(bindings),'Actual current two-position ownership missing')
     for native,o in owners.items():need(native not in set(bindings)|{b['domId']for b in bindings.values()}and o['domId']==bindings[o['logicalId']]['domId']and integer(o['generation'],1),'Native generation/authored identity differs')
+    epoch=call['context']['readiness']['consent']['epoch']
+    current_authority(call['context'],epoch,artifact['sdkSha256'])
+    current_authority(state['runtime'],epoch,artifact['sdkSha256'])
+    final_owners={o['nativeId']:o for o in state['runtime']['publisher']['slots']if o['current']}
+    need(len(final_owners)==len(owners)and set(final_owners)==set(owners)and all(owner_facts(final_owners[n])==owner_facts(o)for n,o in owners.items()),
+         'Final native publisher owner L/D/N/generation differs from auction capture')
+    definitions=state['definitions'];anchors={d['nativeId']:d for d in definitions}
+    need(len(anchors)==len(definitions)==len(owners)and set(anchors)==set(owners)and len({d['object']for d in definitions})==len(definitions),
+         'Actual native defineSlot identity anchors are missing/duplicated')
+    for n,d in anchors.items():
+        o=owners[n];need(d.get('kind')=='in-page'and integer(d.get('object'),1)and d['path']==bindings[o['logicalId']]['gamPath']and
+              o['domId']in d['ancestorIds'],'Actual native definition lost saved authored identity/path')
+    need(call['context']['nativeDefinitions']==definitions,'Auction did not retain actual native slot definitions')
+    for event in [state['auctions'][0],state['ends'][0]]:
+        need(Counter(event['nativeIds'])==Counter(u['nativeId']for u in call['units']),
+             'Actual auctionInit/auctionEnd native IDs differ from requestBids input')
     accounts={b['bidder']:b for b in config['bidderAccounts']};expected_pairs={(bidder,code)for bidder in accounts for code in bindings if permitted(config,bidder,code,device,country)}
     need(len(call['units'])==2 and {u['nativeId']for u in call['units']}==set(owners),'Actual auction lost/duplicated original positions')
     for u in call['units']:need(set(u['bidders'])=={b for b,c in expected_pairs if c==owners[u['nativeId']]['logicalId']},'Native auction bidder subset violates saved device/GEO/position rules')
@@ -192,12 +235,13 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
             r=requests.get(bidid,{});need(r=={'requestId':bidid,'auctionId':call['auctionId'],'nativeId':bid['nativeId'],'logicalId':owner['logicalId'],'consentEpoch':call['context']['readiness']['consent']['epoch'],'generation':owner['generation'],'ambiguous':False},'Native original request context/epoch/generation differs')
     for p in policy['requests']:
         need(p['bidId']not in observed and p['bidId']in native_events,'Unknown/duplicate hashed native params request')
-        pair=native_events[p['bidId']];need(p['bidder']==pair[0]and p['nativeId']in owners and p['auctionId']==call['auctionId'],'Native parameter event lost ownership')
+        pair=native_events[p['bidId']];need(p['bidder']==pair[0]and p['nativeId']==requests[p['bidId']]['nativeId']and p['auctionId']==call['auctionId'],'Native parameter event lost ownership')
         expected_params=params(config,*pair,device)
         need(p['paramHashes']=={k:value_hash(v)for k,v in expected_params.items()},'Actual native bidder/account/unit/device/deal parameter hashes differ')
         observed[p['bidId']]=pair
     need(observed==native_events and Counter(observed.values())==Counter(expected_pairs),'Material bidder inclusion/exclusion differs from real requested native payload')
-    transports={}
+    need(set(requests)==set(native_events),'Captured original request ledger contains unobserved native bid IDs')
+    transports={};input_quotes={}
     currency_source={'dataAsOf':'2026-12-21','conversions':RATES}
     need(policy['adServerCurrency']=='USD'and row['currencyResponses']and all(c['quote']==RATES and c['sha256']==sha(json.dumps(currency_source).encode())for c in row['currencyResponses']),'Native currency policy or controlled quote bytes differ')
     for eid in policy['nativeEids']+[eid for q in row['bidderRequests']for eid in q['eids']]:
@@ -220,28 +264,85 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
             transports[requestid]=imp
         response=response_body(transport,row,config)
         need(transport['responseCurrency']==response['cur']and transport['responseSha256']==sha(json.dumps(response).encode()),'Controlled ORTB input bytes cannot be independently reconstructed')
+        for seat in response['seatbid']:
+            for quote in seat['bid']:
+                input_quotes.setdefault(quote['impid'],[]).append({**quote,'currency':response['cur']})
     need(set(transports)==set(observed),'Actual ORTB and native bidRequested selections differ')
     bids={b['adId']:b for b in policy['bids']};native_bids={b['adId']:b for b in state['seenNativeBids']}
-    need(len(bids)==len(policy['bids'])and set(bids)==set(native_bids)and set(bids)=={b['adId']for b in state['responses']},'Actual native response/bid identity ledgers differ')
+    need(len(bids)==len(policy['bids'])and len(native_bids)==len(state['seenNativeBids'])and set(bids)==set(native_bids)and set(bids)=={b['adId']for b in state['responses']},'Actual native response/bid identity ledgers differ')
+    responses={b['adId']:b for b in state['responses']};public_bids={b['adId']:b for b in state['nativeBids']}
+    need(len(responses)==len(state['responses'])and len(public_bids)==len(state['nativeBids'])and
+         set(responses)==set(public_bids)==set(native_bids)and len({b['object']for b in native_bids.values()})==len(native_bids)and all(integer(b.get('object'),1)for b in native_bids.values()),'Native bidResponse/public-response ledger is missing or duplicated')
     for adid,b in bids.items():
         r=requests.get(b['requestId'],{});n=native_bids[adid]
+        need(b['requestId']in native_events and b['bidder']==native_events[b['requestId']][0],
+             'Admitted native bid account differs from exact native bidRequested request ID')
+        need(bid_facts(responses[adid])==bid_facts(n)==bid_facts(public_bids[adid])and
+             public_bids[adid].get('status')==n.get('status')and responses[adid].get('status')is None,
+             'Native bidResponse/seen/public bid immutable object/identity/quote facts differ')
+        quotes=[q for q in input_quotes.get(b['requestId'],[])if
+            finite(b.get('originalCpm'))and b['originalCpm']==q['price']and b.get('originalCurrency')==q['currency']and
+            b.get('dealIdPresent')is bool(q.get('dealid'))and b.get('dealIdHash')==(text_hash(q['dealid'])if q.get('dealid')else None)]
+        need(len(quotes)==1,'Admitted native original price/currency/deal is not one exact controlled SSP input bid')
+        quote=quotes[0];imp=transports[b['requestId']]
+        need(quote['currency']in RATES and b['currency']=='USD'and
+             finite(b['cpm'])and abs(b['cpm']-quote['price']*RATES[quote['currency']]['USD'])<1e-8 and
+             b['cpm']>=imp['bidfloor']*RATES[imp['bidfloorcur']]['USD']-1e-8 and
+             n['width']==quote['w']and n['height']==quote['h']and n['ttl']==quote['exp'],
+             'Admitted native quote/FX/floor/format/TTL differs from its exact controlled SSP bid')
         need(b['nativeId']==r.get('nativeId')and b['auctionId']==r.get('auctionId')and all(b[k]==n[k]for k in ['requestId','nativeId','auctionId','bidder','cpm','currency'])and b.get('status')==n.get('status'),'Native bid result/context/object status differs')
         need(b['currency']=='USD'and finite(b['cpm'])and b['cpm']>0,'Native admitted bid lacks comparable positive currency')
         if name=='price-floors-currency':need(b['originalCurrency']==('EUR'if b['bidder']=='openx'else'USD')and b['originalCpm']==(1 if b['bidder']=='openx'else 1.1)and abs(b['cpm']-(1.2 if b['bidder']=='openx'else 1.1))<1e-8,'Native floor/FX result admitted low bid or lost material conversion')
     handed=Counter();events=Counter();wire=Counter();native_identity={};selected_main={}
     for gam in state['gamCalls']:
         need(gam.get('returned')is True and not gam.get('error')and gam['slots'],'Actual GAM handoff failed')
+        current_authority(gam['context'],epoch,artifact['sdkSha256'])
+        gam_owners={o['nativeId']:o for o in gam['context']['publisher']['slots']if o['current']}
+        need(len(gam_owners)==len(owners)and set(gam_owners)==set(owners)and
+             all(owner_facts(gam_owners[n])==owner_facts(o)for n,o in owners.items()),
+             'Pre-GAM current publisher owner L/D/N/generation differs from original request')
+        need(gam['context']['nativeDefinitions']==definitions,'Pre-GAM actual native definitions changed')
+        gam_requests={r['requestId']:r for r in gam['context']['operations']['requests']}
+        need(len(gam_requests)==len(gam['context']['operations']['requests']),'Pre-GAM original request identity became ambiguous')
         for slot in gam['slots']:
+            need(slot['nativeId']in anchors and slot_facts(slot)==slot_facts(anchors[slot['nativeId']]),
+                 'Actual GAM slot object/getter/path/ancestry differs from native defineSlot anchor')
             code=logical(slot,artifact,gam['context']);identity=(slot['nativeId'],slot['path']);native_identity[identity]=code;handed[(identity,hb(slot['targeting']))]+=1
             t=slot['targeting'];need(t.get('hb_adid')and t['hb_adid'][0]in bids,'GAM did not select actual native demand')
-            for adid in selected(t):need(adid in bids and bids[adid]['nativeId']==slot['nativeId'],'GAM targeting contains foreign native bid')
+            for key,values in t.items():
+                if key!='hb_adid'and not key.startswith('hb_adid_'):continue
+                need(len(values)==1 and values[0]in bids,'GAM selector lacks one real native bid')
+                adid=values[0];b=bids[adid];request=requests[b['requestId']]
+                need(b['nativeId']==slot['nativeId']and gam_requests.get(b['requestId'])==request and
+                     request['consentEpoch']==epoch and request['generation']==gam_owners[slot['nativeId']]['generation']and
+                     request['logicalId']==gam_owners[slot['nativeId']]['logicalId'],
+                     'GAM selected bid lost exact current native/request/consent/generation binding')
+                suffix=''if key=='hb_adid'else key[len('hb_adid'):]
+                need(not suffix or suffix=='_'+b['bidder'],'Same-N secondary selector account differs from exact admitted bid')
+                need(t.get('hb_bidder'+suffix)==[b['bidder']]and t.get('hb_pb'+suffix)==[f"{b['cpm']:.2f}"]and
+                     t.get('hb_size'+suffix)==[str(native_bids[adid]['width'])+'x'+str(native_bids[adid]['height'])]and
+                     t.get('hb_format'+suffix)==['banner'],'Native selector account/price/format is not bound to the same native adId')
+                deal_values=t.get('hb_deal'+suffix,[])
+                need((len(deal_values)==1 and text_hash(deal_values[0])==b['dealIdHash'])if b['dealIdPresent']else not deal_values,
+                     'Native selector deal is not bound to the same exact SSP quote')
             winner=bids[t['hb_adid'][0]];need(t['hb_bidder']==[winner['bidder']]and t['hb_pb']==[f"{winner['cpm']:.2f}"],'Actual native bid/price targeting differs')
             selected_main[code]=winner
             deal_keys=[v for k,vs in t.items()if k.startswith('hb_deal')for v in vs]
             if name=='deals'and code==artifact['roles']['primaryLogicalId']:
                 ds=active_deals(config,winner['bidder'],code);need(len(ds)==1 and winner['dealIdPresent']is True and winner['dealIdHash']==text_hash(ds[0]['dealId'])and ds[0]['dealId']in deal_keys,'Actual selected deal bid lost position identity/targeting')
             elif name=='deals':need(not deal_keys and winner['dealIdPresent']is False,'Native deal targeting leaked outside saved scope')
+    for collection in [state['nativeSlots'],state['positions']]:
+        need(len(collection)==len(anchors)and {v['nativeId']for v in collection}==set(anchors),
+             'Final native slot inventory lost/duplicated an actual definition')
+        for slot in collection:
+            need(slot_facts(slot)==slot_facts(anchors[slot['nativeId']]),'Final actual slot object/path/getter identity changed')
+            if 'policyKey'in slot:need(slot['policyKey']==owners[slot['nativeId']]['logicalId'],'Final publisher slot key lost saved logical owner')
+    for entry in state['slotTargeting']:
+        slot=entry['slot'];need(slot['nativeId']in anchors and slot_facts(slot)==slot_facts(anchors[slot['nativeId']]),
+                               'Native targeting observation changed actual slot object/identity')
     for e in state['gptEvents']:
+        need(e['slot']['nativeId']in anchors and slot_facts(e['slot'])==slot_facts(anchors[e['slot']['nativeId']]),
+             'Native GPT event changed actual slot object/path/getter identity')
         if e['type']=='slotRequested':events[((e['slot']['nativeId'],e['slot']['path']),hb(e['slot']['targeting']))]+=1
     for w in row['wire']:
         need(w['idEncoding']=='gpt-dom-id-utf16-prefix-30'and w['pathEncoding']in('literal','gpt-sra-comma-to-colon'),'Actual native wire codec missing')
@@ -250,7 +351,15 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
             need(len(found)==1,'Serialized native ID/path does not bind actual getter');wire[(found[0],hb(entry['targeting']))]+=1
     need(handed==events==wire and sum(handed.values())==2 and set(native_identity.values())==set(bindings),'Actual handoff/event/wire quality counts or targeting differ')
     rendered={r['adId']:r for r in state['renders']};need(set(rendered)=={b['adId']for b in selected_main.values()},'Native renderer did not render exactly the chosen actual bids')
-    for adid,r in rendered.items():need(r['hasDocument']is True and r['bid']['object']==native_bids[adid]['object']and native_bids[adid]['status']=='rendered','Native renderer lost its real bid/document identity')
+    need(len(rendered)==len(state['renders']),'Native render event/adId duplicated')
+    need({adid for adid,b in native_bids.items()if b.get('status')=='rendered'}==set(rendered),
+         'Native final rendered statuses include unselected/unrendered bids')
+    wins={w['adId']:w for w in state['wins']}
+    need(len(wins)==len(state['wins'])and set(wins)==set(rendered),'Native bidWon ledger does not match exactly the selected rendered bids')
+    for adid,r in rendered.items():
+        need(r['hasDocument']is True and bid_facts(r['bid'])==bid_facts(native_bids[adid])==bid_facts(wins[adid])and
+             r['bid'].get('status')==wins[adid].get('status')==native_bids[adid]['status']=='rendered',
+             'Native renderer/bidWon lost exact original bid object/identity/quote/lifecycle')
     if name=='price-floors-currency':need(all(b['bidder']=='openx'and b['originalCurrency']=='EUR'for b in selected_main.values()),'Native GAM selection never materialized converted winning bid')
     if name=='native-feedback-v1':
         need(artifact['sdkSha256']==SDK and config['bidViewability']=={'enabled':True,'firePixels':False},'Wrong feedback SDK or publisher intent')
@@ -324,7 +433,7 @@ def test_rejections(fixtures_path,engine_refs,expected_runtime_sha256,**options)
     for reference in engine_refs:
         path=reference['path']if isinstance(reference,dict)else reference
         rows+=parse(read(path))['cases']
-    choose=lambda case:next(r for r in rows if r['case']==case)
+    choose=lambda case:next(r for r in rows if r['case']==case and (case!='bidder-overrides-rules'or r['variant']=='desktop-DE'))
     # Driver verdicts are deliberately replaced; semantic facts stay untouched.
     ignored=copy.deepcopy(choose('deals'));ignored['passed']=False;ignored['proof']={'status':'fabricated'};ignored['checks']=[{'passed':False}]
     validate_case(ignored,artifact,ignored['engine'],hashes,inventory,records[MODULE]['sha256'])
@@ -358,9 +467,72 @@ def test_rejections(fixtures_path,engine_refs,expected_runtime_sha256,**options)
     controls.append(mutate('native-feedback-v1','pixels off leaked network',lambda r:r['feedbackRequests'].append({'method':'GET'})))
     controls.append(mutate('native-feedback-v1','native feedback tracker input changed',lambda r:next(b for b in r['nativePolicy']['bids']if b['adId']==r['nativePolicy']['viewables'][0]['adId'])['eventtrackers'][0].update(urlHash='0'*64)))
     controls.append(mutate('deals','controlled SSP response source differs',lambda r:r['bidderRequests'][0].update(responseSha256='0'*64)))
+    # Regressions independently confirmed to PASS the previous373 checker.
+    # Coherent rewrites keep every downstream copy/target consistent while
+    # leaving the actual native request and controlled SSP input unchanged.
+    def walk(value,change):
+        if isinstance(value,dict):
+            change(value)
+            for child in list(value.values()):walk(child,change)
+        elif isinstance(value,list):
+            for child in value:walk(child,change)
+    def wrong_parameter_native(row):
+        parameter=row['nativePolicy']['requests'][0]
+        parameter['nativeId']=next(u['nativeId']for u in row['state']['calls'][0]['units']if u['nativeId']!=parameter['nativeId'])
+    def coherent_price(row):
+        ad=row['state']['gamCalls'][0]['slots'][0]['targeting']['hb_adid'][0]
+        def alter(value):
+            if value.get('adId')==ad and 'cpm'in value:
+                value['cpm']=2.0
+                if 'originalCpm'in value:value['originalCpm']=2.0
+            if value.get('hb_adid')==[ad]:value['hb_pb']=['2.00'];value['hb_pb_pubmatic']=['2.00']
+        walk(row,alter)
+    def coherent_forbidden_account(row):
+        slot=row['state']['gamCalls'][0]['slots'][0];ad=slot['targeting']['hb_adid'][0]
+        need(row['variant']=='desktop-DE'and slot['targeting']['hb_bidder']==['openx'],'Choose the exact material forbidden-account negative')
+        def alter(value):
+            if value.get('adId')==ad and value.get('bidder')=='openx':value['bidder']='pubmatic'
+            if value.get('hb_adid')==[ad]:
+                value['hb_bidder']=['pubmatic']
+                for key in list(value):
+                    if key.endswith('_openx'):
+                        item=value.pop(key);value[key[:-len('_openx')]+'_pubmatic']=['pubmatic']if key=='hb_bidder_openx'else item
+        walk(row,alter)
+    def final_gam_generation(row):
+        for call in row['state']['gamCalls']:
+            for owner in call['context']['publisher']['slots']:owner['generation']+=100
+    def final_gam_consent(row):
+        for call in row['state']['gamCalls']:
+            context=call['context']['readiness']
+            context['consent'].update(ready=False,phase='user-decision',epoch=context['consent']['epoch']+1)
+            context['consentLifecycle'].update(ready=False,phase='user-decision')
+    def secondary_selector(row):
+        def alter(value):
+            if value.get('hb_adid_pubmatic')and value.get('hb_adid')and value.get('hb_bidder')==['openx']:
+                value['hb_adid_pubmatic']=value['hb_adid'][:]
+        walk(row,alter)
+    controls.append(mutate('deals','coherent request parameter Peer N substitution',wrong_parameter_native))
+    controls.append(mutate('bidder-overrides-rules','coherent OpenX to forbidden PubMatic relabel',coherent_forbidden_account))
+    controls.append(mutate('deals','coherent2.5 to2USD rewrite against unchanged SSP input',coherent_price))
+    controls.append(mutate('deals','pre-GAM current owner generation shifted coherently',final_gam_generation))
+    controls.append(mutate('deals','pre-GAM CMP pending and epoch changed coherently',final_gam_consent))
+    controls.append(mutate('bidder-overrides-rules','native bidResponse Peer N substitution',lambda r:r['state']['responses'][0].update(nativeId=next(u['nativeId']for u in r['state']['calls'][0]['units']if u['nativeId']!=r['state']['responses'][0]['nativeId']))))
+    controls.append(mutate('bidder-overrides-rules','native render bid Peer N substitution',lambda r:r['state']['renders'][0]['bid'].update(nativeId=next(u['nativeId']for u in r['state']['calls'][0]['units']if u['nativeId']!=r['state']['renders'][0]['bid']['nativeId']))))
+    controls.append(mutate('bidder-overrides-rules','native bidWon ledger removed',lambda r:r['state'].update(wins=[])))
+    controls.append(mutate('bidder-overrides-rules','GAM uses foreign real slot object identity',lambda r:r['state']['gamCalls'][0]['slots'][0].update(object=99000)))
+    controls.append(mutate('bidder-overrides-rules','public native response quote rewritten',lambda r:r['state']['nativeBids'][0].update(cpm=999)))
+    controls.append(mutate('bidder-overrides-rules','final current native generation replaced',lambda r:r['state']['runtime']['publisher']['slots'][0].update(generation=999)))
+    controls.append(mutate('user-id-schain','auctionInit native IDs replaced',lambda r:r['state']['auctions'][0].update(nativeIds=['foreign'])))
+    controls.append(mutate('user-id-schain','auctionEnd native IDs replaced',lambda r:r['state']['ends'][0].update(nativeIds=['foreign'])))
+    controls.append(mutate('user-id-schain','coherent same-N secondary selector account confusion',secondary_selector))
+    controls.append(mutate('deals','pre-GAM ready authority has foreign request epoch',lambda r:r['state']['gamCalls'][0]['context']['readiness']['consent'].update(epoch=2)))
+    controls.append(mutate('deals','native response consumed before actual GAM handoff',lambda r:r['state']['responses'][0].update(status='rendered')))
+    controls.append(mutate('deals','two actual native definitions collapse object identity',lambda r:r['state']['definitions'][1].update(object=r['state']['definitions'][0]['object'])))
     reference=engine_refs[0];path=Path(reference['path']if isinstance(reference,dict)else reference)
     original=parse(read(path))
     for label,change in [
+      ('incomplete native producer',lambda r:r.update(completed=False)),
+      ('failed native process exit',lambda r:r.update(processExitCode=1)),
       ('entry Git witness',lambda r:r['executionInputs']['entry'].update(sha256='0'*64)),
       ('helper closure witness',lambda r:r['executionInputs']['helperWitness'].update(head='0'*40)),
       ('inherited parent namespace',lambda r:r['networkIsolation']['before'].update(networkNamespace=r['parentIsolation']['before']['networkNamespace'])),

@@ -1,12 +1,14 @@
 """Independent actual-native cache controls; never trusts runner counter summaries."""
 import json
 import re
+from datetime import datetime,timezone
 from collections import Counter
 from pathlib import Path
 
 from artifact_attestation import check,read_file,record,same
 from native_qualification import _case,_native_ledger
 from sticky_qualification import _counts,_cycles
+from synthetic_responses import gam_wire_id
 
 CASES=frozenset(['cache-expiry','cache-context','cache-targeted-consumed','cache-cancelled-accounting'])
 
@@ -93,6 +95,12 @@ def _cache_case(row,artifact,engine):
               same(reserve,row.get('initialNativeReserves',{}).get(logical)),
               'Actual native reserve was already submitted/rendered or differs from untouched native TTL/identity')
         reserves[logical]=reserve
+    if variant in ['device','floor']:
+        elapsed=first_point['at']-initial_point['at']
+        check(type(saved.get('maxAgeSeconds'))is int and saved['maxAgeSeconds']>=180 and
+              0<elapsed<saved['maxAgeSeconds']*1000 and
+              all(first_point['at']<reserve['responseTimestamp']+(reserve['ttl']-1)*1000 for reserve in reserves.values()),
+              'Material cache context rejection is masked by native TTL or saved cache age expiry')
     requests=row.get('bidderRequests');initial_requests=[value for value in requests if value.get('stage')=='initial']
     check({value.get('bidder')for value in initial_requests}=={'pubmatic','openx'}and
           all(value.get('responseExpirySeconds')==expected_ttl and value.get('responseBidCount')==
@@ -144,6 +152,49 @@ def _cache_case(row,artifact,engine):
         cancelled=[value for value in trigger['seenNativeBids']if value.get('adId')==reserves[primary]['adId']]
         check(len(cancelled)==1,'Cached cancellation has no unique actual primary native object')
         _unchanged({'seenNativeBids':cancelled},current,json_status=True)
+    elif name=='cache-context'and variant=='device':
+        core=config['core'];maps=core['sizeMapsRaw'];units={unit['id']:unit for unit in core['explicitUnits']}
+        check(maps[units[primary]['sizeMapName']]==[{'viewport':[0,0],'sizes':[[320,50]]},{'viewport':[768,0],'sizes':[[300,250]]}]and
+              maps[units[peer]['sizeMapName']]==[{'viewport':[0,0],'sizes':[[300,250]]}],
+              'Responsive cache context is not a saved Primary-only material size change')
+        for observed in [row.get('initialGeometry'),row.get('refreshGeometry'),row.get('actions',[{}])[0].get('geometry')]:
+            check(isinstance(observed,dict)and observed.get('visibility')=='visible'and
+                  {value['logicalId']for value in observed['positions']}==set(roles)and
+                  all(value.get('connected')is True and value.get('ownedAncestry')is True and value.get('display')!='none'and
+                      value.get('visibility')=='visible'and value.get('opacity',0)>0 and value.get('visiblePct',0)>=70
+                      for value in observed['positions']),'Responsive cache context hid an otherwise eligible peer')
+        action=row['actions'][0]
+        check(action.get('kind')=='actual-viewport-resize'and action.get('before')=={'width':1280,'height':900}and
+              action.get('after')=={'width':390,'height':900},'Responsive cache control did not change the actual viewport')
+        new_units={unit['nativeId']:unit for call in current['calls'][len(initial['calls']):]for unit in call['units']}
+        check(new_units[owners[primary]['nativeId']]['mediaTypes']['banner']['sizes']==[[320,50]]and
+              new_units[owners[peer]['nativeId']]['mediaTypes']['banner']['sizes']==[[300,250]],
+              'Actual native refresh inputs did not preserve the material Primary/healthy-Peer size distinction')
+        primary_calls=[{**call,'slots':[slot for slot in call['slots']if slot['nativeId']==owners[primary]['nativeId']]}for call in later_calls]
+        primary_calls=[call for call in primary_calls if call['slots']]
+        primary_wire=[{**request,'entries':[entry for entry in request['entries']if entry['wireId']==gam_wire_id(owners[primary]['nativeId'])]}for request in later_wire]
+        primary_wire=[request for request in primary_wire if request['entries']]
+        _fallback(primary_calls,primary_wire,metadata)
+        check(reserves[primary]['adId']not in _selected({'gamCalls':later_calls},later_wire)and
+              any(slot['nativeId']==owners[peer]['nativeId']and slot['targeting'].get('hb_adid')==[reserves[peer]['adId']]and
+                  slot['targeting'].get('aq_bid_origin')==['cached']for call in later_calls for slot in call['slots'])and
+              any(value.get('adId')==reserves[peer]['adId']and value.get('nativeId')==owners[peer]['nativeId']and value.get('status')=='rendered'
+                  for value in current['seenNativeBids'])and any(value.get('adId')==reserves[peer]['adId']for value in current['renders']),
+              'Materially invalid Primary reserve was reused or valid Peer reserve did not actually render')
+        check(delta(initial,current,'cachedWins')==1 and delta(initial,current,'freshWins')==0 and
+              current['runtime']['cache']['counters']['filterRejections'].get('size',0)>initial['runtime']['cache']['counters']['filterRejections'].get('size',0)and
+              all(_counts(current,artifact)[logical]==_cycles(current,logical,artifact)==2 for logical in roles),
+              'Responsive cache rejection/accounting blocked quality requests or failed to distinguish the healthy peer')
+        old_primary=next(value for value in current['seenNativeBids']if value['adId']==reserves[primary]['adId'])
+        check(same(old_primary,reserves[primary]),'Rejected Primary native reserve identity/status changed')
+        final_point,final=_point(row,'followingEmptyRefresh',artifact)
+        _fallback(final['gamCalls'][len(current['gamCalls']):],final_point['wire'][len(first_point['wire']):],metadata)
+        check(delta(current,final,'cachedWins')==0 and all(_counts(final,artifact)[logical]==_cycles(final,logical,artifact)==3 for logical in roles),
+              'Healthy Peer reserve was consumed twice or either visible position lost GAM delivery')
+        elapsed=final_point['at']-initial_point['at']
+        check(0<elapsed<saved['maxAgeSeconds']*1000 and all(elapsed<(reserve['ttl']-1)*1000 for reserve in reserves.values()),
+              'Responsive/consumption result was masked by cache age or native TTL expiry')
+        _unchanged(current,final)
     else:
         _fallback(later_calls,later_wire,metadata)
         check(delta(initial,current,'cachedWins')==0 and all(_counts(current,artifact)[logical]==_cycles(current,logical,artifact)==2 for logical in roles),
@@ -156,7 +207,37 @@ def _cache_case(row,artifact,engine):
                   actions[0]['after']['ready']is False and actions[1]['after']['ready']is True and
                   current['runtime']['readiness']['consent']['epoch']>initial['runtime']['readiness']['consent']['epoch'],
                   'Actual consent callbacks did not materially change cache authority epoch')
-        else:check(False,'Device/floor cache evidence requires its separate material saved-context validator')
+        elif variant=='floor':
+            floors=config['options']['floors']
+            check(floors.get('enabled')is True and floors.get('currency')=='EUR'and floors.get('hardFloor')==0.2 and
+                  floors.get('rules')=={'banner|300x250|desktop|*|morning':0.2,'banner|300x250|desktop|*|afternoon':2}and
+                  config['options']['currencyConversion'].get('enabled')is True and (config.get('dynamicFloors')or{}).get('enabled')is not True,
+                  'Saved material scheduled EUR cache floor input differs')
+            check(row.get('clockInput')=={'timezone':'UTC','start':'2026-12-21T11:59:45+00:00'}and
+                  datetime.fromtimestamp(initial_point['at']/1000,timezone.utc).hour==11 and
+                  datetime.fromtimestamp(first_point['at']/1000,timezone.utc).hour==12,
+                  'Native cache context did not naturally cross its saved morning/afternoon boundary')
+            check(current['runtime']['cache']['counters']['filterRejections'].get('floor',0)>=
+                  initial['runtime']['cache']['counters']['filterRejections'].get('floor',0)+2,
+                  'Both native reserves were not specifically rejected by the changed floor')
+            fx=json.dumps({'dataAsOf':'2026-12-21','conversions':{'EUR':{'EUR':1,'USD':1.2},'USD':{'USD':1,'EUR':1/1.2}}}).encode()
+            from artifact_attestation import sha256
+            check(row.get('fxResponses')and all(value.get('url')==config['options']['currencyConversion']['url']and
+                  value.get('sha256')==sha256(fx)and value.get('byteSize')==len(fx)and
+                  value.get('rates')=={'EURtoUSD':1.2,'USDtoEUR':1/1.2}for value in row['fxResponses']),
+                  'Native floor comparison lacks exact controlled currency response bytes')
+            quotes=row.get('nativeFloorQuotes');check(isinstance(quotes,list)and quotes,'Actual native floor quote observations are missing')
+            for stage,threshold in [('initial',0.2),('refresh-empty',2)]:
+                values=[value for value in quotes if value.get('stage')==stage]
+                check({value.get('nativeId')for value in values}>={owners[logical]['nativeId']for logical in roles}and
+                      all(value.get('EUR',{}).get('currency')=='EUR'and abs(value['EUR'].get('floor',-1)-threshold)<1e-8 and
+                          value.get('USD',{}).get('currency')=='USD'and abs(value['USD'].get('floor',-1)-threshold*1.2)<1e-8 for value in values),
+                      'Actual native same-currency floor quotes differ from saved context and recorded FX')
+                for value in values:
+                    check(any(request.get('auctionId')==value.get('auctionId')and
+                              any(bid.get('bidId')==value.get('requestId')and bid.get('nativeId')==value.get('nativeId')for bid in request.get('bids',[]))
+                              for request in current['bidRequests']),'Native floor quote lacks the actual native bidRequested identity')
+        else:check(False,'Unsupported material native cache context')
         _unchanged(initial,current)
     proof.update(scope='partial-native-cache-controls',contextVariant=variant,initialReserves=reserves)
     return proof
@@ -190,3 +271,30 @@ def qualify_runtime341_cache_baseline(fixtures_path,engine_refs,expected_runtime
             'runtime341Qualified':False,'fullAcceptance':False,'source':source_identity(inputs),'fixturesSha256':inputs['fixturesSha256'],
             'engines':receipts,'coverage':{'total':len(coverage),'rows':coverage},
             'limits':['Actual native expiry, consent epoch, single consumption and cancelled-accounting controls only. Material responsive-size and scheduled-floor contexts need separate native qualification; no whole release or revenue claim.']}
+
+
+def qualify_runtime341_cache_contexts(fixtures_path,engine_refs,expected_runtime_sha256,*,helper_root,helper_head,driver_root,entry_commit,module_commit,entry_root=None):
+    from artifact_attestation import attest_fixtures
+    from bounded_qualification import read_bounded_receipt
+    from native_qualification import ENGINES,PROGRAMS,source_identity
+    inputs=attest_fixtures(fixtures_path);check(inputs['source']['runtimeSha256']==expected_runtime_sha256,'Cache context source differs')
+    keys={'on-cache-responsive':'device','on-cache-time-floor':'floor'}
+    check(isinstance(engine_refs,list)and len(engine_refs)==6,'Cache contexts require six complete native engine/input processes')
+    expected={(engine,key,program,variant)for engine in ENGINES for key,variant in keys.items()for program in PROGRAMS}
+    coverage=[];seen=set();runs=set();refs=[];processes=set()
+    for reference in engine_refs:
+        receipt,artifact,provenance=read_bounded_receipt(reference,inputs,'cache',helper_root=helper_root,helper_head=helper_head,
+            driver_root=driver_root,entry_root=entry_root,entry_commit=entry_commit,module_path='tests/runtime341/cache_context_scenarios.py',module_commit=module_commit)
+        engine=reference['engine'];key=artifact['key'];check(key in keys and (engine,key)not in processes and len(receipt['cases'])==2,
+                                                                      'Unknown/duplicate/incomplete material cache native process')
+        processes.add((engine,key));refs.append(provenance)
+        for row in receipt['cases']:
+            obligation=(engine,key,row.get('program'),row.get('contextVariant'))
+            check(row.get('case')=='cache-context'and obligation in expected and obligation not in seen,'Unknown/duplicate native cache context')
+            proof=_cache_case(row,artifact,engine);check(proof['runId']not in runs,'Native cache context run was reused')
+            seen.add(obligation);runs.add(proof['runId']);coverage.append(proof)
+    check(seen==expected,'Material native cache context coverage is incomplete')
+    return {'schemaVersion':1,'kind':'runtime341-native-cache-context-qualification','status':'PASS','scope':'partial-native-cache-contexts',
+            'runtime341Qualified':False,'fullAcceptance':False,'source':source_identity(inputs),'fixturesSha256':inputs['fixturesSha256'],
+            'engines':refs,'coverage':{'total':len(coverage),'rows':coverage},
+            'limits':['Actual materially changed responsive sizes and scheduled native same-currency floor contexts only; combine with expiry/consent/consumption/cancellation and other release cohorts.']}

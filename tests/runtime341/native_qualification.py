@@ -160,10 +160,33 @@ def _ad_selectors(targeting):
     result={}
     for key,values in targeting.items():
         if key!='hb_adid'and not key.startswith('hb_adid_'):continue
-        check(isinstance(values,list)and all(isinstance(value,str)and value for value in values),
+        check(isinstance(values,list)and len(values)<=1 and all(isinstance(value,str)and value for value in values),
               'Native bid selection keys require actual nonempty string adIds')
         if values:result[key]=tuple(values)
     return result
+
+
+def _selected_native_authority(state,call,slot,bid,logical):
+    identity=[bid.get(key)for key in ['requestId','auctionId','bidder']]
+    check(all(isinstance(value,str)and value for value in identity),'Selected native bid request/account identity is missing')
+    requested=[event for event in state.get('bidRequests',[])if event.get('auctionId')==bid['auctionId']and
+               event.get('bidder')==bid['bidder']and any(value.get('bidId')==bid['requestId']and
+               value.get('nativeId')==slot['nativeId']for value in event.get('bids',[]))]
+    check(len(requested)==1,'Selected native bid differs from its actual bidRequested N/account/auction')
+    context=call.get('context',{});consent=(context.get('readiness')or{}).get('consent')or{}
+    check(consent.get('ready')is True and type(consent.get('epoch'))is int and
+          ((context.get('readiness')or{}).get('sdk')or{}).get('status')=='ready',
+          'Selected native handoff lacks current CMP/SDK authority before GAM')
+    owners=[value for value in (context.get('publisher')or{}).get('slots',[])if value.get('nativeId')==slot['nativeId']and
+            value.get('logicalId')==logical and value.get('current')is True]
+    records=[value for value in (context.get('operations')or{}).get('requests',[])if value.get('requestId')==bid['requestId']]
+    check(len(owners)==len(records)==1 and type(owners[0].get('generation'))is int and owners[0]['generation']>0,
+          'Selected native handoff has no unique current generation/request context')
+    request=records[0]
+    check(request.get('auctionId')==bid['auctionId']and request.get('nativeId')==slot['nativeId']and
+          request.get('logicalId')==logical and request.get('generation')==owners[0]['generation']and
+          request.get('consentEpoch')==consent['epoch']and request.get('ambiguous')is False,
+          'Selected native bid carries a stale/ambiguous epoch or retired generation at GAM handoff')
 
 
 def _native_ledger(state, wire, artifact):
@@ -175,6 +198,10 @@ def _native_ledger(state, wire, artifact):
     primary_takeover=0
     for call in calls:
         check(call.get('returned') is True and call.get('error') is None, 'Native GAM call did not complete successfully')
+        if artifact['mode']['effectivePrebid']:
+            consent=((call.get('context',{}).get('readiness')or{}).get('consent')or{})
+            check(consent.get('ready')is True and type(consent.get('epoch'))is int,
+                  'Actual native GAM handoff occurred before a current CMP decision')
         for slot in call.get('slots', []):
             logical.append(_logical_slot(slot, artifact, call.get('context', {})))
             takeover=artifact['roles'].get('takeoverLogicalId')
@@ -188,16 +215,22 @@ def _native_ledger(state, wire, artifact):
     check(Counter(handed) == Counter(requested),
           'Native GAM handoff, slotRequested and serialized slot ledger differ')
     native_slots=[slot for call in calls for slot in call.get('slots',[])]
+    native_identity=lambda slot:(slot.get('nativeId'),slot.get('path'),slot.get('object'),tuple(slot.get('ancestorIds',[])))
+    check(Counter(native_identity(slot)for slot in native_slots)==Counter(native_identity(row['slot'])for row in events if row.get('type')=='slotRequested'),
+          'Native GAM handoff and actual slotRequested object/path/ancestry ledger differ')
     bids=state.get('seenNativeBids',state.get('nativeBids',[]))
     selector_queues=defaultdict(deque)
-    for slot in native_slots:
-        selected=_ad_selectors(slot.get('targeting',{}))
-        selector_queues[(slot['nativeId'],slot['path'])].append(selected)
-        for values in selected.values():
-            for ad_id in values:
-                matches=[bid for bid in bids if bid.get('adId')==ad_id]
-                check(matches and all(bid.get('nativeId')==slot['nativeId']for bid in matches),
-                      'Actual native bid selector belongs to another or unknown native position')
+    for call in calls:
+        for slot in call.get('slots',[]):
+            selected=_ad_selectors(slot.get('targeting',{}))
+            selector_queues[(slot['nativeId'],slot['path'])].append(selected)
+            for values in selected.values():
+                for ad_id in values:
+                    matches=[bid for bid in bids if bid.get('adId')==ad_id]
+                    check(matches and all(bid.get('nativeId')==slot['nativeId']for bid in matches),
+                          'Actual native bid selector belongs to another or unknown native position')
+                    if artifact['mode']['effectivePrebid']:
+                        for bid in matches:_selected_native_authority(state,call,slot,bid,_logical_slot(slot,artifact,call.get('context',{})))
     serialized=[]
     for row in wire:
         check(row.get('idEncoding')=='gpt-dom-id-utf16-prefix-30' and

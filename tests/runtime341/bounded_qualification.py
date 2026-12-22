@@ -35,7 +35,7 @@ def _offline_isolation(receipt,*,loopback_up):
             'userNamespace':samples[0]['userNamespace']}
 
 
-def read_bounded_receipt(reference,inputs,mode,*,helper_root,helper_head,driver_root,entry_commit,module_path,module_commit):
+def read_bounded_receipt(reference,inputs,mode,*,helper_root,helper_head,driver_root,entry_commit,module_path,module_commit,entry_root=None):
     """Caller chooses reviewed code witnesses; receipt cannot adopt its own pin."""
     exact(reference,['engine','path','sha256'],'Bounded native receipt reference');engine=reference['engine']
     check(engine in ENGINES,'Unknown bounded native browser engine')
@@ -50,7 +50,7 @@ def read_bounded_receipt(reference,inputs,mode,*,helper_root,helper_head,driver_
           'Bounded native source/original input differs')
     artifact_key=receipt.get('artifact',{}).get('key');artifact=next((row for row in inputs['artifacts']if row['key']==artifact_key),None)
     check(artifact is not None and same(receipt['artifact'],public_artifact(artifact)),'Bounded native artifact proof differs')
-    entry=_file_pin(driver_root,'scripts/verify-runtime341-bounded-native.py',entry_commit)
+    entry=_file_pin(entry_root or driver_root,'scripts/verify-runtime341-bounded-native.py',entry_commit)
     module=_file_pin(driver_root,module_path,module_commit)
     root=Path(helper_root).resolve();check(COMMIT.fullmatch(helper_head)and git(root,'rev-parse','HEAD').decode().strip()==helper_head,
                                          'Bounded native helper HEAD differs')
