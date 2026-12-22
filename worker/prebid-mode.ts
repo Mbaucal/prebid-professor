@@ -5,7 +5,7 @@ import { readPreviewSnapshot } from './runtime/builtin-preview-service.mjs';
 import { digest } from './runtime/preview-snapshot.mjs';
 import { runtimeCatalog, prepareSiteRuntimeSelection } from './test-workspace/runtime-catalog.mjs';
 import { commitSiteConfiguration } from './site-runtime/service.mjs';
-import {isHtml341Runtime} from '../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../shared/runtime-html/artifact-profile.mjs';
 import {savedPrebidBuildIntent} from './site-runtime/prebid-build-intent.mjs';
 import { bidCacheNoticedScriptApplies, bidCacheScriptVersions, bidCacheSettings, requireEligibleOverrides, supportsNamedScripts } from './site-runtime/prebid-cache-settings.mjs';
 import { CACHE_POSITIONS } from './experiments/position-cache-settings.mjs';

@@ -1,3 +1,10 @@
+import * as sdk3411 from '../runtime-3411/browser-sdk-lease.mjs';
+import * as identity3411 from '../runtime-3411/browser-identity.mjs';
+import * as publisher3411 from '../runtime-3411/browser-publisher.mjs';
+import * as operations3411 from '../runtime-3411/browser-operations.mjs';
+import * as readiness3411 from '../runtime-3411/browser-readiness.mjs';
+import * as cache3411 from '../runtime-3411/browser-bid-cache.mjs';
+import * as placement3411 from '../runtime-3411/native-adapters.mjs';
 import * as sdk341 from '../runtime-341/browser-sdk-lease.mjs';
 import * as identity341 from '../runtime-341/browser-identity.mjs';
 import * as publisher341 from '../runtime-341/browser-publisher.mjs';
@@ -45,6 +52,13 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-3411/browser-sdk-lease.mjs': sdk3411,
+  'worker/runtime-3411/browser-identity.mjs': identity3411,
+  'worker/runtime-3411/browser-publisher.mjs': publisher3411,
+  'worker/runtime-3411/browser-operations.mjs': operations3411,
+  'worker/runtime-3411/browser-readiness.mjs': readiness3411,
+  'worker/runtime-3411/browser-bid-cache.mjs': cache3411,
+  'worker/runtime-3411/native-adapters.mjs': placement3411,
   'worker/runtime-341/browser-sdk-lease.mjs': sdk341,
   'worker/runtime-341/browser-identity.mjs': identity341,
   'worker/runtime-341/browser-publisher.mjs': publisher341,

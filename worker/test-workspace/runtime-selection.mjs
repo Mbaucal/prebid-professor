@@ -1,5 +1,5 @@
 import { runtimeCatalog, descriptorForPin, prepareSiteRuntimeSelection, readPinnedSiteRuntime } from './runtime-catalog.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {savedPrebidBuildIntent,runtimeVersionPrebidBuildIntent} from '../site-runtime/prebid-build-intent.mjs';
 import { assertWorkspaceSiteScope } from './site-draft.mjs';
 /** Authenticated TEST settings service. The router enforces host, session,

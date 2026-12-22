@@ -1,0 +1,85 @@
+/** Fresh 3.41.1 originals. These inputs are not native/hosted qualification. */
+import assert from 'node:assert/strict';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {zipSync,unzipSync} from 'fflate';
+import {descriptor,sourceComponents} from '../.generated/runtime-3411-manifest.mjs';
+import {createArtifactBuilder3411} from '../worker/runtime-3411/artifact-candidate.mjs';
+import {previewInput} from '../worker/runtime-3411/snapshot.mjs';
+import {prebidRequirements} from '../worker/runtime-3411/prebid-requirements.mjs';
+import {inspectPrebidArtifact,parsePrebidHeader} from '../worker/runtime/prebid-artifact-check-v2.mjs';
+import {pinRuntime} from '../worker/runtime/version-pin.mjs';
+import {runtime3411Source} from './prepare-runtime3411.mjs';
+import {runtimeReleaseHistory} from '../worker/runtime/runtime-release-history.mjs';
+import {runtime341QaSnapshots} from './prepare-runtime341-qa.mjs';
+
+const root=resolve(import.meta.dirname,'..'),stamp='20261222_190000';
+const sha=bytes=>createHash('sha256').update(bytes instanceof ArrayBuffer?new Uint8Array(bytes):bytes).digest('hex');
+const refresh={enabled:true,minSeconds:30,minViewPct:50,exitViewPct:25,accumulateViewTime:false,minGapSeconds:30,maxRefreshes:20,requirePreviousViewable:false,checkEveryMs:1000};
+export function runtime3411QaSnapshots(){
+ const originals=runtime341QaSnapshots(),rows=[];
+ function add(key,mode,explicit,scenario='lazy'){
+  const snapshot=structuredClone(originals.find(row=>row.key==='on-refresh').snapshot),config=JSON.parse(snapshot.config.config_json);
+  snapshot.site={...snapshot.site,id:'qa3411-native',name:'HTML3411 synthetic native'};config.enablePrebid=mode==='on';
+  if(mode==='off-extended'){
+   const ext=originals.find(row=>row.key==='off-takeover').snapshot,c=JSON.parse(ext.config.config_json);
+   config.runtimeControls.adPositions=c.runtimeControls.adPositions;snapshot.units.push(ext.units.find(row=>row.code==='Overlay'));
+   config.runtimeControls.publisherCompatibility.units.Overlay=c.runtimeControls.publisherCompatibility.units.Overlay;
+  }
+  if(scenario==='lazy')snapshot.units.find(row=>row.code==='Peer').type='BTF';
+  snapshot.rules=[{rule_key:'__DEFAULT__',rule_json:JSON.stringify({timeout:900,cmpTimeout:1500,refresh:scenario==='lazy'?{enabled:false}:refresh,
+   ...(explicit?{lazy:{enabled:false,fetchMarginPx:0,renderMarginPx:0}}:{})})}];
+  // No default, group or per-unit lazy option exists on automatic fixtures.
+  if(!explicit){assert(snapshot.rules.every(row=>!Object.hasOwn(JSON.parse(row.rule_json),'lazy')));}
+  if(scenario.startsWith('sticky')){
+   const sticky=originals.find(row=>row.key==='on-sticky-global-off').snapshot,c=JSON.parse(sticky.config.config_json);
+   snapshot.units.push(sticky.units.find(row=>row.code==='Sticky'));config.runtimeControls.sticky=c.runtimeControls.sticky;
+   config.runtimeControls.publisherCompatibility.units.Sticky=c.runtimeControls.publisherCompatibility.units.Sticky;
+   snapshot.rules=[{rule_key:'__DEFAULT__',rule_json:JSON.stringify({timeout:900,cmpTimeout:1500,refresh:{...refresh,enabled:false},lazy:{enabled:false}})},
+    {rule_key:'Sticky',rule_json:JSON.stringify({refresh})}];
+  }
+  snapshot.config.config_json=JSON.stringify(config);rows.push({key,mode,explicit,scenario,snapshot});
+ }
+ for(const mode of ['on','off','off-extended'])for(const explicit of [false,true])add(mode+(explicit?'-explicit':'-automatic'),mode,explicit);
+ for(const scenario of ['mixed-size','valid-size','sdk-late','consent-late','refresh-hidden-before','refresh-hidden-after','refresh-consent-after','sticky-refresh','sticky-close'])add(scenario,'on',true,scenario);
+ for(const mode of ['on','off'])add('tab-'+mode,mode,true,'tabs');
+ return rows;
+}
+
+async function checked(snapshot,override=null){
+ const bytes=Uint8Array.from(override??await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid.js'))).buffer;
+ const header=parsePrebidHeader(new TextDecoder().decode(bytes)),input=previewInput(snapshot,descriptor,stamp),requirements=prebidRequirements(input,undefined,header.version);
+ const build={id:'qa3411-sdk',publisher_id:snapshot.site.id,status:'current',version:header.version,file_key:'publishers/'+snapshot.site.id+'/prebid-builds/qa3411-sdk/prebid.js',modules_json:JSON.stringify(header.modules)};
+ const report=await inspectPrebidArtifact({siteId:snapshot.site.id,builds:[build],requirements},{async get(){return {size:bytes.byteLength,customMetadata:{sha256:sha(bytes),version:header.version},async arrayBuffer(){return bytes.slice(0);}};}});
+ assert.equal(report.status,'checked',JSON.stringify(report.issues));return {bytes,report};
+}
+async function main(){
+ const out=resolve(root,process.argv[2]??'.generated/runtime3411-qa');await mkdir(out,{recursive:true});
+ const fresh=await runtime3411Source(root);assert.equal(fresh.codeSha256,descriptor.codeSha256);assert.deepEqual(fresh.components,sourceComponents);
+ const release=runtimeReleaseHistory.find(row=>row.id===descriptor.id&&row.version===descriptor.version);assert.equal(release?.codeSha256,descriptor.codeSha256);
+ const artifacts=[],rows=runtime3411QaSnapshots(),originals=new Map();let privateSdk=null;
+ if(process.env.TESSERA_3411_PRIVATE_SDK_ZIP){
+  privateSdk=unzipSync(await readFile(process.env.TESSERA_3411_PRIVATE_SDK_ZIP))['prebid.js'];
+  assert.equal(sha(privateSdk),'c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098');
+  for(const scenario of ['mixed-size','valid-size']){const original=rows.find(row=>row.scenario===scenario);rows.push({...structuredClone(original),key:scenario+'-1111',privateSdk:true});}
+ }
+ for(const row of rows){
+  const folder=resolve(out,row.key);await mkdir(folder,{recursive:true});
+  const originalKey=JSON.stringify({snapshot:row.snapshot,sdk:row.mode==='on'?(row.privateSdk?sha(privateSdk):'feature1134'):null});
+  let original=originals.get(originalKey);
+  if(!original){original={key:row.key,candidate:await createArtifactBuilder3411(descriptor)({snapshot:row.snapshot,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:stamp,prebid:row.mode==='on'?await checked(row.snapshot,row.privateSdk?privateSdk:null):null})};originals.set(originalKey,original);}
+  const candidate=original.candidate;
+  await writeFile(resolve(folder,'snapshot.json'),JSON.stringify(row.snapshot,null,2)+'\n');
+  for(const[name,body]of Object.entries(candidate.files))await writeFile(resolve(folder,name),body);
+  assert.deepEqual(candidate.manifest.runtime,pinRuntime(descriptor,{allowPreview:true}));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(candidate.files['config.json'])).runtime,candidate.manifest.runtime);
+  const zip=zipSync(candidate.files);await writeFile(resolve(folder,'original.zip'),zip);
+  artifacts.push({...row,snapshot:undefined,generatedOriginalKey:original.key,folder,projection:candidate.manifest.mode.projection,zipSha256:sha(zip),files:Object.fromEntries(Object.entries(candidate.files).map(([name,body])=>[name,{sha256:sha(body),byteSize:body.byteLength}]))});
+ }
+ const head=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+ await writeFile(resolve(out,'inputs.json'),JSON.stringify({schemaVersion:1,kind:'runtime3411-fresh-local-originals',sourceHead:head,runtime:descriptor,sourceComponents,artifacts,scope:'Local generated originals; hosted TEST and complete native acceptance remain separate.'},null,2)+'\n');
+ console.log(JSON.stringify({out,sourceHead:head,runtimeSha256:descriptor.codeSha256,artifacts:artifacts.length}));
+}
+if(process.argv[1]&&resolve(process.argv[1])===resolve(import.meta.filename))await main();

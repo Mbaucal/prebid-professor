@@ -17,8 +17,8 @@ import {expectedIntegrationKitFiles,isManagedIntegrationRuntime,normalizeIntegra
 import {assertManagedPackagePin,assertManagedIntegrationMetadata} from '../managed-display-package.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
 import {requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
-import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
-import {publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
+import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
+import {publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile-current.mjs';
 
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const ID=/^builtin-release-[a-f0-9]{64}$/;

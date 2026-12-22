@@ -57,7 +57,7 @@ import {expectedIntegrationKitFiles} from '../shared/integration-kit/build.mjs';
 import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novosti-compatibility-fixture.mjs';
 import {novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout3374.mjs';
 import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
-import {html341PackageInventory} from '../shared/runtime-341/artifact-profile.mjs';
+import {html341PackageInventory} from '../shared/runtime-html/artifact-profile.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -94,7 +94,7 @@ const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
 // Dual-mode HTML has an explicit matrix with real approved SDK bytes below;
 // it must not inherit GAM-only exclusions or the legacy mock's ownership.
-const DUAL_HTML_VERSIONS = ['3.41.0'];
+const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -559,7 +559,7 @@ try {
     const verified = await inspectViewabilityBuild(sdk.bytes, {version:sdkConfig.version, sha256:sha(sdk.bytes), modules:sdk.modules});
     assert.equal(verified.supported, true, '341 parity requires exact approved native HTML feedback bytes.');
     for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
-      const configName = `html341-${demand}-${takeover}`, site = `parity-${configName}`;
+      const configName = `${version==='3.41.0'?'html341':'html3411'}-${demand}-${takeover}`, site = `parity-${configName}`;
       await createSite(site, demand, frequency, sdk);
       const runtimes = (await json(settingsPath(site))).runtimes;
       const runtime = runtimes.find(row => row.version === version);
@@ -767,13 +767,16 @@ try {
   await mf.dispose();
   await rm(directory, {recursive: true, force: true});
 }
-if (dualHtmlFixtures.length) {
-  const {descriptor, sourceComponents} = await import('../.generated/runtime-341-manifest.mjs');
+for (const version of DUAL_HTML_VERSIONS) {
+  const artifacts=dualHtmlFixtures.filter(row=>row.key.endsWith('/'+version));
+  if(!artifacts.length)continue;
+  const family=version==='3.41.0'?'341':'3411';
+  const {descriptor, sourceComponents} = await import('../.generated/runtime-'+family+'-manifest.mjs');
   const {runtimeReleaseHistory} = await import('../worker/runtime/runtime-release-history.mjs');
   const release = runtimeReleaseHistory.find(row => row.id === descriptor.id && row.version === descriptor.version);
   assert(release && release.codeSha256 === descriptor.codeSha256, '341 qualification needs a registered exact source descriptor.');
-  assert.equal(descriptor.id, 'ad-runtime-3.41.0');
-  assert.equal(descriptor.version, '3.41.0');
+  assert.equal(descriptor.id, 'ad-runtime-'+version);
+  assert.equal(descriptor.version, version);
   assert.equal(sha(JSON.stringify(sourceComponents)), descriptor.codeSha256, '341 component proof differs from its registered source hash.');
   const seen = new Set();
   for (const component of sourceComponents) {
@@ -783,7 +786,7 @@ if (dualHtmlFixtures.length) {
     assert(path.startsWith(root + '/'), '341 source component escapes the source root.');
     assert.equal(sha(await readFile(path)), component.sha256, '341 source changed after registration: ' + component.path);
   }
-  const proofDirectory = join(output,'runtime341-source');
+  const proofDirectory = join(output,'runtime'+family+'-source');
   await mkdir(proofDirectory, {recursive:true});
   const proofs = {};
   for (const [name,value] of [['descriptor',descriptor],['release',release],['components',sourceComponents]]) {
@@ -791,11 +794,11 @@ if (dualHtmlFixtures.length) {
     await writeFile(path,bytes);
     proofs[name] = {path,sha256:sha(bytes)};
   }
-  const fixtureManifest = {schemaVersion:1,kind:'runtime341-native-fixtures',
+  const fixtureManifest = {schemaVersion:1,kind:'runtime'+family+'-native-fixtures',
     source:{runtimeId:descriptor.id,version:descriptor.version,runtimeSha256:descriptor.codeSha256,
       sourceHead:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceRoot:root,...proofs},
-    artifacts:dualHtmlFixtures};
-  await writeFile(join(output,'runtime341-native-fixtures.json'),JSON.stringify(fixtureManifest,null,2) + '\n');
+    artifacts};
+  await writeFile(join(output,'runtime'+family+'-native-fixtures.json'),JSON.stringify(fixtureManifest,null,2) + '\n');
 }
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; compiled production Worker (dist) vs unbundled Node compile; NOT hosted',
   selectedVersions: selectedVersions ? [...selectedVersions] : null,

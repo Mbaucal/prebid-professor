@@ -22,7 +22,7 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
 import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 import {publicMainRuntimeCatalog,publicMainRuntimeHistory,requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
@@ -114,7 +114,11 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const html341=isHtml341Runtime(body.runtime);
-  const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}});
+  // Setup readiness belongs to the target profile. A previous dual-mode null
+  // SDK intent must not block an explicit legacy selection with its current file.
+  const setupConfig=!html341&&isHtml341Runtime(config.builtinRuntimeSelection?.runtime)
+   ? {...config,enablePrebid,builtinRuntimeSelection:undefined} : {...config,enablePrebid};
+  const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify(setupConfig)}});
   if(!html341&&setup.nextStep==='prebid')fail(setup.setupMessage);
   if(setupAction&&!html341){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}

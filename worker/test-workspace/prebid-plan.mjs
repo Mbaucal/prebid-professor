@@ -6,7 +6,7 @@ import { fields, params, normalizePrebidDraft } from './prebid-draft.mjs';
 import { WorkspaceError } from './boundary.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
 import { moduleReason } from '../runtime/prebid-artifact-check-v2.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 
 export const USER_IDS = Object.freeze([
   {name:'sharedId',label:'SharedID',module:'sharedIdSystem',settings:{storage:{type:'cookie',name:'_sharedid',expires:365}}},

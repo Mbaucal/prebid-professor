@@ -61,7 +61,7 @@ GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0', '3.40.0', '3.40.1')
 CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
 CMP_MANAGED_VERSIONS = ('3.38.1',)
 FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS
-DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0',)
+DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0','3.41.1')
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
@@ -371,6 +371,40 @@ def pending_dual_html_handoffs(handoffs, registry):
     return bind_pending_dual_html(handoffs, registry, artifacts, source['runtimeSha256'], manifest['entries'])
 
 
+def pending_repaired_html_handoffs(handoffs, registry):
+    """3.41.1 compiled byte parity is explicitly pending separate native checks."""
+    rows = [row for row in handoffs if row['runtimeVersion'] == '3.41.1']
+    if not rows:
+        return []
+    release = next(row for row in registry if row['id'] == 'ad-runtime-3.41.1' and row['version'] == '3.41.1')
+    fixtures = json.loads((output / 'runtime3411-native-fixtures.json').read_text())
+    source = fixtures['source']
+    assert fixtures['kind'] == 'runtime3411-native-fixtures'
+    assert source['runtimeId'] == release['id'] and source['version'] == release['version'] and source['runtimeSha256'] == release['codeSha256']
+    assert Path(source['sourceRoot']).resolve() == root.resolve()
+    import subprocess
+    assert source['sourceHead'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    for ref in [source['descriptor'], source['release'], source['components']]:
+        assert hashlib.sha256(Path(ref['path']).read_bytes()).hexdigest() == ref['sha256']
+    entries = json.loads((output / 'manifest.json').read_text())
+    assert entries['passed'] is True and entries['outbound'] == 0
+    compiled = {row['dir']:row for row in entries['entries'] if row['version'] == '3.41.1'}
+    artifacts = {row['key']:row for row in fixtures['artifacts']}
+    expected = {f'html3411-{mode}-{takeover}/{route}/3.41.1' for mode in ['gam','prebid'] for takeover in ['none','interval-0','interval-5'] for route in ['saved-package','candidate-bundle']}
+    assert len(rows) == len(compiled) == len(artifacts) == 12
+    assert {row['dir'] for row in rows} == set(compiled) == set(artifacts) == expected
+    for row in rows:
+        original, artifact = compiled[row['dir']], artifacts[row['dir']]
+        assert row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True
+        assert original['identical'] is True and original['dualHtmlCase'] is True and original['dualHtmlExecution'] == row['dualHtmlExecution']
+        folder = (output / row['dir']).resolve()
+        assert Path(artifact['filesDir']).resolve() == folder and folder.is_relative_to(output.resolve())
+        for name, pin in original['files'].items():
+            assert Path(name).name == name and hashlib.sha256((folder/name).read_bytes()).hexdigest() == pin
+        assert row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None
+    return [{'runtimeVersion':'3.41.1','runtimeSha256':release['codeSha256'],'variants':12,'compiledDirectParity':True,'qualified':False,'fullAcceptance':False,'reason':'3.41.1 native browser and current-platform persistence qualification have separate source-bound receipts.'}]
+
+
 def qualify_full_handoffs(*, retained_ci=False):
     report = json.loads((output / 'browser-results.json').read_text())
     assert report['passed'] is True and report['legacyMockPassed'] is True
@@ -378,13 +412,13 @@ def qualify_full_handoffs(*, retained_ci=False):
     assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
     registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
     assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS + DUAL_HTML_HANDOFF_VERSIONS for row in handoffs), 'Unknown native handoff'
-    dual_pending = pending_dual_html_handoffs(handoffs, registry) if retained_ci else []
+    dual_pending = (pending_dual_html_handoffs(handoffs, registry) if retained_ci and any(row['runtimeVersion']=='3.41.0' for row in handoffs) else []) + pending_repaired_html_handoffs(handoffs, registry)
     dual_receipts = [] if retained_ci else qualify_dual_html_handoffs(handoffs, registry)
     if all(row['runtimeVersion'] in DUAL_HTML_HANDOFF_VERSIONS for row in handoffs):
         assert not retained_ci, 'Retained CI mode requires every existing managed native matrix'
         assert dual_receipts, 'No independently qualified dual HTML source'
-        report['fullQualification'] = {'kind':'registered-dual-html-native-source-matrices', 'passed':True, 'receipts':dual_receipts, 'pending':[]}
-        report['fullyQualified'] = True
+        report['fullQualification'] = {'kind':'registered-dual-html-native-source-matrices', 'passed':True, 'receipts':dual_receipts, 'pending':dual_pending}
+        report['fullyQualified'] = not dual_pending
         report['fullyQualifiedRuntimeVersions'] = ['3.41.0']
         (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
         print(json.dumps(report['fullQualification'], indent=1))

@@ -1,0 +1,20 @@
+# HTML 3.41.1 qualification
+
+These are new 3.41.1 regression and current-platform persistence gates. They do not relabel the frozen 3.41.0 release matrix.
+
+Prepare the registered sources, then run:
+
+```sh
+node scripts/prepare-runtime3411-qa.mjs
+python scripts/verify-runtime3411-native.py --engine chromium
+python scripts/verify-runtime3411-native.py --engine firefox
+python scripts/verify-runtime3411-native.py --engine webkit
+node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-html3411-platform-persistence.mjs
+TESSERA_3411_PERSISTENCE_RECEIPT=.generated/html3411-platform-persistence/receipt.json python tests/runtime3411/test_persistence_qualification.py
+```
+
+The native driver reads unmodified original ZIP members and uses the pinned real SDK/GPT with isolated synthetic responses. Fifteen request-regression configurations × two program files = 30 targeted rows per engine. A separate actual tab driver executes eight fresh rows per engine (ON/OFF × both programs × early-load/in-flight-refresh hidden). Original ZIPs, request/response bodies, native events, checkpoints and failures are retained in .generated/runtime3411-qa. The driver fails on an unexpected outcome; it does not silently retry or convert missing evidence to PASS.
+
+This matrix covers automatic/no-lazy and explicit controls in ON, ordinary OFF and extended OFF; mixed invalid-size/valid-winner and valid-only control; delayed SDK; late CMP decision; automatic refresh geometry/consent cancellation with an eligible peer; Sticky-only refresh and close during auction. Run `python scripts/verify-runtime3411-tabs.py --engine <engine>` for the separate actual hidden-tab gate; missing Xvfb/XTest/native visibility capabilities fail explicitly. Neither driver claims hosted TEST acquisition or complete feature qualification. Those are separate release gates and must be reported separately.
+
+The persistence producer uses registered authenticated services with synthetic SQLite/R2 data and preserves eight original draft ZIPs plus before/after historical ZIP acquisitions. The independent checker binds all watched platform sources to the caller's current release HEAD. Negative controls rehash coherent state mutations, including an extra SDK memo field, so a broad normalization cannot hide an unrelated save. Missing TESSERA_3411_PERSISTENCE_RECEIPT is a failure, not a skipped test.
