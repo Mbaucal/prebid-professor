@@ -373,8 +373,9 @@ export async function activatePrebidBuild(
       const projected = {...saved,prebidBuilds:[{...row,status:'current'}]};
       const enabled = config.enablePrebid === true;
       const plan = await prepareSiteRuntimeSelection({siteId,snapshot:projected,catalog:runtimeCatalog,
+        replacePrebidBuildIntent:true,
         expectedRevision:await digest(projected),selection:{runtime:config.builtinRuntimeSelection.runtime,
-          allowPreview:true,enablePrebid:enabled,prebidBuildId:enabled?buildId:null}},env.BUILDS);
+          allowPreview:true,enablePrebid:enabled,prebidBuildId:buildId}},env.BUILDS);
       configJson = plan.configJson;
     }
     await commitSiteConfiguration(env,saved,configJson,getActor(request),{activation:row});
