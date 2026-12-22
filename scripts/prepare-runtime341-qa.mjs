@@ -14,7 +14,7 @@ import {defaultOverlay} from '../worker/runtime-next/position-settings.mjs';
 const ROOT=resolve(import.meta.dirname,'..');
 const RUNTIME_ID='ad-runtime-3.41.0', VERSION='3.41.0';
 const BASELINE='02cd8ff2b30057441a5e7ca7a6f005edcbd946a8';
-const LATER_CATALOG='45e5f96fc6977ecc99ace8c728eeed2ce58650dc';
+const LATER_CATALOG='81f616899ed015639683b95596334d5d0bdce14e';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -163,8 +163,8 @@ export function assertRuntime341CatalogHistory(history,previous,reviewed=null){
   const successors=history.filter(row=>row.id==='ad-runtime-3.41.1');
   assert.equal(successors.length,1,'Use the exact separately reviewed successor.');
   assert.equal(successors[0].version,'3.41.1');
-  assert.equal(successors[0].codeSha256,'1f5583b7f1d1d75488da44f31b060bf4073ffda8fd7c0b3a6b59e0490a70e769');
-  assert.equal(successors[0].sourceCommit,'c0464ccbeec935d007d38c5083ae32b2364fabdd');
+  assert.equal(successors[0].codeSha256,'985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa');
+  assert.equal(successors[0].sourceCommit,'0771ee8664eea69c2b82f29c2545f3c95a090150');
   assert.deepEqual(historical.filter(row=>row.id!=='ad-runtime-3.41.1'),previous,'The complete historical catalog must remain unchanged.');
 }
 

@@ -4,7 +4,7 @@ import {assertRuntime341CatalogHistory} from '../../scripts/prepare-runtime341-q
 
 const previous=[{id:'older',version:'3.40.1',codeSha256:'untouched'}];
 const old={id:'ad-runtime-3.41.0',version:'3.41.0',codeSha256:'frozen'};
-const successor={id:'ad-runtime-3.41.1',version:'3.41.1',codeSha256:'1f5583b7f1d1d75488da44f31b060bf4073ffda8fd7c0b3a6b59e0490a70e769',sourceCommit:'c0464ccbeec935d007d38c5083ae32b2364fabdd'};
+const successor={id:'ad-runtime-3.41.1',version:'3.41.1',codeSha256:'985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa',sourceCommit:'0771ee8664eea69c2b82f29c2545f3c95a090150'};
 const reviewed=[successor,old,...previous];
 
 test('frozen 3410 generation accepts its old catalog and the exact separately reviewed later catalog',()=>{
