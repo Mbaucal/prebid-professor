@@ -123,13 +123,13 @@ class NativeQualificationBoundaries(unittest.TestCase):
             changed=copy.deepcopy(value);changed['after'].update(change)
             with self.assertRaises(AttestationError):_isolation(changed)
 
-    def test_claimed_whole_version_pass_always_refuses_until_real_validators_land(self):
+    def test_claimed_whole_version_pass_is_not_a_raw_evidence_envelope(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'claimed.json'
             path.write_text(json.dumps({'schemaVersion':1,'kind':'runtime341-release-qualification',
                 'status':'PASS','fullAcceptance':True,'source':{'runtimeId':'ad-runtime-3.41.0','version':'3.41.0',
                     'runtimeSha256':'a'*64,'sourceHead':'f'*40},'cohorts':['all-passed']}))
-            with self.assertRaisesRegex(AttestationError,'validators are not complete'):
+            with self.assertRaisesRegex(AttestationError,'Whole-version input envelope'):
                 qualify_runtime341_release(path,'a'*64,'f'*40)
 
     def test_surrounding_page_selects_only_an_original_program(self):

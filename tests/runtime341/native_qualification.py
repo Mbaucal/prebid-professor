@@ -386,21 +386,9 @@ def qualify_runtime341(fixtures_path, report_path, expected_artifact_keys, *, pr
 
 
 def qualify_runtime341_release(release_report_path, expected_runtime_sha256, expected_source_head=None):
-    """Whole-version gate stays closed until all independently checked cohorts exist."""
-    path = Path(release_report_path).resolve()
-    raw = read_file(path)
-    report = record(parsed(raw, 'Whole-version qualification'), 'Whole-version qualification')
-    check(schema_one(report.get('schemaVersion')) and report.get('kind') == 'runtime341-release-qualification' and
-          report.get('status') == 'PASS' and report.get('fullAcceptance') is True,
-          'A separate completed whole-version release qualification is required')
-    source = record(report.get('source'), 'Whole-version source')
-    check(source.get('runtimeId') == 'ad-runtime-3.41.0' and source.get('version') == '3.41.0' and
-          source.get('runtimeSha256') == expected_runtime_sha256 and valid_hash(expected_runtime_sha256) and
-          (expected_source_head is None or source.get('sourceHead') == expected_source_head),
-          'Whole-version source differs from parity-qualified programs')
-    # Until the actual registered scenario drivers and their validators land,
-    # neither a list of claimed cohort names nor a PASS boolean is evidence.
-    raise AttestationError('Whole-version native cohort validators are not complete; parity-only evidence cannot become full acceptance')
+    """Recompute the fixed mandatory raw cohorts; no stored PASS flag qualifies."""
+    from release_qualification import qualify_runtime341_release as qualify
+    return qualify(release_report_path,expected_runtime_sha256,expected_source_head)
 
 
 def qualify_runtime341_refresh_core(fixtures_path,report_path,expected_artifact_keys,*,private_reference_zip=None):

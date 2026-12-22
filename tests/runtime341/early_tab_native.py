@@ -1,9 +1,10 @@
 """Original-artifact native tab races; capability failures never qualify a case.
 
-The side channel controls only an owned native WebKit page proxy. Chromium and
-Firefox use owned-window X11 unmap/map under the admitted private Xvfb display.
-That control is a native window transition, not a claimed tab switch. No visibility
-getter, hidden flag, timer, SDK method or visibility event is fabricated.
+The side channel controls an owned native WebKit page proxy. Headed Chromium
+and Firefox use actual XTest Ctrl+T and a verified-blank-only Ctrl+W in the exact
+owned window under private Xvfb. No visibility getter, hidden flag, timer, SDK
+method or visibility event is fabricated. Firefox uses a fresh owned ephemeral
+persistent default context per case so its real UI tab stays in that context.
 """
 import argparse
 import copy
@@ -28,6 +29,7 @@ from urllib.parse import urlsplit
 from contextlib import nullcontext
 
 from native_http import enable_private_loopback, network_snapshot, assert_private_network
+from network_topology import compare_parent_topology
 from artifact_attestation import attest_fixtures,read_file,sha256,git
 from artifact_browser import fixture_page
 from native_assets import load_gpt
@@ -100,6 +102,7 @@ class NativeBrowserBridge:
         args = [str(self.package.parent/'node'), str(self.root/'tests/runtime341/native_visibility_bridge.mjs'),
                 '--engine',self.engine,'--playwright-package',str(self.package)]
         if self.headful:args.append('--headful')
+        if self.headful and self.engine=='firefox':args.append('--persistent-default-context')
         self.log = (self.output/'native-bridge.stderr').open('w')
         try:
             self.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -289,13 +292,177 @@ class OwnedX11Window:
         if getattr(self,'display',None):self.lib.XCloseDisplay(self.display);self.display=None
 
 
+NATIVE_BLANK_URLS={'about:blank','about:newtab','chrome://newtab/'}
+
+
+def require_native_tab(value,message):
+    if not value:raise AssertionError(message)
+
+
+class NativeKeyboardTabs:
+    def __init__(self,bridge,page):
+        self.bridge,self.page,self.visibility=bridge,page,visibility
+        self.window=OwnedX11Window(bridge,page);self.actions=[];self.blank=None
+        try:self.initialize()
+        except Exception:
+            self.window.close();raise
+
+    def initialize(self):
+        bridge,page=self.bridge,self.page
+        self.context_guid=page.context._impl_obj._guid
+        self.lease=bridge.call('tab-lease-begin',page,contextGuid=self.context_guid)['lease']
+        self.base=self.visibility(page)
+        require_native_tab(self.base['state']=='visible'and self.base['hidden']is False,'Original native page must begin genuinely visible')
+        self.proof={**self.window.proof,'control':'native-owned-X11-XTest-CtrlT-CtrlW',
+                    'tabSwitchClaimed':False,'usedMapUnmap':False,'originalContextGuid':self.context_guid}
+        self.x=self.window.lib;ptr=ctypes.c_void_p;ul=ctypes.c_ulong
+        self.x.XRaiseWindow.argtypes=[ptr,ul]
+        self.x.XSetInputFocus.argtypes=[ptr,ul,ctypes.c_int,ul]
+        self.x.XGetInputFocus.argtypes=[ptr,ctypes.POINTER(ul),ctypes.POINTER(ctypes.c_int)]
+        self.x.XStringToKeysym.argtypes=[ctypes.c_char_p];self.x.XStringToKeysym.restype=ul
+        self.x.XKeysymToKeycode.argtypes=[ptr,ul];self.x.XKeysymToKeycode.restype=ctypes.c_ubyte
+        self.x.XQueryKeymap.argtypes=[ptr,ctypes.c_void_p]
+        library=ctypes.util.find_library('Xtst');require_native_tab(library,'Actual XTest extension library is required')
+        self.xtst=ctypes.CDLL(library)
+        self.xtst.XTestQueryExtension.argtypes=[ptr,*([ctypes.POINTER(ctypes.c_int)]*4)]
+        self.xtst.XTestFakeKeyEvent.argtypes=[ptr,ctypes.c_uint,ctypes.c_int,ul]
+        version=[ctypes.c_int()for _ in range(4)]
+        require_native_tab(self.xtst.XTestQueryExtension(self.window.display,*[ctypes.byref(v)for v in version]),'Private X server has no actual XTest extension')
+        self.proof['xtestVersion']={'major':version[2].value,'minor':version[3].value}
+
+    def state(self,command='tab-lease-state',**extra):
+        result=self.bridge.call(command,self.page,contextGuid=self.context_guid,lease=self.lease,**extra)
+        original=result['original']
+        require_native_tab(original=={'pageGuid':self.proof['pageGuid'],'url':self.proof['pageUrl'],'contextGuid':self.context_guid},'Exact original native GUID/URL/context changed')
+        return result
+
+    def retained_window(self):
+        w=self.window
+        require_native_tab(w.bridge.process.poll()is None and w.owned_pid(w.pid),'Native window/process ownership lost')
+        xvfb=int(os.environ['QA341_PRIVATE_XVFB_PID'])
+        require_native_tab(xvfb==self.proof['xvfbPid']and Path('/proc/'+str(xvfb)+'/comm').read_text().strip()=='Xvfb'and
+                os.readlink('/proc/'+str(xvfb)+'/ns/net')==os.readlink('/proc/self/ns/net'),'Private Xvfb identity escaped')
+        inventory=w.inventory()
+        visible=[entry for entry in inventory if entry['pidOwned']is True and entry['mapState']==2 and entry['windowClass']==1 and entry['overrideRedirect']is False]
+        require_native_tab(len(visible)==1 and visible[0]['window']==w.window and visible[0]['pid']==w.pid,'Keyboard no longer targets the sole retained mapped owned window')
+        require_native_tab(visible[0]['geometry']==self.proof['windowGeometry'],'Retained native window geometry changed')
+        return inventory
+
+    def focus_owned(self):
+        self.retained_window();w=self.window
+        self.x.XRaiseWindow(w.display,w.window)
+        self.x.XSetInputFocus(w.display,w.window,2,0)  # RevertToParent, CurrentTime
+        self.x.XSync(w.display,False)
+        focus=ctypes.c_ulong();revert=ctypes.c_int()
+        self.x.XGetInputFocus(w.display,ctypes.byref(focus),ctypes.byref(revert))
+        node=focus.value;chain=[]
+        while node and node not in chain:
+            chain.append(node)
+            if node==w.window:break
+            root,parent=ctypes.c_ulong(),ctypes.c_ulong();children=ctypes.POINTER(ctypes.c_ulong)();count=ctypes.c_uint()
+            require_native_tab(self.x.XQueryTree(w.display,node,ctypes.byref(root),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count)),'Native focus ancestry unavailable')
+            if children:self.x.XFree(children)
+            node=parent.value
+        require_native_tab(w.window in chain,'Actual keyboard focus does not belong to retained native window')
+        return {'window':w.window,'focusWindow':focus.value,'focusAncestry':chain,'revertTo':revert.value}
+
+    def keycode(self,name):
+        symbol=self.x.XStringToKeysym(name.encode());require_native_tab(symbol,'Unknown X11 keysym')
+        code=self.x.XKeysymToKeycode(self.window.display,symbol);require_native_tab(0<code<256,'X server lacks required native keycode')
+        return code
+
+    def pressed(self,code):
+        data=(ctypes.c_ubyte*32)();self.x.XQueryKeymap(self.window.display,data)
+        return bool(data[code//8]&(1<<(code%8)))
+
+    def chord(self,key,*,before_input=None):
+        require_native_tab(key in ('t','w'),'Only explicitly owned new-tab/blank-close accelerators are supported')
+        focus=self.focus_owned();modifier=self.keycode('Control_L');letter=self.keycode(key)
+        for name in ['Control_L','Control_R','Alt_L','Alt_R','Shift_L','Shift_R','Super_L','Super_R']:
+            require_native_tab(not self.pressed(self.keycode(name)),'A native modifier is already held; do not alter foreign input state')
+        require_native_tab(not self.pressed(letter),'The native accelerator key is already held')
+        pre_input=before_input()if before_input else None
+        events=[];down=[]
+        try:
+            for code,press in [(modifier,True),(letter,True),(letter,False),(modifier,False)]:
+                require_native_tab(self.xtst.XTestFakeKeyEvent(self.window.display,code,press,0),'Actual XTest key event failed')
+                events.append({'keycode':code,'pressed':press})
+                if press:down.append(code)
+                elif code in down:down.remove(code)
+            self.x.XSync(self.window.display,False)
+        finally:
+            for code in reversed(down):self.xtst.XTestFakeKeyEvent(self.window.display,code,False,0)
+            self.x.XSync(self.window.display,False)
+        require_native_tab(not self.pressed(modifier)and not self.pressed(letter),'Native accelerator keys were not fully released')
+        return {'control':'actual-XTest-Ctrl+'+key.upper(),'focus':focus,'events':events,'keysReleased':True,'usedMapUnmap':False,'preInputProof':pre_input}
+
+    def wait_pair(self):
+        deadline=time.monotonic()+10;last=None
+        while time.monotonic()<deadline:
+            last=self.state()
+            if last['state']=='owned-blank-pair':
+                info=last['blank'];require_native_tab(info['contextGuid']==self.context_guid and info['url']in NATIVE_BLANK_URLS,'New UI tab is not an exact same-context allowed blank')
+                pages=[page for page in self.page.context.pages if page._impl_obj._guid==info['pageGuid']and page.url==info['url']]
+                if len(pages)==1:self.blank=pages[0];return last
+            self.page.wait_for_timeout(75)
+        raise AssertionError('Native Ctrl+T did not yield one owned same-window/same-context initialized blank tab: '+json.dumps(last))
+
+    def hidden(self):
+        initial=self.state();require_native_tab(initial['state']=='original-only'and initial['initializedPageCount']==1,'Original native page is not initially alone')
+        self.focus_owned();before=self.visibility(self.page)
+        require_native_tab(before['state']=='visible'and before['hidden']is False,'Focus preparation changed original visibility before native tab input')
+        control=self.chord('t');pair=self.wait_pair();self.retained_window()
+        after=self.visibility(self.page)
+        blank=self.blank.evaluate('''() => ({visibilityState:document.visibilityState,hidden:document.hidden,
+          ownState:Object.hasOwn(document,'visibilityState'),ownHidden:Object.hasOwn(document,'hidden'),
+          innerWidth,innerHeight,outerWidth,outerHeight})''')
+        require_native_tab(after['state']=='hidden'and after['hidden']is True and after['getter']==self.base['getter']and not after['ownState']and not after['ownHidden']and
+                any(e['trusted']and e['state']=='hidden'and e['hidden']is True for e in after['events'][len(before['events']):]),'Real same-window native tab change did not produce native hidden/trusted visibilitychange')
+        require_native_tab(blank['visibilityState']=='visible'and blank['hidden']is False and not blank['ownState']and not blank['ownHidden'],'Verified new blank native tab is not genuinely selected/visible')
+        require_native_tab(blank['outerWidth']==self.proof['windowGeometry']['width']and blank['outerHeight']==self.proof['windowGeometry']['height'],'Blank native tab does not match retained native window geometry')
+        self.actions.append({'action':'hide-via-new-native-tab','before':before,'nativeControl':control,'pair':pair,'blank':blank,'after':after})
+        return after
+
+    def close_ready(self):
+        require_native_tab(self.blank is not None and not self.blank.is_closed(),'No retained blank can receive a close accelerator')
+        pair=self.state('tab-lease-close-ready',blankGuid=self.blank._impl_obj._guid,blankUrl=self.blank.url)
+        require_native_tab(pair['closeReady']and pair['state']=='owned-blank-pair','Final bridge check did not retain the exact owned blank')
+        original=self.visibility(self.page)
+        blank=self.blank.evaluate("() => ({state:document.visibilityState,hidden:document.hidden})")
+        require_native_tab(original['state']=='hidden'and original['hidden']is True and original['getter']==self.base['getter']and
+            not original['ownState']and not original['ownHidden']and blank=={'state':'visible','hidden':False},
+            'Immediately before native Ctrl+W only the exact owned blank must remain selected')
+        return {'pair':pair,'original':original,'blank':blank,'checkedAfterNativeFocus':True}
+
+    def visible(self):
+        require_native_tab(self.blank is not None and not self.blank.is_closed(),'No retained owned blank tab may be closed')
+        state=self.state('tab-lease-close-ready',blankGuid=self.blank._impl_obj._guid,blankUrl=self.blank.url)
+        require_native_tab(state['closeReady']and state['state']=='owned-blank-pair','Bridge did not authorize closing only the exact new owned blank')
+        before=self.visibility(self.page);require_native_tab(before['state']=='hidden'and before['hidden']is True,'Original became selected before blank close')
+        blank=self.blank.evaluate('''() => ({state:document.visibilityState,hidden:document.hidden})''')
+        require_native_tab(blank=={'state':'visible','hidden':False},'Only the verified selected native blank may receive Ctrl+W')
+        self.retained_window();control=self.chord('w',before_input=self.close_ready);deadline=time.monotonic()+10;last=None
+        while time.monotonic()<deadline:
+            last=self.state()
+            if last['state']=='original-only'and self.blank.is_closed():break
+            self.page.wait_for_timeout(75)
+        require_native_tab(last and last['state']=='original-only'and self.blank.is_closed(),'Native Ctrl+W did not close exactly the retained owned blank')
+        self.retained_window();after=self.visibility(self.page)
+        require_native_tab(after['state']=='visible'and after['hidden']is False and after['getter']==self.base['getter']and not after['ownState']and not after['ownHidden']and
+                any(e['trusted']and e['state']=='visible'and e['hidden']is False for e in after['events'][len(before['events']):]),'Closing native blank did not genuinely restore original native visibility')
+        self.actions.append({'action':'return-via-owned-native-blank-close','before':before,'nativeControl':control,'pair':last,'blankClosed':True,'after':after})
+        self.proof['tabSwitchClaimed']=True;return after
+
+    def close(self):self.window.close()
+
+
 class NativeVisibility:
     def __init__(self, bridge, page):
         self.bridge,self.page,self.popup = bridge,page,None
         self.prepared = bridge.call('prepare',page)
         if bridge.headful and bridge.engine!='webkit':
             assert self.prepared['ownedPageCount']==1,'Native X11 control requires one exact owned original page'
-            self.window=OwnedX11Window(bridge,page)
+            self.window=NativeKeyboardTabs(bridge,page)
         else:self.window=None
         self.baseline = visibility(page)
         assert self.baseline['state'] == 'visible' and not self.baseline['hidden'], 'Initial native page is not visible'
@@ -305,7 +472,9 @@ class NativeVisibility:
         before = visibility(self.page)
         if self.bridge.engine == 'webkit':
             control=self.bridge.call('webkit-active',self.page,active=False)
-        elif self.window:control=self.window.set_hidden(True)
+        elif self.window:
+            self.window.hidden();control={**self.window.proof,**self.window.actions[-1],
+                'control':'native-owned-X11-XTest-CtrlT-CtrlW','usedMapUnmap':False}
         else:
             with self.page.expect_popup() as created:self.page.evaluate("window.open('about:blank','_blank')")
             self.popup=created.value;self.popup.bring_to_front()
@@ -321,7 +490,9 @@ class NativeVisibility:
     def show(self):
         before=visibility(self.page)
         if self.bridge.engine=='webkit':control=self.bridge.call('webkit-active',self.page,active=True)
-        elif self.window:control=self.window.set_hidden(False)
+        elif self.window:
+            self.window.visible();control={**self.window.proof,**self.window.actions[-1],
+                'control':'native-owned-X11-XTest-CtrlT-CtrlW','usedMapUnmap':False}
         else:
             self.page.bring_to_front();control={'control':'native-original-tab-bringToFront'}
             if self.popup:self.popup.close();self.popup=None
@@ -337,6 +508,25 @@ class NativeVisibility:
         if self.window:self.window.close()
 
 
+
+def case_context(browser,bridge,*,viewport):
+    if bridge.ready.get('persistentDefaultContext'):
+        assert bridge.engine=='firefox' and bridge.headful,'Only admitted headed Firefox uses an ephemeral default context'
+        contexts=browser.contexts
+        assert len(contexts)==1,'Owned persistent browser must expose exactly one default context'
+        context=contexts[0]
+        assert context._impl_obj._guid==bridge.ready['defaultContextGuid'],'Persistent context GUID differs from the owned bridge'
+        pages=context.pages
+        assert len(pages)==1 and pages[0].url=='about:blank','Fresh owned profile must expose only its initial blank page'
+        page=context.new_page()
+        assert len(context.pages)==2 and page is not pages[0],'Create one owned replacement before removing the initial blank'
+        pages[0].close()
+        assert context.pages==[page],'Only the initial owned blank may be removed before the original'
+        return context,page
+    context=browser.new_context(viewport=viewport,service_workers='block')
+    return context,context.new_page()
+
+
 def inline_bridge(root, output, engine, *, headful=False):
     from playwright.sync_api import sync_playwright
     row={'kind':'native-early-tab-bridge-calibration','runtime341Qualified':False,'fullAcceptance':False,
@@ -344,9 +534,9 @@ def inline_bridge(root, output, engine, *, headful=False):
     try:
         with NativeBrowserBridge(engine,root,output,headful=headful) as bridge, sync_playwright() as playwright:
             browser=getattr(playwright,engine).connect(bridge.ready['endpoint'])
-            context=browser.new_context(service_workers='block')
+            context,page=case_context(browser,bridge,viewport={'width':1280,'height':900})
             context.route('**/*',lambda route:route.abort())
-            page=context.new_page();page.set_content('<!doctype html><title>Native control bridge calibration</title>')
+            page.set_content('<!doctype html><title>Native control bridge calibration</title>')
             page.evaluate(VISIBILITY_OBSERVER)
             controller=NativeVisibility(bridge,page);controller.hide();controller.show()
             row.update(passed=True,bridge=bridge.ready,controls=controller.controls)
@@ -364,27 +554,8 @@ def execution_hashes(root):
 
 
 def parent_topology_proof(before,after):
-    """Keep raw /proc/net/dev digests while comparing stable network facts."""
-    required={'networkNamespace','userNamespace','interfaces','devicesSha256','routesSha256',
-              'ipv6RoutesSha256','routes','ipv6Routes','loopbackFlags','loopbackUp'}
-    assert required<=set(before) and set(before)==set(after),'Parent snapshot fields are missing or changed'
-    for sample in (before,after):
-        for key,prefix in (('networkNamespace','net'),('userNamespace','user')):
-            assert re.fullmatch(prefix+r':\[[0-9]+\]',str(sample[key])),'Parent namespace identity is invalid'
-        names=sample['interfaces']
-        assert isinstance(names,list) and names and all(isinstance(name,str) and name for name in names) and names==sorted(set(names)) and 'lo' in names,'Parent interface identities are invalid'
-        assert type(sample['loopbackFlags']) is int and sample['loopbackFlags']>=0 and sample['loopbackFlags']&8,'Parent loopback flags are invalid'
-        assert type(sample['loopbackUp']) is bool and sample['loopbackUp']==bool(sample['loopbackFlags']&1),'Parent loopback state contradicts its flags'
-        assert isinstance(sample['devicesSha256'],str) and re.fullmatch(r'[a-f0-9]{64}',sample['devicesSha256']),'Raw parent device-counter digest is invalid'
-        for digest,text in (('routesSha256','routes'),('ipv6RoutesSha256','ipv6Routes')):
-            assert isinstance(sample[text],str) and sample[digest]==sha256(sample[text].encode()),'Parent route text does not match its retained digest'
-    project=lambda value:{key:item for key,item in value.items() if key!='devicesSha256'}
-    first,last=project(before),project(after)
-    digest=lambda value:sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode())
-    return {'before':before,'after':after,'unchanged':before==after,
-        'topologyUnchanged':first==last,'devicesDigestChanged':before['devicesSha256']!=after['devicesSha256'],
-        'comparison':{'schemaVersion':1,'kind':'all-network-facts-except-proc-net-dev-full-counter-digest',
-                      'excludedFields':['devicesSha256'],'beforeSha256':digest(first),'afterSha256':digest(last)}}
+    """Rehash raw route bytes and normalize only the proven IPv6 reference field."""
+    return compare_parent_topology(before,after)
 
 
 def checkpoint(page,row):
@@ -434,8 +605,9 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
     policies,eligible=saved_refresh_policy(artifact)
     row['savedRefreshPolicies']=policies;row['refreshEligibleLogicalIds']=sorted(eligible)
     held=[];phase={'value':'initial'}
-    context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block')
-    page=context.new_page();controller=None
+    context,page=case_context(browser,bridge,viewport={'width':1280,'height':900})
+    row['nativeBrowser']=bridge.ready
+    controller=None
     def check(value,message):
         row['checks'].append({'passed':bool(value),'message':message})
         if not value:raise AssertionError(message)
@@ -662,15 +834,31 @@ def main():
         try:
             with (PrivateXvfb(output) if args.headful else nullcontext(None)) as display:
                 if display:result['display']=display.proof
-                with NativeBrowserBridge(args.engine,root,output,headful=args.headful) as bridge,sync_playwright() as playwright:
-                    browser=getattr(playwright,args.engine).connect(bridge.ready['endpoint']);result['bridge']=bridge.ready
-                    for artifact in artifacts:
-                        for program in ('ads.js','ads.min.js'):
-                            for name in ('early-load-hidden','refresh-hidden'):
-                                row=run_original_case(browser,bridge,root,artifact,program,name,args.engine);rows.append(row)
-                                print(json.dumps({'artifact':artifact['key'],'program':program,'case':name,'passed':row['passed'],'error':row.get('error')}),flush=True)
-                                (output/'in-progress.json').write_text(json.dumps(rows,indent=2)+'\n')
-                    browser.close()
+                with sync_playwright() as playwright:
+                    if args.headful and args.engine=='firefox':
+                        result['browserIsolation']='fresh-ephemeral-persistent-default-context-per-case'
+                        for artifact in artifacts:
+                            for program in ('ads.js','ads.min.js'):
+                                for name in ('early-load-hidden','refresh-hidden'):
+                                    browser_output=output/('native-browser-'+str(len(rows)).zfill(2));browser_output.mkdir()
+                                    with NativeBrowserBridge(args.engine,root,browser_output,headful=True) as bridge:
+                                        browser=getattr(playwright,args.engine).connect(bridge.ready['endpoint'])
+                                        result.setdefault('bridge',bridge.ready)
+                                        row=run_original_case(browser,bridge,root,artifact,program,name,args.engine);rows.append(row)
+                                        row['nativeBrowserLogDirectory']=str(browser_output)
+                                        browser.close()
+                                    print(json.dumps({'artifact':artifact['key'],'program':program,'case':name,'passed':row['passed'],'error':row.get('error')}),flush=True)
+                                    (output/'in-progress.json').write_text(json.dumps(rows,indent=2)+'\n')
+                    else:
+                        with NativeBrowserBridge(args.engine,root,output,headful=args.headful) as bridge:
+                            browser=getattr(playwright,args.engine).connect(bridge.ready['endpoint']);result['bridge']=bridge.ready
+                            for artifact in artifacts:
+                                for program in ('ads.js','ads.min.js'):
+                                    for name in ('early-load-hidden','refresh-hidden'):
+                                        row=run_original_case(browser,bridge,root,artifact,program,name,args.engine);rows.append(row)
+                                        print(json.dumps({'artifact':artifact['key'],'program':program,'case':name,'passed':row['passed'],'error':row.get('error')}),flush=True)
+                                        (output/'in-progress.json').write_text(json.dumps(rows,indent=2)+'\n')
+                            browser.close()
             final=attest_fixtures(args.fixtures,private_reference_zip=args.private_reference_zip)
             assert source_identity(final)==source and final['fixturesSha256']==attested['fixturesSha256'],'Original input/source changed'
             assert execution_hashes(root)==hashes,'Native bridge/harness changed'

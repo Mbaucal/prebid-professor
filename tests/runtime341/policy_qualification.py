@@ -273,6 +273,19 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
     responses={b['adId']:b for b in state['responses']};public_bids={b['adId']:b for b in state['nativeBids']}
     need(len(responses)==len(state['responses'])and len(public_bids)==len(state['nativeBids'])and
          set(responses)==set(public_bids)==set(native_bids)and len({b['object']for b in native_bids.values()})==len(native_bids)and all(integer(b.get('object'),1)for b in native_bids.values()),'Native bidResponse/public-response ledger is missing or duplicated')
+    # This exact policy cohort supplies one known valid positive quote per
+    # requested bidder/position. Only input quotes genuinely below the outgoing
+    # quoted floor are intentionally unadmitted (the material0.05EUR control).
+    # Rules-excluded bidders have no request/transport and enter no expectation.
+    expected_admissions=Counter();actual_admissions=Counter()
+    for requestid,quotes in input_quotes.items():
+        imp=transports[requestid];minimum=imp['bidfloor']*RATES[imp['bidfloorcur']]['USD']
+        for quote in quotes:
+            need(quote['currency']in RATES,'Controlled policy quote has no declared conversion')
+            if quote['price']>0 and quote['price']*RATES[quote['currency']]['USD']>=minimum-1e-8:
+                expected_admissions[(requestid,quote['price'],quote['currency'],
+                    text_hash(quote['dealid'])if quote.get('dealid')else None,
+                    quote['w'],quote['h'],quote['exp'])]+=1
     for adid,b in bids.items():
         r=requests.get(b['requestId'],{});n=native_bids[adid]
         need(b['requestId']in native_events and b['bidder']==native_events[b['requestId']][0],
@@ -285,6 +298,7 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
             b.get('dealIdPresent')is bool(q.get('dealid'))and b.get('dealIdHash')==(text_hash(q['dealid'])if q.get('dealid')else None)]
         need(len(quotes)==1,'Admitted native original price/currency/deal is not one exact controlled SSP input bid')
         quote=quotes[0];imp=transports[b['requestId']]
+        actual_admissions[(b['requestId'],b['originalCpm'],b['originalCurrency'],b['dealIdHash'],n['width'],n['height'],n['ttl'])]+=1
         need(quote['currency']in RATES and b['currency']=='USD'and
              finite(b['cpm'])and abs(b['cpm']-quote['price']*RATES[quote['currency']]['USD'])<1e-8 and
              b['cpm']>=imp['bidfloor']*RATES[imp['bidfloorcur']]['USD']-1e-8 and
@@ -293,6 +307,11 @@ def validate_case(row,artifact,engine,gpt_hashes,inventory,module_hash):
         need(b['nativeId']==r.get('nativeId')and b['auctionId']==r.get('auctionId')and all(b[k]==n[k]for k in ['requestId','nativeId','auctionId','bidder','cpm','currency'])and b.get('status')==n.get('status'),'Native bid result/context/object status differs')
         need(b['currency']=='USD'and finite(b['cpm'])and b['cpm']>0,'Native admitted bid lacks comparable positive currency')
         if name=='price-floors-currency':need(b['originalCurrency']==('EUR'if b['bidder']=='openx'else'USD')and b['originalCpm']==(1 if b['bidder']=='openx'else 1.1)and abs(b['cpm']-(1.2 if b['bidder']=='openx'else 1.1))<1e-8,'Native floor/FX result admitted low bid or lost material conversion')
+    need(expected_admissions and actual_admissions==expected_admissions,
+         'Native admission/completion lost or duplicated a valid controlled SSP input quote')
+    expected_requestids={key[0]for key in expected_admissions}
+    need(not any(event.get('bidId')in expected_requestids for event in state['noBids']),
+         'Native noBid contradicts a known valid positive controlled SSP request')
     handed=Counter();events=Counter();wire=Counter();native_identity={};selected_main={}
     for gam in state['gamCalls']:
         need(gam.get('returned')is True and not gam.get('error')and gam['slots'],'Actual GAM handoff failed')
@@ -525,6 +544,21 @@ def test_rejections(fixtures_path,engine_refs,expected_runtime_sha256,**options)
     controls.append(mutate('user-id-schain','auctionInit native IDs replaced',lambda r:r['state']['auctions'][0].update(nativeIds=['foreign'])))
     controls.append(mutate('user-id-schain','auctionEnd native IDs replaced',lambda r:r['state']['ends'][0].update(nativeIds=['foreign'])))
     controls.append(mutate('user-id-schain','coherent same-N secondary selector account confusion',secondary_selector))
+    def coherent_missing_valid_loser(row):
+        peer=next(slot for call in row['state']['gamCalls']for slot in call['slots']if slot['targeting']['position']==['Peer'])
+        ad=peer['targeting']['hb_adid_pubmatic'][0];bid=next(b for b in row['nativePolicy']['bids']if b['adId']==ad)
+        for key in ['seenNativeBids','nativeBids','responses']:row['state'][key]=[b for b in row['state'][key]if b['adId']!=ad]
+        row['nativePolicy']['bids']=[b for b in row['nativePolicy']['bids']if b['adId']!=ad]
+        def clean(value):
+            if value.get('hb_adid_pubmatic')in([ad],ad):
+                for key in list(value):
+                    if key.endswith('_pubmatic'):del value[key]
+                for key in ('aq_bid_count','aq_bidder_count'):
+                    if key in value:value[key]=['1']
+        walk(row,clean)
+        row['state']['noBids'].append({'phase':'initial','at':row['state']['ends'][0]['at'],
+            'bidId':bid['requestId'],'bidder':'pubmatic','nativeId':bid['nativeId']})
+    controls.append(mutate('deals','coherent valid losing SSP bid replaced with native noBid',coherent_missing_valid_loser))
     controls.append(mutate('deals','pre-GAM ready authority has foreign request epoch',lambda r:r['state']['gamCalls'][0]['context']['readiness']['consent'].update(epoch=2)))
     controls.append(mutate('deals','native response consumed before actual GAM handoff',lambda r:r['state']['responses'][0].update(status='rendered')))
     controls.append(mutate('deals','two actual native definitions collapse object identity',lambda r:r['state']['definitions'][1].update(object=r['state']['definitions'][0]['object'])))

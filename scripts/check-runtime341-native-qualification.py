@@ -23,7 +23,13 @@ def main():
     parser.add_argument('--source-head')
     args = parser.parse_args()
     if args.release:
-        parser.error('--release is reserved for the separate whole-version gate; validators are not complete yet')
+        if not args.runtime_sha256:parser.error('--runtime-sha256 is required for whole-version qualification')
+        proof=qualify_runtime341_release(args.report,args.runtime_sha256,args.source_head)
+        if args.out:
+            args.out.parent.mkdir(parents=True,exist_ok=True)
+            with args.out.open('x')as output:output.write(json.dumps(proof,indent=2)+'\n')
+        print(json.dumps({'status':proof['status'],'scope':proof['scope'],'fullAcceptance':proof['fullAcceptance'],'nativeCases':proof['coverage']['total']}))
+        return
     if args.fixtures is None:
         parser.error('--fixtures is required for generated-row native qualification')
     metadata = parsed(read_file(args.fixtures), 'Native fixture metadata')
