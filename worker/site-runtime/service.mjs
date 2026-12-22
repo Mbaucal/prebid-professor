@@ -23,6 +23,7 @@ import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
 import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-timeout.mjs';
 import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
+import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -118,14 +119,14 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
    catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
-  const previousSelection=config.builtinRuntimeSelection;
+  // Script setup preserves the requested SDK independently of an older
+  // runtime's active selection. Explicit file actions still own replacements.
+  const preference=runtimeVersionPrebidBuildIntent(config,body.runtime);
   const currentId=html341
-   ? isHtml341Runtime(previousSelection?.runtime)&&previousSelection.schemaVersion===2
-     ? previousSelection.requestedPrebidBuildId
-     : previousSelection?.schemaVersion===1?previousSelection.prebid?.id??null:null
-   : saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
+   ? preference.id
+   : enablePrebid?saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null:preference.present?preference.id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:runtimeCatalog,expectedRevision:body.revision,
-   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:enablePrebid?currentId:null}},env.BUILDS);
+   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:currentId}},env.BUILDS);
   let nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true&&!html341?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
   if(testOnly&&html341){
    if(siteId!=='test-site')fail('Only the existing TEST site is allowed.',403);

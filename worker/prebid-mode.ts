@@ -6,6 +6,7 @@ import { readPreviewSnapshot } from './runtime/builtin-preview-service.mjs';
 import { digest } from './runtime/preview-snapshot.mjs';
 import { runtimeCatalog, prepareSiteRuntimeSelection } from './test-workspace/runtime-catalog.mjs';
 import { commitSiteConfiguration } from './site-runtime/service.mjs';
+import {savedPrebidBuildIntent} from './site-runtime/prebid-build-intent.mjs';
 import { bidCacheNoticedScriptApplies, bidCacheScriptVersions, bidCacheSettings, requireEligibleOverrides, supportsNamedScripts } from './site-runtime/prebid-cache-settings.mjs';
 import { CACHE_POSITIONS } from './experiments/position-cache-settings.mjs';
 import { BID_CACHE_RUNTIME_VERSION, bidCacheEligibleCodes, runtimeSupportsBidCache, type BidCacheUnitRow } from '../shared/bid-cache/eligibility.mjs';
@@ -216,12 +217,13 @@ export async function updatePrebidMode(
       const saved = await readPreviewSnapshot(env.DB.withSession('first-primary'), siteId, { includePrebid: true });
       const current = JSON.parse(saved.config.config_json);
       if (await digest(current) !== await digest(config)) return apiError('Prebid settings changed. Reload before saving.', 409);
-      const requestedBuildId = html341 && current.builtinRuntimeSelection?.schemaVersion === 2
-        ? current.builtinRuntimeSelection.requestedPrebidBuildId
-        : enabled && saved.prebidBuilds.length===1 ? saved.prebidBuilds[0].id : null;
+      const preference=savedPrebidBuildIntent(current);
+      const requestedBuildId = !html341 && enabled
+        ? saved.prebidBuilds.length===1 ? saved.prebidBuilds[0].id : null
+        : preference.present ? preference.id : null;
       const plan = await prepareSiteRuntimeSelection({siteId, snapshot:saved, catalog:runtimeCatalog,
         expectedRevision:await digest(saved), selection:{runtime:current.builtinRuntimeSelection.runtime,
-          allowPreview:true, enablePrebid:enabled, prebidBuildId:enabled ? requestedBuildId : null}}, env.BUILDS);
+          allowPreview:true, enablePrebid:enabled, prebidBuildId:requestedBuildId}}, env.BUILDS);
       const selectedConfig = JSON.parse(plan.configJson);
       const nextConfig = enabled && !html341 ? initializeMissingUserSync(selectedConfig) : selectedConfig;
       if (Object.hasOwn(body,'bidCache')) nextConfig.prebidBidCache = bidCache;

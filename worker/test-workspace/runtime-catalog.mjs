@@ -231,6 +231,7 @@ import { buildArtifactCandidate as positionsCandidate } from '../runtime-next/ar
 import {outstreamSizingReview,outstreamContext} from '../../shared/outstream/settings-v3.mjs';
 import { prepareSiteRuntimeSelection as prepare, readPinnedSiteRuntime as read, RuntimeSelectionError } from '../runtime/site-runtime-selection.mjs';
 import {configurationErrorMessage} from '../runtime/configuration-error.mjs';
+import {captureSelectionData,checkedBuildIntentId,savedPrebidBuildIntent,storedPrebidBuildIntent,rememberPrebidBuildIntent,rememberLegacyPrebidBuildIntent,ownedCurrentBuildIntent} from '../site-runtime/prebid-build-intent.mjs';
 import {requireSupportedCacheGenerator} from '../site-runtime/prebid-cache-settings.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibility.mjs';
@@ -381,10 +382,44 @@ function selectorArgs(args,legacy,id){
   }):args.catalog;
   return {...args,catalog,inputAdapter:previewInput};
 }
-export function prepareSiteRuntimeSelection(args,bucket){
-  if(isHtml341Runtime(args.selection?.runtime))return prepare341({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
+export async function prepareSiteRuntimeSelection(args,bucket){
+  // Keep the exact server-read revision/snapshot for both planner and CAS.
+  args={...args,snapshot:captureSelectionData(args.snapshot),selection:captureSelectionData(args.selection),catalog:captureSelectionData(args.catalog)};
+  const config=JSON.parse(args.snapshot.config.config_json),prior=savedPrebidBuildIntent(config);
+  const memo=storedPrebidBuildIntent(config),previous341=isHtml341Runtime(config.builtinRuntimeSelection?.runtime);
+  if(args.replacePrebidBuildIntent!==undefined&&typeof args.replacePrebidBuildIntent!=='boolean')throw new RuntimeSelectionError('invalid_input','Explicit Prebid intent action must be a boolean.');
+  const requested=checkedBuildIntentId(args.selection?.prebidBuildId),html341=isHtml341Runtime(args.selection?.runtime);
+  let plan;
+  if(html341){
+    try{plan=await prepare341({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);}
+    catch(error){
+      // A dormant authoritative choice can be unavailable after a legacy OFF
+      // visit. Preserve intent, never inherit readiness from an ambient SDK.
+      if(!(error instanceof RuntimeSelectionError)||error.code!=='prebid_selection_required'||!memo.present||memo.id===null||requested!==memo.id||
+         previous341||ownedCurrentBuildIntent(args.snapshot,args.siteId,requested))throw error;
+      plan=await prepare341({...args,selection:{...args.selection,prebidBuildId:null},inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
+      const next=JSON.parse(plan.configJson),selection={...plan.selection,requestedPrebidBuildId:requested,prebid:null};
+      next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
+      if(args.selection.enablePrebid)plan.readiness={...plan.readiness,status:'setup-required',artifactReady:false,issues:[{code:error.code,message:error.message}]};
+    }
+    // Historical OFF-null retention belongs to its checked legacy selection.
+    // An owned dormant 341 null is instead the explicit pending choice.
+    if(!previous341&&memo.present&&memo.id===null&&requested===null&&args.selection.enablePrebid===false){
+      const next=JSON.parse(plan.configJson),selection={...plan.selection,requestedPrebidBuildId:null,prebid:null};
+      next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
+    }
+  }else{
   const id=args.selection?.runtime?.runtimeId,select=[opt3401.id,opt340.id,unified339.id].includes(id)?prepare3354:id===cmp3382.id?prepare333:[cmp338.id,cmp3381.id].includes(id)?prepare3354:id===full3354.id?prepare3354:id===full3353.id?prepare3353:id===full3352.id?prepare3352:id===full3351.id?prepare3351:id===full335.id?prepare335:id===managed3341.id||id===managed334.id||id===keyword333.id?prepare333:id===dynamic332.id?prepare332:id===viewability331.id?prepare331:prepare;
-  return select(selectorArgs(args,select===prepare,id),bucket);
+    if(args.selection.enablePrebid===false){
+      if(requested!==null&&(!prior.present||requested!==prior.id)&&!ownedCurrentBuildIntent(args.snapshot,args.siteId,requested))throw new RuntimeSelectionError('prebid_selection_required','Choose the exact current Prebid build for this site.',409);
+      args={...args,selection:{...args.selection,prebidBuildId:null}};
+    }
+    plan=await select(selectorArgs(args,select===prepare,id),bucket);
+  }
+  let next=JSON.parse(plan.configJson);
+  if(args.replacePrebidBuildIntent)next=rememberPrebidBuildIntent(next,requested);
+  else if(!html341&&args.selection.enablePrebid===false&&(prior.present||requested!==null))next=(previous341?rememberPrebidBuildIntent:rememberLegacyPrebidBuildIntent)(next,requested??prior.id);
+  return {...plan,configJson:JSON.stringify(next),changed:await digest(config)!==await digest(next)};
 }
 export function readPinnedSiteRuntime(args,bucket){
   const config=JSON.parse(args.snapshot.config.config_json),pin=config.builtinRuntimeSelection?.runtime;
