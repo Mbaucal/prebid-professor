@@ -1,4 +1,4 @@
-import { useEffect,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import ScriptSetupPanel from './ScriptSetupPanel';
 import { testPageUrl } from './SiteTestPagePanel';
 import {downloadStoredPackage} from '../download/saved-package.mjs';
@@ -18,12 +18,27 @@ type Props={publisherId:string;endpoint?:string;settingsEndpoint?:string;onChang
 export default function SitePackagesPanel({publisherId,endpoint,settingsEndpoint,onChanged,onNavigate}:Props){
  const [editingSetup,setEditingSetup]=useState(false);
  const url=endpoint??`/api/publishers/${encodeURIComponent(publisherId)}/builtin-releases`;
+ const candidateContext=useRef(0);
+ useEffect(()=>()=>{candidateContext.current++;},[url,publisherId,settingsEndpoint]);
  const [state,setState]=useState<PackageState|null>(null),[notes,setNotes]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[failed,setFailed]=useState(false);
  async function request(body?:unknown){const r=await fetch(url,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error((await r.json() as {error?:string}).error||'Package request failed.');return r;}
  async function reload(){setFailed(false);setMessage('');setState(await(await request()).json() as PackageState);}
  useEffect(()=>{let alive=true;setState(null);setMessage('');request().then(r=>r.json() as Promise<PackageState>).then(s=>{if(alive)setState(s);}).catch(e=>{if(alive){setMessage(e.message);setFailed(true);}});return()=>{alive=false;};},[url,publisherId]);
  async function run(fn:()=>Promise<void>){if(busy)return;setBusy(true);setFailed(false);try{await fn();}catch(e){setMessage(e instanceof Error?e.message:'Package action failed.');setFailed(true);}finally{setBusy(false);}}
  async function generate(){await request({action:'generate',revision:state!.revision,notes});setNotes('');await reload();setMessage('Package saved in Releases. Your settings are unchanged.');await onChanged?.();}
+ async function downloadTestZip(){
+  if(!state?.testOnly||settingsEndpoint!=='/test-api/site-runtime'||!state.ready||!state.runtime||editingSetup)throw Error('Review the saved TEST script setup before downloading.');
+  const context=candidateContext.current;
+  const filename=`${publisherId}-${state.runtime.runtimeVersion}-candidate.zip`;
+  const response=await fetch(settingsEndpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({action:'bundle',revision:state.revision,acknowledge:true})});
+  if(!response.ok)throw Error((await response.json() as {error?:string}).error||'Could not download the TEST ZIP.');
+  if(response.headers.get('content-type')!=='application/zip'||response.headers.get('content-disposition')!==`attachment; filename="${filename}"`)throw Error('The TEST ZIP response does not match the displayed script setup. Reload releases and try again.');
+  const blob=await response.blob();if(context!==candidateContext.current)return;
+  const downloadUrl=URL.createObjectURL(blob),link=document.createElement('a');
+  try{link.href=downloadUrl;link.download=filename;document.body.append(link);link.click();}
+  finally{link.remove();setTimeout(()=>URL.revokeObjectURL(downloadUrl),60000);}
+  setMessage('TEST ZIP downloaded. No package was saved.');
+ }
  async function download(id:string){await downloadStoredPackage(id,setMessage,state!.testOnly?{}:{siteId:publisherId});}
  async function clearGenerated(){
   const cleanup=state?.cleanup;if(!cleanup||!state?.testOnly)return;
@@ -62,7 +77,8 @@ export default function SitePackagesPanel({publisherId,endpoint,settingsEndpoint
  {state.warnings?.map(warning=><p role="status" className="script-prebid-note" key={warning}>{warning}</p>)}
  <p>Create a ZIP from your saved ad units and size maps, then download it below.</p>
  <label>What changed?<input maxLength={160} value={notes} disabled={busy} onChange={e=>setNotes(e.target.value)} placeholder="Short release note"/></label>
- <div className="runtime-actions"><button data-release-target="generate" disabled={busy||!state.ready||editingSetup} onClick={()=>void run(generate)}>{busy?'Working…':'Generate and save package'}</button><button disabled={busy} onClick={()=>void run(reload)}>Reload releases</button></div>
+ <div className="runtime-actions"><button data-release-target="generate" disabled={busy||!state.ready||editingSetup} onClick={()=>void run(generate)}>{busy?'Working…':'Generate and save package'}</button>{state.testOnly&&settingsEndpoint==='/test-api/site-runtime'?<button disabled={busy||!state.ready||editingSetup} onClick={()=>void run(downloadTestZip)}>Download TEST ZIP</button>:null}<button disabled={busy} onClick={()=>void run(reload)}>Reload releases</button></div>
+ {state.testOnly?<p>Download TEST ZIP creates a candidate from your saved settings without adding a saved version or using a package space.</p>:null}
  {state.testOnly?<p>This is your TEST copy. Preview delivery is available in <a data-release-target={state.releases.length?'preview':undefined} href="/deployments">TEST deployments</a>.</p>:<p>Stage a saved package before publishing. Existing site URLs stay the same.</p>}
  <h3>Saved versions</h3>{state.releases.length===0?<p>No built-in packages saved yet.</p>:state.releases.map((r:Release)=><article key={r.id} className="runtime-release"><strong>{r.notes||'Generated package'}</strong><p>{new Date(r.createdAt).toLocaleString()} · {r.status}</p><details><summary>Package ID</summary><code>{r.id}</code></details><div className="runtime-actions"><button disabled={busy} onClick={()=>void run(()=>download(r.id))}>Download saved ZIP</button><a className="runtime-test-link" href={testPageUrl(publisherId,r.id,state.testOnly)} target="_blank" rel="noopener noreferrer">Open test page</a>{!state.testOnly?<><button data-release-target="stage" disabled={busy||r.status==='production'} onClick={()=>void run(()=>channel(r.id,'staging'))}>Stage package</button>{r.status==='staging'?<button data-release-target="publish" disabled={busy} onClick={()=>void run(()=>channel(r.id,'production'))}>Publish package</button>:null}{r.status==='archived'?<button disabled={busy} onClick={()=>void run(()=>channel(r.id,'rollback'))}>Restore published package</button>:null}</>:null}</div></article>)}
  {!state.testOnly&&state.earlierReleases?.length?<><h3>Earlier packages</h3><p>Packages created before the built-in generator remain available. Restore a previously published version without changing your current editor settings.</p>{state.earlierReleases.map((r:Release)=><article key={r.id} className="runtime-release"><strong>{r.notes||r.version}</strong><p>{r.version} · {r.status} · {new Date(r.createdAt).toLocaleString()}</p>{r.canRestore?<button disabled={busy} onClick={()=>void run(()=>restoreEarlier(r))}>Restore earlier published package</button>:null}</article>)}</>:null}

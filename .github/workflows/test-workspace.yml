@@ -4,6 +4,7 @@ on:
     branches: [main, feature/builtin-runtime-foundation-v1, feature/isolated-runtime-workspace-v1]
     paths:
       - src/components/BuiltinRuntimePreviewPanel.tsx
+      - src/components/SitePackagesPanel.tsx
       - src/components/ContainerLayoutPanel.tsx
       - src/components/RevenueControls.tsx
       - src/components/revenue-controls.css
