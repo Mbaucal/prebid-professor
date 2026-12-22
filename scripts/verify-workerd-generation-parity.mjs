@@ -188,7 +188,9 @@ function checkBidCache(entry, bundled, expected) {
   const problems = [];
   if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`config.json bidCache ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
   if (entry.takeover !== 'none' && actual && Object.hasOwn(actual.positions ?? {}, 'Overlay')) problems.push('config.json bidCache lists the TakeOver position');
-  for (const name of ['ads.js', 'ads.min.js']) if (!decode(name).includes('createTesseraBidCache')) problems.push(`${name} has no bid cache helper`);
+  const runtime=JSON.parse(decode('manifest.json')).runtime;
+  const helper=entry.version==='3.41.0'&&runtime.runtimeId==='ad-runtime-3.41.0'?'createAdBidCache341':'createTesseraBidCache';
+  for (const name of ['ads.js', 'ads.min.js']) if (!decode(name).includes(helper)) problems.push(`${name} has no ${helper} bid cache helper`);
   if (problems.length) failures.push(`${entry.dir}: ${problems.join('; ')}`);
   entry.bidCache = {expected, matches: problems.length === 0};
 }

@@ -34,7 +34,13 @@ const label=release=>release.version+(release.channel==='preview'?' (Preview)':'
 const availableHistory=runtimeReleaseHistory.filter(row=>runtimeCatalog.some(runtime=>runtime.id===row.id&&runtime.version===row.version&&runtime.codeSha256===row.codeSha256));
 function expectedVersions(capabilities,history=availableHistory,notices=runtimeNotices){
   const has=(release,list)=>list.every(capability=>release.capabilities.includes(capability));
-  const offered=history.filter(r=>numeric(r.version)&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
+  // A dedicated publisher-integration profile remains an explicit operator
+  // choice, even when it can apply the requested generic capabilities. The
+  // selected-script proof below still recognises its actual saved pin.
+  const offered=history.filter(r=>numeric(r.version)&&has(r,capabilities)
+    &&(!r.capabilities.includes('bidder-rules')||r.capabilities.includes('country-rules'))
+    &&(!r.capabilities.includes('publisher-compatibility')||capabilities.includes('publisher-compatibility'))
+    &&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
   if(!offered.length)return [];
   const fewest=Math.min(...offered.map(r=>r.capabilities.length));
   return [...new Set([offered.filter(r=>r.capabilities.length===fewest).at(-1),offered.at(-1)])].map(label);
