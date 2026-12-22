@@ -135,7 +135,7 @@ class NativeBrowserBridge:
     def __exit__(self, *_args):
         try:
             if self.process and self.process.poll() is None:
-                try:self.call('close')
+                try:self.closed=self.call('close')
                 except Exception: self.process.terminate()
                 try:self.process.wait(timeout=10)
                 except subprocess.TimeoutExpired:self.process.kill();self.process.wait(timeout=5)
@@ -311,11 +311,14 @@ class NativeKeyboardTabs:
     def initialize(self):
         bridge,page=self.bridge,self.page
         self.context_guid=page.context._impl_obj._guid
-        self.lease=bridge.call('tab-lease-begin',page,contextGuid=self.context_guid)['lease']
+        lease=bridge.call('tab-lease-begin',page,contextGuid=self.context_guid)
+        self.lease=lease['lease']
+        reset=lease.get('firefoxNativeActivityReset')
+        require_native_tab(bridge.engine!='firefox'or reset is not None,'Firefox native activity reset proof is required')
         self.base=self.visibility(page)
         require_native_tab(self.base['state']=='visible'and self.base['hidden']is False,'Original native page must begin genuinely visible')
         self.proof={**self.window.proof,'control':'native-owned-X11-XTest-CtrlT-CtrlW',
-                    'tabSwitchClaimed':False,'usedMapUnmap':False,'originalContextGuid':self.context_guid}
+                    'tabSwitchClaimed':False,'usedMapUnmap':False,'originalContextGuid':self.context_guid,**({'firefoxNativeActivityReset':reset}if reset else{})}
         self.x=self.window.lib;ptr=ctypes.c_void_p;ul=ctypes.c_ulong
         self.x.XRaiseWindow.argtypes=[ptr,ul]
         self.x.XSetInputFocus.argtypes=[ptr,ul,ctypes.c_int,ul]
@@ -852,6 +855,7 @@ def main():
                                         row=run_original_case(browser,bridge,root,artifact,program,name,args.engine);rows.append(row)
                                         row['nativeBrowserLogDirectory']=str(browser_output)
                                         browser.close()
+                                    row['nativeBrowserRetirement']=getattr(bridge,'closed',None)
                                     print(json.dumps({'artifact':artifact['key'],'program':program,'case':name,'passed':row['passed'],'error':row.get('error')}),flush=True)
                                     (output/'in-progress.json').write_text(json.dumps(rows,indent=2)+'\n')
                     else:

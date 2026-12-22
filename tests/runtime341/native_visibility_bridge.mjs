@@ -2,11 +2,12 @@
 // The existing Playwright server exports the same owned native browser to Python;
 // the narrow side channel reaches its genuine WebKit page-proxy visibility API.
 import {createRequire} from 'node:module';
-import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,mkdtemp,rm,access,readlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createHash,randomUUID} from 'node:crypto';
 import {createInterface} from 'node:readline';
 import {resolve} from 'node:path';
+import {reserveNativeLoopbackPort,createOwnedFirefoxActivityReset} from './native_firefox_activity.mjs';
 
 const flags=new Map();
 for(let i=2;i<process.argv.length;i++){
@@ -24,7 +25,7 @@ const sha=value=>createHash('sha256').update(value).digest('hex');
 const launch={headless:!flags.get('--headful')};
 if(engine==='chromium')Object.assign(launch,{...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),
   args:['--no-sandbox','--disable-dev-shm-usage'],ignoreDefaultArgs:['--disable-backgrounding-occluded-windows']});
-let browser,server,profile,closing=false;
+let browser,server,profile,firefoxActivity,nativeFirefoxPid,nativeFirefoxPort,retirement=null,closing=false;
 const persistent=!!flags.get('--persistent-default-context');
 if(persistent&&engine!=='firefox')throw Error('Only owned Firefox uses its fresh ephemeral default context.');
 const tabLeases=new Map();
@@ -46,16 +47,33 @@ function returnedNativeTabState(lease,rows){
 
 const send=value=>process.stdout.write(JSON.stringify(value)+'\n');
 async function close(){
-  if(closing)return;closing=true;
+  if(closing)return retirement;closing=true;
+  firefoxActivity?.close();
   await server?.close().catch(()=>{});
   await browser?.close().catch(()=>{});
-  if(profile)await rm(profile,{recursive:true,force:true});
+  if(profile){
+    await rm(profile,{recursive:true,force:true});
+    const absent=async path=>{try{await access(path);return false;}catch(error){if(error.code==='ENOENT')return true;throw error;}};
+    const suffix=nativeFirefoxPort.toString(16).toUpperCase().padStart(4,'0');let listenerRetired=true;
+    for(const file of ['/proc/net/tcp','/proc/net/tcp6'])for(const line of (await readFile(file,'utf8')).split('\n').slice(1)){
+      const columns=line.trim().split(/\s+/);if(columns[1]?.endsWith(':'+suffix)&&columns[3]==='0A')listenerRetired=false;
+    }
+    retirement={kind:'owned-native-Firefox-retirement',profilePath:profile,browserPid:nativeFirefoxPid,port:nativeFirefoxPort,
+      profileRemoved:await absent(profile),browserProcessExited:await absent('/proc/'+nativeFirefoxPid),listenerRetired,
+      networkNamespace:await readlink('/proc/self/ns/net')};
+  }
+  return retirement;
 }
 try{
   if(persistent){
     profile=await mkdtemp(resolve(tmpdir(),'qa341-native-firefox-'));
-    const context=await pw.firefox.launchPersistentContext(profile,{...launch,viewport:{width:1280,height:900},serviceWorkers:'block'});
+    const port=await reserveNativeLoopbackPort();nativeFirefoxPort=port;
+    const context=await pw.firefox.launchPersistentContext(profile,{...launch,viewport:{width:1280,height:900},serviceWorkers:'block',
+      args:['--marionette','--remote-allow-system-access'],firefoxUserPrefs:{'marionette.port':port},
+      env:{...process.env,MOZ_MARIONETTE:'1',MOZ_MARIONETTE_PREF_STATE_ACROSS_RESTARTS:JSON.stringify({'marionette.port':port})}});
     browser=context.browser();
+    const owned=browser._connection.toImpl(browser);nativeFirefoxPid=owned.options.browserProcess.process.pid;
+    firefoxActivity=await createOwnedFirefoxActivityReset({profile,pid:owned.options.browserProcess.process.pid,port,executable:pw.firefox.executablePath()});
   }else browser=await pw[engine].launch(launch);
   const nativeBrowser=browser._connection.toImpl(browser);
   server=new core.remote.PlaywrightServer({mode:persistent?'launchServerShared':'launchServer',path:'/'+randomUUID(),maxConnections:1,preLaunchedBrowser:nativeBrowser});
@@ -76,7 +94,7 @@ try{
       if(!Number.isSafeInteger(request.id)||request.id<0)throw Error('Native control requires a safe request identity.');
       if(request.command==='close'){
         if(Object.keys(request).sort().join(',')!=='command,id')throw Error('Unexpected close fields.');
-        await close();send({id:request.id,ok:true,closed:true});break;
+        const retired=await close();send({id:request.id,ok:true,closed:true,...(retired?{retirement:retired}:{})});break;
       }
       if(['tab-lease-begin','tab-lease-state','tab-lease-close-ready','tab-lease-returned'].includes(request.command)){
         if(!flags.get('--headful')||!['chromium','firefox'].includes(engine))throw Error('Native keyboard tab leases require owned headful Chromium/Firefox.');
@@ -89,6 +107,13 @@ try{
         const originals=rows.filter(row=>row.pageGuid===request.pageGuid&&row.url===request.url&&row.contextGuid===request.contextGuid);
         if(originals.length!==1)throw Error('Original native page GUID/context/currentURL no longer uniquely owned.');
         const original=originals[0];
+        let nativeReset=null;
+        if(begin&&engine==='firefox'){
+          const exact=[...nativeBrowser._ffPages].filter(([,page])=>page._page===original.page);
+          if(exact.length!==1||!firefoxActivity)throw Error('Exact owned Firefox target/reset service missing.');
+          nativeReset=await firefoxActivity.resetOriginal({pageGuid:original.pageGuid,contextGuid:original.contextGuid,
+            url:original.url,targetId:exact[0][0],mainFrameId:original.page.mainFrame()._id});
+        }
         let lease;
         if(begin){
           if(rows.length!==1)throw Error('Native keyboard admission requires exactly one initialized owned original page.');
@@ -128,6 +153,7 @@ try{
         send({id:request.id,ok:true,control:'native-owned-keyboard-tab-pair',engine,lease:lease.token,
           state:returnedState?.state||(blank?(blankURLs.has(blank.url)?'owned-blank-pair':'new-tab-unsettled'):'original-only'),
           ...(returned?{retiredBlankNativeClosed:returnedState.closed}:{}),
+          ...(nativeReset?{firefoxNativeActivityReset:nativeReset}:{}),
           original:{pageGuid:original.pageGuid,url:original.url,contextGuid:original.contextGuid},
           blank:blank?{pageGuid:blank.pageGuid,url:blank.url,contextGuid:blank.contextGuid}:null,
           initializedPageCount:rows.length,contextGuid:lease.contextGuid,chromiumNativeWindows:windows,

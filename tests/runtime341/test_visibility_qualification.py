@@ -3,7 +3,54 @@ import copy
 import json
 import unittest
 from artifact_attestation import AttestationError,sha256
-from visibility_qualification import _native_transition,_parent_network,_route_projection_v2,_keyboard_control
+from visibility_qualification import (_native_transition,_parent_network,_route_projection_v2,_keyboard_control,
+    _firefox_activity_reset,FIREFOX_ACTIVITY_SHA,FIREFOX_SOURCES,FIREFOX_SCRIPTS)
+
+
+def firefox_reset_fixture():
+    original={'pageGuid':'page@original','contextGuid':'context@owned','url':'https://qa341-native-tabs.example.invalid/original/implementation.html'}
+    owner={**original,'targetId':'target-owned','mainFrameId':'mainframe-11'}
+    identity={'targetId':'target-owned','url':original['url'],'browsingContextId':13,'browserId':11,'userContextId':0,
+              'mainFrameId':'mainframe-11','chromeWindowBrowsingContextId':17,'innerWindowId':25}
+    facts={'state':'visible','hidden':False,'url':original['url'],'browsingContextId':13,'browserId':11,'innerWindowId':25,
+           'topBrowsingContextId':13,'ownState':False,'ownHidden':False,
+           'getters':{'visibilityState':'function visibilityState() { [native code] }','hidden':'function hidden() { [native code] }'}}
+    proof={'kind':'owned-native-Firefox-Juggler-override-reset','owner':owner,'nativeIdentity':identity,'afterNativeIdentity':copy.deepcopy(identity),
+           'before':{**copy.deepcopy(facts),'forceActiveState':True,'overrideHasFocus':True},
+           'after':{**copy.deepcopy(facts),'forceActiveState':False,'overrideHasFocus':False},
+           'ownership':{'profilePath':'/tmp/qa341-native-firefox-fixture','browserPid':100,'networkNamespace':'net:[3]',
+                        'listener':'127.0.0.1','port':40441,'listenerInode':'12345','exactPIDOwnsListener':True,'oneOwnedClient':True,'clientPort':42206},
+           'sources':{'files':copy.deepcopy(FIREFOX_SOURCES),'helperSha256':FIREFOX_ACTIVITY_SHA,'omniSha256':'a'*64,'executableSha256':'b'*64},
+           'boundedScripts':copy.deepcopy(FIREFOX_SCRIPTS),'mode':'restore-native-activity-before-actual-key-input','syntheticVisibility':False,'SDKOrDOMPatched':False}
+    return proof,original
+
+
+class FirefoxActivityBoundaries(unittest.TestCase):
+    def test_exact_reset_admits_only_native_visible_original(self):
+        proof,original=firefox_reset_fixture()
+        self.assertEqual(_firefox_activity_reset(proof,original,'net:[3]',{'browserPid':100},FIREFOX_ACTIVITY_SHA),proof['ownership'])
+
+    def test_material_reset_identity_source_listener_and_visibility_mutations_refuse(self):
+        changes=[lambda p:p['owner'].update(pageGuid='page@foreign'),lambda p:p['owner'].update(contextGuid='context@foreign'),
+                 lambda p:p['owner'].update(url='https://foreign.invalid'),lambda p:p['nativeIdentity'].update(browserId=12),
+                 lambda p:p['nativeIdentity'].update(browsingContextId=True),lambda p:p['nativeIdentity'].update(userContextId=False),
+                 lambda p:p['nativeIdentity'].update(chromeWindowBrowsingContextId=0),lambda p:p['afterNativeIdentity'].update(innerWindowId=26),
+                 lambda p:p['after'].update(forceActiveState=None),lambda p:p['before'].update(overrideHasFocus=False),
+                 lambda p:p['after'].update(hidden=True,state='hidden'),lambda p:p['after'].update(ownHidden=True),
+                 lambda p:p['after'].update(innerWindowId=26),lambda p:p['after'].update(topBrowsingContextId=11),
+                 lambda p:p['before'].update(getters={}),lambda p:p['after']['getters'].update(hidden='custom getter'),
+                 lambda p:p['ownership'].update(browserPid=101),lambda p:p['ownership'].update(networkNamespace='net:[4]'),
+                 lambda p:p['ownership'].update(listener='0.0.0.0'),lambda p:p['ownership'].update(port=True),
+                 lambda p:p['ownership'].update(profilePath='/home/real-profile'),lambda p:p['ownership'].update(oneOwnedClient=False),
+                 lambda p:p['ownership'].update(listenerInode='0'),lambda p:p['sources']['files'].update({'chrome/juggler/content/content/main.js':'c'*64}),
+                 lambda p:p['sources'].update(helperSha256='d'*64),lambda p:p['boundedScripts'].update(resetSha256='e'*64),
+                 lambda p:p.update(SDKOrDOMPatched=True)]
+        for index,change in enumerate(changes):
+            proof,original=firefox_reset_fixture();change(proof)
+            with self.subTest(index=index),self.assertRaises(AttestationError):
+                _firefox_activity_reset(proof,original,'net:[3]',{'browserPid':100},FIREFOX_ACTIVITY_SHA)
+        proof,original=firefox_reset_fixture()
+        with self.assertRaises(AttestationError):_firefox_activity_reset(proof,original,'net:[3]',{'browserPid':100},'f'*64)
 
 
 def sample():
@@ -73,7 +120,7 @@ class VisibilityProofBoundaries(unittest.TestCase):
         def pair(count,ready=False):
             return {'ok':True,'control':'native-owned-keyboard-tab-pair','engine':engine,'lease':'11111111-1111-1111-1111-111111111111',
                     'original':original,'contextGuid':'context@owned','state':'owned-blank-pair'if count==2 else'original-only','initializedPageCount':count,
-                    'blank':blank if count==2 else None,'firefoxTabWindowIdClaimed':False,'chromiumPrimaryFocusEmulationDisabled':engine=='chromium','closeReady':ready,
+                    'blank':blank if count==2 else None,'retiredBlankNativeClosed':count==1,'firefoxTabWindowIdClaimed':False,'chromiumPrimaryFocusEmulationDisabled':engine=='chromium','closeReady':ready,
                     'chromiumNativeWindows':[{'pageGuid':p['pageGuid'],'windowId':2,'targetId':p['pageGuid']}for p in ([original,blank]if count==2 else[original])]if engine=='chromium'else[]}
         native={'pageGuid':'page@original','pageUrl':original['url'],'originalContextGuid':'context@owned','usedMapUnmap':False,
                 'tabSwitchClaimed':not hide,'action':'hide-via-new-native-tab'if hide else'return-via-owned-native-blank-close','window':9,

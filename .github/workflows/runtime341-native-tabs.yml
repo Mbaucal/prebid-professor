@@ -87,7 +87,7 @@ jobs:
           python -m playwright install --with-deps "$NATIVE_ENGINE"
           command -v Xvfb
       - name: Check owned-tab protocol retirement controls
-        run: node --test tests/runtime341/test_native_tab_protocol.mjs
+        run: node --test tests/runtime341/test_native_tab_protocol.mjs tests/runtime341/test_native_firefox_activity.mjs
       - name: Export original registered public ON and OFF packages
         id: original_factory
         run: >-

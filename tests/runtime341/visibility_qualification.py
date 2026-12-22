@@ -136,6 +136,61 @@ def _isolation(receipt):
 
 KEYBOARD_KIND='native-owned-X11-XTest-CtrlT-CtrlW'
 BLANK_URLS=frozenset(['about:blank','about:newtab','chrome://newtab/'])
+FIREFOX_ACTIVITY='tests/runtime341/native_firefox_activity.mjs'
+FIREFOX_ACTIVITY_SHA='306593eb06cade23532b15584f8d2041f2144e3715042e4d336486253bfb1289'
+FIREFOX_SCRIPTS={'registrySha256':'c7ac45ebde23ef8fab64ea0b315d0024ac9199bbbb4f2bec2bc4b6144affacb8',
+                 'resetSha256':'dbcb66ea6a728fc03d9bfa95c33d6bf6b9c5af3ca37b817a7f1a38b010e181d3'}
+FIREFOX_SOURCES={
+ 'chrome/juggler/content/content/main.js':'274efc3b6f8b97f05b4c554fc69672f7f9969e0e607d53a5e091afd3d5b5ee44',
+ 'chrome/juggler/content/Helper.js':'4875ec793cf2bda6f084fe4c0722eb3ddf948c1de1b19a5f0b0c91ceda196948',
+ 'chrome/remote/content/marionette/evaluate.sys.mjs':'60c1fb04ee7513b80312e2a7100ccc86eb84980a10e78b0a17199d6efc0290e6',
+ 'chrome/remote/content/marionette/driver.sys.mjs':'8b60184b0ee76db755b5853e91816baacab2e0d4f26301045842678931b33426'}
+
+
+def _firefox_activity_reset(value,original,namespace,bridge,helper_sha):
+    value=record(value,'Native Firefox activity reset')
+    check(helper_sha==FIREFOX_ACTIVITY_SHA and value.get('kind')=='owned-native-Firefox-Juggler-override-reset'and
+          value.get('mode')=='restore-native-activity-before-actual-key-input'and value.get('syntheticVisibility')is False and
+          value.get('SDKOrDOMPatched')is False,'Firefox reset is not the independently reviewed native-only operation')
+    owner=record(value.get('owner'),'Exact Firefox reset owner');exact(owner,['pageGuid','contextGuid','url','targetId','mainFrameId'],'Firefox reset owner')
+    check(all(owner.get(k)==original[k]for k in ['pageGuid','contextGuid','url'])and isinstance(owner.get('targetId'),str)and owner['targetId']and
+          re.fullmatch(r'mainframe-[1-9][0-9]*',str(owner.get('mainFrameId'))),'Firefox reset did not own this exact original page/context/URL')
+    identity=record(value.get('nativeIdentity'),'Native Firefox parent identity')
+    exact(identity,['targetId','url','browsingContextId','browserId','userContextId','mainFrameId','chromeWindowBrowsingContextId','innerWindowId'],'Firefox native identity')
+    integer=lambda v:type(v)is int and 0<v<=9007199254740991
+    check(all(integer(identity.get(k))for k in ['browsingContextId','browserId','chromeWindowBrowsingContextId','innerWindowId'])and
+          type(identity.get('userContextId'))is int and identity['userContextId']==0 and
+          all(identity.get(k)==owner[k]for k in ['targetId','url','mainFrameId'])and
+          identity['mainFrameId']=='mainframe-'+str(identity['browserId'])and same(identity,value.get('afterNativeIdentity')),
+          'Firefox native target/mainframe/default-context/document identity changed')
+    before=record(value.get('before'),'Before native override reset');after=record(value.get('after'),'After native override reset')
+    for row in [before,after]:
+        exact(row,['forceActiveState','overrideHasFocus','state','hidden','url','browsingContextId','browserId','innerWindowId','topBrowsingContextId','ownState','ownHidden','getters'],'Native reset facts')
+        getters=record(row.get('getters'),'Native reset getters');exact(getters,['hidden','visibilityState'],'Native reset getter inventory')
+        check(row.get('state')=='visible'and row.get('hidden')is False and row.get('ownState')is False and row.get('ownHidden')is False and
+              row.get('url')==owner['url']and all(type(row.get(k))is int and row[k]==identity[k]for k in ['browsingContextId','browserId','innerWindowId'])and
+              type(row.get('topBrowsingContextId'))is int and row['topBrowsingContextId']==identity['browsingContextId']and
+              all(isinstance(v,str)and '[native code]'in v for v in getters.values()),
+              'Firefox reset did not retain the naturally visible original document/native getters')
+    check(before['forceActiveState']is True and before['overrideHasFocus']is True and after['forceActiveState']is False and after['overrideHasFocus']is False and
+          same({k:v for k,v in before.items()if k not in ['forceActiveState','overrideHasFocus']},
+               {k:v for k,v in after.items()if k not in ['forceActiveState','overrideHasFocus']}),
+          'Firefox reset changed more than the two native boolean automation overrides')
+    ownership=record(value.get('ownership'),'Owned Firefox native listener')
+    check(ownership.get('browserPid')==bridge['browserPid']and type(ownership.get('browserPid'))is int and
+          ownership.get('networkNamespace')==namespace and ownership.get('listener')=='127.0.0.1'and
+          type(ownership.get('port'))is int and 1023<ownership['port']<65536 and type(ownership.get('clientPort'))is int and
+          0<ownership['clientPort']<65536 and ownership['clientPort']!=ownership['port']and
+          isinstance(ownership.get('listenerInode'),str)and re.fullmatch(r'[1-9][0-9]*',ownership['listenerInode'])and
+          ownership.get('exactPIDOwnsListener')is True and ownership.get('oneOwnedClient')is True and
+          isinstance(ownership.get('profilePath'),str)and re.fullmatch(r'/tmp/qa341-native-firefox-[A-Za-z0-9_-]+',ownership['profilePath']),
+          'Firefox privileged native listener escaped its exact owned PID/private namespace/ephemeral profile')
+    sources=record(value.get('sources'),'Exact installed Firefox automation sources')
+    exact(sources,['files','omniSha256','executableSha256','helperSha256'],'Firefox installed source witness')
+    check(same(sources.get('files'),FIREFOX_SOURCES)and sources.get('helperSha256')==helper_sha and
+          valid_hash(sources.get('omniSha256'))and valid_hash(sources.get('executableSha256'))and same(value.get('boundedScripts'),FIREFOX_SCRIPTS),
+          'Firefox native reset script/installed-source witness differs')
+    return ownership
 
 
 def _tab_pair(pair,original,engine,count):
@@ -151,7 +206,7 @@ def _tab_pair(pair,original,engine,count):
         check(isinstance(blank,dict)and set(blank)=={'pageGuid','url','contextGuid'}and isinstance(blank['pageGuid'],str)and blank['pageGuid'].startswith('page@')and
               blank['pageGuid']!=original['pageGuid']and blank['url']in BLANK_URLS and blank['contextGuid']==original['contextGuid'],
               'Native control acquired an unrelated or nonblank tab')
-    else:check(blank is None,'Native close left an unrelated initialized page')
+    else:check(blank is None and pair.get('retiredBlankNativeClosed')is True,'Native close left an unrelated page or lacked its native closed lifecycle')
     windows=pair.get('chromiumNativeWindows');check(isinstance(windows,list),'Native Chromium target/window observation missing')
     if engine=='chromium':
         guids={original['pageGuid']}|({blank['pageGuid']}if blank else set())
@@ -206,7 +261,7 @@ def _keyboard_control(native,hidden,engine):
               'Final native close guard did not recheck only the selected blank after actual focus')
 
 
-def _native_transition(control,action,engine,namespace,bridge,display):
+def _native_transition(control,action,engine,namespace,bridge,display,firefox_helper_sha=None):
     before=record(control.get('before'),'Before native visibility');after=record(control.get('after'),'After native visibility')
     hidden=action=='hide';expected='hidden'if hidden else'visible'
     check(control.get('action')==action and before.get('state')==('visible'if hidden else'hidden')and before.get('hidden')is not hidden and
@@ -259,20 +314,26 @@ def _native_transition(control,action,engine,namespace,bridge,display):
             check(same(native.get('windowGeometry'),selected[0].get('geometry')),
                   'Native keyboard blank geometry is not the actual retained admitted window')
             _keyboard_control(native,hidden,engine)
+            if engine=='firefox':
+                original={'pageGuid':guid,'url':url,'contextGuid':native['originalContextGuid']}
+                _firefox_activity_reset(native.get('firefoxNativeActivityReset'),original,namespace,bridge,firefox_helper_sha)
+                check(before['getter']==native['firefoxNativeActivityReset']['after']['getters']['visibilityState'],
+                      'Firefox native transition is not the getter observed after the visible native reset')
+            else:check(native.get('firefoxNativeActivityReset')is None,'A non-Firefox control falsely claimed a privileged Firefox reset')
     return changes[-1]['at'],guid
 
 
 def _counts(state):return Counter(slot['nativeId']for call in state['gamCalls']for slot in call['slots'])
 
 
-def _visibility_case(row,artifact,engine,namespace,bridge,display,assets,gpt_pin):
+def _visibility_case(row,artifact,engine,namespace,bridge,display,assets,gpt_pin,firefox_helper_sha=None):
     check(schema_one(row.get('schemaVersion')) and row.get('kind')=='runtime341-native-early-tab-case'and row.get('engine')==engine and
           row.get('program')in PROGRAMS and row.get('case')in CASES and row.get('runtime341Qualified')is False and row.get('fullAcceptance')is False and
           same(row.get('binding'),case_binding(artifact,row['program'])),'Native visibility case/original mode/config/SDK/source differs')
     check(not row.get('errors')and not row.get('error'),'Native visibility observation contains an execution error')
     controls=row.get('visibilityControls');check(isinstance(controls,list)and len(controls)==2,'A native hidden/visible pair is mandatory')
-    hide,guid=_native_transition(controls[0],'hide',engine,namespace,bridge,display);show,return_guid=_native_transition(controls[1],'show',engine,namespace,bridge,display)
-    check(guid==return_guid and show-hide>=35000,'Native original page did not remain genuinely hidden for35 seconds')
+    hide,guid=_native_transition(controls[0],'hide',engine,namespace,bridge,display,firefox_helper_sha);show,return_guid=_native_transition(controls[1],'show',engine,namespace,bridge,display,firefox_helper_sha)
+    check(guid==return_guid and show-hide>=35000,'Native original page did not remain hidden for35 seconds of controlled browser time')
     if engine!='webkit':
         first,last=controls[0]['nativeControl'],controls[1]['nativeControl']
         check(all(first.get(key)==last.get(key)for key in ['window','windowPid','browserPid','xvfbPid','display','networkNamespace','pageGuid','pageUrl']),
@@ -287,6 +348,8 @@ def _visibility_case(row,artifact,engine,namespace,bridge,display,assets,gpt_pin
                 initial={value['pageGuid']:(value['windowId'],value['targetId'])for value in windows[0]}
                 check(all(all(initial.get(value['pageGuid'])==(value['windowId'],value['targetId'])for value in group)for group in windows[1:]),
                       'Native Chromium original/blank targets changed their retained browser window identity')
+            else:check(same(first.get('firefoxNativeActivityReset'),last.get('firefoxNativeActivityReset')),
+                       'Firefox reset was replaced or repeated between the genuine native tab actions')
     resources=row.get('resources');check(isinstance(resources,list)and same(row.get('gptPin'),gpt_pin),'Native visibility resource/GPT pin missing')
     wrappers=[v for v in resources if v.get('kind')=='wrapper'];sdks=[v for v in resources if v.get('kind')=='sdk']
     check(len(wrappers)==1 and wrappers[0].get('sha256')==artifact['programHashes'][row['program']]and wrappers[0].get('byteSize')==artifact['files'][row['program']]['byteSize'],
@@ -428,7 +491,7 @@ def qualify_runtime341_visibility(fixture_groups,expected_runtime_sha256,*,basel
             isolation=_isolation(receipt);bridge=_browser_bridge(receipt.get('bridge'),engine,files['tests/runtime341/native_visibility_bridge.mjs'])
             if engine!='webkit':check(receipt.get('headful')is True,'Chromium/Firefox visibility requires actual private headful window control')
             rows=receipt.get('cases');check(isinstance(rows,list)and rows and len(rows)==receipt.get('total')==receipt.get('passedCases'),'Native visibility process omitted cases')
-            fresh_pids=set();fresh_contexts=set();fresh_logs=set();leases=set()
+            fresh_pids=set();fresh_contexts=set();fresh_logs=set();fresh_profiles=set();leases=set()
             for row in rows:
                 actual_bridge=bridge
                 if engine=='firefox'and receipt.get('browserIsolation')=='fresh-ephemeral-persistent-default-context-per-case':
@@ -447,13 +510,27 @@ def qualify_runtime341_visibility(fixture_groups,expected_runtime_sha256,*,basel
                     check(same(row['nativeBrowser'],bridge),'Native case browser differs from its process bridge')
                 key=row.get('binding',{}).get('artifactKey');obligation=(engine,key,row.get('program'),row.get('case'))
                 check(obligation in expected and obligation not in seen and key in artifacts,'Native visibility obligation is unknown/duplicated')
-                proof=_visibility_case(row,artifacts[key],engine,receipt['networkIsolation']['before']['networkNamespace'],actual_bridge,receipt.get('display'),assets,pin)
+                proof=_visibility_case(row,artifacts[key],engine,receipt['networkIsolation']['before']['networkNamespace'],actual_bridge,receipt.get('display'),assets,pin,files.get(FIREFOX_ACTIVITY))
                 control=row['visibilityControls'][0]['nativeControl']
                 if control.get('control')==KEYBOARD_KIND:
                     lease=control['pair']['lease'];check(lease not in leases,'Native keyboard tab lease was reused across original cases');leases.add(lease)
+                    if engine=='firefox':
+                        owner=control['firefoxNativeActivityReset']['ownership'];profile=owner['profilePath'];closed=row.get('nativeBrowserRetirement')
+                        check(profile not in fresh_profiles and isinstance(closed,dict)and closed.get('closed')is True and closed.get('ok')is True,
+                              'Firefox native service/profile was reused or its close command did not finish')
+                        retired=closed.get('retirement')
+                        check(isinstance(retired,dict)and retired.get('kind')=='owned-native-Firefox-retirement'and
+                              all(retired.get(k)==owner[k]for k in ['browserPid','port','networkNamespace','profilePath'])and
+                              all(retired.get(k)is True for k in ['profileRemoved','browserProcessExited','listenerRetired']),
+                              'Firefox privileged service/PID/profile did not physically retire after its one original case')
+                        fresh_profiles.add(profile)
                 seen.add(obligation);coverage.append(proof)
             refs.append({**ref,'isolation':isolation,'harnessRoot':str(root),'harnessHead':head,'fixturesSha256':inputs['fixturesSha256']})
     check(seen==expected,'Native visibility requires all16 original cases in each of Chromium/Firefox/WebKit')
     return {'schemaVersion':1,'kind':'runtime341-native-visibility-qualification','status':'PASS','scope':'partial-native-window-visibility',
             'runtime341Qualified':False,'fullAcceptance':False,'runtimeSha256':expected_runtime_sha256,'receipts':refs,
-            'coverage':{'total':len(coverage),'rows':coverage},'limits':['Reviewed native XTest tab accelerators, owned-window control or WebKit native-page visibility transitions; exact controller kind is retained. Initial once-only delivery preserves the reviewed actual archived3401 policy.']}
+            'coverage':{'total':len(coverage),'rows':coverage},
+            'timingModel':{'kind':'controlled-browser-clock','wallTimeIntervalClaimed':False,'savedPoliciesModified':False},
+            'limits':['Reviewed native XTest tab accelerators, owned-window control or WebKit native-page visibility transitions; exact controller kind is retained. Initial once-only delivery preserves the reviewed actual archived3401 policy.',
+                      'Hidden dwell is controlled browser-clock elapsed time; trusted native tab events/getters are genuine, without a35-second wall-time claim.',
+                      'Firefox native boolean automation overrides are cleared in one exact owned document before native input; no DOM getter/event substitution. Collected executable/omni digests are retained; the four shipped automation source hashes and bounded scripts are independently pinned.']}
