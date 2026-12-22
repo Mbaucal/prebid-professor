@@ -350,7 +350,8 @@ export function createAdBidCache3411(win, settings, options) {
   }
   function currentDeal(bid,entry,code){
     try{
-      if(!bid||bid.auctionId!==entry.id||bid.adUnitCode!==code)return false;
+      if(!bid||!bid.adId||typeof bid.cpm!=='number'||!Number.isFinite(bid.cpm)||bid.cpm<0||
+        typeof bid.dealId!=='string'||!bid.dealId.trim()||bid.auctionId!==entry.id||bid.adUnitCode!==code)return false;
       var captured=typeof options.bidContext==='function'?options.bidContext(bid):null;
       if(!captured||!captured.current||captured.epoch!==entry.epoch||captured.auctionId!==entry.id||captured.nativeId!==code)return false;
       var ttl=Number(bid.ttl),received=Number(bid.responseTimestamp);

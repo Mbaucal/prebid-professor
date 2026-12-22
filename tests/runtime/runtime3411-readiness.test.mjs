@@ -86,6 +86,7 @@ test('a real requestBids call requires the CMP decision and exact current native
 // must admit that same current deal without widening ordinary zero-price bids.
 for(const [name,extra,allowed]of [
  ['zero CPM native deal',{cpm:0,dealId:'native-deal'},true],
+ ['zero CPM native deal with native bidder-only selectors',{cpm:0,dealId:'native-deal'},true],
  ['positive CPM native deal',{cpm:0.25,dealId:'native-deal'},true],
  ['plain zero CPM',{cpm:0},false],
  ['zero CPM with empty deal',{cpm:0,dealId:''},false],
@@ -105,7 +106,8 @@ for(const [name,extra,allowed]of [
  h.ready.request(h.pb,{adUnits:h.units()});await h.flush();
  const fresh=h.bid(0,'LA',extra),peer=h.bid(0,'LB'),before=structuredClone(fresh);
  h.complete(0,[fresh,peer]);
- const native={hb_adid:[fresh.adId],hb_bidder:['example'],hb_pb:[extra.cpm===0?'0.00':'0.25'],hb_deal:['native-deal'],hb_deal_example:['native-deal']};
+ const native=name.includes('bidder-only')?{hb_adid_example:[fresh.adId],hb_bidder_example:['example'],hb_pb_example:['0.00'],hb_deal_example:['native-deal']}:
+  {hb_adid:[fresh.adId],hb_bidder:['example'],hb_pb:[extra.cpm===0?'0.00':'0.25'],hb_deal:['native-deal'],hb_deal_example:['native-deal']};
  const peerNative={hb_adid:[peer.adId],hb_bidder:['example'],hb_pb:['1.50']};
  h.targeting.set('native-N1',native);h.targeting.set('native-N2',peerNative);
  assert.deepEqual(h.ready.targetingNative('native-N1'),allowed?native:{});
