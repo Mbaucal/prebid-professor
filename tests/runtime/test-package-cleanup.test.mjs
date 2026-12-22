@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {unzipSync} from 'fflate';
 import worker from '../../worker/test-workspace/index.mjs';
 import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD} from '../support/test-workspace-store.mjs';
 import {initializeTestSchema,inspectTestSchema} from '../../worker/test-workspace/schema.mjs';
@@ -11,6 +12,8 @@ import {sha256} from '../../worker/runtime/prebid-artifact-check.mjs';
 import {runtimeCatalog,buildArtifactCandidate as buildSelectedArtifact} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {readPreviewSnapshot} from '../../worker/runtime/builtin-preview-service.mjs';
 import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
+import {siteRuntimeSettings,changeSiteRuntime} from '../../worker/site-runtime/service.mjs';
+import {activeCompilerExecutor} from '../../scripts/active-compiler-executor.mjs';
 const snapshot=configure(fixture(),c=>{c.enablePrebid=false;});
 const base=await buildArtifactCandidate({snapshot,pin:pin(),prebid:null,takeOver:takeOver(),buildTimestamp:TS});
 async function candidate(n){const c=structuredClone(base),encode=new TextEncoder();c.files['README.txt']=encode.encode('Synthetic cleanup package '+n);
@@ -27,6 +30,33 @@ test('20-package limit is freed and a new package saves; settings, Prebid and de
  const r=await f.clear();assert.equal(r.deleted,20);assert.equal(r.count,0);assert.equal(r.pending,0);assert.equal(f.objects.size,2);
  assert.deepEqual(f.sqlite.prepare('SELECT * FROM publisher_configs').all(),before);assert.deepEqual(f.sqlite.prepare('SELECT * FROM publishers').all(),publishers);
  assert.equal((await inspectTestSchema(f.env.DB)).ready,true);await f.save(21);assert.equal((await cleanupState(f.env)).count,1);
+});
+test('TEST candidate ZIP downloads at 20 stored packages without changing history, quota or settings; stale and declined requests fail',async t=>{
+ const f=await setup(t),settings=await siteRuntimeSettings(f.env,'test-site'),runtime=settings.runtimes.find(row=>row.version==='3.41.1');assert(runtime);
+ await changeSiteRuntime(f.env,'test-site',TEST_EMAIL,{action:'setup',revision:settings.revision,runtime:runtime.pin,allowPreview:true,enablePrebid:false});
+ for(let n=0;n<20;n++)await f.save(n);
+ const login=await worker.fetch(new Request(ORIGIN+'/api/auth/login',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:TEST_EMAIL,password:TEST_PASSWORD})}),f.env);
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const response=await worker.fetch(new Request(ORIGIN+'/test-api/site-packages',{headers:{cookie}}),f.env);assert.equal(response.status,200);
+ const displayed=await response.json();assert.equal(displayed.releases.length,20);assert.equal(displayed.cleanup.count,20);assert.equal(displayed.ready,true);
+ const tables=f.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'audit_log' ORDER BY name").all().map(row=>row.name);
+ const data=()=>tables.map(name=>[name,f.sqlite.prepare(`SELECT * FROM "${name}"`).all()]);
+ const before=data(),objects=structuredClone(f.objects),puts=f.log.puts.length,audits=f.sqlite.prepare('SELECT * FROM audit_log ORDER BY id').all();
+ const send=body=>worker.fetch(new Request(ORIGIN+'/test-api/site-runtime',{method:'POST',headers:{cookie,origin:ORIGIN,'content-type':'application/json'},body:JSON.stringify(body)}),f.env);
+ const declined=await send({action:'bundle',revision:displayed.revision,acknowledge:false});assert.equal(declined.status,422);assert.match((await declined.json()).error,/Review this candidate/);
+ assert.deepEqual(data(),before);assert.deepEqual(f.sqlite.prepare('SELECT * FROM audit_log ORDER BY id').all(),audits);
+ const zipResponse=await send({action:'bundle',revision:displayed.revision,acknowledge:true});assert.equal(zipResponse.status,200,await zipResponse.clone().text());
+ assert.equal(zipResponse.headers.get('content-type'),'application/zip');assert.equal(zipResponse.headers.get('content-disposition'),'attachment; filename="test-site-3.41.1-candidate.zip"');
+ const raw=new Uint8Array(await zipResponse.clone().arrayBuffer()),blobBytes=new Uint8Array(await(await zipResponse.blob()).arrayBuffer());assert.deepEqual(blobBytes,raw);
+ const files=unzipSync(raw),manifest=JSON.parse(new TextDecoder().decode(files['manifest.json']));assert.equal(manifest.runtime.runtimeVersion,'3.41.1');assert.equal(manifest.runtime.runtimeSha256,runtime.pin.runtimeSha256);
+ for(const [name,pin] of Object.entries(manifest.files)){assert.equal(files[name].length,pin.byteSize);assert.equal(await sha256(files[name]),pin.sha256);}
+ assert.deepEqual(data(),before);assert.deepEqual(f.objects,objects);assert.equal(f.log.puts.length,puts);assert.equal((await cleanupState(f.env)).count,20);
+ const extra=f.sqlite.prepare('SELECT * FROM audit_log ORDER BY id').all().filter(row=>!audits.some(old=>old.id===row.id));assert.equal(extra.length,activeCompilerExecutor()?1:0);
+ for(const row of extra){assert.equal(row.action,'compiler.generation.receipt');assert.equal(JSON.parse(row.details_json).operation,'minify-builtin-candidate-download');}
+ f.sqlite.prepare("UPDATE publishers SET name='Changed after review' WHERE id='test-site'").run();
+ const changed=data(),acceptedAudits=f.sqlite.prepare('SELECT * FROM audit_log ORDER BY id').all();
+ const stale=await send({action:'bundle',revision:displayed.revision,acknowledge:true});assert.equal(stale.status,409);assert.match((await stale.json()).error,/Site settings changed/);
+ assert.deepEqual(data(),changed);assert.deepEqual(f.sqlite.prepare('SELECT * FROM audit_log ORDER BY id').all(),acceptedAudits);assert.deepEqual(f.objects,objects);assert.equal(f.log.puts.length,puts);
 });
 test('stale preview and missing acknowledgement cannot delete any packages',async t=>{
  const f=await setup(t);await f.save(1);const s=await cleanupState(f.env);await f.save(2);
