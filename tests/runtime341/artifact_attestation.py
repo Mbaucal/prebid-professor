@@ -18,6 +18,10 @@ from native_assets import load_sdk
 RUNTIME_ID = 'ad-runtime-3.41.0'
 RUNTIME_VERSION = '3.41.0'
 BASELINE_COMMIT = '02cd8ff2b30057441a5e7ca7a6f005edcbd946a8'
+# A catalog addition is not execution qualification for the later runtime. This
+# immutable reviewed tree only permits replaying the frozen 3.41.0 gate beside
+# the exact separately owned 3.41.1 release; it admits no arbitrary future rows.
+LATER_CATALOG_COMMIT = 'c56ff45a1cc10fac84ae62938874439f1226d892'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -243,8 +247,7 @@ def attest_source(source, base):
           'Release proof is not the actual unique registered release')
     previous = parsed(git(root, 'show', BASELINE_COMMIT + ':worker/runtime/runtime-releases.json'),
                       'Baseline runtime history')
-    check(same([row for row in registry if row.get('id') != RUNTIME_ID], previous),
-          'Historical runtime entries changed or extra unqualified releases were introduced')
+    attest_registry_history(root, registry, previous)
     check('scripts/prepare-runtime341.mjs' in paths and 'reference391.mjs' in paths,
           'The registered closure omits its source preparation/reference')
     runtime_files = {path.relative_to(root).as_posix() for path in (root / 'worker/runtime-341').glob('*.mjs')}
@@ -258,6 +261,23 @@ def attest_source(source, base):
             'runtimeSha256':component_hash, 'sourceCommit':witness,
             'proofs':{'descriptor':descriptor_proof, 'release':release_proof, 'components':components_proof},
             'componentCount':len(normalized)}
+
+
+def attest_registry_history(root, registry, previous):
+    """Preserve the old history while allowing one exact later catalog snapshot."""
+    historical = [row for row in registry if row.get('id') != RUNTIME_ID]
+    if same(historical, previous):
+        return
+    approved = parsed(git(root, 'show', LATER_CATALOG_COMMIT +
+                          ':worker/runtime/runtime-releases.json'), 'Reviewed later catalog')
+    check(isinstance(approved, list) and same(registry, approved),
+          'Historical runtime entries changed or extra unqualified releases were introduced')
+    successors = [row for row in approved if row.get('id') == 'ad-runtime-3.41.1']
+    check(len(successors) == 1 and successors[0].get('version') == '3.41.1' and
+          successors[0].get('codeSha256') == 'ecec4c70e5084c59428ef14638ea1a5f380cdd80c6d6d510d9c7ebbeed61275e' and
+          successors[0].get('sourceCommit') == '49925777ae77b39ab77b8a35cb16fa4ab904cde2' and
+          same([row for row in historical if row.get('id') != 'ad-runtime-3.41.1'], previous),
+          'Reviewed later catalog did not preserve the complete historical release records')
 
 
 def _bootstrap(value, sdk):
