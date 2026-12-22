@@ -55,12 +55,20 @@ class NaturalRefresh:
         eligible=sorted(code for code in initial if policies[code]['enabled'] and visible_percent(facts[code])>=policies[code]['minViewPct'])
         row['hostedRefreshStartGeometry']=facts;row['hostedRefreshEligible']=eligible
         check(primary in eligible and artifact['roles']['stickyLogicalId'] in eligible,'Actual visible primary and Sticky satisfy their saved refresh policies')
-        def counts():
-            value=page.evaluate('__qa341.read()')
-            return Counter(_logical_slot(slot,artifact,call.get('context',{})) for call in value['gamCalls'] for slot in call['slots'])
+        native_ids={slot['nativeId']:_logical_slot(slot,artifact,state['runtime']) for slot in state['nativeSlots']}
+        def refreshed():
+            # Read the same passive handoff ledger, once per clock sample. Do
+            # not serialize all auction/ownership histories for every position.
+            native_counts=page.evaluate('''() => {const counts=Object.create(null);
+              for(const call of __qa341.gamCalls)for(const slot of call.slots)
+                counts[slot.nativeId]=(counts[slot.nativeId]||0)+1;return counts;}''')
+            need(set(native_counts)<=set(native_ids),'Natural refresh encountered an unobserved native slot identity')
+            value=Counter()
+            for native_id,count in native_counts.items():value[native_ids[native_id]]+=count
+            return all(value[code]>=initial[code]+1 for code in eligible)
         page.evaluate('__qa341.phase="hosted-natural-refresh"')
         limit=int(max(max(30,policies[c]['minSeconds'],policies[c].get('minGapSeconds',0)) for c in eligible)*1000)+20000
-        until(page,lambda:all(counts()[code]>=initial[code]+1 for code in eligible),'Saved natural refresh did not complete for actual visible eligible positions',limit=limit)
+        until(page,refreshed,'Saved natural refresh did not complete for actual visible eligible positions',limit=limit)
         advance(page,500)
         row['hostedRefreshRequests']=page.evaluate('__hosted341RefreshRequests')
 
@@ -157,6 +165,7 @@ def main():
     passed=bool(rows) and all(row.get('passed') is True for row in rows)
     result={'schemaVersion':1,'kind':report_kind,'partialOffOnly':args.partial_off,'status':'PASS' if passed else 'FAIL',
         'runtime341Qualified':False,'fullAcceptance':False,'scope':'hosted-TEST-original-OFF-only-native-partial' if args.partial_off else 'hosted-TEST-original-ZIP-native-no-requested-snapshot',
+        'timingModel':{'kind':'controlled-browser-clock','wallTimeIntervalClaimed':False,'savedPoliciesModified':False},
         'engine':args.engine,'browserVersion':version,'source':source_identity(inputs),
         'acquisitionIndexSha256':inputs['acquisitionIndexSha256'],'artifacts':[public_artifact(a) for a in inputs['artifacts']],
         'runnerWitness':witness,'helperWitness':inputs['helperWitness'],'networkIsolation':{'before':before,'after':after},
