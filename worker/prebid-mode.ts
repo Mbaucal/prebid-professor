@@ -1,4 +1,4 @@
-import {isHtml341Runtime} from '../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../shared/runtime-html/artifact-profile.mjs';
 import { initializeMissingUserSync } from './user-id-config';
 import { apiError, getActor, json } from './http.ts';
 import type { DatabaseEnv } from './publishers';

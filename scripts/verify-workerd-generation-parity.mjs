@@ -174,11 +174,12 @@ async function record(entry, bundled, direct) {
   const differing = names.filter(name => !bundled[name] || !direct[name] || !Buffer.from(bundled[name]).equals(Buffer.from(direct[name])));
   const manifest = JSON.parse(new TextDecoder().decode(bundled['manifest.json']));
   if (manifest.runtime.runtimeVersion !== entry.version) differing.push(`manifest.json (runtime ${manifest.runtime.runtimeVersion}, expected ${entry.version})`);
+  entry.runtimeId = manifest.runtime.runtimeId;
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
   const browserFiles = ['ads.js', 'ads.min.js', 'implementation.html'];
-  if(entry.version==='3.41.0'&&entry.demand==='prebid')browserFiles.push('prebid.js');
+  if((entry.version==='3.41.0'||entry.version==='3.41.1'&&entry.runtimeId==='ad-runtime-3.41.1')&&entry.demand==='prebid')browserFiles.push('prebid.js');
   for (const name of browserFiles) {
     assert(bundled[name], `${entry.dir}: ${name} missing from the package`);
     await writeFile(join(output, entry.dir, name), bundled[name]);
@@ -200,7 +201,7 @@ function checkBidCache(entry, bundled, expected) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`config.json bidCache ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
   if (entry.takeover !== 'none' && actual && Object.hasOwn(actual.positions ?? {}, 'Overlay')) problems.push('config.json bidCache lists the TakeOver position');
   const runtime=JSON.parse(decode('manifest.json')).runtime;
-  const helper=entry.version==='3.41.0'&&runtime.runtimeId==='ad-runtime-3.41.0'?'createAdBidCache341':'createTesseraBidCache';
+  const helper=entry.version==='3.41.1'&&runtime.runtimeId==='ad-runtime-3.41.1'?'createAdBidCache3411':entry.version==='3.41.0'&&runtime.runtimeId==='ad-runtime-3.41.0'?'createAdBidCache341':'createTesseraBidCache';
   for (const name of ['ads.js', 'ads.min.js']) if (!decode(name).includes(helper)) problems.push(`${name} has no ${helper} bid cache helper`);
   if (problems.length) failures.push(`${entry.dir}: ${problems.join('; ')}`);
   entry.bidCache = {expected, matches: problems.length === 0};

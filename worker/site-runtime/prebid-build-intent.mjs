@@ -1,5 +1,5 @@
 /** Platform-only dormant SDK preference; never an active/verified SDK pin. */
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {RuntimeSelectionError} from '../runtime/site-runtime-selection.mjs';
 const KEY='builtinRuntimePrebidIntent';
 const fail=(code,message,status=422)=>{throw new RuntimeSelectionError(code,message,status);};

@@ -7,7 +7,7 @@ import {normalizeContextualSignals,defaultContextualSignals} from '../../shared/
 import {CONTEXTUAL_TAXONOMIES} from '../../shared/contextual-signals/catalog.mjs';
 import {contextualCompatibility} from '../../shared/contextual-signals/compatibility.mjs';
 import {contextualPrebidStatus} from './contextual-prebid-status.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 
 const fail=(message,status=422)=>{throw Object.assign(Error(message),{status});};
 async function read(env,siteId){

@@ -2,7 +2,7 @@ import '../runtime-canonical/install-test-workspace.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {configControlsResponse,configControlsMethodAllowed} from './config-controls.mjs';
 import {packageFileName} from '../../shared/integration-kit/path.mjs';
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 // First: functions embedded in generated code must serialize to their source text.
 import {countryResponse} from '../geo-country.mjs';
 import {inventoryImportResponse} from './inventory-imports.mjs';

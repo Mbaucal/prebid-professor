@@ -122,6 +122,7 @@ with sync_playwright() as pw:
     counter = 0
     for entry in manifest['entries']:
         directory = output / entry['dir']
+        native_html = entry['version'] == '3.41.0' or (entry['version'] == '3.41.1' and entry.get('runtimeId') == 'ad-runtime-3.41.1')
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
         body, slots = containers((directory / 'implementation.html').read_text())
@@ -132,9 +133,9 @@ with sync_playwright() as pw:
             # This execution-parity fixture keeps every example host in the initial viewport.
             # The new container profile uses BTF observers instead of a lazyAd HTML class.
             # Native publisher geometry is covered by the separate browser acceptance runners.
-            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0','3.40.1','3.41.0') else ''
+            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0','3.40.1','3.41.0') or native_html else ''
             fixtures[origin] = fixed + body
-            if entry['version'] == '3.41.0':
+            if native_html:
                 assets[origin + name] = (directory / name).read_bytes()
                 if entry['demand'] == 'prebid':
                     assets[origin + 'prebid.js'] = (directory / 'prebid.js').read_bytes()
@@ -157,9 +158,17 @@ with sync_playwright() as pw:
             try:
                 page.goto(origin)
                 page.add_script_tag(content=mock)
+                if entry['version'] == '3.41.1' and entry.get('runtimeId') == 'ad-runtime-3.41.1':
+                    # The repaired profile verifies the SDK's targeting predicate
+                    # through its config API; retain callback identity in this mock.
+                    page.evaluate('''() => {
+                        const values = {}, record = pbjs.setConfig;
+                        pbjs.setConfig = value => {record(value); Object.assign(values, value);};
+                        pbjs.getConfig = topic => topic === undefined ? values : values[topic];
+                    }''')
                 page.evaluate(GRANT)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
-                if entry['version'] == '3.41.0':
+                if native_html:
                     # No SDK has started before the synthetic CMP grant. OFF also
                     # needs an absent pbjs, rather than a foreign running SDK.
                     page.evaluate('() => {window.__testPrebidMock=window.pbjs; delete window.pbjs;}')
