@@ -10,6 +10,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tests/runtime341'))
 sys.path.insert(0,str(ROOT/'tests/runtime3411'))
 from native_admission import admit,validate_result
+from cache_wire_observation import capture_native_zero
 from native_assets import load_gpt
 from native_browser import CONSENT,OBSERVER,advance
 from synthetic_responses import ortb_request,ortb_banner_response,decode_gam_request,filled_gam_response
@@ -33,7 +34,7 @@ def main():
     check(z.testzip() is None,'Original ZIP CRC');members={name:z.read(name) for name in z.namelist()}
    for name,pin in artifact['files'].items():check(sha(members[name])==pin['sha256'] and len(members[name])==pin['byteSize'],'Original file changed')
    for program in ['ads.js','ads.min.js']:
-    row={'key':artifact['key'],'scenario':artifact['scenario'],'program':program,'browserVersion':browser.version,'sdkVersion':artifact['sdkVersion'],'sdkSha256':artifact['sdkSha256'],'wire':[],'bidderRequests':[],'blocked':[],'pageErrors':[],'checkpoints':{}}
+    row={'key':artifact['key'],'scenario':artifact['scenario'],'program':program,'browserVersion':browser.version,'sdkVersion':artifact['sdkVersion'],'sdkSha256':artifact['sdkSha256'],'wire':[],'nativeZeroEvidence':[],'bidderRequests':[],'blocked':[],'pageErrors':[],'checkpoints':{}}
     stage='initial';scenario=artifact['scenario'];context=browser.new_context(viewport={'width':1280,'height':1200},service_workers='block');page=context.new_page();page.on('pageerror',lambda error:row['pageErrors'].append(str(error)))
     html=members['implementation.html'].decode().replace('./ads.min.js','./'+program).replace('</head>','<style>body{margin:0}#publisher-primary,#publisher-peer{display:block;vertical-align:top;width:300px;height:320px;min-height:320px}</style></head>')
     def route(r):
@@ -67,6 +68,7 @@ def main():
       row['bidderRequests'].append({'at':page.evaluate('Date.now()'),'stage':stage,'bidder':bidder,'request':body,'response':response});r.fulfill(content_type='application/json',headers=headers,body=json.dumps(response))
      elif '/gampad/ads' in parsed.path:
       wire=decode_gam_request(req);wire['at']=page.evaluate('Date.now()');wire['stage']=stage;row['wire'].append(wire)
+      if scenario=='zero-deal':row['nativeZeroEvidence'].extend(capture_native_zero(page,wire))
       entries=wire['entries'];r.fulfill(content_type='text/plain; charset=utf-8',headers={'access-control-allow-origin':ORIGIN,'access-control-allow-credentials':'true'},body=filled_gam_response(wire['ids'],paths={e['wireId']:e['wirePath'] for e in entries},ad_ids={e['wireId']:e['targeting'].get('hb_adid',[None])[0] for e in entries}))
      else:row['blocked'].append({'host':parsed.hostname,'path':parsed.path});r.abort()
     context.route('**/*',route)
@@ -82,8 +84,6 @@ def main():
      check(set(reserves)=={'Primary','Peer'} and all(reserves.values()),'Native SDK did not emit two real unused reserves')
      check(all(b['adId'] not in submitted and b.get('status') not in ['rendered','targetingSet'] for b in reserves.values()),'Reserve already submitted or rendered')
      row['initialReserves']=reserves;stage='refresh';page.evaluate("__qa341.phase='cache-peer-review'")
-     if scenario=='zero-deal':
-      page.evaluate('''nativeId=>{__qa341.nativeZeroDelivered=[];__qa341.targetingObservers.push(event=>{if(event.key!=='hb_adid_pubmatic'||event.slot.nativeId!==nativeId)return;for(const id of Array.isArray(event.value)?event.value:[event.value]){const actual=pbjs.getBidResponseByAdId(id);if(!actual||actual.cpm!==0)continue;__qa341.nativeZeroDelivered.push({adId:actual.adId,nativeId:actual.adUnitCode,bidder:actual.bidderCode,auctionId:actual.auctionId,cpm:actual.cpm,cpmType:typeof actual.cpm,dealId:actual.dealId??null,lookupAdId:actual.adId,lookupCpm:actual.cpm,lookupCpmType:typeof actual.cpm,lookupDealId:actual.dealId??null,nativeAdserverTargeting:JSON.parse(JSON.stringify(actual.adserverTargeting||{}))});}});}''',owners['Primary'])
      if scenario in ['rule','return']:page.set_viewport_size({'width':390,'height':1200})
      if scenario=='consent':
       before=(len(row['wire']),len(row['bidderRequests']));page.evaluate('__qa341SetConsent(false)');advance(page,10000);check(before==(len(row['wire']),len(row['bidderRequests'])),'Revoked consent made an ad request');row['checkpoints']['revoked']=page.evaluate('__qa341.read()');page.evaluate('__qa341SetConsent(true)')
@@ -119,9 +119,8 @@ def main():
       check(primary and primary['targeting'].get('hb_adid')==[reserves['Primary']['adId']] and primary['targeting'].get('aq_bid_origin')==['cached'],'Temporary mobile rule permanently lost the valid desktop cached reserve')
       check(peer and peer['targeting'].get('hb_bidder')==['openx'] and peer['targeting'].get('hb_pb')==['2.00'],'Healthy fresh peer lost on desktop return')
      if scenario in ['zero-deal','plain-zero']:
-      row['nativeZeroEvidence']=page.evaluate('''nativeId=>Object.values(pbjs.getBidResponses()).flatMap(x=>x.bids||[]).filter(b=>b.adUnitCode===nativeId&&b.cpm===0).map(b=>{const actual=pbjs.getBidResponseByAdId(b.adId);return {adId:b.adId,nativeId:b.adUnitCode,bidder:b.bidderCode,auctionId:b.auctionId,cpm:b.cpm,cpmType:typeof b.cpm,dealId:b.dealId??null,lookupAdId:actual?.adId??null,lookupCpm:actual?.cpm??null,lookupCpmType:typeof actual?.cpm,lookupDealId:actual?.dealId??null};})''',owners['Primary'])
+      if scenario=='plain-zero':row['nativeZeroEvidence']=page.evaluate('''nativeId=>Object.values(pbjs.getBidResponses()).flatMap(x=>x.bids||[]).filter(b=>b.adUnitCode===nativeId&&b.cpm===0).map(b=>{const actual=pbjs.getBidResponseByAdId(b.adId);return {adId:b.adId,nativeId:b.adUnitCode,bidder:b.bidderCode,auctionId:b.auctionId,cpm:b.cpm,cpmType:typeof b.cpm,dealId:b.dealId??null,lookupAdId:actual?.adId??null,lookupCpm:actual?.cpm??null,lookupCpmType:typeof actual?.cpm,lookupDealId:actual?.dealId??null};})''',owners['Primary'])
       if scenario=='zero-deal':
-       row['nativeZeroEvidence']=page.evaluate('__qa341.nativeZeroDelivered')
        actual=next((b for b in row['nativeZeroEvidence'] if primary['targeting'].get('hb_adid_pubmatic')==[b['adId']] and b['cpm']==b['lookupCpm']==0 and b['dealId']==b['lookupDealId']=='qa-native-deal'),None)
        check(actual,'Zero-deal was not actual native CPM0 with native dealId')
        check(actual['nativeAdserverTargeting'].get('hb_pb') in ('0.00',['0.00']),'Native zero-deal price bucket differs')

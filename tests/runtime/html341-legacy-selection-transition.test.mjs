@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {workspaceStore} from '../support/test-workspace-store.mjs';
+import {workspaceStore,ORIGIN,TEST_EMAIL,TEST_PASSWORD} from '../support/test-workspace-store.mjs';
+import testWorker from '../../worker/test-workspace/index.mjs';
 import {initializeTestSchema} from '../../worker/test-workspace/schema.mjs';
 import {readPreviewSnapshot} from '../../worker/runtime/builtin-preview-service.mjs';
 import {digest} from '../../worker/runtime/preview-snapshot.mjs';
@@ -27,8 +28,8 @@ const write=(f,c)=>f.sqlite.prepare("UPDATE publisher_configs SET config_json=? 
 const pin=version=>pinRuntime(runtimeCatalog.find(r=>r.version===version),{allowPreview:true});
 async function select(f,version){const s=await readRuntimeSelectionSettings(f.env);return saveRuntimeSelectionSettings(f.env,actor,{expectedRevision:s.revision,selection:{runtime:pin(version),allowPreview:true,enablePrebid:s.enablePrebid,prebidBuildId:s.prebidBuildId}});}
 async function mode(f,enabled){const s=await getPrebidSettings(f.env);return savePrebidSettings(f.env,actor,{expectedRevision:s.revision,acknowledge:true,...(s.plan?{version:s.version,options:s.options}:{}),draft:{...s.draft,enablePrebid:enabled}});}
-async function ready(){
- const f=workspaceStore({prebidFiles:true});active.push(f);await initializeTestSchema(f.env.DB,actor);await select(f,'3.41.0');
+async function ready(version='3.41.0'){
+ const f=workspaceStore({prebidFiles:true});active.push(f);await initializeTestSchema(f.env.DB,actor);await select(f,version);
  const uploaded=await storePrebidFile(prebidStore(f.env),bytes,actor),s=await getPrebidSettings(f.env);
  await savePrebidSettings(f.env,actor,{expectedRevision:s.revision,acknowledge:true,draft:{...s.draft,enablePrebid:true,buildId:uploaded.file.id,bidders:[{bidder:'pubmatic',params:{publisherId:'fixture',adSlot:'slot'},enabled:true}]}});
  assert.equal(config(f).builtinRuntimeSelection.prebid.id,uploaded.file.id);
@@ -258,4 +259,57 @@ test('legacy OFF transition keeps its effective SDK and a non-null341 choice sti
  await mainMode(f,true);const reads=f.log.gets.length;
  await changeSiteRuntime(f.env,'test-site',actor,{action:'setup',revision:await digest(await snapshot(f)),runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false},{testOnly:true});
  assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimeSelection.prebid,null);assert.equal(f.log.gets.length,reads);
+});
+
+
+for(const surface of ['TEST','MAIN'])test(`${surface} archived 3411 SDK intent survives explicit 3410 OFF selection without reading or adopting current SDK`,async()=>{
+ const {f,id:a}=await ready('3.41.1');await mode(f,false);const b=await secondBuild(f);makeCurrent(f,b);
+ const before=await snapshot(f),original=config(f),reads=f.log.gets.length,objects=new Map([...f.objects].map(([key,value])=>[key,value.slice()]));
+ if(surface==='TEST')await select(f,'3.41.0');else await mainSelect(f,'3.41.0');
+ const next=config(f);assert.equal(next.builtinRuntimeSelection.runtime.runtimeVersion,'3.41.0');assert.equal(next.enablePrebid,false);
+ assert.equal(next.builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(next.builtinRuntimeSelection.prebid,null);
+ assert.equal((await strict(f)).prebid,null);assert.equal((await readRuntimeSelectionSettings(f.env)).prebidBuildId,a);
+ const {builtinRuntimeSelection:oldSelection,...oldConfig}=original,{builtinRuntimeSelection:newSelection,...newConfig}=next;
+ assert.deepEqual(newConfig,oldConfig);assert.deepEqual(inventory(await snapshot(f)),inventory(before));assert.equal(f.log.gets.length,reads);
+ assert.deepEqual(f.objects,objects,'archived original SDK/package bytes remain unchanged');
+ await mainMode(f,true);assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimeSelection.prebid,null);
+ await assert.rejects(strict(f),e=>e.code==='prebid_selection_required');assert.equal(f.log.gets.length,reads,'ON pending never inspects ambient current B');
+});
+for(const surface of ['TEST','MAIN'])test(`${surface} archived 3411 SDK remains pending when explicitly returning to 3410 ON`,async()=>{
+ const {f,id:a}=await ready('3.41.1'),b=await secondBuild(f);makeCurrent(f,b);const reads=f.log.gets.length,before=await snapshot(f);
+ if(surface==='TEST')await select(f,'3.41.0');else await mainSelect(f,'3.41.0');
+ assert.equal(config(f).enablePrebid,true);assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimeSelection.prebid,null);
+ await assert.rejects(strict(f),e=>e.code==='prebid_selection_required');assert.equal(f.log.gets.length,reads);assert.deepEqual(inventory(await snapshot(f)),inventory(before));
+});
+test('MAIN legacy ON explicitly uses current SDK while retaining the separate archived 3411 preference',async()=>{
+ const {f,id:a}=await ready('3.41.1'),b=await secondBuild(f);makeCurrent(f,b);const before=await snapshot(f);
+ await mainSelect(f,'3.35.4');assert.equal(config(f).enablePrebid,true);assert.equal(config(f).builtinRuntimeSelection.prebid.id,b);
+ assert.equal(config(f).builtinRuntimePrebidIntent.requestedPrebidBuildId,a);assert.deepEqual(inventory(await snapshot(f)),inventory(before));
+ await mainSelect(f,'3.41.1');assert.equal(config(f).builtinRuntimeSelection.requestedPrebidBuildId,a);assert.equal(config(f).builtinRuntimeSelection.prebid,null);
+ await assert.rejects(strict(f),e=>e.code==='prebid_selection_required');
+});
+
+
+test('authenticated TEST HTTP keeps archived 3411 intent through 3410 OFF and rejects stale or foreign writes',async()=>{
+ const {f,id:a}=await ready('3.41.1');await mode(f,false);const b=await secondBuild(f);makeCurrent(f,b);
+ const login=await testWorker.fetch(new Request(ORIGIN+'/api/auth/login',{method:'POST',headers:{origin:ORIGIN,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email:TEST_EMAIL,password:TEST_PASSWORD})}),f.env);
+ assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+ const call=(body,origin=ORIGIN)=>testWorker.fetch(new Request(ORIGIN+'/test-api/runtime-selection',{method:body?'POST':'GET',headers:{cookie,...(body?{origin,'content-type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),f.env);
+ const before=await snapshot(f),state=await (await call()).json(),reads=f.log.gets.length;
+ const body={expectedRevision:state.revision,selection:{runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false,prebidBuildId:a}};
+ assert.equal((await call({...body,expectedRevision:'0'.repeat(64)})).status,409);
+ assert.equal((await call(body,'https://foreign.invalid')).status,403);assert.deepEqual(await snapshot(f),before);
+ const saved=await call(body);assert.equal(saved.status,200,await saved.clone().text());
+ const reopened=await (await call()).json();assert.equal(reopened.selected.runtime.runtimeVersion,'3.41.0');assert.equal(reopened.prebidBuildId,a);assert.equal(reopened.enablePrebid,false);assert.equal(reopened.validationIssue,null);
+ assert.equal(config(f).builtinRuntimeSelection.prebid,null);assert.equal((await strict(f)).prebid,null);assert.equal(f.log.gets.length,reads);
+});
+test('successor-to-3410 pending reconciliation retains original revision, runtime and SDK ownership guards',async()=>{
+ const {f,id:a}=await ready('3.41.1');await mode(f,false);const b=await secondBuild(f);makeCurrent(f,b);
+ const before=await snapshot(f),reads=f.log.gets.length,base={siteId:'test-site',snapshot:before,catalog:runtimeCatalog,expectedRevision:await digest(before),selection:{runtime:pin('3.41.0'),allowPreview:true,enablePrebid:false,prebidBuildId:a}};
+ for(const [mutate,code] of [[v=>v.expectedRevision='0'.repeat(64),'configuration_changed'],[v=>v.selection.runtime.runtimeSha256='0'.repeat(64),'runtime_changed'],[v=>v.selection.allowPreview=false,'preview_opt_in_required'],[v=>v.selection.prebidBuildId='foreign-build','prebid_selection_required']]){
+  const changed=structuredClone(base);mutate(changed);await assert.rejects(prepareSiteRuntimeSelection(changed,f.env.BUILDS),e=>e.code===code);
+ }
+ const foreign=structuredClone(base);foreign.snapshot.prebidBuilds=[{...before.prebidBuilds[0],id:a,publisher_id:'foreign-site'}];foreign.expectedRevision=await digest(foreign.snapshot);
+ await assert.rejects(prepareSiteRuntimeSelection(foreign,f.env.BUILDS),e=>e.code==='prebid_verification_failed');
+ assert.deepEqual(await snapshot(f),before);assert.equal(f.log.gets.length,reads);
 });

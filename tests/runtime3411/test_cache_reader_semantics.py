@@ -2,6 +2,7 @@
 import copy
 import unittest
 from native_admission import validate_cache_row
+from cache_wire_observation import capture_native_zero
 
 SDK_SHA = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc'
 
@@ -41,13 +42,15 @@ def example(scenario):
         'lookupAdId': 'fresh-p', 'lookupCpm': 0, 'lookupCpmType': 'number',
         'dealId': None if scenario == 'plain-zero' else 'qa-native-deal',
         'lookupDealId': None if scenario == 'plain-zero' else 'qa-native-deal',
-        'nativeAdserverTargeting': native}]
+        'nativeAdserverTargeting': native, 'capturedAt': 35000, 'wireAt': 35000,
+        'wireStage': 'refresh', 'wireSelector': 'fresh-p', 'wireId': 'native-p',
+        'wirePath': '/123/site/CustomPrimary'}]
     return {'key': '1134-' + scenario, 'scenario': scenario, 'pageErrors': [],
         'sdkVersion': '11.34.0', 'sdkSha256': SDK_SHA, 'initialReserves': reserves,
         'checkpoints': {'initial': initial, 'final': final}, 'nativeZeroEvidence': zero,
-        'wire': [{'stage': 'initial', 'entries': []}, {'stage': 'refresh', 'entries': [
-            {'wirePath': '/123/site/CustomPrimary', 'targeting': primary_target},
-            {'wirePath': '/123/site/CustomPeer', 'targeting': peer_target}]}],
+        'wire': [{'stage': 'initial', 'at': 1000, 'entries': []}, {'stage': 'refresh', 'at': 35000, 'entries': [
+            {'wireId': 'native-p', 'wirePath': '/123/site/CustomPrimary', 'targeting': primary_target},
+            {'wireId': 'native-q', 'wirePath': '/123/site/CustomPeer', 'targeting': peer_target}]}],
         'bidderRequests': [{'stage': 'refresh', 'bidder': 'pubmatic', 'response': {'seatbid': [{'bid': [
             pubmatic, {'price': 9, 'w': 1, 'h': 1}]}]}}]}
 
@@ -81,11 +84,44 @@ class CacheReaderSemantics(unittest.TestCase):
 
     def test_coherent_unrelated_zero_selector_fails_independent_bid_response_witness(self):
         row = example('zero-deal'); observed = row['nativeZeroEvidence'][0]
-        observed.update(adId='foreign-zero', lookupAdId='foreign-zero')
+        observed.update(adId='foreign-zero', lookupAdId='foreign-zero', wireSelector='foreign-zero')
         observed['nativeAdserverTargeting']['hb_adid'] = 'foreign-zero'
         row['wire'][1]['entries'][0]['targeting']['hb_adid_pubmatic'] = ['foreign-zero']
         with self.assertRaisesRegex(AssertionError, 'event witness'):
             validate_cache_row(row, 'zero-deal')
+
+    def test_zero_identity_requires_the_actual_primary_wire_selector(self):
+        row = example('zero-deal'); row['nativeZeroEvidence'][0]['wireSelector'] = 'foreign-selector'
+        with self.assertRaisesRegex(AssertionError, 'actual wire observation'):
+            validate_cache_row(row, 'zero-deal')
+
+    def test_zero_identity_requires_the_actual_primary_wire_path(self):
+        row = example('zero-deal'); row['nativeZeroEvidence'][0]['wirePath'] = '/foreign/CustomPrimary'
+        with self.assertRaisesRegex(AssertionError, 'actual wire observation'):
+            validate_cache_row(row, 'zero-deal')
+
+    def test_wire_capture_queries_only_the_actual_refresh_primary_pubmatic_selector(self):
+        row = example('zero-deal'); calls = []
+        class Page:
+            def evaluate(self, code, selector):
+                calls.append(selector)
+                self_test.assertIn('pbjs.getBidResponseByAdId(id)', code)
+                return {'adId': selector, 'capturedAt': 35000}
+        self_test = self
+        captured = capture_native_zero(Page(), row['wire'][1])
+        self.assertEqual(calls, ['fresh-p'])
+        self.assertEqual(captured[0]['wireSelector'], 'fresh-p')
+        self.assertEqual(captured[0]['wirePath'], '/123/site/CustomPrimary')
+        self.assertEqual(captured[0]['wireId'], 'native-p')
+        self.assertEqual(capture_native_zero(Page(), row['wire'][0]), [])
+        self.assertEqual(calls, ['fresh-p'])
+
+    def test_wire_capture_does_not_invent_a_missing_native_bid(self):
+        row = example('zero-deal')
+        class Page:
+            def evaluate(self, code, selector):
+                return None
+        self.assertEqual(capture_native_zero(Page(), row['wire'][1]), [])
 
 
 if __name__ == '__main__':

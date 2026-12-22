@@ -292,6 +292,8 @@ def validate_cache_row(row, scenario):
         if scenario == 'zero-deal':
             actual = next((bid for bid in observed if primary['targeting'].get('hb_adid_pubmatic') == [bid['adId']] and bid['dealId'] == bid['lookupDealId'] == 'qa-native-deal'), None)
             check(actual, 'Actual native zero-deal identity was not delivered')
+            primary_wire = next(wire for wire in row['wire'] if wire['stage'] == 'refresh' and primary in wire['entries'])
+            check(actual['wireStage'] == 'refresh' and actual['wireSelector'] == actual['adId'] and actual['wireId'] == primary['wireId'] and actual['wirePath'] == primary['wirePath'] and actual['wireAt'] == primary_wire['at'] and actual['capturedAt'] >= primary_wire['at'], 'Native zero-deal actual wire observation differs')
             check(actual['auctionId'] == final['auctions'][1]['auctionId'] and any(bid['adId'] == actual['adId'] and bid['nativeId'] == owners['Primary'] and bid['bidder'] == 'pubmatic' and bid['cpm'] == 0 and bid['auctionId'] == actual['auctionId'] for bid in final['seenNativeBids']), 'Native zero-deal event witness differs')
             check(actual['nativeAdserverTargeting'].get('hb_pb') in ('0.00', ['0.00']), 'Native zero-deal price bucket differs')
             for key in ('hb_adid', 'hb_pb', 'hb_deal'):
