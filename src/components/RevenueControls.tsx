@@ -68,7 +68,7 @@ function Editor({publisherId,endpoint,onChanged}:Props){
       const next=await load(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:data.revision,settings})});
       if(!alive.current)return;
       setData(next);setForm(next.settings);setDirty(false);setIdText({});setCopies([]);
-      setMessage('Revenue settings saved. Generate a new 3.40.0 or 3.40.1 package to apply them.');
+      setMessage('Revenue settings saved. Generate a new 3.40.0, 3.40.1 or 3.41.0 package to apply them.');
       try{await onChanged?.();}catch{if(alive.current)setMessage('Settings saved. Reload to refresh the site summary.');}
     }catch(e){if(alive.current)setError(errorText(e));}
     finally{if(alive.current)setSaving(false);}
@@ -85,8 +85,8 @@ function Editor({publisherId,endpoint,onChanged}:Props){
     }}/></label>;
   }
   return <article className="runtime-controls-card runtime-controls-floors revenue340" aria-label="Revenue optimization">
-    <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading · 3.40.0 and 3.40.1</span>
-      <h3>Revenue optimization</h3><p>Recheck visible ads before refresh. Adjust request timing for a new GAM / AdX display package. Live scripts stay unchanged.</p></div></div>
+    <div className="runtime-controls-card-heading"><div><span className="panel-kicker">Display &amp; loading · 3.40.0, 3.40.1 and 3.41.0</span>
+      <h3>Revenue optimization</h3><p>Recheck visible ads before refresh. Adjust request timing for a new HTML GAM / AdX package, with optional Prebid in 3.41.0. Live scripts stay unchanged.</p></div></div>
     {error&&<div className="form-error config-error" role="alert">{error}</div>}
     {message&&<p role="status">{message}</p>}
     {!data?(error?<button type="button" className="button secondary" onClick={()=>setRetry(retry+1)}>Retry revenue settings</button>:<p role="status">Loading revenue settings…</p>):<>
@@ -101,7 +101,7 @@ function Editor({publisherId,endpoint,onChanged}:Props){
         <label>Refresh batch window<select value={value.refreshBatchWindowMs??''} onChange={e=>update({...value,refreshBatchWindowMs:e.target.value===''?undefined:Number(e.target.value)})}>
           <option value="">Inherit</option>{batchWindows.map(x=><option key={x} value={x}>{x===0?'Send immediately':x+' ms'}</option>)}</select></label>
       </div>
-      <p>The batch window starts after eligibility. The default is 2,000 ms. Sticky keeps its own timer. In 3.40.1 it pauses on hidden pages even when all standard ad units have refresh turned off. Manage intervals, view time and refresh limits in Advanced refresh.</p>
+      <p>The batch window starts after eligibility. The default is 2,000 ms. Sticky keeps its own timer. In 3.40.1 and 3.41.0 it pauses on hidden pages even when all standard ad units have refresh turned off. With Prebid enabled, 3.41.0 rechecks eligibility before the auction and before the GAM request. Manage intervals, view time and refresh limits in Advanced refresh.</p>
       <div className="revenue340-grid">{idField('advertiserIds','Exclude advertiser IDs')}{idField('lineItemIds','Exclude line item IDs')}</div>
       <p>Exclusions add up across levels. For protected inventory with unknown campaign IDs, turn off refresh for that ad unit.</p>
       <div className="revenue340-grid">

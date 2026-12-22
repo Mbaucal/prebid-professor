@@ -1,0 +1,253 @@
+name: HTML341 original native tab races
+
+# Root-authorized MAIN draft capability gate, before either merge or deployment.
+# Native results never stand in for the separate hosted-TEST original ZIP gate.
+on:
+  pull_request:
+    branches: [main]
+    paths: [worker/**, shared/**, scripts/**, tests/runtime341/**, .github/workflows/runtime341-native-tabs.yml]
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact reviewed MAIN-development or proposed-PR commit
+        required: true
+        type: string
+      expected_runtime_sha256:
+        description: Exact reviewed 455-component runtime SHA (hosted TEST qualification is separate)
+        required: true
+        type: string
+      reviewed_test_evidence_reference:
+        description: Hosted-TEST proof reference if available (unavailable proof stays pending)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  WRANGLER_SEND_METRICS: 'false'
+  TESSERA_TEST_TOOLCHAIN: isolated
+
+jobs:
+  public-originals:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    outputs:
+      index_sha256: ${{ steps.originals.outputs.index_sha256 }}
+      source_root: ${{ steps.originals.outputs.source_root }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install the pinned ordinary focused-browser tool
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Check source, transport and fixed216 negative controls
+        run: |
+          python tests/runtime/retained-parity-receipt.test.py
+          python tests/runtime341/test_public_ci.py
+      - name: Compile exact12 public originals, record pending handoffs and seal once before native collection
+        id: originals
+        env:
+          NATIVE_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          NATIVE_RUNTIME_SHA: ${{ inputs.expected_runtime_sha256 || '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59' }}
+        run: >-
+          python -B scripts/verify-runtime341-public-ci.py prepare
+          --head "$NATIVE_SOURCE_SHA" --runtime-sha256 "$NATIVE_RUNTIME_SHA"
+          --payload .generated/runtime341-ci/public-inputs
+      - name: Preserve exact public originals, pending handoffs, source proofs and the shared pre-run seal
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime341-public-originals-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/public-inputs/
+          if-no-files-found: error
+          retention-days: 14
+  native-tabs:
+    # Normal Playwright OS dependency preparation on this ephemeral runner is
+    # authorized. No sysctl/AppArmor/namespace/security-policy workaround is permitted. A runner
+    # lacking Xvfb/dependencies/unprivileged namespaces must retain a failed
+    # capability receipt instead of claiming native hidden coverage.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    needs: public-originals
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Bind exact source and record the separate TEST proof status
+        id: source_admission
+        env:
+          NATIVE_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          NATIVE_RUNTIME_SHA: ${{ inputs.expected_runtime_sha256 || '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59' }}
+          NATIVE_TEST_REFERENCE: ${{ inputs.reviewed_test_evidence_reference || '' }}
+        run: |
+          python - <<'PY'
+          import json,os,re,subprocess
+          from pathlib import Path
+          source=os.environ['NATIVE_SOURCE_SHA'];runtime=os.environ['NATIVE_RUNTIME_SHA']
+          assert re.fullmatch('[a-f0-9]{40}',source) and re.fullmatch('[a-f0-9]{64}',runtime)
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==source
+          reference=os.environ['NATIVE_TEST_REFERENCE'].strip()
+          out=Path('.generated/runtime341-native-tabs');out.mkdir(parents=True)
+          (out/'dispatch.json').write_text(json.dumps({'sourceHead':source,'runtimeSha256':runtime,
+            'kind':'caller-declared-TEST-proof-reference','testProofReference':reference or None,
+            'hostedTestProofStatus':'caller-reference-only' if reference else 'pending',
+            'hostedTestQualifiedByThisJob':False,'runtime341Qualified':False},indent=2)+'\n')
+          PY
+      - name: Prepare the existing locked local toolchain and registered source manifests
+        run: |
+          node scripts/bootstrap-toolchain.mjs
+          node scripts/isolated-toolchain.mjs prepare
+      - name: Install pinned native browsers and their ordinary OS dependencies
+        id: native_tools
+        env:
+          NATIVE_ENGINE: ${{ matrix.engine }}
+        run: |
+          command -v unshare
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps "$NATIVE_ENGINE"
+          command -v Xvfb
+      - name: Check owned-tab protocol retirement controls
+        run: node --test tests/runtime341/test_native_tab_protocol.mjs tests/runtime341/test_native_firefox_activity.mjs
+      - name: Export original registered public ON and OFF packages
+        id: original_factory
+        run: >-
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs
+          scripts/prepare-runtime341-qa.mjs --out .generated/runtime341-native-tabs/originals
+          --source-root "$GITHUB_WORKSPACE" --cases on-refresh,off-refresh,on-sticky-global-off,off-sticky-global-off
+      - name: Observe native visibility races including Sticky-only refresh in offline namespaces
+        id: native_cases
+        env:
+          NATIVE_ENGINE: ${{ matrix.engine }}
+          NATIVE_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          NATIVE_RUNTIME_SHA: ${{ inputs.expected_runtime_sha256 || '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59' }}
+        run: >-
+          python -B tests/runtime341/early_tab_native.py
+          --fixtures .generated/runtime341-native-tabs/originals/fixtures.json
+          --expected-runtime-sha256 "$NATIVE_RUNTIME_SHA"
+          --expected-source-head "$NATIVE_SOURCE_SHA" --engine "$NATIVE_ENGINE" --headful
+          --output ".generated/runtime341-native-tabs/$NATIVE_ENGINE"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime341-public-originals-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/public-inputs
+      - name: Execute all72 exact public compiled-original cases for this native engine
+        id: public_cases
+        env:
+          NATIVE_ENGINE: ${{ matrix.engine }}
+          NATIVE_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          NATIVE_RUNTIME_SHA: ${{ inputs.expected_runtime_sha256 || '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59' }}
+          PUBLIC_INDEX_SHA: ${{ needs.public-originals.outputs.index_sha256 }}
+        run: >-
+          python -B scripts/verify-runtime341-public-ci.py collect
+          --head "$NATIVE_SOURCE_SHA" --runtime-sha256 "$NATIVE_RUNTIME_SHA"
+          --payload .generated/runtime341-ci/public-inputs --index-sha256 "$PUBLIC_INDEX_SHA"
+          --engine "$NATIVE_ENGINE" --out ".generated/runtime341-ci/public-observations/$NATIVE_ENGINE"
+      - name: Preserve structured preparation and capability failures
+        if: always()
+        env:
+          SOURCE_OUTCOME: ${{ steps.source_admission.outcome }}
+          TOOLS_OUTCOME: ${{ steps.native_tools.outcome }}
+          ORIGINALS_OUTCOME: ${{ steps.original_factory.outcome }}
+          NATIVE_OUTCOME: ${{ steps.native_cases.outcome }}
+          PUBLIC_OUTCOME: ${{ steps.public_cases.outcome }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          out=Path('.generated/runtime341-native-tabs');out.mkdir(parents=True,exist_ok=True)
+          stages={key:os.environ[key] for key in ('SOURCE_OUTCOME','TOOLS_OUTCOME','ORIGINALS_OUTCOME','NATIVE_OUTCOME','PUBLIC_OUTCOME')}
+          (out/'preparation.json').write_text(json.dumps({'kind':'native-tab-CI-preparation',
+            'stages':stages,'nativePhaseStarted':stages['NATIVE_OUTCOME'] not in ('','skipped'),
+            'nativeCoverageStatus':'observations-require-independent-qualification' if stages['NATIVE_OUTCOME']=='success' else 'pending-or-failed',
+            'runtime341Qualified':False,'hostedTestQualifiedByThisJob':False},indent=2)+'\n')
+          PY
+      - name: Preserve original inputs, capability failures and raw native receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime341-native-tabs-${{ matrix.engine }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-native-tabs/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve all original public native rows, failures and execution snapshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime341-public-parity-${{ matrix.engine }}-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/public-observations/${{ matrix.engine }}/
+          if-no-files-found: error
+          retention-days: 14
+  public-parity-qualification:
+    needs: [public-originals, native-tabs]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime341-public-originals-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/public-inputs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime341-public-parity-chromium-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/engine-artifacts/chromium
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime341-public-parity-firefox-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/engine-artifacts/firefox
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: runtime341-public-parity-webkit-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/engine-artifacts/webkit
+      - name: Independently recompute every public native216 predicate
+        id: qualification
+        env:
+          NATIVE_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          NATIVE_RUNTIME_SHA: ${{ inputs.expected_runtime_sha256 || '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59' }}
+          PUBLIC_INDEX_SHA: ${{ needs.public-originals.outputs.index_sha256 }}
+        run: >-
+          python -B scripts/verify-runtime341-public-ci.py aggregate
+          --head "$NATIVE_SOURCE_SHA" --runtime-sha256 "$NATIVE_RUNTIME_SHA"
+          --payload .generated/runtime341-ci/public-inputs --index-sha256 "$PUBLIC_INDEX_SHA"
+          --engine-dir "chromium=.generated/runtime341-ci/engine-artifacts/chromium"
+          --engine-dir "firefox=.generated/runtime341-ci/engine-artifacts/firefox"
+          --engine-dir "webkit=.generated/runtime341-ci/engine-artifacts/webkit"
+      - name: Preserve the recomputed216 minimum; private whole18 release remains separate
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime341-public-parity-qualification-${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_sha }}
+          path: .generated/runtime341-ci/qualification-output/
+          if-no-files-found: error
+          retention-days: 14

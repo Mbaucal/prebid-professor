@@ -38,6 +38,15 @@ test('wall-clock gap warning follows the selected capability, not editable form 
 test('Sticky uses its own timer description and a disabled unit never reports active refresh',()=>{
  const s=make(),c=JSON.parse(s.config.config_json);c.runtimeControls.sticky.bottomAdUnitId='P1';s.config.config_json=JSON.stringify(c);s.units[0].enabled=0;const summary=summarize(s);assert.equal(summary.units.find(u=>u.code==='P1').label,'Sticky timer');assert.equal(summary.units.find(u=>u.code==='Billboard').label,'Disabled');assert.equal(summary.warnings.length,0);
 });
+test('exact 3.41.0 reports inherited percentage and Sticky independently without requiring public source registration',()=>{
+ const input={core:{adUnitRules:{},atfTimeout:2500,btfTimeout:2500,globalRefresh:{enabled:false,minViewPct:65}},options:{sticky:{bottomAdUnitId:'Sticky'}}};
+ const units=[{code:'Sticky',type:'BTF',enabled:1},{code:'Banner',type:'ATF',enabled:1}];
+ const result=refreshSummary(input,units,{runtimeId:'ad-runtime-3.41.0',runtimeVersion:'3.41.0',capabilities:['refresh-wall-clock-gap']});
+ assert.equal(result.units[0].label,'Sticky timer · 65%');assert.match(result.units[0].detail,/filled Sticky.*65%/);
+ assert.equal(result.units[1].enabled,false);assert.match(result.units[1].detail,/global refresh switch is off/);
+ const neighbor=refreshSummary(input,units,{runtimeId:'other-3.41.0',runtimeVersion:'3.41.0',capabilities:['refresh-wall-clock-gap']});
+ assert.equal(neighbor.units[0].label,'Sticky timer');
+});
 test('registered 3.16.1 reports independent position refresh and supported wall-clock gaps',()=>{
  const runtime=runtimeCatalog.find(r=>r.version==='3.16.1');assert(runtime);
  const s=make(),c=JSON.parse(s.config.config_json);c.advancedUnitRules={__DEFAULT__:{refresh:{enabled:false}},P1:{refresh:{enabled:true,minSeconds:30,minGapSeconds:120}}};s.config.config_json=JSON.stringify(c);

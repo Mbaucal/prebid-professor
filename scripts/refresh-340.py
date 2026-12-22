@@ -206,13 +206,13 @@ def additional(browser, engine, name, script, publisher):
     cases = [('hidden', w) for w in (390, 768, 1366)]
     cases += [('sticky', w) for w in (390, 1920)] + [('billboard', w) for w in (390, 1366)]
     actions = {'hidden': qa.hidden_late, 'sticky': qa.sticky_lifecycle, 'billboard': qa.billboard}
+    actions['billboard'] = lambda ctx, source, result: controlled_billboard(qa, ctx, source, result)
     if publisher == 'biz':
         cases += [('refresh', w) for w in (999, 1366)] + [('empty', w) for w in (390, 1920)]
         cases += [('branding', w) for w in (1600, 1899, 1900, 1920)]
         actions.update(empty=qa.empty, branding=qa.branding)
         refresh_layout = ('refresh', 'branding')
     else:
-        actions['billboard'] = lambda ctx, source, result: controlled_billboard(qa, ctx, source, result)
         refresh_layout = ('wide', 'pixel', 'banner', 'empty')
         cases += [(mode, w) for mode in refresh_layout for w in (1201, 1920)]
     assert len(cases) == 15

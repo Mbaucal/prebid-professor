@@ -81,7 +81,8 @@ export default function RevenueReviewPanel({plan,countsEndpoint,collectionId,dis
   const controller=useRef<AbortController|null>(null);
   useEffect(()=>()=>controller.current?.abort(),[]);
   const runtimeVersion=reviewRuntimeVersion(plan);
-  if(!reviewEligible(plan))return <p className="ab-tests-help">For the {runtimeVersion??'3.40.0 or 3.40.1'} revenue comparison, select Overall A/B result, Total revenue and a known gross or net basis, without order or line-item filters.</p>;
+  if(runtimeVersion==='3.41.0'&&plan.prebidSha256!==null)return <p className="ab-tests-help">This Prebid-enabled 3.41.0 report covers GAM delivery and GAM-reported revenue. SSP revenue is not reconciled here. These totals cannot establish combined Page RPM or a winning version. Use a GAM / AdX-only pair for the AdX revenue comparison.</p>;
+  if(!reviewEligible(plan))return <p className="ab-tests-help">For the {runtimeVersion??'3.40.0, 3.40.1 or 3.41.0'} revenue comparison, select Overall A/B result, Total revenue and a known gross or net basis, without order or line-item filters.</p>;
   const locked=disabled||!!busy;
   function clear(){setError('');setReview(null);}
   function showProblem(problem:unknown){setError(problem instanceof Error?problem.message:'Could not process this input. Check the file and try again.');}

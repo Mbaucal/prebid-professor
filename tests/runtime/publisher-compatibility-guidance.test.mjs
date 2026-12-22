@@ -40,7 +40,9 @@ test('generic version guidance does not present a specialist preview without an 
 test('active compatibility is a saved capability; dormant settings preserve the ordinary needs contract',()=>{
   assert.deepEqual(savedScriptNeeds(snapshot(false)),{accounts:[],rules:false,cache:false,timeout:false});
   assert.deepEqual(neededCapabilities(savedScriptNeeds(snapshot(true))),['publisher-compatibility']);
-  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),[],'no available GAM-only profile combines bidder rules and publisher integration');
+  const dual=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.41.0');
+  assert(dual.capabilities.includes('publisher-compatibility')&&dual.capabilities.includes('bidder-rules'));
+  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),['3.41.0 (Preview)'],'the explicitly requested integration can select the shared dual-mode profile');
 });
 test('older selected scripts receive the explicit 3.37.3 recovery choice without changing settings',()=>{
   const active=snapshot(true),before=structuredClone(active);

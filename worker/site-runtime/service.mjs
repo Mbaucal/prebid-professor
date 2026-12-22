@@ -22,6 +22,8 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
 import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 import {publicMainRuntimeCatalog,publicMainRuntimeHistory,requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
@@ -111,16 +113,22 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   if(!testOnly)requirePublicMainRuntime(body.runtime);
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
+  const html341=isHtml341Runtime(body.runtime);
   const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}});
-  if(setup.nextStep==='prebid')fail(setup.setupMessage);
-  if(setupAction){
+  if(!html341&&setup.nextStep==='prebid')fail(setup.setupMessage);
+  if(setupAction&&!html341){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
    catch(e){fail(adaptiveTimeoutValidationMessage(e)??e.message);}
   }
-  const currentId=saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null;
+  // Script setup preserves an existing 3.41 build choice. Only an explicit
+  // Upload / Set current action may bind a replacement SDK for that script.
+  const preference=runtimeVersionPrebidBuildIntent(config,body.runtime);
+  const currentId=html341
+   ? preference.id
+   : enablePrebid?saved.prebidBuilds.length===1?saved.prebidBuilds[0].id:null:preference.present?preference.id:null;
   const plan=await prepareSiteRuntimeSelection({siteId,snapshot:saved,catalog:testOnly?runtimeCatalog:publicMainRuntimeCatalog(runtimeCatalog),expectedRevision:body.revision,
-   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:enablePrebid?currentId:null}},env.BUILDS);
-  const nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
+   selection:{runtime:body.runtime,allowPreview:body.allowPreview,enablePrebid,prebidBuildId:currentId}},env.BUILDS);
+  const nextConfig=setupAction&&enablePrebid&&config.enablePrebid!==true&&!html341?JSON.stringify(initializeMissingUserSync(JSON.parse(plan.configJson))):plan.configJson;
   return commitSiteConfiguration(env,saved,nextConfig,actor);
  }
  if(body.action!=='position')fail('Unknown settings action.');
@@ -136,7 +144,7 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   if(Object.keys(positions).some(code=>code!==p.code))fail('This site already has a TakeOver position.');
   if(config.runtimeControls.takeOver?.enabled)fail('Move the earlier TakeOver into Ad positions before changing its display settings.');
   positions[p.code]=normalizeOverlay(p.overlay);
-  if(positions[p.code].demand==='site'&&!config.enablePrebid)fail('Enable Prebid for this site before selecting Prebid + GAM demand.');
+  if(positions[p.code].demand==='site'&&!config.enablePrebid&&!isHtml341Runtime(pin))fail('Enable Prebid for this site before selecting Prebid + GAM demand.');
  }else{if(p.overlay!==null)fail('Overlay options belong to TakeOver only.');delete positions[p.code];}
  const oldSticky=Object.hasOwn(config.runtimeControls.sticky,'bottomAdUnitId')?config.runtimeControls.sticky.bottomAdUnitId:(saved.units.some(u=>u.code==='Sticky'&&u.enabled===1)?'Sticky':'');
  if(p.display==='sticky'){if(!unit.enabled)fail('Enable this ad unit before selecting bottom Sticky.');config.runtimeControls.sticky.bottomAdUnitId=p.code;}

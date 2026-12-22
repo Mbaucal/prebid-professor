@@ -1,5 +1,87 @@
 import {installManualTestConsent, manualTestConsentReport} from './test-page-consent.mjs';
 
+// Only this verified Preview's opaque document may simulate unavailable cookies.
+// The native denied read is the prerequisite; no publisher/prototype/storage API
+// is modified and no cookie value is retained by the discard-only surface.
+const unavailablePreviewCookies341 = new WeakMap();
+export function installUnavailablePreviewCookies341(win,model) {
+  if(!model.html341||!model.nativeBootstrap||model.inactive)return false;
+  const doc=win.document;
+  if(win.origin!=='null'||!doc||doc.nodeType!==9||doc.defaultView!==win||Object.getOwnPropertyDescriptor(doc,'cookie'))return false;
+  try{void doc.cookie;return false;}catch(error){if(error?.name!=='SecurityError')return false;}
+  const get=()=>'',set=()=>{};
+  Object.defineProperty(doc,'cookie',{get,set,enumerable:false,configurable:false});
+  unavailablePreviewCookies341.set(win,{document:doc,get,set});
+  return true;
+}
+
+// The server emits the exact canonical factory outside the bundled client.
+// Construction reserves ownership; only the saved wrapper may call ensure().
+export function installHtml341TestContext(win,model) {
+  if(!model.html341||!model.nativeBootstrap)return null;
+  if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_341'))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
+  const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_341');
+  if(!installed||installed.writable||installed.configurable||typeof installed.value!=='function')throw Error('The saved SDK factory is unavailable.');
+  const namespace=Object.getOwnPropertyDescriptor(win,'pbjs');
+  if((namespace&&!Object.hasOwn(namespace,'value'))||(!namespace&&'pbjs' in win))throw Error('A foreign Prebid namespace is present. Restart this test.');
+  let stub=namespace?.value;
+  if(stub!==undefined&&stub!==null){
+    if(typeof stub!=='object'||Array.isArray(stub))throw Error('A foreign Prebid namespace is present. Restart this test.');
+    for(const name of ['libLoaded','requestBids','setConfig','onEvent','getConfig']){
+      const field=Object.getOwnPropertyDescriptor(stub,name);
+      if((field&&(!Object.hasOwn(field,'value')||field.value!==undefined&&field.value!==false))||(!field&&name in stub))throw Error('A foreign Prebid SDK is present. Restart this test.');
+    }
+    const queue=Object.getOwnPropertyDescriptor(stub,'que');
+    if(!queue||!Object.hasOwn(queue,'value')||!Array.isArray(queue.value))throw Error('The Prebid startup queue is unavailable. Restart this test.');
+  }
+  installUnavailablePreviewCookies341(win,model);
+  const descriptor=Object.freeze({...model.nativeBootstrap,requiredModules:Object.freeze(model.nativeBootstrap.requiredModules.slice())});
+  const decoded=win.atob(model.assets.prebid),bytes=new Uint8Array(decoded.length);
+  for(let index=0;index<decoded.length;index++)bytes[index]=decoded.charCodeAt(index);
+  const owner={},baseUrl=win.location.href,rootLease=installed.value(win,descriptor,{owner,baseUrl,assetBytes:bytes.buffer});
+  if(rootLease.snapshot().status!=='idle')throw Error('The saved SDK ownership could not be initialized.');
+  if(stub===undefined||stub===null){stub={que:[]};win.pbjs=stub;}
+  if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)throw Error('The Prebid startup queue could not be reserved.');
+  // The opaque sandbox cannot access publisher cookies or IDs. Tell the real
+  // SDK that device storage is unavailable before its first auction; no native
+  // method, saved package byte, CMP result or browser permission is replaced.
+  // Native command processing may yield before onload. Capability policy must
+  // precede pre-existing diagnostic commands and any early Sticky setup.
+  Array.prototype.unshift.call(stub.que,()=>{
+    if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)return;
+    const status=rootLease.snapshot().status;
+    const configure=Object.getOwnPropertyDescriptor(stub,'setConfig');
+    if((status!=='loading'&&status!=='ready')||!configure||!Object.hasOwn(configure,'value')||typeof configure.value!=='function')return;
+    configure.value.call(stub,{deviceAccess:false});
+  });
+  const context=Object.freeze({schemaVersion:1,runtimeId:'ad-runtime-3.41.0',descriptor,owner,rootLease,baseUrl,nonce:''});
+  Object.defineProperty(win,'__AD_AB_SDK_341',{value:context,writable:false,configurable:false});
+  return rootLease;
+}
+
+export function readHtml341PreviewCapabilities(win,lease) {
+  if(!lease)return null;
+  let applied=false;
+  try{const pb=Object.getOwnPropertyDescriptor(win,'pbjs')?.value;if(lease.owns(pb))applied=pb.getConfig('deviceAccess')===false;}catch{}
+  const simulation=unavailablePreviewCookies341.get(win),cookie=simulation&&Object.getOwnPropertyDescriptor(win.document,'cookie');
+  const storageSimulation=simulation&&simulation.document===win.document&&cookie?.get===simulation?.get&&cookie?.set===simulation?.set?'unavailable-cookie':'none';
+  return {scope:'isolated-preview',deviceStorage:false,userIdSync:false,storageSimulation,policy:applied?'applied':'pending-or-unavailable'};
+}
+
+// Read the real GPT identity and its unique DOM ancestry. L is a saved row;
+// D is the authored outer DIV, while N remains the genuine native getter.
+export function testPageUnitForSlot(slot,units,doc,modern=false) {
+  const native=slot.getSlotElementId();
+  if(!modern)return units.find(unit=>unit.id===native)?.id||null;
+  const elements=[...doc.querySelectorAll('[id]')],hosts=elements.filter(node=>node.id===native);
+  if(hosts.length!==1||hosts[0].isConnected!==true)return null;
+  const matches=units.filter(unit=>{
+    const outer=elements.filter(node=>node.id===(unit.domId||unit.id));
+    return outer.length===1&&outer[0].isConnected===true&&(outer[0]===hosts[0]||outer[0].contains(hosts[0]));
+  });
+  return matches.length===1?matches[0].id:null;
+}
+
 // Only copy known diagnostics. Never serialize arbitrary runtime/CMP data.
 export function readTestPageConsent(runtime, {started, ads, prebid}) {
   const prerequisiteFailed = prebid === 'failed';
@@ -38,12 +120,19 @@ export function testPageClient() {
   const one = selector => document.querySelector(selector);
   const action = name => one('[data-action="' + name + '"]');
   const requests = Object.create(null), replies = Object.create(null), errors = [], rows = new Map();
-  const assets = {ads:'not started', gpt:'not started', prebid:model.prebidVersion ? 'not started' : 'disabled'};
+  const assets = {ads:'not started', gpt:model.inactive?'inactive':'not started', prebid:model.prebidVersion ? 'not started' : 'disabled'};
   const ids = new Set(model.units.map(u => u.id));
+  const domIds = new Set(model.units.map(u => u.domId||u.id));
   let started = false, scanning = false, scanToken = 0, readyAt = 0;
   let consoleSnapshot = null;
   let managed = null, departed = false, startEpoch = 0, renderTimer = null;
   let manualConsentRequested = false, manualConsentReceipt = null;
+  let sdkLease = null;
+  if(model.html341&&model.nativeBootstrap){
+    const notice=document.createElement('p');notice.className='muted';notice.dataset.previewCapabilities='';
+    notice.textContent='This isolated test treats device storage as unavailable and disables user ID synchronization. Denied cookie access is simulated as unavailable. This test does not verify publisher storage or ID synchronization.';
+    one('[data-summary]').after(notice);
+  }
   const manualConsentChoice = one('[data-manual-consent]');
   // Browsers can restore form state across navigation. Each document starts off.
   manualConsentChoice.checked = false;
@@ -64,24 +153,27 @@ export function testPageClient() {
   }
   function collect() {
     const dom = new Map(), slots = new Map();
-    document.querySelectorAll('[id]').forEach(node => { if (ids.has(node.id)) dom.set(node.id,[...(dom.get(node.id) || []),node]); });
+    if(sdkLease){const state=sdkLease.snapshot();assets.prebid=state.status==='ready'?'ready':state.status==='unavailable'?'failed':state.status==='idle'?'waiting for wrapper':'loading';if(state.status==='unavailable')record('Original Prebid startup: '+(state.reason||'unavailable'));}
+    document.querySelectorAll('[id]').forEach(node => { if (domIds.has(node.id)) dom.set(node.id,[...(dom.get(node.id) || []),node]); });
     if (window.googletag?.apiReady) {
-      try { googletag.pubads().getSlots().forEach(slot => { const id = slot.getSlotElementId(); slots.set(id,[...(slots.get(id) || []),slot]); }); }
+      try { googletag.pubads().getSlots().forEach(slot => { const id = testPageUnitForSlot(slot,model.units,document,model.html341)||slot.getSlotElementId(); slots.set(id,[...(slots.get(id) || []),slot]); }); }
       catch (e) { record(e.message); }
     }
     return {
       testedAt:new Date().toISOString(), siteId:model.siteId, releaseId:model.releaseId, runtimeVersion:model.runtimeVersion,
       prebidVersion:model.prebidVersion, assets:{...assets}, viewport:{width:innerWidth,height:innerHeight}, gptReady:!!window.googletag?.apiReady,
-      consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:assets.prebid}),
+      consent:readTestPageConsent(window.__AD_READINESS||window.__tesseraReadiness,{started,ads:assets.ads,prebid:model.html341?'wrapper-owned':assets.prebid}),
       manualTestConsent:manualTestConsentReport(manualConsentRequested,manualConsentReceipt),
+      ...(model.html341&&model.nativeBootstrap?{previewCapabilities:readHtml341PreviewCapabilities(window,sdkLease)}:{}),
       ...(model.managedDisplay ? {managed:readManagedTestPageState(window.adRuntime,model)} : {}),
       consoleSnapshot, cssPreviews:[...stickyViews].filter(([,view]) => view.preview).map(([id]) => id),
       units:model.units.map(unit => {
-        const nodes = dom.get(unit.id) || [], found = slots.get(unit.id) || [], path = found[0]?.getAdUnitPath() || null;
+        const nodes = dom.get(unit.domId||unit.id) || [], found = slots.get(unit.id) || [], path = found[0]?.getAdUnitPath() || null;
+        const nativeIds=found.map(slot=>slot.getSlotElementId());
         const node = nodes[0], rect = node?.getBoundingClientRect(), style = node && getComputedStyle(node), sizes = sizesFor(unit);
-        return {id:unit.id, type:unit.type, sticky:unit.sticky, lazy:unit.lazy, domCount:nodes.length, wrapper:!!node?.classList.contains('wrapperAd'),
+        return {id:unit.id,...(model.html341?{logicalId:unit.logicalId,domId:unit.domId,nativeIds}:{}), type:unit.type, sticky:unit.sticky, lazy:unit.lazy, domCount:nodes.length, wrapper:!!node?.classList.contains('wrapperAd'),
           slotCount:found.length, path, expectedGamPath:unit.expectedGamPath, pathOk:path === unit.expectedGamPath, active:sizes.length > 0, sizes,
-          requests:requests[unit.id] || 0, response:replies[unit.id] || null, width:Math.round(rect?.width || 0),height:Math.round(rect?.height || 0),
+          requests:nativeIds.reduce((sum,id)=>sum+(requests[id]||0),0), response:nativeIds.map(id=>replies[id]).filter(Boolean).at(-1)||null, width:Math.round(rect?.width || 0),height:Math.round(rect?.height || 0),
           visible:!!(rect?.width && rect?.height && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0),
           ...(unit.sticky ? {layout:style ? {position:style.position,top:style.top,bottom:style.bottom,display:style.display,visibility:style.visibility,opacity:style.opacity,
             transform:style.transform,zIndex:style.zIndex,loaded:node.classList.contains('ad-loaded'),
@@ -106,7 +198,7 @@ export function testPageClient() {
     for (const view of stickyViews.values()) closePreview(view);
     const state = collect();
     consoleSnapshot = {capturedAt:state.testedAt,viewport:state.viewport,units:state.units.filter(unit => unit.sticky)};
-    try { if (id) googletag.openConsole(id); else googletag.openConsole(); }
+    try { const native=model.html341&&id?state.units.find(unit=>unit.id===id)?.nativeIds[0]:id;if (native) googletag.openConsole(native); else googletag.openConsole(); }
     catch(e) { record('Publisher Console: ' + e.message); }
     render();
   }
@@ -139,7 +231,7 @@ export function testPageClient() {
       css.rel = 'stylesheet'; css.href = 'data:text/css;base64,' + model.assets.stickyCss;
       css.onload = render;
       css.onerror = () => { closePreview(view); record('Saved Sticky CSS could not load.'); render(); };
-      const box = document.createElement('div'); box.id = unit.id; box.className = 'ad-loaded';
+      const box = document.createElement('div'); box.id = unit.domId||unit.id; box.className = 'ad-loaded';
       box.style.minHeight = size[1] + 'px'; box.style.paddingBottom = '5px';
       const label = document.createElement('div'); label.dataset.previewLabel = '';
       label.style.cssText = 'box-sizing:border-box;display:grid;place-items:center;border:2px dashed #08795f;background:#e8f5ef;color:#163e3d;text-align:center;font:12px/1.3 system-ui;';
@@ -165,7 +257,7 @@ export function testPageClient() {
       ? 'CMP check skipped for this test. The test page supplies a synthetic scope response so saved scripts can request ads. This is not publisher consent and does not verify consent on the publisher website.'
       : 'The CMP test override could not start. No saved ad scripts were loaded. Check the recorded error and restart.';
     const waitingConsent = consent.status === 'available' && !consent.ready;
-    const consentCopy = assets.prebid === 'failed' ? ['Consent diagnostics unavailable','Prebid could not load, so the saved script has not started. Restart the test to try again.']
+    const consentCopy = assets.prebid === 'failed' && !model.html341 ? ['Consent diagnostics unavailable','Prebid could not load, so the saved script has not started. Restart the test to try again.']
       : assets.ads === 'failed' ? ['Consent diagnostics unavailable','The saved script could not load. Restart the test to try again.']
       : consent.status === 'loading' ? ['Checking consent status','Waiting for the saved script to load.']
       : consent.status !== 'available' ? ['Consent diagnostics unavailable','This package does not provide a readable consent status. Script loading and slot registration do not verify consent.']
@@ -196,7 +288,7 @@ export function testPageClient() {
       consentCopy[0] = copy[0]; consentCopy[1] = copy[1];
       one('[data-managed-state]').textContent = s.managed ? JSON.stringify(s.managed,null,2) : started ? 'Waiting for the matching managed API.' : 'Not started';
     }
-    consentTag.hidden = consentDetail.hidden = !started;
+    consentTag.hidden = consentDetail.hidden = !started||model.inactive;
     consentTag.textContent = consentCopy[0]; consentTag.className = 'pill' + (waitingConsent ? ' wait' : '');
     // Avoid re-announcing identical status on each one-second observation tick.
     if (consentDetail.textContent !== consentCopy[1]) consentDetail.textContent = consentCopy[1];
@@ -226,7 +318,7 @@ export function testPageClient() {
     let controlsBottom = 12;
     const reserve = rect => { if (rect && rect.bottom >= innerHeight - 1 && rect.top > 0) controlsBottom = Math.max(controlsBottom,innerHeight - rect.top + 20); };
     for (const unit of s.units) if (unit.sticky && unit.visible && unit.layout?.position === 'fixed') reserve(unit.layout.rect);
-    for (const [id,view] of stickyViews) if (view.preview) reserve(view.preview.shadowRoot.getElementById(id)?.getBoundingClientRect());
+    for (const [id,view] of stickyViews) if (view.preview) reserve(view.preview.shadowRoot.getElementById(model.units.find(unit=>unit.id===id)?.domId||id)?.getBoundingClientRect());
     one('.float').style.bottom = controlsBottom + 'px';
     const extras = one('[data-extras]'); extras.textContent = s.additionalSlots.length ? 'Runtime-created / additional GPT slots: ' + s.additionalSlots.map(slot => slot.id + ' · ' + slot.path + ' · requests: ' + slot.requests).join('; ') : '';
     one('[data-summary]').textContent = Object.values(assets).includes('failed') ? 'A required script failed to load. Check the errors and your ad blocker, then restart.'
@@ -237,14 +329,15 @@ export function testPageClient() {
       : dom === s.units.length && gpt === s.units.length ? 'All ' + gpt + ' positions are present and registered. ' + active.length + ' active at this width. Empty ads are OK.'
       : 'Registered ' + gpt + ' / ' + s.units.length + ' positions. ' + (Date.now() - readyAt > 12000 ? 'Check waiting rows and recorded errors.' : 'Waiting for initialization…');
     if (model.managedDisplay && started && !Object.values(assets).includes('failed') && (!manualConsent.requested || manualConsent.active)) one('[data-summary]').textContent = consentCopy[0] + '. ' + (s.managed ? s.managed.resources.activeSlots + ' managed positions registered.' : 'Loading the saved managed API.');
+    if(model.inactive&&!Object.values(assets).includes('failed'))one('[data-summary]').textContent=started?'This saved package has no active positions. GPT and Prebid were not started.':'This saved package has no active positions. Start test checks the inactive saved script.';
   }
-  window.googletag = window.googletag || {cmd:[]};
+  if(!model.inactive){window.googletag = window.googletag || {cmd:[]};
   googletag.cmd.push(() => {
     assets.gpt = 'ready'; readyAt = Date.now();
     googletag.pubads().addEventListener('slotRequested',event => { const id = event.slot.getSlotElementId(); requests[id] = (requests[id] || 0) + 1; replies[id] = 'Waiting for response'; render(); });
     googletag.pubads().addEventListener('slotRenderEnded',event => { replies[event.slot.getSlotElementId()] = event.isEmpty ? 'Empty — OK for this test' : 'Ad ' + (Array.isArray(event.size) ? event.size.join('×') : 'rendered'); render(); });
     render();
-  });
+  });}
   function script(src, name, cors = false) {
     assets[name] = 'loading'; render();
     return new Promise((resolve,reject) => {
@@ -262,10 +355,11 @@ export function testPageClient() {
     const token = ++startEpoch;
     try {
       if (manualConsentRequested) manualConsentReceipt = installManualTestConsent(window,true);
-      if(!model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
+      if(model.html341&&model.nativeBootstrap)sdkLease=installHtml341TestContext(window,model);
+      if(!model.html341&&!model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       await script('data:application/javascript;base64,' + model.assets.ads,'ads');
       if (departed || token !== startEpoch) return;
-      if(model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
+      if(!model.html341&&model.cmpLifecycleStartup&&model.assets.prebid) await script('data:application/javascript;base64,' + model.assets.prebid,'prebid');
       if (departed || token !== startEpoch) return;
       if (model.managedDisplay) {
         const api = window.adRuntime, state = readManagedTestPageState(api,model);
@@ -286,8 +380,8 @@ export function testPageClient() {
         one('[data-managed-feedback]').textContent = 'Managed positions initialized. Business signals remain not ready; CMP permission is separate.';
       }
       if (departed || token !== startEpoch) return;
-      await script('https://securepubads.g.doubleclick.net/tag/js/gpt.js','gpt',true);
-    } catch (e) { if(model.managedDisplay)assets.ads='failed'; record(e.message); }
+      if(!model.inactive)await script('https://securepubads.g.doubleclick.net/tag/js/gpt.js','gpt',true);
+    } catch (e) { if(model.managedDisplay||model.html341)assets.ads='failed'; record(e.message); }
     render();
   });
   if (model.managedDisplay) {
@@ -323,7 +417,7 @@ export function testPageClient() {
     for(const unit of model.units) {
       if(!scanning || token !== scanToken) break;
       if(unit.sticky || !sizesFor(unit).length) continue;
-      const node = document.getElementById(unit.id), rect = node?.getBoundingClientRect();
+      const node = document.getElementById(unit.domId||unit.id), rect = node?.getBoundingClientRect();
       if(rect) scrollTo({top:Math.max(0,scrollY + rect.top - 40),behavior:'instant'});
       await new Promise(resolve => setTimeout(resolve,1300));
     }

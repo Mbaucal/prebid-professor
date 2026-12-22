@@ -2,9 +2,11 @@ import {runtimeCatalog} from '../../worker/test-workspace/runtime-catalog.mjs';
 import {assertPinnedRuntime} from '../../worker/runtime/version-pin.mjs';
 import {integrationRuntimeProfile} from '../integration-kit/profiles.mjs';
 import {readSavedKeywordGate} from './settings.mjs';
+import {isHtml341Intent,html341ControlAvailability} from '../../worker/site-runtime/html341-controls-availability.mjs';
 
 /** Read-only feature availability. No network, storage write or publisher change. */
 export async function keywordGateAvailability(_env, _siteId, config) {
+  if(isHtml341Intent(config))return html341ControlAvailability('keywordGate',_env,_siteId,config);
   const saved = readSavedKeywordGate(config?.runtimeControls?.keywordGate);
   if (saved.validationIssue) return {eligible: false, reason: `Saved key-value Prebid settings need review. ${saved.validationIssue}`};
   const pin = config?.builtinRuntimeSelection?.runtime;

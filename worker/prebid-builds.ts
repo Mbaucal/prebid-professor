@@ -6,6 +6,7 @@ import { readPreviewSnapshot } from './runtime/builtin-preview-service.mjs';
 import { digest } from './runtime/preview-snapshot.mjs';
 import { runtimeCatalog, prepareSiteRuntimeSelection } from './test-workspace/runtime-catalog.mjs';
 import { commitSiteConfiguration } from './site-runtime/service.mjs';
+import {isHtml341Runtime} from '../shared/runtime-341/artifact-profile.mjs';
 
 export interface PrebidBuildEnv extends DatabaseEnv {
   BUILDS?: R2Bucket;
@@ -154,6 +155,7 @@ async function toBuildPayload(
   env: PrebidBuildEnv,
   row: PrebidBuildRow,
   required: string[],
+  scriptBinding: {id: string | null} | null = null,
 ): Promise<Record<string, unknown>> {
   const modules = parseModules(row.modules_json);
   const moduleSet = new Set(modules);
@@ -178,7 +180,22 @@ async function toBuildPayload(
       row.file_url ??
       `/api/publishers/${encodeURIComponent(row.publisher_id)}/prebid-builds/${encodeURIComponent(row.id)}/download`,
     contentHash: object?.customMetadata?.sha256 ?? null,
+    ...(scriptBinding ? {usedForScript:scriptBinding.id===row.id,canUseForScript:row.status==='current'&&scriptBinding.id!==row.id} : {}),
   };
+}
+
+/** A display hint for an explicit build choice, never native artifact proof. */
+async function html341BuildBinding(db: D1Database, siteId: string): Promise<{id: string | null} | null> {
+  const saved=await db.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id = ? LIMIT 1').bind(siteId).first<{config_json:string}>();
+  if(!saved)return null;
+  let config: unknown;
+  try{config=JSON.parse(saved.config_json);}catch{return null;}
+  if(!config||typeof config!=='object'||Array.isArray(config))return null;
+  const selection=(config as {builtinRuntimeSelection?:unknown}).builtinRuntimeSelection;
+  if(!selection||typeof selection!=='object'||Array.isArray(selection))return null;
+  const stored=selection as {schemaVersion?:unknown;runtime?:unknown;requestedPrebidBuildId?:unknown};
+  if(stored.schemaVersion!==2||!isHtml341Runtime(stored.runtime))return null;
+  return {id:typeof stored.requestedPrebidBuildId==='string'?stored.requestedPrebidBuildId:null};
 }
 
 export async function listPrebidBuilds(env: PrebidBuildEnv, siteId: string): Promise<Response> {
@@ -199,14 +216,16 @@ export async function listPrebidBuilds(env: PrebidBuildEnv, siteId: string): Pro
     .bind(siteId)
     .all<PrebidBuildRow>();
 
+  const scriptBinding=await html341BuildBinding(env.DB,siteId);
   const builds = await Promise.all(
-    (result.results ?? []).map((row) => toBuildPayload(env, row, required)),
+    (result.results ?? []).map((row) => toBuildPayload(env, row, required,scriptBinding)),
   );
 
   return json({
     ok: true,
     requiredAdapters: required,
     builds,
+    ...(scriptBinding?{scriptSelection:{requestedBuildId:scriptBinding.id}}:{}),
   });
 }
 
@@ -329,12 +348,24 @@ export async function uploadPrebidBuild(
     return apiError('Prebid build upload failed.', 500, message);
   }
 
+  // The first valid upload is an explicit choice of this exact new build.
+  // Bind it for 3.41 even while OFF; a failed synchronization keeps the upload
+  // available and the UI offers an explicit retry rather than changing intent.
+  let selectionIssue: string | null=null;
+  if(status==='current'&&await html341BuildBinding(env.DB,siteId)){
+    try{
+      const activation=await activatePrebidBuild(request,env,siteId,id);
+      const outcome=await activation.json() as {error?:string;readinessIssue?:string};
+      selectionIssue=activation.ok?outcome.readinessIssue??null:outcome.error??'The file was uploaded. Reload and use it for this script before generating.';
+    }catch{selectionIssue='The file was uploaded. Reload and use it for this script before generating.';}
+  }
   const row = await fetchBuildRow(env.DB, siteId, id);
+  const scriptBinding=await html341BuildBinding(env.DB,siteId);
   return json(
     {
       ok: true,
-      build: row ? await toBuildPayload(env, row, required) : null,
-      warnings: [parsed.error, ...missingAdapters.map((module) => `Missing ${module}`)].filter(Boolean),
+      build: row ? await toBuildPayload(env, row, required,scriptBinding) : null,
+      warnings: [parsed.error, ...missingAdapters.map((module) => `Missing ${module}`),selectionIssue].filter(Boolean),
     },
     { status: 201 },
   );
@@ -352,6 +383,12 @@ export async function activatePrebidBuild(
   const row = await fetchBuildRow(env.DB, siteId, buildId);
   if (!row) return apiError('Prebid build not found.', 404);
 
+  const scriptBinding=await html341BuildBinding(env.DB,siteId);
+  if(scriptBinding){
+    const prefix=`publishers/${siteId}/prebid-builds/${buildId}/`;
+    if(!row.file_key.startsWith(prefix)||!row.file_key.slice(prefix.length)||row.file_key.slice(prefix.length).includes('/'))return apiError('The selected Prebid build must belong to this site.',422);
+  }
+
   const object = await env.BUILDS.head(row.file_key);
   if (!object) return apiError('The build file is missing from R2.', 409);
 
@@ -365,6 +402,7 @@ export async function activatePrebidBuild(
     });
   }
 
+  let readinessIssue: string | null=null;
   try {
     const saved = await readPreviewSnapshot(env.DB.withSession('first-primary'), siteId, {includePrebid:true});
     const config = JSON.parse(saved.config.config_json);
@@ -372,10 +410,16 @@ export async function activatePrebidBuild(
     if(config.builtinRuntimeSelection) {
       const projected = {...saved,prebidBuilds:[{...row,status:'current'}]};
       const enabled = config.enablePrebid === true;
+      const html341=isHtml341Runtime(config.builtinRuntimeSelection.runtime);
       const plan = await prepareSiteRuntimeSelection({siteId,snapshot:projected,catalog:runtimeCatalog,
+        replacePrebidBuildIntent:true,
         expectedRevision:await digest(projected),selection:{runtime:config.builtinRuntimeSelection.runtime,
-          allowPreview:true,enablePrebid:enabled,prebidBuildId:enabled?buildId:null}},env.BUILDS);
+          allowPreview:true,enablePrebid:enabled,prebidBuildId:buildId}},env.BUILDS);
       configJson = plan.configJson;
+      if(html341&&'readiness' in plan){
+        const readiness=plan.readiness as {issues?:Array<{message?:string}>};
+        readinessIssue=readiness.issues?.[0]?.message??null;
+      }
     }
     await commitSiteConfiguration(env,saved,configJson,getActor(request),{activation:row});
   } catch(error) {
@@ -386,7 +430,8 @@ export async function activatePrebidBuild(
   const updated = await fetchBuildRow(env.DB, siteId, buildId);
   return json({
     ok: true,
-    build: updated ? await toBuildPayload(env, updated, required) : null,
+    build: updated ? await toBuildPayload(env, updated, required,await html341BuildBinding(env.DB,siteId)) : null,
+    ...(scriptBinding?{readinessIssue}:{}),
   });
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { htmlDeliveryNote, isReactDivRuntime, isStickyTimerRuntime, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
+import { htmlDeliveryNote, isReactDivRuntime, isStickyTimerRuntime, isDualHtmlRuntime, publicRuntimeChoices, publicRuntimeHistory, runtimeIntegrationSuffix, runtimeLabel } from '../site-workspace/runtime-labels';
 import { runtimeNotice, runtimeNoticeSuffix, runtimeNoticeText } from '../site-workspace/runtime-notices';
 import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles.mjs';
 import '../site-workspace/runtime.css';
@@ -88,6 +88,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const integration = integrationRuntimeProfile(selection);
   const reactDivs = isReactDivRuntime(selection);
   const gamOnly = reactDivs || isStickyTimerRuntime(selection);
+  const dualHtml = isDualHtmlRuntime(selection);
   const deliveryNote = state?.selected && !savedRuntime && samePin(selection,state.selected)
     ? state.validationIssue || 'This saved script version is unavailable for new packages. Choose an available version explicitly; existing packages remain available.'
     : htmlDeliveryNote(selection, prebid);
@@ -96,7 +97,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
   const isCurrent = Boolean(current && samePin(selection, current.pin));
   const earlierBuild = Boolean(selection && current && !isCurrent && runtimeLabel(selection.runtimeVersion) === runtimeLabel(current.version));
   const changedVersion = Boolean(state && !samePin(selection, state.selected));
-  const blockedBuild = prebid && (gamOnly || state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous');
+  const blockedBuild = prebid && (gamOnly || (!dualHtml && (state?.prebid.status === 'missing' || state?.prebid.status === 'ambiguous')));
   const dirty = state && (prebid !== state.enablePrebid || changedVersion);
   useEffect(()=>{onDirtyChange?.(Boolean(dirty||busy||stale||loading||!state));},[dirty,busy,stale,loading,state,onDirtyChange]);
   async function save() {
@@ -107,7 +108,9 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       const allowPreview = selected.channel !== 'stable';
       await request({ action: 'setup', revision: state.revision, runtime: selected.pin, allowPreview, enablePrebid: prebid });
       accept(await request());
-      setMessage('Script setup saved. You can now generate your script.');
+      setMessage(dualHtml && prebid
+        ? 'Script setup saved. Complete your Prebid setup, then generate your script.'
+        : 'Script setup saved. You can now generate your script.');
       await onChanged?.();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save script setup.'); setStale(true); }
     finally { setBusy(false); }
@@ -173,7 +176,9 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
         GAM reporting: refresh count, bucket, interval and policy. {reactDivs ? 'The first request for a renewed position uses refresh_policy=user_action.' : prebid && !gamOnly ? 'Also includes current-auction bid counts and timeout.' : 'No Prebid auction values are sent in GAM / AdX only mode.'} Key definitions are included in the downloaded package. Enable key-value reporting in GAM to use them in reports.
       </p> : null}
       {prebid && !gamOnly ? <div className={blockedBuild ? 'runtime-error' : 'script-prebid-note'}>
-        <p>{state.prebid.status === 'off' ? 'Select a current Prebid.js build before enabling bidders.' : state.prebid.message}</p>
+        <p>{state.prebid.status === 'off'
+          ? dualHtml ? 'You can save Prebid as enabled now. Choose a build and configure bidders before generating.' : 'Select a current Prebid.js build before enabling bidders.'
+          : state.prebid.message}</p>
         {onOpenPrebid ? <button type="button" onClick={onOpenPrebid}>Open Prebid.js</button> : null}
       </div> : null}
       {state.validationIssue && !dirty ? <p className="runtime-error">{state.validationIssue}</p> : null}

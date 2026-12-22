@@ -1,6 +1,7 @@
 import { sha256 } from './prebid-artifact-check.mjs';
 import {managedIntegrationFiles,managedPackageFileNames,assertManagedIntegrationContents} from '../managed-display-package.mjs';
-import {hasPublisherIntegration} from '../../shared/publisher-compatibility/package-profile.mjs';
+import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
+import {html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
 export {hasPublisherIntegration};
 
 // Storage adapter only. NOT imported by a Worker HTTP route. No env.DB/BUILDS fallback.
@@ -50,6 +51,8 @@ export async function describeCandidate(siteId, candidate) {
   const candidateManifest=json(manifestBytes);
   const kitNames=managedIntegrationFiles(candidateManifest.runtime,candidateManifest.integrationKitFormat);
   const publisherIntegration=hasPublisherIntegration(candidateManifest.runtime);
+  const html341Names=html341PackageInventory(candidateManifest.runtime,{prebidEnabled:candidateManifest.mode?.effectivePrebid});
+  if(html341Names)requireThat(same(names,html341Names),'HTML 3.41 candidate file set differs.');
   requireThat(same(names.filter(n=>n!=='prebid.js'&&n!=='gam-reporting.json'&&n!=='deals-plan.json'&&!(publisherIntegration&&n==='publisher-integration.csv')&&!kitNames?.includes(n)), REQUIRED), 'Unexpected candidate file set.');
   requireThat(Boolean(candidate.files['publisher-integration.csv'])===Boolean(publisherIntegration),'Publisher integration contract differs from exact runtime.');
   if(kitNames)requireThat(kitNames.every(name=>names.includes(name)),'Managed integration file inventory is incomplete.');
@@ -73,7 +76,7 @@ export async function describeCandidate(siteId, candidate) {
     && HASH.test(runtime.runtimeSha256) && Array.isArray(runtime.capabilities), 'Missing exact runtime pin.');
   requireThat(config?.schemaVersion === 1 && config.siteId === siteId && same(config.runtime,runtime), 'Configuration/runtime identity mismatch.');
   requireThat(Boolean(files['gam-reporting.json']) === runtime.capabilities.includes('gam-request-reporting'), 'Reporting contract differs from runtime capabilities.');
-  requireThat(Boolean(files['deals-plan.json']) === Boolean(hasDealsPlan(runtime)), 'Deals plan differs from exact runtime contract.');
+  requireThat(Boolean(files['deals-plan.json']) === (html341Names?manifest.mode.effectivePrebid:Boolean(hasDealsPlan(runtime))), 'Deals plan differs from exact runtime contract.');
   requireThat(typeof config.options?.enablePrebid === 'boolean', 'Explicit Prebid mode is required.');
   const enabled = config.options.enablePrebid;
   requireThat(Boolean(files['prebid.js']) === enabled && same(config.prebidBuild,manifest.prebidBuild), 'Prebid mode/pin mismatch.');
@@ -91,6 +94,11 @@ export async function describeCandidate(siteId, candidate) {
       && manifest.prebidBuild.byteSize === pb.byteSize && typeof manifest.prebidBuild.id === 'string'
       && typeof manifest.prebidBuild.version === 'string' && Array.isArray(manifest.prebidBuild.modules), 'Prebid artifact pin differs from package bytes.');
   } else requireThat(manifest.prebidBuild === null, 'GPT-only must not retain a Prebid pin.');
+  if(html341Names){
+    assertHtml341PackageMetadata({runtime,manifest,config,prebidBuild:manifest.prebidBuild,sourceKind:'candidate',inventory});
+    requireThat(decoder.decode(files['publisher-integration.csv'])===publisherIntegrationCsv(config.publisherBindings),'HTML 3.41 publisher mapping CSV differs.');
+    await assertHtml341NativeIntegrity(manifest,files['prebid.js']);
+  }
   // Package identity includes the site, exact file manifest and its bytes.
   const packageSha256 = await sha256(encoder.encode(JSON.stringify({ siteId, inventory })));
   const releaseId = `builtin-draft-${packageSha256}`;
@@ -98,6 +106,7 @@ export async function describeCandidate(siteId, candidate) {
     siteId, releaseId, version: releaseId, packageSha256, byteSize,
     configHash: manifest.configHash, runtime, prebidBuild: manifest.prebidBuild, files: inventory };
   if(kitNames)descriptor.integrationKitFormat=manifest.integrationKitFormat;
+  if(html341Names)Object.assign(descriptor,{mode:manifest.mode,nativeBootstrap:manifest.nativeBootstrap});
   return { descriptor, files };
 }
 
@@ -207,8 +216,9 @@ export async function readDraftReleaseIndex(store, { siteId, releaseId }) {
     && HASH.test(descriptor.packageSha256) && record(descriptor.runtime), 'Stored draft identity mismatch.');
   const inventory = descriptor.files;
   const kitNames=managedIntegrationFiles(descriptor.runtime,descriptor.integrationKitFormat);
-  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= (kitNames?managedPackageFileNames(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12), 'Invalid stored inventory.');
-  const expectedNames = [...REQUIRED, ...(descriptor.prebidBuild ? ['prebid.js'] : []),
+  const html341Names=html341PackageInventory(descriptor.runtime,{prebidEnabled:descriptor.mode?.effectivePrebid});
+  requireThat(Array.isArray(inventory) && inventory.length >= 9 && inventory.length <= (html341Names?.length??(kitNames?managedPackageFileNames(descriptor.runtime,descriptor.integrationKitFormat,{prebidEnabled:Boolean(descriptor.prebidBuild)}).length:12)), 'Invalid stored inventory.');
+  const expectedNames = html341Names??[...REQUIRED, ...(descriptor.prebidBuild ? ['prebid.js'] : []),
     ...(descriptor.runtime?.capabilities?.includes('gam-request-reporting') ? ['gam-reporting.json'] : []), ...(hasDealsPlan(descriptor.runtime)?['deals-plan.json']:[]),...(hasPublisherIntegration(descriptor.runtime)?['publisher-integration.csv']:[]),...(kitNames??[])].sort();
   requireThat(same(inventory.map((e) => e.name),expectedNames), 'Invalid stored file names.');
   requireThat(inventory.every((entry) => Number.isSafeInteger(entry.byteSize) && entry.byteSize > 0

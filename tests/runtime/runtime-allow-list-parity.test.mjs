@@ -26,6 +26,15 @@ const CHECKED_ELSEWHERE = {
   'worker/site-runtime/public-runtime-policy.mjs': 'tests/runtime/runtime339-public-policy.test.mjs',
 };
 const DEAL_LISTS = ['worker/runtime/draft-release-store.mjs:hasDealsPlan', 'worker/site-runtime/releases.mjs:hasDealsPlan', 'worker/site-runtime/deal-settings.mjs:servingAvailable'];
+// The exact dual-mode profile has mode-dependent 11/OFF and 13/ON inventories
+// and its own selector. Old one-mode literal lists must stay unchanged; their
+// replacement branches are exercised by the package/catalog contract suites.
+const DUAL_HTML_ADAPTERS = new Set([
+  'worker/runtime/draft-release-store.mjs:hasDealsPlan',
+  'worker/site-runtime/releases.mjs:hasDealsPlan',
+  'worker/test-workspace/runtime-catalog.mjs:readPinnedSiteRuntime',
+]);
+const dualHtml = release => release.id==='ad-runtime-3.41.0'&&release.version==='3.41.0';
 // Version-owned sources and the registry itself are not admin allow-lists.
 const frozen = path => /^worker\/runtime-[^/]+\//.test(path) || path === 'worker/runtime/runtime-releases.json';
 const versionLiteral = /^(?:tessera-)?3\.21\.1$/;
@@ -81,6 +90,7 @@ function assertAllowListParity(history, lists) {
     const usesIds = strings.has(AUDITED), usesVersions = strings.has('3.21.1');
     assert(usesIds || usesVersions, `${key} names neither ${AUDITED} nor 3.21.1`);
     for (const release of required) {
+      if(dualHtml(release)&&DUAL_HTML_ADAPTERS.has(key))continue;
       if (key.endsWith(':stable316') && release.channel !== 'stable') continue;
       if (usesIds) assert(strings.has(release.id), `${key} is missing ${release.id}`);
       if (usesVersions) assert(strings.has(release.version), `${key} is missing ${release.version}`);
@@ -111,7 +121,7 @@ test('deals-plan and Deals serving lists match the prebid-deals capability for t
   const others = runtimeReleaseHistory.filter(release => !release.capabilities.includes('prebid-deals'));
   for (const key of DEAL_LISTS) {
     const {strings} = lists.get(key);
-    for (const release of deals) assert(strings.has(release.id), `${key} is missing ${release.id}`);
+    for (const release of deals) if(!(dualHtml(release)&&DUAL_HTML_ADAPTERS.has(key)))assert(strings.has(release.id), `${key} is missing ${release.id}`);
     for (const release of others) assert(!strings.has(release.id), `${key} must not list ${release.id}`);
   }
 });
