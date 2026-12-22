@@ -46,7 +46,7 @@ with sync_playwright() as pw:
    page.get_by_role('button',name='＋ New rule',exact=True).click();dialog=page.get_by_role('dialog')
    dialog.get_by_label('Rule target',exact=False).select_option('Billboard')
    dialog.get_by_role('button',name='＋ Country mapping',exact=True).click()
-   guidance=dialog.get_by_text('In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0 and 3.41.0, Default, ATF and BTF conditions apply only to those formats;',exact=False)
+   guidance=dialog.get_by_text('In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.41.0 and 3.41.1, Default, ATF and BTF conditions apply only to those formats;',exact=False)
    expect(guidance).to_be_visible();guidance.scroll_into_view_if_needed();screen('html341-group-guidance')
    mapping=dialog.locator('.conditional-mapping-card').last
    mapping.get_by_label('Value',exact=True).fill('XX')

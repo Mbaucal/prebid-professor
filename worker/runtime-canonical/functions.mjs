@@ -17,6 +17,13 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-3411/browser-sdk-lease.mjs': ['createSdkLease3411'],
+  'worker/runtime-3411/browser-identity.mjs': ['createNativeIdentity3411'],
+  'worker/runtime-3411/browser-publisher.mjs': ['createPublisher3411'],
+  'worker/runtime-3411/browser-operations.mjs': ['createAuctionOperations3411'],
+  'worker/runtime-3411/browser-readiness.mjs': ['createReadiness3411'],
+  'worker/runtime-3411/browser-bid-cache.mjs': ['createAdBidCache3411'],
+  'worker/runtime-3411/native-adapters.mjs': ['createPlacement3411'],
   'worker/runtime-341/browser-sdk-lease.mjs': ['createSdkLease341'],
   'worker/runtime-341/browser-identity.mjs': ['createNativeIdentity341'],
   'worker/runtime-341/browser-publisher.mjs': ['createPublisher341'],

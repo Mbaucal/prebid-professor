@@ -116,7 +116,9 @@ const reviewedToString = {
   'worker/experiments/ab-loader-cmp3401.mjs': {'c.charCodeAt(0).toString()': 1},
   // Exact 341 numeric character/digest formatting and native-factory identity comparison.
   'worker/experiments/ab-loader-cmp341.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3411.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/runtime-341/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
+  'worker/runtime-3411/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input

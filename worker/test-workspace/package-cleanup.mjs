@@ -1,7 +1,7 @@
-import {html341PackageInventory} from '../../shared/runtime-341/artifact-profile.mjs';
+import {html341PackageInventory} from '../../shared/runtime-html/artifact-profile.mjs';
 import {WorkspaceError,TEST_SITE,jsonBody} from './boundary.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
-import {hasPublisherIntegration} from '../../shared/publisher-compatibility/package-profile.mjs';
+import {hasPublisherIntegration} from '../../shared/publisher-compatibility/package-profile-current.mjs';
 import {runtimeReleaseHistory} from '../runtime/runtime-release-history.mjs';
 import {assertPinnedRuntime,validateRuntimeDescriptor} from '../runtime/version-pin.mjs';
 

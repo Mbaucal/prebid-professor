@@ -1,4 +1,4 @@
-import {isHtml341Runtime,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 /** Re-prove saved bytes with the caller's source kind; the two config hashes have
  * different meanings. This never uses a candidate snapshot hash as file SHA. */

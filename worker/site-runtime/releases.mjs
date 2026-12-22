@@ -1,4 +1,4 @@
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {appendCompilerGenerationReceipt,prepareCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';

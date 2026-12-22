@@ -1,4 +1,4 @@
-import {isHtml341Runtime} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {normalizeGpid} from '../runtime-demand-v1/snapshot.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
@@ -113,7 +113,10 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const html341=isHtml341Runtime(body.runtime);
-  const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}});
+  // Readiness follows the explicitly requested target profile; dormant HTML SDK intent stays saved.
+  const setupConfig=!html341&&isHtml341Runtime(config.builtinRuntimeSelection?.runtime)
+   ? {...config,enablePrebid,builtinRuntimeSelection:undefined} : {...config,enablePrebid};
+  const setup=siteSetupState({...saved,config:{...saved.config,config_json:JSON.stringify(setupConfig)}});
   if(!html341&&setup.nextStep==='prebid')fail(setup.setupMessage);
   if(setupAction&&!html341){
    try{previewInput({...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}},descriptorForPin(body.runtime),'20000101_000000');}
