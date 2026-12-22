@@ -69,7 +69,8 @@ try{
     profile=await mkdtemp(resolve(tmpdir(),'qa341-native-firefox-'));
     const port=await reserveNativeLoopbackPort();nativeFirefoxPort=port;
     const context=await pw.firefox.launchPersistentContext(profile,{...launch,viewport:{width:1280,height:900},serviceWorkers:'block',
-      args:['--marionette','--remote-allow-system-access'],firefoxUserPrefs:{'marionette.port':port},
+      // Fresh controlled-clock QA profile: zero the native no-budget background-timer clamp.
+      args:['--marionette','--remote-allow-system-access'],firefoxUserPrefs:{'marionette.port':port,'dom.min_background_timeout_value_without_budget_throttling':0},
       env:{...process.env,MOZ_MARIONETTE:'1',MOZ_MARIONETTE_PREF_STATE_ACROSS_RESTARTS:JSON.stringify({'marionette.port':port})}});
     browser=context.browser();
     const owned=browser._connection.toImpl(browser);nativeFirefoxPid=owned.options.browserProcess.process.pid;
