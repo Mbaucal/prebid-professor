@@ -210,6 +210,7 @@ def validate_result(result, *, expected_rows, current_witness):
                 check(primary[0]['targeting'].get('hb_bidder') == ['openx'] and not any(name.endswith('_pubmatic') for name in primary[0]['targeting']), 'Valid winner lost or invalid targeting remains')
         if scenario == 'sdk-late':
             timeout = row['checkpoints']['timeout']
+            check(row['checkpoints']['timeoutAt'] - row['sdkRequestedAt'] >= 3000 and row['sdkFulfilledAt'] - row['sdkRequestedAt'] >= 4500, 'SDK late-load deadline precondition was not observed')
             check(not timeout['auctions'] and timeout['gamCalls'] and row['final']['auctions'], 'Late SDK fallback/recovery lacks native events')
             check(row['final']['runtime']['readiness']['sdk']['requests'] == 1, 'SDK load retried')
         if scenario == 'consent-late':

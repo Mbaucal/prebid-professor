@@ -82,6 +82,42 @@ test('a real requestBids call requires the CMP decision and exact current native
   assert.equal(h.events.get('auctionInit').size,0);assert.equal(h.timers.size,0);assert.equal(h.events.get('bidRequested').size,1,'only the lifetime native-request observer remains');
 });
 
+// The cache already preserves native fresh-deal priority at zero CPM. Readiness
+// must admit that same current deal without widening ordinary zero-price bids.
+for(const [name,extra,allowed]of [
+ ['zero CPM native deal',{cpm:0,dealId:'native-deal'},true],
+ ['positive CPM native deal',{cpm:0.25,dealId:'native-deal'},true],
+ ['plain zero CPM',{cpm:0},false],
+ ['zero CPM with empty deal',{cpm:0,dealId:''},false],
+ ['zero CPM with whitespace deal',{cpm:0,dealId:' \t '},false],
+ ['zero CPM with numeric deal',{cpm:0,dealId:123},false],
+ ['zero CPM with object deal',{cpm:0,dealId:{}},false],
+ ['negative CPM native deal',{cpm:-0.25,dealId:'native-deal'},false],
+ ['NaN CPM native deal',{cpm:NaN,dealId:'native-deal'},false],
+ ['infinite CPM native deal',{cpm:Infinity,dealId:'native-deal'},false],
+ ['negative infinite CPM native deal',{cpm:-Infinity,dealId:'native-deal'},false],
+ ['string CPM native deal',{cpm:'0',dealId:'native-deal'},false],
+ ['unbound zero CPM native deal',{cpm:0,dealId:'native-deal',requestId:'unbound'},false],
+ ['zero CPM native deal without valid TTL',{cpm:0,dealId:'native-deal',ttl:0},false],
+ ['zero CPM native deal outside current size policy',{cpm:0,dealId:'native-deal',width:1,height:1},false],
+])test(name+' retains exact native targeting admission and its healthy peer',async()=>{
+ const h=harness();h.decision();h.options.bidCurrent=bid=>bid.width!==1&&bid.height!==1;
+ h.ready.request(h.pb,{adUnits:h.units()});await h.flush();
+ const fresh=h.bid(0,'LA',extra),peer=h.bid(0,'LB'),before=structuredClone(fresh);
+ h.complete(0,[fresh,peer]);
+ const native={hb_adid:[fresh.adId],hb_bidder:['example'],hb_pb:[extra.cpm===0?'0.00':'0.25'],hb_deal:['native-deal'],hb_deal_example:['native-deal']};
+ const peerNative={hb_adid:[peer.adId],hb_bidder:['example'],hb_pb:['1.50']};
+ h.targeting.set('native-N1',native);h.targeting.set('native-N2',peerNative);
+ assert.deepEqual(h.ready.targetingNative('native-N1'),allowed?native:{});
+ assert.deepEqual(h.ready.targetingNative('native-N2'),peerNative);
+ h.ready.dispatch(h.service,[h.row('LA').slot,h.row('LB').slot]);await h.flush();
+ assert.equal(h.requests.length,1,'native eligibility must not manufacture a replacement auction');
+ assert.equal(h.nativeGam.length,1);assert.deepEqual(h.nativeGam[0],[h.row('LA').slot,h.row('LB').slot]);
+ assert.deepEqual(h.applied.map(row=>row.value),[allowed?native:{},peerNative]);
+ assert.deepEqual(h.cacheApplied.map(row=>row.value),[allowed?native:{},peerNative]);
+ assert.deepEqual(fresh,before,'native CPM, deal, TTL and response identity remain untouched');
+});
+
 test('zero eligible or explicitly empty units never become an unscoped native auction',async()=>{
   for(const mode of ['operation','last-unit-filter','explicit-empty']){
     const h=harness();h.decision();let callbacks=0;const slot=h.row('LA').slot;

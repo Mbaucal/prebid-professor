@@ -152,7 +152,7 @@ export function createReadiness3411(win, options) {
             (row&&Array.isArray(row.bids)?row.bids:[]).forEach(function(bid){
               var captured=options.operations.contextForBid(bid);
               if(!captured||!captured.current||captured.epoch!==epoch||captured.auctionId!==auctionId||captured.nativeId!==code||
-                typeof bid.cpm!=='number'||!Number.isFinite(bid.cpm)||bid.cpm<=0||!bid.adId||options.bidCurrent&&!options.bidCurrent(bid,captured))return;
+                typeof bid.cpm!=='number'||!Number.isFinite(bid.cpm)||bid.cpm<0||bid.cpm===0&&!(typeof bid.dealId==='string'&&bid.dealId.trim())||!bid.adId||options.bidCurrent&&!options.bidCurrent(bid,captured))return;
               var ttl=Number(bid.ttl),received=Number(bid.responseTimestamp);
               if(Number.isFinite(ttl)&&ttl>0&&Number.isFinite(received)&&received>0){allowed[String(bid.adId)]=received+Math.max(0,ttl-1)*1000;details[String(bid.adId)]=bid;}
             });

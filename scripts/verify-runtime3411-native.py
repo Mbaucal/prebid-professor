@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / 'tests/runtime341'))
 sys.path.insert(0, str(ROOT / 'tests/runtime3411'))
 from native_admission import admit, validate_result
 from native_assets import load_gpt
-from native_browser import CONSENT, OBSERVER, advance
+from native_browser import CONSENT, OBSERVER, advance, until
 from synthetic_responses import decode_gam_request, filled_gam_response, ortb_request, ortb_banner_response
 from playwright.sync_api import sync_playwright
 
@@ -92,6 +92,7 @@ def main():
                     elif url.startswith(ORIGIN + '/') and parsed.path.rsplit('/', 1)[-1] in members:
                         name = parsed.path.rsplit('/', 1)[-1]
                         if scenario == 'sdk-late' and name == 'prebid.js':
+                            row['sdkRequestedAt'] = page.evaluate('Date.now()')
                             delayed.append(route)
                         else:
                             route.fulfill(content_type='application/javascript' if name.endswith('.js') else 'text/css', body=members[name])
@@ -131,17 +132,23 @@ def main():
                 page.clock.pause_at(now + timedelta(seconds=1))
                 try:
                     page.goto(ORIGIN + '/implementation.html', wait_until='domcontentloaded')
-                    advance(page, 3500 if scenario == 'sdk-late' else 5000)
+                    if scenario == 'sdk-late':
+                        until(page, lambda: bool(delayed), 'Checked SDK request did not begin', limit=10000)
+                        advance(page, 3500)
+                    else:
+                        advance(page, 5000)
                     if scenario == 'consent-late':
                         require(not row['wire'] and not row['bidderRequests'], 'Consent waiting made an ad request')
                         row['checkpoints']['cmp-wait'] = page.evaluate('__qa341.read()')
                         page.evaluate('__qa341SetConsent(true)')
                         advance(page, 5000)
                     if scenario == 'sdk-late':
+                        row['checkpoints']['timeoutAt'] = page.evaluate('Date.now()')
                         require(len(delayed) == 1 and row['wire'], '3-second SDK timeout did not use consent-gated GAM fallback')
                         row['checkpoints']['timeout'] = page.evaluate('__qa341.read()')
                         require(not row['bidderRequests'], 'SDK timed out after auction already occurred')
                         advance(page, 1000)
+                        row['sdkFulfilledAt'] = page.evaluate('Date.now()')
                         delayed[0].fulfill(content_type='application/javascript', body=members['prebid.js'])
                         advance(page, 1000)
                         require(not row['bidderRequests'], 'Late SDK onload started an unsolicited auction')
