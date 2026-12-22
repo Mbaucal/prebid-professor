@@ -46,9 +46,21 @@ GRANT = r'''
  googletag.enableServices = function() { __enable++; return enable.apply(this, arguments); };
 }
 '''
-STATE = '''() => ({defined: window.__defined, enableServices: window.__enable,
- requests: __testAds.observations.requests.map(request => request.id), bids: __testAds.observations.bids.length,
- accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? []})'''
+STATE = '''() => {
+ const identities = __testAds.slots.map(slot => {
+  const node=document.getElementById(slot.id), code=node?.getAttribute('data-ad-publisher-code');
+  return {nativeId:slot.id, code, parentId:node?.parentElement?.id ?? null, path:slot.path,
+   current:!!code && window.adSlots?.[code]===slot};
+ });
+ function authored(id) {
+  const row=identities.find(row=>row.nativeId===id);
+  return row?.current && row.parentId===row.code && row.path==='/123/test/'+row.code ? row.code : id;
+ }
+ const nativeDefined=window.__defined.slice(), nativeRequests=__testAds.observations.requests.map(request=>request.id);
+ return {defined:nativeDefined.map(authored), enableServices:window.__enable,
+  requests:nativeRequests.map(authored), bids:__testAds.observations.bids.length,
+  nativeDefined,nativeRequests,identities,accounts:window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? []};
+}'''
 ACCOUNT_MOCK = '''() => {
  pbjs.version='11.34.0'; pbjs.aliasRegistry={};
  pbjs.aliasBidder=(base,alias)=>{pbjs.aliasRegistry[alias]=base;};
@@ -94,12 +106,14 @@ started = time.time()
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
-    fixtures, outbound = {}, []
+    fixtures, assets, outbound = {}, {}, []
 
     def route(request):
         url = request.request.url
         if url in fixtures:
             request.fulfill(content_type='text/html', body='<!doctype html><html><head></head><body>' + fixtures[url] + '<main style="height:2400px"></main></body></html>')
+        elif url in assets:
+            request.fulfill(content_type='application/javascript', body=assets[url])
         else:
             outbound.append(url)
             request.abort()
@@ -118,8 +132,12 @@ with sync_playwright() as pw:
             # This execution-parity fixture keeps every example host in the initial viewport.
             # The new container profile uses BTF observers instead of a lazyAd HTML class.
             # Native publisher geometry is covered by the separate browser acceptance runners.
-            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0','3.40.1') else ''
+            fixed = '<style>.wrapperAd{height:90px!important;min-height:90px!important;max-height:90px!important}</style>' if entry['version'] in ('3.39.0','3.40.0','3.40.1','3.41.0') else ''
             fixtures[origin] = fixed + body
+            if entry['version'] == '3.41.0':
+                assets[origin + name] = (directory / name).read_bytes()
+                if entry['demand'] == 'prebid':
+                    assets[origin + 'prebid.js'] = (directory / 'prebid.js').read_bytes()
             errors = []
             listener = lambda error, errors=errors: errors.append(str(error).split('\n')[0])
 
@@ -141,14 +159,21 @@ with sync_playwright() as pw:
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
-                attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
+                if entry['version'] == '3.41.0':
+                    # No SDK has started before the synthetic CMP grant. OFF also
+                    # needs an absent pbjs, rather than a foreign running SDK.
+                    page.evaluate('() => {window.__testPrebidMock=window.pbjs; delete window.pbjs;}')
+                    # Preserve document.currentScript.src and the adjacent SDK URL.
+                    attempt('script', lambda: page.add_script_tag(url=origin + name))
+                else:
+                    attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
                 advance(6)
                 # Browser layout/IntersectionObserver callbacks settle on real frames, independently
                 # of advancing virtual timers. Wait on observed GPT requests before scrolling.
                 # A missing request still fails this program, including a blocked consent startup.
                 eager = [slot for slot, lazy in slots if not lazy]
                 attempt('initial request settlement', lambda: page.wait_for_function(
-                    'ids => ids.every(id => __testAds.observations.requests.some(request => request.id === id))',
+                    'ids => {const observed=(' + STATE + ')();return ids.every(id=>observed.requests.includes(id));}',
                     arg=eager, timeout=2000, polling=20))
                 initial = attempt('state', lambda: page.evaluate(STATE), EMPTY)
                 attempt('scroll', lambda: page.evaluate('window.scrollTo(0, document.body.scrollHeight)'))
@@ -158,7 +183,9 @@ with sync_playwright() as pw:
                 page.remove_listener('pageerror', listener)
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
-                                     'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
+                                     'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids'],
+                                     'nativeDefined': final.get('nativeDefined'), 'nativeInitialRequests': initial.get('nativeRequests'),
+                                     'nativeRequests': final.get('nativeRequests'), 'identities': final.get('identities')}
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
         results.append(row)
