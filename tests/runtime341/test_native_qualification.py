@@ -44,6 +44,24 @@ class NativeQualificationBoundaries(unittest.TestCase):
             with self.assertRaisesRegex(AttestationError,'ledger differ'):
                 _native_ledger(state,serialized,artifact())
 
+    def test_same_native_position_is_required_for_every_bidder_adid_and_wire_selector(self):
+        a=artifact();a['logicalBindings']['peer-L']={'code':'peer-L','domId':'peer-D','gamPath':'/123/peer'}
+        slots=[{'nativeId':'N1','path':a['logicalBindings']['saved-L']['gamPath'],'ancestorIds':['N1','authored-D'],
+                'targeting':{'hb_adid':['bid-1'],'hb_adid_pubmatic':['reserve-1']}},
+               {'nativeId':'N2','path':'/123/peer','ancestorIds':['N2','peer-D'],'targeting':{'hb_adid':['bid-2']}}]
+        state={'gamCalls':[{'returned':True,'error':None,'slots':slots}],
+               'gptEvents':[{'type':'slotRequested','slot':copy.deepcopy(slot)}for slot in slots],
+               'seenNativeBids':[{'adId':'bid-1','nativeId':'N1'},{'adId':'reserve-1','nativeId':'N1'},{'adId':'bid-2','nativeId':'N2'}]}
+        serialized=[]
+        for slot in slots:
+            value=wire(slot['nativeId'],slot['path']);value['entries'][0]['targeting']=copy.deepcopy(slot['targeting']);serialized.append(value)
+        _native_ledger(state,serialized,a)
+        crossed=copy.deepcopy(state);crossed['gamCalls'][0]['slots'][0]['targeting']['hb_adid_pubmatic']=['bid-2']
+        crossed_wire=copy.deepcopy(serialized);crossed_wire[0]['entries'][0]['targeting']['hb_adid_pubmatic']=['bid-2']
+        with self.assertRaisesRegex(AttestationError,'another or unknown native position'):_native_ledger(crossed,crossed_wire,a)
+        wrong_wire=copy.deepcopy(serialized);wrong_wire[0]['entries'][0]['targeting']['hb_adid']=['bid-2']
+        with self.assertRaisesRegex(AttestationError,'bid selectors differ'):_native_ledger(state,wrong_wire,a)
+
     def test_oop_fallback_requires_actual_same_object_definition_and_original_policy_path(self):
         a=artifact();a['roles']={'takeoverLogicalId':'saved-L'};a['fallbackGamPath']='/123/site/Interstitial'
         slot={'object':9,'nativeId':'actual-native-oop-N','path':'/123/site/Interstitial','ancestorIds':[],

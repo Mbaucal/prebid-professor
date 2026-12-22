@@ -37,6 +37,7 @@ class StartupTransportBoundaries(unittest.TestCase):
         for mutate in [lambda r:r['parentIsolation']['after'].update(interfaces=['lo']),
                        lambda r:r['networkIsolation']['before'].update(networkNamespace='net:[1]'),
                        lambda r:r['networkIsolation']['after'].update(userNamespace='user:[999]'),
+                       lambda r:r['parentIsolation']['before'].pop('networkNamespace'),
                        lambda r:r['networkIsolation']['before'].update(networkNamespace='net:[not-a-kernel-id]')]:
             r=receipt();mutate(r)
             with self.assertRaises(AttestationError):qualify_http_isolation(r)

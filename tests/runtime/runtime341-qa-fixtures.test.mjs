@@ -20,7 +20,7 @@ const rule=(row,key)=>JSON.parse(row.snapshot.rules.find(item=>item.rule_key===k
 
 test('advanced fixture settings cover the requested independent QA cohorts without publisher credentials',()=>{
   const rows=runtime341QaSnapshots(),keys=rows.map(row=>row.key);
-  assert.equal(rows.length,20);assert.equal(new Set(keys).size,rows.length);
+  assert.equal(rows.length,25);assert.equal(new Set(keys).size,rows.length);
   for(const row of rows){
     const enabled=config(row).enablePrebid,logical=new Set(row.snapshot.units.map(unit=>unit.code));
     assert.equal(row.sdkProfile,enabled?'feature1134':null);
@@ -82,7 +82,7 @@ test('fixture settings are detached between calls; private reference is explicit
   const a=runtime341QaSnapshots(),b=runtime341QaSnapshots();
   a[0].snapshot.site.name='edited';assert.notEqual(b[0].snapshot.site.name,'edited');
   const privateRows=runtime341QaSnapshots({includePrivateReference:true}),row=privateRows.find(row=>row.sdkProfile==='reference1111');
-  assert(row);assert.equal(privateRows.length,21);assert.equal(row.key,'on-reference1111');
+  assert(row);assert.equal(privateRows.length,26);assert.equal(row.key,'on-reference1111');
   assert(!JSON.stringify(privateRows).includes('Politika'));assert(!JSON.stringify(privateRows).includes('/workspace/'));
 });
 

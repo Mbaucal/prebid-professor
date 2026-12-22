@@ -55,6 +55,10 @@ def _private_network(receipt):
     check(parent.get('unchanged') is True and same(parent.get('before'), parent.get('after')),
           'A/B parent namespace/interfaces/routes changed')
     before_parent = record(parent['before'], 'A/B parent namespace')
+    for kind, prefix in [('networkNamespace', 'net'), ('userNamespace', 'user')]:
+        check(isinstance(before_parent.get(kind), str)
+              and re.fullmatch(prefix + r':\[\d+\]', before_parent[kind]),
+              'A/B parent namespace identity is malformed or missing')
     network = record(receipt.get('networkIsolation'), 'A/B private network')
     samples = [record(network.get(name), 'A/B network ' + name)
                for name in ('before', 'loopbackEnabled', 'after')]
@@ -73,7 +77,8 @@ def _private_network(receipt):
               and sha256(ipv6.encode()) == sample.get('ipv6RoutesSha256'), 'A/B route bytes/hash differ')
         for line in routes.splitlines()[1:]:
             values = line.split()
-            check(not values or values[0] == 'lo' and int(values[1], 16) & 255 == 127,
+            check(not values or len(values) >= 8 and values[0] == 'lo'
+                  and int(values[1], 16) & 255 == 127 and int(values[2], 16) == 0,
                   'A/B process has an external IPv4 route')
         for line in ipv6.splitlines():
             values = line.split()
@@ -102,11 +107,24 @@ def _ledger(state, wire, artifact):
     check(isinstance(calls, list) and calls and isinstance(events, list) and isinstance(wire, list) and wire,
           'A/B native positive lacks actual handoff/event/wire evidence')
     handed, logical, captured = [], [], []
+    native_bids = {}
+    for bid in [*state.get('seenNativeBids', []), *state.get('nativeBids', [])]:
+        if isinstance(bid.get('adId'), str):
+            native_bids.setdefault(bid['adId'], set()).add(bid.get('nativeId'))
+    def selectors(targeting, native):
+        result = {key: value for key, value in targeting.items() if key.startswith('hb_adid')}
+        for values in result.values():
+            check(isinstance(values, list) and values and all(isinstance(value, str)
+                  and native_bids.get(value) == {native} for value in values),
+                  'A/B native bid selector belongs to a different or ambiguous actual native slot')
+        return result
+    handed_selectors, serialized_selectors = {}, {}
     for call in calls:
         check(call.get('returned') is True and call.get('error') is None
               and isinstance(call.get('slots'), list) and call['slots'], 'A/B native handoff did not return')
         for slot in call['slots']:
             logical.append(_logical(slot, artifact)); handed.append(slot['nativeId']); captured.append(slot)
+            handed_selectors.setdefault(slot['nativeId'], []).append(selectors(slot['targeting'], slot['nativeId']))
     requested = [event['slot']['nativeId'] for event in events if event.get('type') == 'slotRequested']
     serialized = []
     for request in wire:
@@ -118,9 +136,12 @@ def _ledger(state, wire, artifact):
                        if gam_wire_id(slot['nativeId']) == entry.get('wireId')
                        and gam_wire_path(slot['path'], request['pathEncoding']) == entry.get('wirePath')}
             check(len(matches) == 1, 'A/B wire slot/path is ambiguous or lacks an actual getter')
-            serialized.append(next(iter(matches))[0])
+            native = next(iter(matches))[0]; serialized.append(native)
+            serialized_selectors.setdefault(native, []).append(selectors(entry['targeting'], native))
     check(Counter(handed) == Counter(requested) == Counter(serialized),
           'A/B native handoff/requested/wire accounting differs')
+    check(same(handed_selectors, serialized_selectors),
+          'A/B per-native-slot ordered handoff and wire selector queues differ')
     check(any(event.get('type') == 'slotRenderEnded' and event.get('empty') is False for event in events),
           'A/B positive has no actual filled native GPT render')
     return {'handedSlots': len(handed), 'slotRequested': len(requested),
@@ -333,9 +354,15 @@ def _row(row, bundle, engine):
             check(state.get('instrumentation') == {'requestHook': 'actual-native-before', 'nativeRequestPointerUnchanged': True}
                   and state['calls'] and state['auctions'] and state['ends'] and row['bidderRequests'], 'A/B native SDK method or real SSP auction completion is missing')
             if name != 'reserved-identity-hold':
-                targeted = {entry['targeting'].get('hb_adid', [None])[0] for wire in row['wire'] for entry in wire['entries']} - {None}
-                rendered = {bid['adId'] for bid in state['seenNativeBids'] if bid.get('status') == 'rendered'}
-                check(targeted & rendered & {value['adId'] for value in state['renders']}, 'A/B GAM did not render the actual selected native bid')
+                rendered = {(bid['nativeId'], bid['adId']) for bid in state['seenNativeBids'] if bid.get('status') == 'rendered'}
+                actual_renders = {(value['bid']['nativeId'], value['adId']) for value in state['renders']
+                                  if value.get('bid', {}).get('adId') == value.get('adId')}
+                for call in state['gamCalls']:
+                    for slot in call['slots']:
+                        selected_ids = slot['targeting'].get('hb_adid')
+                        check(isinstance(selected_ids, list) and len(selected_ids) == 1
+                              and (slot['nativeId'], selected_ids[0]) in rendered & actual_renders,
+                              'A/B GAM selected/rendered native bid identity crosses an actual native slot')
     else:
         check(not sdks and observed.get('root') is None and not state['calls'] and not state['auctions'] and not row['bidderRequests'], 'A/B OFF loaded or waited for native SDK demand')
     if name == 'counted-audience':

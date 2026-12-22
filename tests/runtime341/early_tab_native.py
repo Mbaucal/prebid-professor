@@ -1,11 +1,14 @@
 """Original-artifact native tab races; capability failures never qualify a case.
 
 The side channel controls only an owned native WebKit page proxy. Chromium and
-Firefox use actual tabs under the admitted private Xvfb display. No visibility
+Firefox use owned-window X11 unmap/map under the admitted private Xvfb display.
+That control is a native window transition, not a claimed tab switch. No visibility
 getter, hidden flag, timer, SDK method or visibility event is fabricated.
 """
 import argparse
 import copy
+import ctypes
+import ctypes.util
 from collections import Counter
 import hashlib
 import importlib.metadata
@@ -24,7 +27,7 @@ from urllib.parse import urlsplit
 from contextlib import nullcontext
 
 from native_http import enable_private_loopback, network_snapshot, assert_private_network
-from artifact_attestation import attest_fixtures,read_file,sha256
+from artifact_attestation import attest_fixtures,read_file,sha256,git
 from artifact_browser import fixture_page
 from native_assets import load_gpt
 from native_browser import CONSENT,OBSERVER,advance,until
@@ -61,7 +64,8 @@ class PrivateXvfb:
             while time.monotonic()<deadline and self.process.poll() is None and not self.socket.exists():time.sleep(.05)
             assert self.process.poll() is None and self.socket.exists(),'Private Xvfb did not start; no host/display/device/escalation fallback'
             assert os.readlink('/proc/'+str(self.process.pid)+'/ns/net')==os.readlink('/proc/self/ns/net'),'Xvfb escaped the admitted private network namespace'
-            os.environ.update(DISPLAY=self.display,XAUTHORITY=str(self.auth))
+            self.prior_environment={key:os.environ.get(key) for key in ('DISPLAY','XAUTHORITY','QA341_PRIVATE_XVFB_PID')}
+            os.environ.update(DISPLAY=self.display,XAUTHORITY=str(self.auth),QA341_PRIVATE_XVFB_PID=str(self.process.pid))
             self.proof={'command':command,'nativeNamespace':os.readlink('/proc/self/ns/net'),
                         'userNamespace':os.readlink('/proc/self/ns/user'),'auth':'private-MIT-cookie-not-recorded','unixOnly':True}
             return self
@@ -73,6 +77,10 @@ class PrivateXvfb:
             except subprocess.TimeoutExpired:self.process.kill();self.process.wait(timeout=5)
         if hasattr(self,'log'):self.log.close()
         if hasattr(self,'auth'):self.auth.unlink(missing_ok=True)
+        if hasattr(self,'prior_environment'):
+            for key,value in self.prior_environment.items():
+                if value is None:os.environ.pop(key,None)
+                else:os.environ[key]=value
         if hasattr(self,'socket') and not self.directory_preexisting:
             try:self.socket.parent.rmdir()
             except OSError:pass
@@ -144,23 +152,107 @@ def visibility(page):
       events:__qaNativeVisibility.slice()})''')
 
 
+class OwnedX11Window:
+    """Only the admitted private Xvfb and a descendant of our owned browser PID."""
+    class Attributes(ctypes.Structure):
+        _fields_=[('x',ctypes.c_int),('y',ctypes.c_int),('width',ctypes.c_int),('height',ctypes.c_int),
+            ('border_width',ctypes.c_int),('depth',ctypes.c_int),('visual',ctypes.c_void_p),('root',ctypes.c_ulong),
+            ('window_class',ctypes.c_int),('bit_gravity',ctypes.c_int),('win_gravity',ctypes.c_int),('backing_store',ctypes.c_int),
+            ('backing_planes',ctypes.c_ulong),('backing_pixel',ctypes.c_ulong),('save_under',ctypes.c_int),('colormap',ctypes.c_ulong),
+            ('map_installed',ctypes.c_int),('map_state',ctypes.c_int),('all_event_masks',ctypes.c_long),
+            ('your_event_mask',ctypes.c_long),('do_not_propagate_mask',ctypes.c_long),('override_redirect',ctypes.c_int),('screen',ctypes.c_void_p)]
+
+    def __init__(self,bridge,page):
+        assert bridge.headful,'X11 control requires the admitted private headful lane'
+        xvfb=int(os.environ['QA341_PRIVATE_XVFB_PID']);display=os.environ['DISPLAY']
+        assert display.startswith(':') and display[1:].isdigit() and Path(os.environ['XAUTHORITY']).is_file()
+        current_ns=os.readlink('/proc/self/ns/net')
+        assert os.readlink('/proc/'+str(xvfb)+'/ns/net')==current_ns
+        assert Path('/proc/'+str(xvfb)+'/comm').read_text().strip()=='Xvfb'
+        self.browser_pid=bridge.ready['browserPid'];assert type(self.browser_pid) is int and self.browser_pid>1
+        self.bridge,self.page=bridge,page
+        self.lib=ctypes.CDLL(ctypes.util.find_library('X11'))
+        ptr=ctypes.c_void_p;ul=ctypes.c_ulong
+        self.lib.XOpenDisplay.argtypes=[ctypes.c_char_p];self.lib.XOpenDisplay.restype=ptr
+        self.lib.XDefaultRootWindow.argtypes=[ptr];self.lib.XDefaultRootWindow.restype=ul
+        self.lib.XQueryTree.argtypes=[ptr,ul,ctypes.POINTER(ul),ctypes.POINTER(ul),ctypes.POINTER(ctypes.POINTER(ul)),ctypes.POINTER(ctypes.c_uint)]
+        self.lib.XInternAtom.argtypes=[ptr,ctypes.c_char_p,ctypes.c_int];self.lib.XInternAtom.restype=ul
+        self.lib.XGetWindowProperty.argtypes=[ptr,ul,ul,ctypes.c_long,ctypes.c_long,ctypes.c_int,ul,ctypes.POINTER(ul),ctypes.POINTER(ctypes.c_int),ctypes.POINTER(ul),ctypes.POINTER(ul),ctypes.POINTER(ptr)]
+        self.lib.XGetWindowAttributes.argtypes=[ptr,ul,ctypes.POINTER(self.Attributes)]
+        self.lib.XFetchName.argtypes=[ptr,ul,ctypes.POINTER(ptr)]
+        self.lib.XFree.argtypes=[ptr];self.lib.XCloseDisplay.argtypes=[ptr]
+        self.lib.XUnmapWindow.argtypes=self.lib.XMapRaised.argtypes=[ptr,ul]
+        self.lib.XSync.argtypes=[ptr,ctypes.c_int]
+        self.display=self.lib.XOpenDisplay(display.encode());assert self.display,'Private authenticated X display unavailable'
+        try:
+            atom=self.lib.XInternAtom(self.display,b'_NET_WM_PID',True);assert atom,'Owned browser exposes no native window PID'
+            root=self.lib.XDefaultRootWindow(self.display);root_out,parent=ul(),ul();children=ctypes.POINTER(ul)();count=ctypes.c_uint()
+            assert self.lib.XQueryTree(self.display,root,ctypes.byref(root_out),ctypes.byref(parent),ctypes.byref(children),ctypes.byref(count))
+            matches=[];inventory=[];expected_title=page.title();assert expected_title,'Original page title must identify its owned native window'
+            try:
+                for index in range(count.value):
+                    window=children[index];actual_type,remaining,nitems=ul(),ul(),ul();actual_format=ctypes.c_int();data=ptr()
+                    status=self.lib.XGetWindowProperty(self.display,window,atom,0,1,False,6,ctypes.byref(actual_type),ctypes.byref(actual_format),ctypes.byref(nitems),ctypes.byref(remaining),ctypes.byref(data))
+                    pid=None
+                    try:
+                        if status==0 and actual_type.value==6 and actual_format.value==32 and nitems.value==1 and data.value:
+                            pid=ctypes.cast(data,ctypes.POINTER(ul))[0]
+                    finally:
+                        if data.value:self.lib.XFree(data)
+                    attrs=self.Attributes();assert self.lib.XGetWindowAttributes(self.display,window,ctypes.byref(attrs))
+                    title_ptr=ptr();self.lib.XFetchName(self.display,window,ctypes.byref(title_ptr))
+                    title=ctypes.string_at(title_ptr).decode(errors='replace') if title_ptr.value else ''
+                    if title_ptr.value:self.lib.XFree(title_ptr)
+                    entry={'window':window,'pid':pid,'mapState':attrs.map_state,'title':title};inventory.append(entry)
+                    if pid and attrs.map_state==2 and self.owned_pid(pid) and expected_title in title:matches.append(entry)
+            finally:
+                if children:self.lib.XFree(children)
+            assert len(matches)==1,'Expected one visible PID-owned original browser window: '+json.dumps(inventory)
+            self.window=matches[0]['window'];self.pid=matches[0]['pid']
+            self.proof={'control':'native-owned-X11-window-unmap-map','window':self.window,'windowPid':self.pid,
+                'browserPid':self.browser_pid,'xvfbPid':xvfb,'display':display,'networkNamespace':current_ns,
+                'title':matches[0]['title'],'tabSwitchClaimed':False,'inventory':inventory}
+        except Exception:self.close();raise
+
+    def owned_pid(self,pid):
+        seen=set()
+        while pid>1 and pid not in seen:
+            seen.add(pid)
+            if os.readlink('/proc/'+str(pid)+'/ns/net')!=os.readlink('/proc/self/ns/net'):return False
+            if pid==self.browser_pid:return True
+            status=Path('/proc/'+str(pid)+'/status').read_text()
+            pid=int(next(line.split(':',1)[1] for line in status.splitlines() if line.startswith('PPid:')).strip())
+        return False
+
+    def set_hidden(self,hidden):
+        admitted=self.bridge.call('prepare',self.page)
+        assert admitted['ownedPageCount']==1,'X11 control requires one exact owned native page, never an ambiguous multi-tab window'
+        assert self.owned_pid(self.pid),'Native window no longer belongs to the owned browser'
+        (self.lib.XUnmapWindow if hidden else self.lib.XMapRaised)(self.display,self.window)
+        self.lib.XSync(self.display,False)
+        return {**self.proof,'hidden':hidden,'pageGuid':admitted['pageGuid'],'pageUrl':admitted['url']}
+
+    def close(self):
+        if getattr(self,'display',None):self.lib.XCloseDisplay(self.display);self.display=None
+
+
 class NativeVisibility:
     def __init__(self, bridge, page):
         self.bridge,self.page,self.popup = bridge,page,None
         self.prepared = bridge.call('prepare',page)
+        if bridge.headful and bridge.engine!='webkit':
+            assert self.prepared['ownedPageCount']==1,'Native X11 control requires one exact owned original page'
+            self.window=OwnedX11Window(bridge,page)
+        else:self.window=None
         self.baseline = visibility(page)
         assert self.baseline['state'] == 'visible' and not self.baseline['hidden'], 'Initial native page is not visible'
         self.controls=[]
-        if bridge.engine=='chromium':
-            # Disable the automation default through its native CDP API; only
-            # a subsequently observed trusted tab transition can admit hidden.
-            session=page.context.new_cdp_session(page)
-            session.send('Emulation.setFocusEmulationEnabled',{'enabled':False});session.detach()
 
     def hide(self):
         before = visibility(self.page)
         if self.bridge.engine == 'webkit':
             control=self.bridge.call('webkit-active',self.page,active=False)
+        elif self.window:control=self.window.set_hidden(True)
         else:
             with self.page.expect_popup() as created:self.page.evaluate("window.open('about:blank','_blank')")
             self.popup=created.value;self.popup.bring_to_front()
@@ -176,6 +268,7 @@ class NativeVisibility:
     def show(self):
         before=visibility(self.page)
         if self.bridge.engine=='webkit':control=self.bridge.call('webkit-active',self.page,active=True)
+        elif self.window:control=self.window.set_hidden(False)
         else:
             self.page.bring_to_front();control={'control':'native-original-tab-bringToFront'}
             if self.popup:self.popup.close();self.popup=None
@@ -187,13 +280,16 @@ class NativeVisibility:
                 any(e['state']=='visible' and not e['hidden'] and e['trusted'] for e in after['events'][len(before['events']):])), 'Actual native visible restoration was not observed'
         return after
 
+    def close(self):
+        if self.window:self.window.close()
 
-def inline_bridge(root, output, engine):
+
+def inline_bridge(root, output, engine, *, headful=False):
     from playwright.sync_api import sync_playwright
     row={'kind':'native-early-tab-bridge-calibration','runtime341Qualified':False,'fullAcceptance':False,
          'engine':engine,'passed':False,'scope':'Inline native-visibility control only, no SDK/application'}
     try:
-        with NativeBrowserBridge(engine,root,output) as bridge, sync_playwright() as playwright:
+        with NativeBrowserBridge(engine,root,output,headful=headful) as bridge, sync_playwright() as playwright:
             browser=getattr(playwright,engine).connect(bridge.ready['endpoint'])
             context=browser.new_context(service_workers='block')
             context.route('**/*',lambda route:route.abort())
@@ -201,6 +297,7 @@ def inline_bridge(root, output, engine):
             page.evaluate(VISIBILITY_OBSERVER)
             controller=NativeVisibility(bridge,page);controller.hide();controller.show()
             row.update(passed=True,bridge=bridge.ready,controls=controller.controls)
+            controller.close()
             context.close();browser.close()
     except Exception as error:row['error']=str(error)
     return row
@@ -218,6 +315,32 @@ def checkpoint(page,row):
             'bidderRequests':copy.deepcopy(row['bidderRequests']),'visibility':visibility(page)}
 
 
+def saved_refresh_policy(artifact):
+    core=artifact['config']['core'];global_policy=core.get('globalRefresh',{})
+    namespace=artifact['coreInventoryNamespace']
+    dom_key=namespace=='publisher-dom' or namespace=='shared-key-set' and artifact['mode']['projection']=='gam-only'
+    key=lambda code:artifact['logicalBindings'][code]['domId'] if dom_key else code
+    policies={code:{**global_policy,**core.get('adUnitRules',{}).get(key(code),{}).get('refresh',{})}
+              for code in artifact['logicalBindings']}
+    eligible={code for code,policy in policies.items() if policy.get('enabled') is True}
+    assert eligible and all(policies[code].get('minSeconds')==30 for code in eligible),'Require genuine saved natural30-second refresh targets'
+    sticky=artifact['roles'].get('stickyLogicalId')
+    if sticky:
+        assert global_policy.get('enabled') is False and eligible=={sticky},'Sticky lane must retain global refresh OFF and only the saved Sticky override ON'
+    return policies,eligible
+
+
+def native_refresh_targets(state,artifact,eligible):
+    result={}
+    for slot in state['nativeSlots']:
+        matches=[code for code,binding in artifact['logicalBindings'].items()
+                 if slot['path']==binding['gamPath'] and binding['domId'] in slot['ancestorIds']]
+        assert len(matches)==1,'Native refresh eligibility must bind one original authored DOM/GAM path'
+        result[slot['nativeId']]=matches[0]
+    assert len(result)==len(artifact['logicalBindings']) and set(result.values())==set(artifact['logicalBindings'])
+    return result,{native_id for native_id,code in result.items() if code in eligible}
+
+
 def run_original_case(browser,bridge,root,artifact,program,name,engine):
     assert name in ('early-load-hidden','refresh-hidden')
     files=Path(artifact['filesDir'])
@@ -231,6 +354,8 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
          'fixturePage':{'originalHtmlSha256':sha256(original['implementation.html']),'servedHtmlSha256':sha256(html.encode()),
                         'changes':['select-original-program','synthetic-container-geometry']}}
     is_on=artifact['mode']['effectivePrebid']
+    policies,eligible=saved_refresh_policy(artifact)
+    row['savedRefreshPolicies']=policies;row['refreshEligibleLogicalIds']=sorted(eligible)
     held=[];phase={'value':'initial'}
     context=browser.new_context(viewport={'width':1280,'height':900},service_workers='block')
     page=context.new_page();controller=None
@@ -301,6 +426,7 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
             until(page,initial_sent,'CMP-authorized legacy initial delivery did not complete while actually hidden',limit=15000)
             advance(page,500);row['initial']=checkpoint(page,row);first=row['initial']['state']
             expected=Counter({slot['nativeId']:1 for slot in first['nativeSlots']})
+            owners,refresh_native=native_refresh_targets(first,artifact,eligible)
             row['initialPolicy']=INITIAL_POLICY
             check(row['initial']['visibility']['state']=='hidden' and handed_counts(first)==expected
                   and all(call.get('returned') and not call.get('error') for call in first['gamCalls'])
@@ -318,37 +444,42 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
                 check(type(first_counter) is int and type(hidden_counter) is int and first_counter==hidden_counter,
                       'Actual hidden automatic refresh never advances the native SDK-operation handed counter')
             controller.show()
-            until(page,lambda:all(handed_counts(page.evaluate('__qa341.read()'))[native_id]>=2 for native_id in expected),
+            until(page,lambda:all(handed_counts(page.evaluate('__qa341.read()'))[native_id]>=2 for native_id in refresh_native),
                   'First healthy refresh did not resume after the actual native visible return',limit=40000)
             advance(page,1000);resumed=page.evaluate('__qa341.read()')
-            check(handed_counts(resumed)==Counter({native_id:2 for native_id in expected})
-                  and all(slot['targeting'].get('refresh_count')==['1'] for slot in resumed['nativeSlots']),
-                  'Visible return produces exactly the first healthy refresh per position without replaying INITIAL delivery')
+            check(handed_counts(resumed)==Counter({native_id:2 if native_id in refresh_native else 1 for native_id in expected})
+                  and all(slot['targeting'].get('refresh_count')==['1' if slot['nativeId'] in refresh_native else '0'] for slot in resumed['nativeSlots']),
+                  'Visible return refreshes exactly the saved eligible positions once; disabled peers retain their one INITIAL and count0')
         until(page,rendered,'Original native delivery did not complete after visible admission',limit=15000);advance(page,500)
         if 'initial' not in row:row['initial']=checkpoint(page,row)
         initial=row['initial']['state']
+        owners,refresh_native=native_refresh_targets(initial,artifact,eligible)
+        row['nativeRefreshOwners']=owners;row['refreshEligibleNativeIds']=sorted(refresh_native)
         row['initialLedger']=_native_ledger(initial,row['initial']['wire'],artifact)
         check(row['initialLedger']['handedSlots']>0,'Actual authorized native GPT handoff and wire bind authored positions/GAM paths')
         if name=='refresh-hidden':
-            for logical in (artifact['roles']['primaryLogicalId'],artifact['roles']['peerLogicalId']):
-                core=artifact['config']['core'];rule=core.get('adUnitRules',{}).get(logical,{})
-                policy=rule.get('refresh',core.get('globalRefresh',{}))
-                check(policy.get('enabled') is True and policy.get('minSeconds')==30,'Original primary/peer policy provides the saved natural30-second refresh')
             if is_on:
                 phase['value']='awaiting-refresh'
                 until(page,lambda:bool(held),'Original natural refresh never reached a real SSP transport request',limit=40000)
                 row['auctionStarted']=checkpoint(page,row)
                 check(len(row['auctionStarted']['state']['auctions'])>len(initial['auctions']),
                       'Genuine original refresh auction begins while the native page is still visible')
+                fresh_calls=row['auctionStarted']['state']['calls'][len(initial['calls']):]
+                check(bool(fresh_calls) and all({unit['nativeId'] for unit in call['units']}==refresh_native for call in fresh_calls),
+                      'Every actual in-flight native refresh auction contains only saved refresh-eligible positions; disabled peers never enter demand')
                 controller.hide();phase['value']='hidden-response'
                 row['heldNativeRequests']=[{'requestId':body.get('id'),'bidder':bidder,'impressionIds':[value['id'] for value in body['imp']]} for _,body,bidder in held]
                 for intercepted,body,bidder in held:
                     try:fulfill_bid(intercepted,body,bidder)
                     except Exception as error:row.setdefault('nativeTransportCancellations',[]).append(str(error))
-                held.clear();advance(page,3000)
+                held.clear();advance(page,35000)
             else:
                 controller.hide();advance(page,35000)
             row['hidden']=checkpoint(page,row);hidden=row['hidden']['state']
+            started=row.get('auctionStarted',row['initial'])['state']
+            check(row['hidden']['visibility']['state']=='hidden' and len(hidden['calls'])==len(started['calls'])
+                  and len(hidden['auctions'])==len(started['auctions']),
+                  'No additional native SDK auction starts during35seconds of actual hidden time after the in-flight response is released')
             check(len(hidden['gamCalls'])==len(initial['gamCalls']) and len(row['wire'])==len(row['initial']['wire']),
                   'Actual native hidden condition suppresses refresh GAM handoff and wire after eligibility changes')
             counters=lambda state:(state['runtime'].get('operations') or {}).get('counters',{})
@@ -363,6 +494,10 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
             controller.show();phase['value']='visible-resume'
             until(page,lambda:len(row['wire'])>len(row['initial']['wire']),'Eligible original refresh did not resume after a real native visible event',limit=40000)
             advance(page,1000)
+            resumed=page.evaluate('__qa341.read()');initial_counts=handed_counts(initial)
+            check(handed_counts(resumed)==Counter({native_id:initial_counts[native_id]+(1 if native_id in refresh_native else 0) for native_id in owners})
+                  and all(slot['targeting'].get('refresh_count')==['1' if slot['nativeId'] in refresh_native else '0'] for slot in resumed['nativeSlots']),
+                  'Cancelled hidden auction resumes exactly once for saved eligible positions and never refreshes disabled peers')
         row['state']=page.evaluate('__qa341.read()');row['visibilityControls']=controller.controls
         row['finalLedger']=_native_ledger(row['state'],row['wire'],artifact)
         check(not row['errors'] and not row['state']['errors'],'Native original tab race produces no uncaught page error')
@@ -386,6 +521,7 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
         for intercepted,_,_ in held:
             try:intercepted.abort()
             except Exception:pass
+        if controller:controller.close()
         context.close()
     return row
 
@@ -406,25 +542,36 @@ def main():
     if not args.inline_bridge_only:assert args.fixtures and args.expected_runtime_sha256 and args.expected_source_head,'Choose exact original inputs/runtime SHA/source HEAD'
     if not args.inside:
         output.mkdir(parents=True,exist_ok=False);before=network_snapshot();hashes=execution_hashes(root)
-        env=dict(os.environ,QA341_EARLY_TAB_PARENT=json.dumps(before),QA341_EARLY_TAB_HARNESS=json.dumps(hashes))
+        qa_head=git(root,'rev-parse','HEAD').decode().strip()
+        for path,digest in hashes.items():
+            assert sha256(git(root,'show',qa_head+':'+path))==digest,'Native visibility runner/bridge must match its committed witness: '+path
+        witness={'sourceRoot':str(root),'sourceHead':qa_head,'files':hashes}
+        env=dict(os.environ,QA341_EARLY_TAB_PARENT=json.dumps(before),QA341_EARLY_TAB_HARNESS=json.dumps(hashes),QA341_EARLY_TAB_WITNESS=json.dumps(witness))
         code=subprocess.call(['unshare','--user','--map-root-user','--net',sys.executable,str(Path(__file__).resolve()),*sys.argv[1:],'--inside'],env=env)
         after=network_snapshot();path=output/'early-tab-native.json'
         result=json.loads(path.read_text()) if path.exists() else {'kind':'native-early-tab-bridge-calibration','passed':False,'error':'Private child did not produce proof'}
         after_hashes=execution_hashes(root)
         result.update(parentIsolation={'before':before,'after':after,'unchanged':before==after},processExitCode=code,
-                      harnessSha256=hashes,harnessAfterSha256=after_hashes,harnessUnchanged=hashes==after_hashes)
+                      harnessSha256=hashes,harnessAfterSha256=after_hashes,harnessUnchanged=hashes==after_hashes,committedHarness=witness)
         if before!=after or hashes!=after_hashes:
             result.update(status='FAIL',passed=False,error='Parent isolation or exact QA/native bridge source changed');code=code or 1
         path.write_text(json.dumps(result,indent=2)+'\n')
         return code
     parent=json.loads(os.environ['QA341_EARLY_TAB_PARENT']);before,enabled=enable_private_loopback(parent)
     hashes=json.loads(os.environ['QA341_EARLY_TAB_HARNESS']);assert execution_hashes(root)==hashes
-    if args.inline_bridge_only:result=inline_bridge(root,output,args.engine)
+    witness=json.loads(os.environ['QA341_EARLY_TAB_WITNESS'])
+    assert witness['files']==hashes and witness['sourceHead']==git(root,'rev-parse','HEAD').decode().strip()
+    for path,digest in hashes.items():
+        target=output/'harness-snapshot'/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(read_file(root/path,expected=digest))
+    if args.inline_bridge_only:
+        with (PrivateXvfb(output) if args.headful else nullcontext(None)) as display:
+            result=inline_bridge(root,output,args.engine,headful=args.headful)
+            if display:result['display']=display.proof
     else:
         from playwright.sync_api import sync_playwright
         attested=attest_fixtures(args.fixtures,private_reference_zip=args.private_reference_zip);source=source_identity(attested)
         assert source['runtimeSha256']==args.expected_runtime_sha256 and source['sourceHead']==args.expected_source_head
-        requested=args.artifact_key or ['on-refresh','off-refresh'];assert len(requested)==len(set(requested))
+        requested=args.artifact_key or ['on-refresh','off-refresh','on-sticky-global-off','off-sticky-global-off'];assert len(requested)==len(set(requested))
         by_key={artifact['key']:artifact for artifact in attested['artifacts']};assert set(requested)<=set(by_key)
         artifacts=[by_key[key] for key in requested];assert artifacts and all(not artifact['inactiveOnly'] for artifact in artifacts)
         rows=[];result={'schemaVersion':1,'kind':'runtime341-native-early-tab-evidence','runtime341Qualified':False,'fullAcceptance':False,

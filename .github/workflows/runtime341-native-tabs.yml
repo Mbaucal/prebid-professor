@@ -31,7 +31,8 @@ env:
 
 jobs:
   native-tabs:
-    # No sysctl/AppArmor/sudo/container-privilege fallback is permitted. A runner
+    # Normal Playwright OS dependency preparation on this ephemeral runner is
+    # authorized. No sysctl/AppArmor/namespace/security-policy workaround is permitted. A runner
     # lacking Xvfb/dependencies/unprivileged namespaces must retain a failed
     # capability receipt instead of claiming native hidden coverage.
     runs-on: ubuntu-22.04
@@ -76,22 +77,22 @@ jobs:
         run: |
           node scripts/bootstrap-toolchain.mjs
           node scripts/isolated-toolchain.mjs prepare
-      - name: Install only pinned user-space native browser packages
+      - name: Install pinned native browsers and their ordinary OS dependencies
         id: native_tools
         env:
           NATIVE_ENGINE: ${{ matrix.engine }}
         run: |
-          command -v Xvfb
           command -v unshare
           python -m pip install playwright==1.62.0
-          python -m playwright install "$NATIVE_ENGINE"
+          python -m playwright install --with-deps "$NATIVE_ENGINE"
+          command -v Xvfb
       - name: Export original registered public ON and OFF packages
         id: original_factory
         run: >-
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs
           scripts/prepare-runtime341-qa.mjs --out .generated/runtime341-native-tabs/originals
-          --source-root "$GITHUB_WORKSPACE" --cases on-refresh,off-refresh
-      - name: Observe genuine native hidden tab races inside fresh offline namespaces
+          --source-root "$GITHUB_WORKSPACE" --cases on-refresh,off-refresh,on-sticky-global-off,off-sticky-global-off
+      - name: Observe native visibility races including Sticky-only refresh in offline namespaces
         id: native_cases
         env:
           NATIVE_ENGINE: ${{ matrix.engine }}

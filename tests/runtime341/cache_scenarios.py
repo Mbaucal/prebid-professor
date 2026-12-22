@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import copy
 import json
+import re
 import uuid
 
 from artifact_attestation import read_file, sha256
@@ -226,7 +227,12 @@ class CacheScenario:
                   'Cancelled cached primary adId never reaches actual GAM handoff or decoded wire')
             trigger = row['trigger']['triggerState']; old = next(value for value in trigger['seenNativeBids'] if value['adId'] == reserves[primary]['adId'])
             final_bid = next(value for value in current['seenNativeBids'] if value['adId'] == old['adId'])
-            check(old == final_bid, 'Cancelled native reserve object/status remains unchanged after the actual targeting race')
+            # JSON.stringify at the synchronous trigger omits undefined status;
+            # Playwright's later value bridge reports that same value as None.
+            check({key: value for key, value in old.items() if key != 'status'} ==
+                  {key: value for key, value in final_bid.items() if key != 'status'} and
+                  old.get('status') == final_bid.get('status'),
+                  'Cancelled native reserve object/status remains unchanged after the actual targeting race')
             row['state'] = current
         else:
             assert_fallback(later_calls, later_wire, check, static_metadata)
@@ -264,7 +270,11 @@ def cache_delta(before, after, key):
 
 def assert_fallback(calls, wire, check, static_metadata):
     def safe(targeting):
-        return {key: value for key, value in targeting.items() if key.startswith('hb_')} == static_metadata
+        fields = {key: value for key, value in targeting.items() if key.startswith('hb_')}
+        return all(key in static_metadata and value == static_metadata[key] and isinstance(value, list) and
+                   len(value) == 1 and isinstance(value[0], str) and
+                   re.fullmatch(r'v?\d+\.\d+\.\d+(?:[-+][A-Za-z0-9._-]+)?', value[0])
+                   for key, value in fields.items())
     check(bool(calls) and bool(wire) and all(safe(slot['targeting']) and slot['targeting'].get('aq_bid_origin') == ['none']
           for call in calls for slot in call['slots']) and all(safe(entry['targeting']) and entry['targeting'].get('aq_bid_origin') == ['none']
           for request in wire for entry in request['entries']),

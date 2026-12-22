@@ -37,6 +37,7 @@ try{
   const endpoint=await server.listen(0,'127.0.0.1');
   if(new URL(endpoint).hostname!=='127.0.0.1')throw Error('Native bridge must remain on literal private loopback.');
   send({kind:'native-visibility-bridge',ready:true,engine,headful:!!flags.get('--headful'),endpoint,
+    browserPid:nativeBrowser.options.browserProcess.process.pid,
     browserVersion:browser.version(),playwrightVersion:manifest.version,coreSha256:sha(await readFile(corePath)),
     sourceSha256:sha(await readFile(import.meta.filename)),runtime341Qualified:false});
   const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
@@ -58,8 +59,14 @@ try{
       if(matches.length!==1)throw Error('Native control must resolve one exact owned page GUID and current URL.');
       const page=matches[0];
       if(request.command==='prepare'){
+        // Clear Playwright's focus/visibility automation default on the actual
+        // primary session. A detached secondary CDP session does not own it.
+        if(engine==='chromium')await page.delegate._mainFrameSession._client.send(
+          'Emulation.setFocusEmulationEnabled',{enabled:false});
         send({id:request.id,ok:true,engine,pageGuid:page.guid,url:page.mainFrame().url(),
-          control:'native-page-identity-admitted'});
+          control:'native-page-identity-admitted',
+          ownedPageCount:pages.length,
+          chromiumPrimaryFocusEmulationDisabled:engine==='chromium'});
       }else{
         if(engine!=='webkit'||typeof request.active!=='boolean')throw Error('Only a genuine WebKit page-proxy accepts the active control.');
         await page.delegate._pageProxySession.send('Emulation.setActiveAndFocused',{active:request.active});

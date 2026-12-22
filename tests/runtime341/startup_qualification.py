@@ -52,9 +52,12 @@ def qualify_http_isolation(receipt):
     enabled=_network_sample(isolation.get('loopbackEnabled'),True)
     after=_network_sample(isolation.get('after'),True)
     for key,prefix in [('networkNamespace','net:['),('userNamespace','user:[')]:
+        original=parent['before'].get(key)
+        check(isinstance(original,str)and NAMESPACE.fullmatch(original)and original.startswith(prefix),
+              'HTTP parent kernel namespace identity is missing')
         value=before.get(key)
         check(isinstance(value,str)and NAMESPACE.fullmatch(value)and value.startswith(prefix) and
-              value==enabled.get(key)==after.get(key)and value!=parent['before'].get(key),
+              value==enabled.get(key)==after.get(key)and value!=original,
               'HTTP browser did not retain a distinct fresh user/network namespace')
     return {'privateNetworkNamespace':before['networkNamespace'],'privateUserNamespace':before['userNamespace'],
             'loopbackOnly':True,'parentUnchanged':True}

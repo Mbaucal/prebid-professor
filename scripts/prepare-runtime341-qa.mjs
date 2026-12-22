@@ -58,7 +58,7 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
   function variant(key,parentKey,cohorts,edit){const parent=rows.find(row=>row.key===parentKey);assert(parent);
     const snapshot=structuredClone(parent.snapshot);
     snapshot.site={...snapshot.site,id:'qa341-'+key,name:'HTML341 synthetic '+key};edit(snapshot);
-    rows.push({key,snapshot,roles:{...parent.roles},sdkProfile:parent.sdkProfile,cohorts});}
+    rows.push({key,snapshot,roles:{...parent.roles},sdkProfile:JSON.parse(snapshot.config.config_json).enablePrebid?parent.sdkProfile:null,cohorts});}
   add('off-baseline',false,['sdk-startup','consent-recovery']);
   add('off-refresh',false,['refresh']);
   add('on-refresh',true,['refresh','consent-recovery','sdk-startup']);
@@ -129,6 +129,21 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
     variant(key,'on-refresh',['refresh'],snapshot=>change(snapshot,c=>{
       c.runtimeControls.revenueOptimization.scopes.Primary=exclusions;
     }));
+  for(const [key,parent]of [['off-sticky-global-off','on-sticky-global-off'],['off-refresh-exclude-advertiser','on-refresh-exclude-advertiser'],['off-refresh-exclude-line-item','on-refresh-exclude-line-item']])
+    variant(key,parent,[key.includes('sticky')?'sticky':'refresh'],snapshot=>change(snapshot,c=>{c.enablePrebid=false;}));
+  for(const mode of ['on','off']){
+    variant(mode+'-publisher-compatibility',mode+'-refresh',['publisher-compatibility'],snapshot=>{
+      addUnit(snapshot,'Branding_Left','ATF','branding','publisher-branding-left','/12345,45678/site/CustomBrandingLeft');
+      snapshot.maps.push({name:'branding',map_json:JSON.stringify([{viewport:[0,0],sizes:[]},{viewport:[1600,0],sizes:[[160,600]]}])});
+      change(snapshot,c=>{
+        c.runtimeControls.containerRecovery={enabled:true};
+        c.runtimeControls.layoutPolicies={Primary:{centering:'center',recoverEmptyFixedParent:true},Peer:{centering:'center'},
+          Branding_Left:{centering:'publisher-css',recoverEmptyFixedParent:true}};
+        Object.assign(c.runtimeControls.publisherCompatibility,{keywordSource:'global-binding',duplicateDomIds:'visible-only',sendPosition:true,articleTagsMode:'multiple',fallbackToTags:true});
+      });
+    });
+    rows.at(-1).roles.brandingLogicalId='Branding_Left';
+  }
   if(includePrivateReference){add('on-reference1111',true,['sdk-startup']);rows.at(-1).sdkProfile='reference1111';}
   return rows;
 }
@@ -223,7 +238,7 @@ export async function prepareRuntime341Qa({out,sourceRoot=ROOT,privateReferenceZ
   }
   assert.equal(git(source.root,'rev-parse','HEAD'),source.head,'Source HEAD changed while exporting.');
   assert.equal(git(source.root,'status','--porcelain','--untracked-files=normal'),'','Source changed while exporting.');
-  const cohortNames=['refresh','identity','sticky','cache','bidding-policy','consent-recovery','formats','sdk-startup','ab'];
+  const cohortNames=['refresh','identity','sticky','cache','bidding-policy','consent-recovery','formats','sdk-startup','ab','publisher-compatibility'];
   const cohorts=Object.fromEntries(cohortNames.map(name=>[name,{artifactKeys:rows.filter(row=>row.cohorts.includes(name)).map(row=>row.key)}]));
   const manifest={schemaVersion:1,kind:'runtime341-native-fixtures',source:{runtimeId:RUNTIME_ID,version:VERSION,runtimeSha256:source.descriptor.codeSha256,
     sourceHead:source.head,sourceRoot:source.root,descriptor,release,components},artifacts,cohorts,runtime341Qualified:false,

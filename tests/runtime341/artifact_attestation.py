@@ -31,7 +31,7 @@ DESCRIPTOR_KEYS = frozenset(['id', 'version', 'codeSha256', 'configSchemaVersion
 PIN_KEYS = frozenset(['schemaVersion', 'runtimeId', 'runtimeVersion', 'runtimeSha256',
                      'configSchemaVersion', 'capabilities'])
 BASE_CASES = frozenset(['initial-filled', 'initial-no-fill', 'pending-cmp'])
-ROLE_KEYS = frozenset(['primaryLogicalId', 'peerLogicalId', 'stickyLogicalId', 'takeoverLogicalId'])
+ROLE_KEYS = frozenset(['primaryLogicalId', 'peerLogicalId', 'stickyLogicalId', 'takeoverLogicalId', 'brandingLogicalId'])
 HASH = re.compile(r'^[a-f0-9]{64}$')
 COMMIT = re.compile(r'^[a-f0-9]{40}$')
 MODULE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_]{0,119}$')

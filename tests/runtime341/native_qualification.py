@@ -1,5 +1,5 @@
 """Fail-closed native evidence gates; input attestation alone is never acceptance."""
-from collections import Counter
+from collections import Counter,defaultdict,deque
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 import json
@@ -156,6 +156,16 @@ def _logical_slot(slot, artifact, context):
     raise AttestationError('A native handoff is not bound to an authored or captured owned position')
 
 
+def _ad_selectors(targeting):
+    result={}
+    for key,values in targeting.items():
+        if key!='hb_adid'and not key.startswith('hb_adid_'):continue
+        check(isinstance(values,list)and all(isinstance(value,str)and value for value in values),
+              'Native bid selection keys require actual nonempty string adIds')
+        if values:result[key]=tuple(values)
+    return result
+
+
 def _native_ledger(state, wire, artifact):
     calls = state.get('gamCalls')
     events = state.get('gptEvents')
@@ -178,6 +188,16 @@ def _native_ledger(state, wire, artifact):
     check(Counter(handed) == Counter(requested),
           'Native GAM handoff, slotRequested and serialized slot ledger differ')
     native_slots=[slot for call in calls for slot in call.get('slots',[])]
+    bids=state.get('seenNativeBids',state.get('nativeBids',[]))
+    selector_queues=defaultdict(deque)
+    for slot in native_slots:
+        selected=_ad_selectors(slot.get('targeting',{}))
+        selector_queues[(slot['nativeId'],slot['path'])].append(selected)
+        for values in selected.values():
+            for ad_id in values:
+                matches=[bid for bid in bids if bid.get('adId')==ad_id]
+                check(matches and all(bid.get('nativeId')==slot['nativeId']for bid in matches),
+                      'Actual native bid selector belongs to another or unknown native position')
     serialized=[]
     for row in wire:
         check(row.get('idEncoding')=='gpt-dom-id-utf16-prefix-30' and
@@ -188,7 +208,10 @@ def _native_ledger(state, wire, artifact):
                         gam_wire_path(slot['path'],row['pathEncoding'])==entry.get('wirePath')]
             identities={(slot['nativeId'],slot['path'])for slot in candidates}
             check(len(identities)==1,'Native GAM wire token/path is ambiguous or not a captured native getter')
-            serialized.append(next(iter(identities))[0])
+            identity=next(iter(identities))
+            check(selector_queues[identity] and selector_queues[identity].popleft()==_ad_selectors(entry.get('targeting',{})),
+                  'Native per-position bid selectors differ between actual handoff and serialized request order')
+            serialized.append(identity[0])
     check(Counter(handed)==Counter(serialized),'Native GAM handoff, slotRequested and serialized slot ledger differ')
     check(set(logical).isdisjoint(artifact['mode']['inactiveFormats']), 'An inactive format was handed to native GAM')
     return {'handedSlots':len(handed), 'slotRequested':len(requested), 'serializedSlots':len(serialized),

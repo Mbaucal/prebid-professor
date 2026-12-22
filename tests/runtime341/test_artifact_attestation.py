@@ -106,6 +106,14 @@ class ArtifactAttestationControls(unittest.TestCase):
         self.assertEqual(result['logicalBindings']['A']['gamPath'],'/123,456/example/Unit-A')
         self.assertEqual(set(result['requiredCases']),BASE_CASES)
 
+    def test_branding_role_must_bind_one_saved_distinct_logical_position(self):
+        fixture=self.fixture();fixture.row['roles']={'brandingLogicalId':'A'}
+        self.assertEqual(fixture.attest()['roles'],{'brandingLogicalId':'A'})
+        for roles in [{'brandingLogicalId':'not-saved'},{'unrecognizedLogicalId':'A'},
+                      {'primaryLogicalId':'A','brandingLogicalId':'A'}]:
+            fixture.row['roles']=roles
+            with self.subTest(roles=roles),self.assertRaises(AttestationError):fixture.attest()
+
     def test_requested_cases_cannot_delete_the_validator_owned_active_minimum(self):
         fixture = self.fixture()
         fixture.row['requiredCases'] = []

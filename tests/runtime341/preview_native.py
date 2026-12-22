@@ -123,6 +123,14 @@ def run(browser,root,artifact,preview,engine,output,*,empty=False,device_access_
         context.add_init_script('window.pbjs=window.pbjs||{que:[]};pbjs.que.push(()=>pbjs.setConfig({deviceAccess:false}));')
     try:
         page.goto(PAGE,wait_until='domcontentloaded')
+        row['sandboxBaseline']=page.evaluate('''() => {
+          const cookie=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+          const local=Object.getOwnPropertyDescriptor(window,'localStorage'),session=Object.getOwnPropertyDescriptor(window,'sessionStorage');
+          window.__qaPreviewSurface341={cookie,local,session,storage:navigator.storage,parent:window.parent};
+          let nativeCookieRead='working';try{void document.cookie;}catch(error){nativeCookieRead=error.name;}
+          return {origin:window.origin,ownCookie:!!Object.getOwnPropertyDescriptor(document,'cookie'),nativeCookieRead,
+            parentIsSelf:window.parent===window,prototypeCookiePresent:!!cookie};
+        }''')
         check(not page.locator('[data-manual-consent]').is_checked(),'Manual CMP bypass starts unchecked')
         check(not row['wire'] and not row['resources'],'Before Start no GPT/SDK/demand is loaded')
         page.locator('[data-action="start"]').click()
@@ -157,6 +165,28 @@ def run(browser,root,artifact,preview,engine,output,*,empty=False,device_access_
           deviceAccess:typeof window.pbjs?.getConfig==='function'?pbjs.getConfig('deviceAccess'):null,
           capabilityNotice:document.querySelector('[data-preview-capabilities]')?.textContent||null,
           overflow:document.documentElement.scrollWidth>innerWidth})''')
+        row['sandboxFinal']=page.evaluate('''() => {
+          const before=window.__qaPreviewSurface341,prototype=Object.getOwnPropertyDescriptor(Document.prototype,'cookie');
+          const cookie=Object.getOwnPropertyDescriptor(document,'cookie'),local=Object.getOwnPropertyDescriptor(window,'localStorage'),session=Object.getOwnPropertyDescriptor(window,'sessionStorage');
+          const same=(a,b)=>a?.get===b?.get&&a?.set===b?.set&&a?.value===b?.value&&a?.configurable===b?.configurable&&a?.enumerable===b?.enumerable;
+          return {origin:window.origin,prototypeUnchanged:same(before.cookie,prototype),parentUnchanged:before.parent===window.parent,
+            localStorageDescriptorUnchanged:same(before.local,local),sessionStorageDescriptorUnchanged:same(before.session,session),
+            navigatorStorageUnchanged:before.storage===navigator.storage,ownCookie:!!cookie,
+            cookieDiscardOnlySurface:!!cookie&&cookie.configurable===false&&cookie.enumerable===false&&typeof cookie.get==='function'&&typeof cookie.set==='function',
+            cookieEmpty:cookie?document.cookie==='':null};
+        }''')
+        simulated=bool(row['sandboxFinal']['ownCookie'])
+        row['storageScope']='simulated-unavailable-cookie-in-opaque-preview' if simulated else 'unmodified-cookie-surface-in-isolated-preview'
+        check(row['sandboxFinal']['prototypeUnchanged'] and row['sandboxFinal']['parentUnchanged'] and
+              row['sandboxFinal']['localStorageDescriptorUnchanged'] and row['sandboxFinal']['sessionStorageDescriptorUnchanged'] and
+              row['sandboxFinal']['navigatorStorageUnchanged'],'Preview preserves Document prototype, parent and storage permission/API surfaces')
+        if simulated:
+            check(artifact['mode']['effectivePrebid'] and not artifact['inactiveOnly'] and
+                  row['sandboxBaseline']['origin']=='null' and not row['sandboxBaseline']['ownCookie'] and
+                  row['sandboxBaseline']['nativeCookieRead']=='SecurityError' and
+                  row['sandboxFinal']['cookieDiscardOnlySurface'] and row['sandboxFinal']['cookieEmpty'],
+                  'Only actual opaque native cookie denial receives the owned empty discard-only Preview simulation')
+            check('simulated as unavailable' in row['preview']['capabilityNotice'],'Actual Preview UI explicitly discloses unavailable-cookie simulation')
         state=row['state'];rendered=[event for event in state['gptEvents'] if event['type']=='slotRenderEnded']
         check(not row['errors'] and not state['errors'],'No uncaught native browser error')
         if artifact['inactiveOnly']:
@@ -293,7 +323,8 @@ def main():
             'cases':rows,'harnessSha256':harness,'networkIsolation':{'before':before,'after':after},
             'previewApplications':[entry['previewApplication'] for entry in inputs],
             'transport':'Playwright fulfill/abort in fresh user/network namespace, loopback DOWN; no TCP/live demand',
-            'limits':['Actual diagnostics Start/CMP/private byte-Blob startup only; no hosted authentication, full acceptance or publisher deployment claim.']}
+            'limits':['Actual diagnostics Start/CMP/private byte-Blob startup only; no hosted authentication, full acceptance or publisher deployment claim.',
+                      'An own unavailable-cookie adapter, when present, is Preview-only simulation after native sandbox denial; these results do not qualify native browser-cookie behavior, publisher storage, IDs or publisher runtime.']}
     (args.output/'preview-native.json').write_text(json.dumps(result,indent=2)+'\n')
     return 0 if result['passed']==result['total'] else 1
 
