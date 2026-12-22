@@ -23,6 +23,7 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -443,10 +444,10 @@ class NativeKeyboardTabs:
         require_native_tab(blank=={'state':'visible','hidden':False},'Only the verified selected native blank may receive Ctrl+W')
         self.retained_window();control=self.chord('w',before_input=self.close_ready);deadline=time.monotonic()+10;last=None
         while time.monotonic()<deadline:
-            last=self.state()
-            if last['state']=='original-only'and self.blank.is_closed():break
+            last=self.state('tab-lease-returned')
+            if last['state']=='original-only'and last.get('retiredBlankNativeClosed')is True and self.blank.is_closed():break
             self.page.wait_for_timeout(75)
-        require_native_tab(last and last['state']=='original-only'and self.blank.is_closed(),'Native Ctrl+W did not close exactly the retained owned blank')
+        require_native_tab(last and last['state']=='original-only'and last.get('retiredBlankNativeClosed')is True and self.blank.is_closed(),'Native Ctrl+W did not close exactly the retained owned blank')
         self.retained_window();after=self.visibility(self.page)
         require_native_tab(after['state']=='visible'and after['hidden']is False and after['getter']==self.base['getter']and not after['ownState']and not after['ownHidden']and
                 any(e['trusted']and e['state']=='visible'and e['hidden']is False for e in after['events'][len(before['events']):]),'Closing native blank did not genuinely restore original native visibility')
@@ -762,7 +763,7 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
                    'OFF original never initializes an SDK or adds an auction around native tab transitions')
         row['passed']=True
     except Exception as error:
-        row['error']=str(error)
+        row['error']=str(error);row['errorTraceback']=traceback.format_exc()
         if controller:row['visibilityControls']=controller.controls
         try:row['failure']=checkpoint(page,row)
         except Exception as capture:row['captureError']=str(capture)
@@ -771,7 +772,11 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
             try:intercepted.abort()
             except Exception:pass
         if controller:controller.close()
-        context.close()
+        if bridge.ready.get('persistentDefaultContext'):
+            # This context owns the whole ephemeral browser. Its caller closes
+            # that browser once; closing both would mask the original case outcome.
+            row['contextDisposal']='fresh-owned-browser-closed-once-by-caller'
+        else:context.close()
     return row
 
 

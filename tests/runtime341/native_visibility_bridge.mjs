@@ -29,6 +29,21 @@ const persistent=!!flags.get('--persistent-default-context');
 if(persistent&&engine!=='firefox')throw Error('Only owned Firefox uses its fresh ephemeral default context.');
 const tabLeases=new Map();
 const blankURLs=new Set(['about:blank','about:newtab','chrome://newtab/']);
+
+function returnedNativeTabState(lease,rows){
+  if(!lease.closeAuthorized||!lease.blank)throw Error('Native blank return has no exact prior close authorization.');
+  if(rows.some(row=>row.page!==lease.original&&row.page!==lease.blank))throw Error('Native return contains an unrelated page.');
+  const blank=rows.find(row=>row.page===lease.blank);
+  const closed=lease.blank.isClosed();
+  if(typeof closed!=='boolean')throw Error('Native blank close lifecycle is unavailable.');
+  if(closed){
+    if(blank||rows.length!==1||rows[0].page!==lease.original)throw Error('Closed native blank inventory is contradictory.');
+    return {state:'original-only',closed:true};
+  }
+  if(!blank||rows.length!==2||!blankURLs.has(blank.url))throw Error('Pending exact native blank identity changed.');
+  return {state:'owned-blank-closing',closed:false};
+}
+
 const send=value=>process.stdout.write(JSON.stringify(value)+'\n');
 async function close(){
   if(closing)return;closing=true;
@@ -63,21 +78,21 @@ try{
         if(Object.keys(request).sort().join(',')!=='command,id')throw Error('Unexpected close fields.');
         await close();send({id:request.id,ok:true,closed:true});break;
       }
-      if(['tab-lease-begin','tab-lease-state','tab-lease-close-ready'].includes(request.command)){
+      if(['tab-lease-begin','tab-lease-state','tab-lease-close-ready','tab-lease-returned'].includes(request.command)){
         if(!flags.get('--headful')||!['chromium','firefox'].includes(engine))throw Error('Native keyboard tab leases require owned headful Chromium/Firefox.');
-        const begin=request.command==='tab-lease-begin',closeReady=request.command==='tab-lease-close-ready';
+        const begin=request.command==='tab-lease-begin',closeReady=request.command==='tab-lease-close-ready',returned=request.command==='tab-lease-returned';
         const expected=['command','id','pageGuid','url','contextGuid',...(begin?[]:['lease']),...(closeReady?['blankGuid','blankUrl']:[])];
         if(Object.keys(request).sort().join(',')!==expected.sort().join(',')||typeof request.contextGuid!=='string'||typeof request.pageGuid!=='string'||typeof request.url!=='string')throw Error('Invalid native tab lease fields.');
         const contexts=[...nativeBrowser.contexts()];
         if(nativeBrowser._defaultContext&&!contexts.includes(nativeBrowser._defaultContext))contexts.push(nativeBrowser._defaultContext);
-        const rows=contexts.flatMap(context=>context.pages().map(page=>({page,context,contextGuid:page.browserContext.guid,pageGuid:page.guid,url:page.mainFrame().url()})));
+        const rows=contexts.flatMap(context=>context.pages().filter(page=>!page.isClosed()).map(page=>({page,context,contextGuid:page.browserContext.guid,pageGuid:page.guid,url:page.mainFrame().url()})));
         const originals=rows.filter(row=>row.pageGuid===request.pageGuid&&row.url===request.url&&row.contextGuid===request.contextGuid);
         if(originals.length!==1)throw Error('Original native page GUID/context/currentURL no longer uniquely owned.');
         const original=originals[0];
         let lease;
         if(begin){
           if(rows.length!==1)throw Error('Native keyboard admission requires exactly one initialized owned original page.');
-          const token=randomUUID();lease={token,original:original.page,context:original.context,contextGuid:original.contextGuid,pageGuid:original.pageGuid,url:original.url,blank:null};
+          const token=randomUUID();lease={token,original:original.page,context:original.context,contextGuid:original.contextGuid,pageGuid:original.pageGuid,url:original.url,blank:null,closeAuthorized:false,originalWindowId:null};
           tabLeases.set(token,lease);
         }else{
           lease=tabLeases.get(request.lease);
@@ -89,19 +104,30 @@ try{
         if(added.length&&lease.blank&&added[0].page!==lease.blank)throw Error('Native blank tab GUID was replaced.');
         const blank=added[0]||null;
         if(blank&&blankURLs.has(blank.url)){if(!lease.blank)lease.blank=blank.page;}
-        if(engine==='chromium')for(const row of rows)await row.page.delegate._mainFrameSession._client.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+        const returnedState=returned?returnedNativeTabState(lease,rows):null;
+        // After the real close shortcut, query only the retained original. The
+        // exact blank's native closed event is checked without using its dying session.
+        const queryRows=returned?[original]:rows;
+        if(engine==='chromium')for(const row of queryRows)await row.page.delegate._mainFrameSession._client.send('Emulation.setFocusEmulationEnabled',{enabled:false});
         const windows=[];
-        if(engine==='chromium')for(const row of rows){
+        if(engine==='chromium')for(const row of queryRows){
           const targetId=row.page.delegate._targetId;
           if(typeof targetId!=='string'||!targetId)throw Error('Owned Chromium target ID missing.');
           const value=await row.page.delegate._mainFrameSession._client.send('Browser.getWindowForTarget',{targetId});
           if(!Number.isSafeInteger(value.windowId))throw Error('Owned Chromium native window ID missing.');
           windows.push({pageGuid:row.pageGuid,targetId,windowId:value.windowId,bounds:value.bounds});
         }
+        const originalWindow=windows.find(row=>row.pageGuid===lease.pageGuid);
+        if(originalWindow){
+          if(lease.originalWindowId===null)lease.originalWindowId=originalWindow.windowId;
+          if(originalWindow.windowId!==lease.originalWindowId)throw Error('Retained original Chromium window identity changed.');
+        }
         if(windows.length===2&&windows[0].windowId!==windows[1].windowId)throw Error('Native UI created a different Chromium window.');
         if(closeReady&&(!blank||blank.page!==lease.blank||blank.pageGuid!==request.blankGuid||blank.url!==request.blankUrl||!blankURLs.has(blank.url)))throw Error('Ctrl+W is not authorized for the exact retained new blank tab.');
+        if(closeReady)lease.closeAuthorized=true;
         send({id:request.id,ok:true,control:'native-owned-keyboard-tab-pair',engine,lease:lease.token,
-          state:blank?(blankURLs.has(blank.url)?'owned-blank-pair':'new-tab-unsettled'):'original-only',
+          state:returnedState?.state||(blank?(blankURLs.has(blank.url)?'owned-blank-pair':'new-tab-unsettled'):'original-only'),
+          ...(returned?{retiredBlankNativeClosed:returnedState.closed}:{}),
           original:{pageGuid:original.pageGuid,url:original.url,contextGuid:original.contextGuid},
           blank:blank?{pageGuid:blank.pageGuid,url:blank.url,contextGuid:blank.contextGuid}:null,
           initializedPageCount:rows.length,contextGuid:lease.contextGuid,chromiumNativeWindows:windows,
