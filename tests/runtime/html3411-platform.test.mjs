@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {adminAuditStore} from '../support/admin-audit-store.mjs';
 import {changeSiteRuntime,siteRuntimeSettings} from '../../worker/site-runtime/service.mjs';
+import {getDealSettings} from '../../worker/site-runtime/deal-settings.mjs';
+import {outstreamSettingsResponse} from '../../worker/site-runtime/outstream-settings.mjs';
+import {outstreamContext} from '../../shared/outstream/selected-settings.mjs';
 import {activatePrebidBuild} from '../../worker/prebid-builds.ts';
 import {updatePrebidMode} from '../../worker/prebid-mode.ts';
 import {runtimeCatalog,readPinnedSiteRuntime} from '../../worker/test-workspace/runtime-catalog.mjs';
@@ -75,5 +78,18 @@ for(const version of ['3.41.0','3.41.1'])test(`pending ${version} ON can explici
   assert.equal(f.readConfig().builtinRuntimeSelection.prebid.id,'audit-prebid');assert.equal(f.readConfig().builtinRuntimePrebidIntent.requestedPrebidBuildId,null);
   await choose(f,patch,true);assert.equal(f.readConfig().builtinRuntimeSelection.requestedPrebidBuildId,null);assert.equal(f.readConfig().builtinRuntimeSelection.prebid,null);
   await assert.rejects(resolve(f),error=>error.code==='prebid_selection_required');
+ }finally{f.close();}
+});
+
+test('3411 modes keep current Deals and Outstream adapters editable through exact family dispatch',async()=>{
+ const f=await fixture();try{
+  for(const enabled of [false,true]){
+   await choose(f,patch,enabled);const before=await snapshot(f);
+   assert.equal((await getDealSettings(f.env,site)).servingAvailable,true);
+   const response=await outstreamSettingsResponse(new Request('https://fixture.invalid/outstream'),f.env,site,actor);
+   assert.equal(response.status,200);const body=await response.json();assert.equal(body.runtimeEligible,true);assert.deepEqual(body.outstream,outstream);
+   const context=outstreamContext(before);assert.equal(context.positionScoped,true);assert.equal(context.responsiveSizing,true);assert.equal(context.gamCodeCompatibility,true);
+   assert.deepEqual(await snapshot(f),before,'reading dormant controls never changes saved settings');
+  }
  }finally{f.close();}
 });
