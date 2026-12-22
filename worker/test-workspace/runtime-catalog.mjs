@@ -400,9 +400,13 @@ export async function prepareSiteRuntimeSelection(args,bucket){
     try{plan=await prepareHtml({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);}
     catch(error){
       // A dormant authoritative choice can be unavailable after a legacy OFF
-      // visit. Preserve intent, never inherit readiness from an ambient SDK.
-      if(!(error instanceof RuntimeSelectionError)||error.code!=='prebid_selection_required'||!memo.present||memo.id===null||requested!==memo.id||
-         previous341||ownedCurrentBuildIntent(args.snapshot,args.siteId,requested))throw error;
+      // visit or a 3411→3410 return that the frozen old selector cannot read.
+      // Preserve intent, never inherit readiness from an ambient SDK.
+      const returning341=isHtml3411Runtime(config.builtinRuntimeSelection?.runtime)&&!isHtml3411Runtime(args.selection.runtime);
+      const retained=returning341?prior.present&&prior.id!==null&&requested===prior.id:
+        !previous341&&memo.present&&memo.id!==null&&requested===memo.id;
+      if(!(error instanceof RuntimeSelectionError)||error.code!=='prebid_selection_required'||!retained||
+         ownedCurrentBuildIntent(args.snapshot,args.siteId,requested))throw error;
       plan=await prepareHtml({...args,selection:{...args.selection,prebidBuildId:null},inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
       const next=JSON.parse(plan.configJson),selection={...plan.selection,requestedPrebidBuildId:requested,prebid:null};
       next.builtinRuntimeSelection=selection;plan={...plan,selection,configJson:JSON.stringify(next)};
