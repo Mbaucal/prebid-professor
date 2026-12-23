@@ -4,8 +4,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 parser=argparse.ArgumentParser();parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parent.parent)
-root=parser.parse_args().root.resolve()
-out=root/'.generated/site-workspace-evidence';out.mkdir(exist_ok=True)
+parser.add_argument('--out',type=Path,help='Fresh isolated evidence directory; default keeps the existing CI artifact path')
+args=parser.parse_args();root=args.root.resolve()
+out=args.out.resolve()if args.out else root/'.generated/site-workspace-evidence'
+out.mkdir(exist_ok=args.out is None)
 process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/site-workspace-browser-fixture.mjs','--release-setup'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 requests=[];errors=[]
 # MBA-419: 3.22.0 stays selectable and savable, labeled and explained. The
@@ -14,7 +16,7 @@ legacy='3.22.0 · No 3.21.1+ fixes'
 legacy_warning_start='3.22.0 adds bidder rules but is built on 3.21.0. It does not have the 3.21.1 and 3.21.2 fixes for page and category size maps when no key-value mapping sets a size map, contextual signals with existing Prebid RTD providers, and the TakeOver frequency cap and debug storage before CMP consent.'
 no_fixed_cache='A corrected compatible bid-cache version is not available in this TEST workspace.'
 def legacy_warning(current):
-    return legacy_warning_start+' 3.22.2 (Preview) has bidder rules with these fixes. '+current+' is the current version.'
+    return legacy_warning_start+' 3.22.2 (Preview) has bidder rules with these fixes. '+current+' is the current stable version.'
 def select_fits(select):
     # Closed-select text width against its content box minus the native arrow.
     # Measured in the rendered font, in the admin stack (src/styles.css) and in
