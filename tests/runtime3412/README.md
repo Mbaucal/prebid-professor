@@ -21,3 +21,45 @@ The persistence producer uses registered authenticated services with synthetic S
 
 
 The cache peer matrix has nine mandatory roles per SDK: reuse, expiry, bidder rule, changed consent, return to an eligible device, invalid fresh deal, valid 0.25 fresh deal and valid zero-CPM fresh deal and plain zero without a deal. It executes both programs with the public SDK; an explicit checked private SDK adds the complete same nine roles. Only exact identical snapshot plus SDK inputs reuse one generated original, recorded as generatedOriginalKey. Every role still executes separately against its own synthetic transport and native context. No package member is rewritten.
+
+## Current suite inventory
+
+Each suite executes both unchanged original wrapper programs. The optional
+private SDK is read in memory from its approved original ZIP, kept inside new
+original ZIPs, and verified independently; it is never exported loose.
+
+| Suite | Public SDK only, per engine | With the approved private SDK, per engine |
+| --- | ---: | ---: |
+| Request regressions | 30 | 34 |
+| Automatic BTF lifecycle, native IO present | 22 | 22 |
+| Late bid boundary controls | 12 | 24 |
+| Native cache and healthy peer | 18 | 36 |
+| Actual tab visibility | 8 | 8 |
+| Native total | 90 | 124 |
+
+Chromium, Firefox and WebKit therefore provide 270 public-only native rows, or
+372 native rows with the complete approved private-SDK controls. The hosted TEST
+original ZIP gate remains a separate acquisition and execution proof.
+
+Run `scripts/verify-runtime3412-lazy.py` for the supported BTF lifecycle matrix,
+`scripts/verify-runtime3412-late-bids.py` with the separately generated late
+inputs, and `tests/runtime3412/cache_peer_native.py` with its cache inputs.
+Every driver records source and executed-harness pins; an independent reader
+rechecks complete inventories, exact suite kinds and per-row engine bindings.
+
+`verify-runtime3412-lazy.py --resilience` deliberately removes the browser IO
+capability for six separate cases per engine. It retains CMP/ownership/one-time
+request assertions and the original native errors. The pinned GPT implementation
+then reports its missing IO dependency. Its result is explicitly
+`EXPECTED_NATIVE_GPT_DEPENDENCY_UNAVAILABLE`, with `nativeAcceptance: false`;
+these 18 rows must never be counted as native PASS or creative-delivery support.
+Only the exact pinned GPT stacks and observed browser error presentations are
+accepted for that limited disposition. Unknown errors, repeated positions,
+unconfigured GAM paths, altered source headers and unsupported scope labels fail.
+
+Local release execution uses reviewed plans in fresh user/network namespaces,
+with only their own loopback enabled when required by the real tab bridge. Proxy
+and desktop session endpoints are removed, inherited descriptors are closed,
+all page traffic is fulfilled locally or aborted, and parent topology is checked.
+No live publisher or paid demand is used. Debugger traces are attribution only;
+pauses change timing and cannot qualify native acceptance.

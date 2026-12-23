@@ -22,6 +22,7 @@ from native_assets import load_gpt
 from native_browser import CONSENT, OBSERVER, advance, until
 from synthetic_responses import decode_gam_request, filled_gam_response, ortb_request, ortb_banner_response
 import lazy_lifecycle_native as lazy
+import missing_io_resilience as resilience
 from playwright.sync_api import sync_playwright
 
 ORIGIN = 'https://lazy3412.example.invalid'
@@ -59,6 +60,7 @@ def main():
     parser.add_argument('--case', choices=['offscreen', 'redraw', 'refresh', 'no-observer', 'layout-refusal', 'inflight', 'fullfetch-inflight'], help='Diagnostic case subset')
     parser.add_argument('--program', choices=['ads.js', 'ads.min.js'], help='Diagnostic original-program subset')
     parser.add_argument('--diagnostic-trace', action='store_true', help='Chromium-only read-only attribution; pauses alter timing and cannot qualify acceptance')
+    parser.add_argument('--resilience', action='store_true', help='Separate missing-IO wrapper-flow evidence; never native browser support or acceptance')
     args = parser.parse_args()
     require(not args.diagnostic_trace or args.engine == 'chromium' and args.case and args.program == 'ads.js' and args.only,
             'Attribution trace requires one explicit Chromium case, readable original program and fixture subset')
@@ -69,25 +71,33 @@ def main():
     artifacts = [a for a in inputs['artifacts'] if lazy.selected(a) and
                  (not args.only or a['key'] in args.only.split(','))]
     require(artifacts, 'No Automatic BTF originals were selected')
-    selected = [(a, p, c) for a in artifacts for p in ([args.program] if args.program else ('ads.js', 'ads.min.js')) for c in lazy.cases(a)
+    inventory = resilience_inventory = lazy.resilience_cases
+    if not args.resilience:
+        inventory = (lambda artifact: lazy.cases(artifact) + lazy.resilience_cases(artifact)) if args.diagnostic_trace else lazy.cases
+    selected = [(a, p, c) for a in artifacts for p in ([args.program] if args.program else ('ads.js', 'ads.min.js')) for c in inventory(a)
                 if not args.case or c == args.case]
     require(selected, 'No selected Automatic BTF native cases')
     rows = []
     diagnostic = bool(args.only or args.case or args.program or args.diagnostic_trace)
     trace_suffix = '-trace-' + args.case + '-' + '-'.join(a['key'] for a in artifacts) if args.diagnostic_trace else ''
-    output = args.inputs.parent / ('lazy-native-' + args.engine + ('-diagnostic' if diagnostic else '') + trace_suffix + '.json')
+    output = args.inputs.parent / (('missing-io-resilience-' if args.resilience else 'lazy-native-') + args.engine + ('-diagnostic' if diagnostic else '') + trace_suffix + '.json')
     require(not output.exists(), 'Preserve existing raw result; use fresh originals for another diagnostic run')
 
     def persist():
-        failed = any(row['status'] != 'PASS' for row in rows)
+        passed_status = resilience.DISPOSITION if args.resilience else 'PASS'
+        failed = any(row['status'] != passed_status for row in rows)
         complete = len(rows) == len(selected)
-        result = {'schemaVersion': 1, 'kind': 'runtime3412-original-zip-lazy-lifecycle',
+        result = {'schemaVersion': 1, 'kind': resilience.KIND if args.resilience else 'runtime3412-original-zip-lazy-lifecycle',
                   'sourceHead': inputs['sourceHead'], 'runtimeSha256': inputs['runtime']['codeSha256'],
                   'gptPin': gpt_pin, 'admission': admission, 'admissionAfter': admit(ROOT, inputs) if complete else None,
                   'engine': args.engine, 'completed': complete and not diagnostic,
-                  'status': 'FAIL' if failed else 'DIAGNOSTIC' if diagnostic else 'PASS', 'rows': rows,
+                  'status': 'FAIL' if failed else 'DIAGNOSTIC' if diagnostic else passed_status, 'rows': rows,
                   'limits': ['Original ZIP programs, native pinned SDK/GPT, actual IO and DOM/viewport, controlled clock and synthetic SSP/GAM transport.',
                              'Local source qualification only; hosted TEST acquisition and actual user tab switching are separate.']}
+        if args.resilience:
+            result['nativeAcceptance'] = False
+            result['limits'] += ['The browser IO capability is deliberately absent. Wrapper-flow assertions do not qualify GPT creative delivery or missing-IO native support.',
+                                 'Original pinned GPT dependency errors and complete in-page error stacks are retained; unexpected errors fail.']
         output.write_text(json.dumps(result, indent=2) + '\n')
         return result
 
@@ -179,6 +189,8 @@ def main():
             if args.diagnostic_trace:
                 from lazy_diagnostic import PASSIVE_IO
                 extra = PASSIVE_IO
+            if args.resilience:
+                extra += '\n' + resilience.OBSERVE_ERRORS
             context.add_init_script(CONSENT + '\n' + OBSERVER + '\n' + lazy.init_script(role) + '\n' + extra)
             now = datetime(2026, 12, 23, 10, tzinfo=timezone.utc)
             page.clock.install(time=now)
@@ -191,8 +203,14 @@ def main():
                 page.goto(ORIGIN + '/implementation.html', wait_until='domcontentloaded')
                 lazy.run(page, row, role, advance, until, check, transport=transport)
                 row['final'] = lazy.state(page)
-                check(not row['pageErrors'] and not row['final']['errors'], 'No native page/observer error')
-                row['status'] = 'PASS'
+                if args.resilience:
+                    row['missingIoObservation'] = page.evaluate('window.__qa3412MissingIo')
+                    resilience.validate_errors(args.engine, row['missingIoObservation'], row['pageErrors'], row['pageErrorDetails'], row['final']['errors'])
+                    row.update(status=resilience.DISPOSITION, wrapperFlowPassed=True, nativeAcceptance=False, nativeGPTDependency='unavailable')
+                    resilience.validate_row(row, artifact)
+                else:
+                    check(not row['pageErrors'] and not row['final']['errors'], 'No native page/observer error')
+                    row['status'] = 'PASS'
             except Exception as error:
                 row['status'], row['error'] = 'FAIL', str(error)
                 try:
@@ -216,9 +234,12 @@ def main():
             print(json.dumps({key: row.get(key) for key in ['engine', 'key', 'program', 'case', 'status', 'error']}), flush=True)
         browser.close()
     result = persist()
-    require(all(row['status'] == 'PASS' for row in rows), 'Automatic BTF native regressions failed; preserve raw rows')
+    require(all(row['status'] == (resilience.DISPOSITION if args.resilience else 'PASS') for row in rows), 'Automatic BTF regressions failed; preserve raw rows')
     if not diagnostic:
-        validate(result, artifacts, admission)
+        if args.resilience:
+            resilience.validate_result(result, artifacts, admission, resilience_inventory)
+        else:
+            validate(result, artifacts, admission)
 
 
 if __name__ == '__main__':

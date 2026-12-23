@@ -47,11 +47,6 @@ not replacement publisher divs to install. Saved GAM paths, targeting, size maps
 and the publisher integration CSV retain the mapping. The ordinary GAM-only
 projection retains the 3.40.1 serving path with the explicitly selected identity.
 
-The alleged previous README instruction to upload `ads.min.js` unconditionally
-was not reproduced in the preserved original TEST 3.41.1 ON and OFF ZIPs: each
-already allowed one wrapper, and the ON upload instruction named `prebid.js`.
-3.41.2 clarifies the example rather than claiming an unobserved historical fix.
-
 ## Evidence boundaries
 
 Local setup tests use isolated SQLite and storage fixtures. UI checks intercept
@@ -60,3 +55,16 @@ real auction or SSP acceptance proof. Versioned artifact acceptance separately
 checks original generated ZIPs in Chromium, Firefox and WebKit. Deployment,
 hosted acquisition and production Preview availability must be recorded only
 after those actions actually succeed through TEST → MAIN.
+
+## Recovery and verification
+
+Automatic BTF work belongs to its current physical host. Replacing a responsive
+container retires its queued work and callbacks. If layout temporarily refuses
+an unsent target, the next layout wake can observe it again even when its native
+intersection ratio stays in the same threshold bucket. Accepted requests and
+healthy peer positions keep their existing state.
+
+Native qualification uses the browsers' actual capabilities, pinned original
+SDK/GPT bytes and synthetic demand. Missing-browser-API fault injection is
+reported separately with its original third-party errors; it is not native
+browser support or a substitute for the original-package release gate.

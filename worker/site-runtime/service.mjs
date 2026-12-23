@@ -121,7 +121,11 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
    const legacy=runtimeCatalog.find(row=>row.id===config.generatorProfileId);
    const known=legacy?{runtimeId:legacy.id,runtimeVersion:legacy.version}:null;
    const requiresMigration=pin=>pin?.runtimeId==='ad-runtime-3.30.4'&&pin?.runtimeVersion==='3.30.4'||isManagedIntegrationRuntime(pin);
-   if(requiresMigration(prior)||requiresMigration(known))fail('HTML 3.41.2 requires a separate integration migration from a React or managed integration profile. Keep the saved integration version until its HTML container and loader migration has been reviewed.');
+   let recognizedPrior=false;
+   try{descriptorForPin(prior);recognizedPrior=true;}catch{}
+   // A verified built-in pin owns the current integration. Legacy metadata is
+   // dormant after that explicit choice; an unknown or forged pin cannot hide it.
+   if(requiresMigration(prior)||!recognizedPrior&&requiresMigration(known))fail('HTML 3.41.2 requires a separate integration migration from a React or managed integration profile. Keep the saved integration version until its HTML container and loader migration has been reviewed.');
    const projected={...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}};
    try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail(html3412ConfigurationError(e));}
   }

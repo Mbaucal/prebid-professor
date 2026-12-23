@@ -23,10 +23,16 @@ def selected(artifact):
 def cases(artifact):
     result = ['offscreen', 'refresh']
     if artifact['mode'] != 'off':
-        result += ['redraw', 'no-observer', 'layout-refusal']
+        result += ['redraw', 'layout-refusal']
     if artifact['mode'] == 'on':
-        result += ['inflight', 'fullfetch-inflight']
+        result += ['inflight']
     return result
+
+
+def resilience_cases(artifact):
+    if artifact['mode'] == 'on':
+        return ['no-observer', 'fullfetch-inflight']
+    return ['no-observer'] if artifact['mode'] == 'off-extended' else []
 
 
 def decorate_html(html, artifact):

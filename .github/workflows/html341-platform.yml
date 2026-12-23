@@ -80,6 +80,7 @@ jobs:
         run: |
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/html3412-migration-authority.test.mjs \
             tests/runtime/site-test-page3412.test.mjs \
             tests/runtime/html3412-selection-returns.test.mjs \
             tests/runtime/ab-loader3412.test.mjs \
