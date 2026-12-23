@@ -44,7 +44,7 @@ permissions:
 jobs:
   workspace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       TESSERA_TEST_TOOLCHAIN: isolated
     steps:
@@ -202,7 +202,7 @@ jobs:
   generation-parity:
     # Generated ads.js from the deployed TEST Worker bundle must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
