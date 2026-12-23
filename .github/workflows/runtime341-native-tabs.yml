@@ -332,7 +332,8 @@ jobs:
           node scripts/bootstrap-toolchain.mjs
           node scripts/isolated-toolchain.mjs prepare
           python tests/runtime3412/test_cache_reader_semantics.py
-          python tests/runtime3412/test_late_targeting_semantics.py
+          python -B -m unittest discover -s tests/runtime3412 -p 'test_late*.py'
+          python -B -m unittest discover -s tests/runtime3412 -p test_lazy_result_headers.py
           python tests/runtime3412/test_missing_io_resilience.py
           node --test tests/runtime/runtime341-original-catalog.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-late-bids.test.mjs tests/runtime/runtime3412-lifecycle.test.mjs
@@ -349,7 +350,7 @@ jobs:
         run: |
           python scripts/verify-runtime3412-lazy.py --engine ${{ matrix.engine }}
           python scripts/verify-runtime3412-lazy.py --engine ${{ matrix.engine }} --resilience
-          python scripts/verify-runtime3412-late-bids.py --engine ${{ matrix.engine }} --inputs .generated/runtime3412-late-ci/inputs.json
+          python -B tests/runtime3412/late_native_isolation.py --engine ${{ matrix.engine }} --inputs .generated/runtime3412-late-ci/inputs.json
           python scripts/verify-runtime3412-native.py --engine ${{ matrix.engine }}
           python scripts/verify-runtime3412-tabs.py --engine ${{ matrix.engine }}
           python tests/runtime3412/cache_peer_native.py --engine ${{ matrix.engine }} --inputs .generated/runtime3412-cache-ci/inputs.json

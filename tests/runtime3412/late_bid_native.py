@@ -21,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tests/runtime341'))
 from native_assets import load_gpt
 from native_browser import CONSENT, OBSERVER, advance
+from native_http import network_snapshot, assert_private_network
 from synthetic_responses import ortb_request, ortb_banner_response, decode_gam_request, filled_gam_response, bind_gam_wire
+from late_body_http import LateBodyServer
 
 # Reuse the immutable neutral source/ZIP primitives, with a distinct new scope.
 _spec = importlib.util.spec_from_file_location('_late_admission_primitives', ROOT / 'tests/runtime3411/native_admission.py')
@@ -33,25 +35,64 @@ ORIGIN = 'https://late3412.fixture.invalid'
 CASES = ('before-end', 'after-end-before-gam', 'after-gam')
 PUBLIC_SHA = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc'
 PRIVATE_SHA = 'c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098'
+PUBMATIC_URL = 'https://hbopenbid.pubmatic.com/translator?source=prebid-client&gzip=1'
 
 LATE_OBSERVER = r'''(() => {
   const q=window.__qa3412Late={serial:0,journal:[],sdkReady:false,gptReady:false};
   function note(kind,extra){const row={seq:++q.serial,kind,at:Date.now(),phase:window.__qa341?.phase,...extra};q.journal.push(row);return row;}
   function plain(value){try{return JSON.parse(JSON.stringify(value));}catch(_){return {observationError:'unserializable'};}}
+  const nativeFetch=window.fetch,nativeText=Response.prototype.text,responses=new WeakMap();let transportSerial=0;
+  function watched(url){try{const u=new URL(url,location.href);return u.origin==='https://hbopenbid.pubmatic.com'&&u.pathname==='/translator';}catch(_){return false;}}
+  window.fetch=function(){
+    const input=arguments[0],options=arguments[1],url=typeof input==='string'?input:input?.url;
+    if(!watched(url))return nativeFetch.apply(this,arguments);
+    const id=++transportSerial,signal=options?.signal||input?.signal;
+    note('fetch-start',{transportId:id,url,method:options?.method||input?.method||'GET',signalPresent:!!signal,aborted:signal?.aborted===true});
+    if(signal)signal.addEventListener('abort',()=>note('fetch-abort',{transportId:id}),{once:true});
+    let result;
+    try{result=nativeFetch.apply(this,arguments);}catch(error){note('fetch-throw',{transportId:id,errorName:error?.name});throw error;}
+    result.then(response=>{responses.set(response,id);note('fetch-headers',{transportId:id,status:response.status,url:response.url});},
+      error=>note('fetch-reject',{transportId:id,errorName:error?.name,errorMessage:String(error?.message||'')}));
+    return result;
+  };
+  Response.prototype.text=function(){
+    const id=responses.get(this);let result;
+    try{result=nativeText.apply(this,arguments);}catch(error){if(id)note('fetch-body-throw',{transportId:id,errorName:error?.name});throw error;}
+    if(id){note('fetch-body-start',{transportId:id});result.then(value=>note('fetch-body-complete',{transportId:id,byteSize:new TextEncoder().encode(value).length}),
+      error=>note('fetch-body-reject',{transportId:id,errorName:error?.name}));}
+    return result;
+  };
   window.pbjs=window.pbjs||{que:[]};
   pbjs.que.push(()=>{
-    const pb=window.pbjs,get=pb.getAdserverTargetingForAdUnitCode;
+    const pb=window.pbjs,get=pb.getAdserverTargetingForAdUnitCode,pool=pb.getBidResponsesForAdUnitCode,eventBids=new Map();
+    function bidWitness(b){
+      const field=Object.getOwnPropertyDescriptor(b,'ttl');
+      return {auctionId:b.auctionId,adId:b.adId,nativeId:b.adUnitCode,bidder:b.bidderCode,cpm:b.cpm,
+        ttlDescriptor:field?{ownData:Object.prototype.hasOwnProperty.call(field,'value'),writable:field.writable===true,
+          configurable:field.configurable===true,enumerable:field.enumerable===true,value:field.value}:null,
+        eventObjectSame:eventBids.get(b.adId)===b,
+        exactLookupObject:typeof pb.getBidResponseByAdId==='function'&&pb.getBidResponseByAdId(b.adId)===b};
+    }
     pb.onEvent('auctionInit',a=>note('auction-init',{auctionId:a.auctionId,nativeIds:a.adUnitCodes,timeout:a.timeout}));
     pb.onEvent('auctionEnd',a=>note('auction-end',{auctionId:a.auctionId}));
     pb.onEvent('bidResponse',b=>{
-      const field=Object.getOwnPropertyDescriptor(b,'ttl');
-      note('bid-response',{auctionId:b.auctionId,adId:b.adId,nativeId:b.adUnitCode,bidder:b.bidderCode,cpm:b.cpm,
-        ttlDescriptor:field?{ownData:Object.prototype.hasOwnProperty.call(field,'value'),writable:field.writable===true,
-          configurable:field.configurable===true,enumerable:field.enumerable===true,value:field.value}:null,
-        exactLookupObject:typeof pb.getBidResponseByAdId==='function'&&pb.getBidResponseByAdId(b.adId)===b});
+      eventBids.set(b.adId,b);note('bid-response',bidWitness(b));
     });
+    pb.getBidResponsesForAdUnitCode=function(){
+      let result;try{result=pool.apply(this,arguments);}
+      catch(error){note('native-pool-throw',{code:arguments[0],error:String(error)});throw error;}
+      try{note('native-pool-return',{code:arguments[0],argumentCount:arguments.length,
+        bids:Array.isArray(result?.bids)?result.bids.map(bidWitness):[]});}
+      catch(error){note('observation-error',{source:'native-pool',error:String(error)});}
+      return result;
+    };
+    q.poolSnapshot=()=>{
+      const codes=[...new Set([...eventBids.values()].map(b=>b.adUnitCode))];
+      note('paused-pool',{bids:codes.flatMap(code=>(pool.call(pb,code)?.bids||[]).map(bidWitness))});
+    };
     pb.getAdserverTargetingForAdUnitCode=function(){
-      const entry=note('native-get-enter',{code:arguments[0],argumentCount:arguments.length});
+      const entry=note('native-get-enter',{code:arguments[0],argumentCount:arguments.length,
+        eventBids:[...eventBids.values()].filter(b=>b.adUnitCode===arguments[0]).map(bidWitness)});
       try{const result=get.apply(this,arguments);note('native-get-return',{entrySeq:entry.seq,code:arguments[0],value:plain(result)});return result;}
       catch(error){note('native-get-throw',{entrySeq:entry.seq,code:arguments[0],error:String(error)});throw error;}
     };
@@ -213,7 +254,85 @@ def validate_native_targeting(selected, wire, native, sdk_version, puc_version):
 
 
 def observe(page):
-    return page.evaluate('({state:__qa341.read(),journal:__qa3412Late.journal,sdkObserverReady:__qa3412Late.sdkReady,gptObserverReady:__qa3412Late.gptReady})')
+    return page.evaluate('() => {__qa3412Late.poolSnapshot?.();return {state:__qa341.read(),journal:__qa3412Late.journal,sdkObserverReady:__qa3412Late.sdkReady,gptObserverReady:__qa3412Late.gptReady};}')
+
+
+def writable_ttl(witness, value):
+    field = witness.get('ttlDescriptor')
+    return bool(field and field.get('ownData') is True and field.get('writable') is True and field.get('value') == value)
+
+
+def validate_native_ownership(journal, late, gam_seq, case):
+    # bidResponse can fire before SDK pool registration. Prove the descriptor at
+    # that event, then actual object identity when the native pool is consumed.
+    check(all(writable_ttl(event, 360) for event in late), 'Native event TTL is not an own writable data field')
+    for event in late:
+        proofs = [(row, bid) for row in journal if row['kind'] in ('native-pool-return', 'paused-pool')
+                  and row['seq'] > event['seq'] for bid in row['bids'] if bid['adId'] == event['adId']]
+        check(any(bid.get('eventObjectSame') is True and bid.get('exactLookupObject') is True and writable_ttl(bid, 360)
+                  for _, bid in proofs), 'No exact-owned writable native pool object after event registration')
+        if case != 'after-gam':
+            # The actual wrapper consumes the native pool before applying its
+            # temporary mask. This is the contractual eligibility boundary.
+            pools = [(row, bid) for row, bid in proofs if row['kind'] == 'native-pool-return' and row['seq'] < gam_seq
+                     and bid.get('eventObjectSame') is True and bid.get('exactLookupObject') is True and writable_ttl(bid, 360)]
+            check(pools, 'No exact-owned writable native candidate pool before GAM')
+            expected_ttl = 0 if case == 'after-end-before-gam' else 360
+            check(any(row['kind'] == 'native-get-enter' and row.get('code') == event['nativeId'] and
+                      any(pool['seq'] < row['seq'] < gam_seq for pool, _ in pools) and
+                      any(bid['adId'] == event['adId'] and bid.get('eventObjectSame') is True and
+                          bid.get('exactLookupObject') is True and writable_ttl(bid, expected_ttl) for bid in row['eventBids'])
+                      for row in journal), 'Native selector did not consume the exact eligible or temporarily masked object')
+
+
+def validate_body_transport(row, ends, late, gam):
+    transport = row['transport']
+    parsed = urlsplit(transport['origin'])
+    check(parsed.scheme == 'https' and parsed.hostname == '127.0.0.1' and parsed.port and
+          parsed.path == '' and not parsed.query and not parsed.fragment and not parsed.username and not parsed.password,
+          'Late body transport escaped literal private TLS loopback')
+    check(transport['kind'] == 'native-fetch-timely-headers-delayed-body' and
+          transport['certificatePolicy'] == 'context-ignore-errors-with-only-exact-private-transport-continued' and
+          bool(re.fullmatch('[a-f0-9]{64}', transport['certificateSha256'])), 'Late TLS transport binding differs')
+    requests = [request for request in row['bidderRequests'] if request['stage'] == 'late-boundary' and request['bidder'] == 'pubmatic']
+    check(len(requests) == 1 and requests[0]['originalUrl'] == PUBMATIC_URL and
+          requests[0]['continuedUrl'] == transport['origin'] + '/pubmatic-body', 'Wrong SSP request continued to private transport')
+    permission = transport['localNetworkPermission']
+    if row['engine'] == 'chromium':
+        check(permission == {'name': 'local-network-access', 'origin': ORIGIN, 'applied': True, 'nativeState': 'granted'},
+              'Private Chromium transport lacks its origin-scoped native permission')
+    else:
+        check(permission == {'name': 'local-network-access', 'origin': ORIGIN, 'applied': False, 'nativeState': 'not-applicable'},
+              'Non-Chromium transport unexpectedly changed native permissions')
+    server = transport['journal']
+    check([entry['kind'] for entry in server] == ['request', 'headers-written', 'body-release', 'body-written'], 'Incomplete, duplicate or cancelled actual body transport')
+    check(server[0]['method'] == 'POST' and server[0]['path'] == '/pubmatic-body' and server[0]['origin'] == ORIGIN and
+          server[0]['contentType'] == requests[0]['requestContentType'] and
+          server[0]['requestSha256'] == requests[0]['requestBodySha256'] and server[0]['byteSize'] == requests[0]['requestByteSize'],
+          'Native serialized SSP request bytes or semantics changed')
+    body = json.dumps(requests[0]['response']).encode()
+    check(server[3]['bodySha256'] == sha(body) and server[3]['byteSize'] == len(body), 'Synthetic response bytes changed during real body transport')
+    journal = row['final']['journal']
+    starts = [event for event in journal if event['kind'] == 'fetch-start' and event['phase'] == 'late-boundary']
+    check(len(starts) == 1 and starts[0]['url'] == PUBMATIC_URL and
+          starts[0]['method'] == 'POST' and starts[0]['signalPresent'] is True and starts[0]['aborted'] is False,
+          'Native SSP fetch start/signal contract differs')
+    identifier = starts[0]['transportId']
+    events = [event for event in journal if event.get('transportId') == identifier]
+    check([event['kind'] for event in events] == ['fetch-start', 'fetch-headers', 'fetch-body-start', 'fetch-body-complete'],
+          'Native fetch was cancelled, replaced or incompletely observed')
+    headers, body_start, complete = events[1:]
+    check(headers['status'] == 200 and headers['seq'] < body_start['seq'] < complete['seq'] and
+          complete['byteSize'] == len(body) + 1 and complete['seq'] < min(bid['seq'] for bid in late), 'Native body completion is not bound to actual late responses')
+    started = row['checkpoints']['started']
+    check(headers['seq'] < started['journal'][-1]['seq'] and not any(event['kind'] == 'fetch-body-complete' and
+          event.get('transportId') == identifier for event in started['journal']), 'Headers were not timely while the actual body remained pending')
+    if row['case'] == 'before-end':
+        check(complete['seq'] < ends[0]['seq'], 'Timely body control did not complete before auction end')
+    elif row['case'] == 'after-end-before-gam':
+        check(headers['seq'] < ends[0]['seq'] < complete['seq'] < gam[0]['seq'], 'Native held-body post-end/pre-GAM boundary was not proved')
+    else:
+        check(headers['seq'] < ends[0]['seq'] < gam[0]['seq'] < complete['seq'], 'Native held-body after-GAM boundary was not proved')
 
 
 def wait_real(page, predicate, message):
@@ -251,11 +370,11 @@ def validate_row(row, artifact):
     ends = [event for event in journal if event['kind'] == 'auction-end' and event['auctionId'] == auction]
     late = [event for event in journal if event['kind'] == 'bid-response' and event.get('auctionId') == auction and event.get('bidder') == 'pubmatic' and event.get('cpm') == 9]
     check(len(ends) == 1 and len(late) == 2 and {bid['nativeId'] for bid in late} == set(owners.values()), 'Missing real native timed response/auction end')
-    check(all(event['exactLookupObject'] is True and event['ttlDescriptor'] and event['ttlDescriptor']['ownData'] is True and
-              event['ttlDescriptor']['writable'] is True and event['ttlDescriptor']['value'] == 360 for event in late),
-          'Supported native SDK does not expose the required exact-owned writable TTL contract')
     gam = [event for event in journal if event['kind'] == 'native-gam-enter' and event['phase'] == 'late-boundary']
     check(len(gam) == 1 and {slot['nativeId'] for slot in gam[0]['slots']} == set(owners.values()), 'Late case native GAM handoff differs')
+    check(not any(event['kind'] == 'observation-error' for event in journal), 'Native ownership observation failed')
+    validate_native_ownership(journal, late, gam[0]['seq'], row['case'])
+    validate_body_transport(row, ends, late, gam)
     if row['case'] == 'before-end':
         check(max(bid['seq'] for bid in late) < ends[0]['seq'] < gam[0]['seq'], 'Before-end control timing was not observed')
     elif row['case'] == 'after-end-before-gam':
@@ -307,6 +426,11 @@ def validate_result(result, witness):
     check(result.get('kind') == 'runtime3412-late-native-evidence' and result.get('completed') is True and result.get('status') == 'PASS', 'Incomplete late result')
     check(result.get('sourceHead') == witness['artifactSourceHead'] and result.get('runtimeSha256') == witness['runtimeSha256'], 'Late result source differs')
     check(result.get('admission') == result.get('admissionAfter'), 'Late runtime/harness changed during execution')
+    isolation = result['networkIsolation']
+    assert_private_network(isolation['before'], isolation['parent'], loopback_up=True)
+    assert_private_network(isolation['after'], isolation['parent'], loopback_up=True)
+    check({key: value for key, value in isolation['before'].items() if key != 'devicesSha256'} ==
+          {key: value for key, value in isolation['after'].items() if key != 'devicesSha256'}, 'Late body transport changed its private network topology')
     origin = result['admission']
     for key in ('artifactSourceHead', 'runtimeSha256', 'components', 'matrix', 'artifacts'):
         check(origin[key] == witness[key], 'Current late runtime/artifact proof differs: ' + key)
@@ -324,16 +448,30 @@ def validate_result(result, witness):
         validate_row(row, by_key[row['key']])
 
 
-def run_case(browser, artifact, program, case, gpt):
+def run_case(browser, artifact, program, case, gpt, transport):
     members = admit_artifact(artifact, json.loads((ROOT / '.generated/runtime-3412-manifest.mjs').read_text().split('export const descriptor=', 1)[1].split(';', 1)[0]))
     artifact = {**artifact, 'wrapperPucVersion': wrapper_puc_version(members)}
     row = {'key': artifact['key'], 'case': case, 'program': program, 'browserVersion': browser.version,
            'zipSha256': artifact['zipSha256'], 'sdkVersion': artifact['sdkVersion'], 'sdkSha256': artifact['sdkSha256'],
            'wrapperPucVersion': artifact['wrapperPucVersion'],
-           'wire': [], 'bidderRequests': [], 'blocked': [], 'pageErrors': [], 'checkpoints': {}}
-    context = browser.new_context(viewport={'width': 1280, 'height': 1200}, service_workers='block')
+           'engine': browser.browser_type.name,
+           'wire': [], 'bidderRequests': [], 'blocked': [], 'pageErrors': [], 'failedRequests': [], 'securityMessages': [], 'checkpoints': {}}
+    row['transport'] = {'kind': 'native-fetch-timely-headers-delayed-body', 'origin': transport.origin,
+                        'certificateSha256': transport.certificate_sha256,
+                        'certificatePolicy': 'context-ignore-errors-with-only-exact-private-transport-continued',
+                        'localNetworkPermission': {'name': 'local-network-access', 'origin': ORIGIN,
+                                                   'applied': False, 'nativeState': 'not-applicable'}}
+    context = browser.new_context(viewport={'width': 1280, 'height': 1200}, service_workers='block', ignore_https_errors=True)
+    if row['engine'] == 'chromium':
+        # Current Chromium protects private network access even when a request
+        # is intercepted. Permit only this closed synthetic document's origin;
+        # browser security flags and all other interception gates are preserved.
+        context.grant_permissions(['local-network-access'], origin=ORIGIN)
+        row['transport']['localNetworkPermission']['applied'] = True
     page = context.new_page()
     page.on('pageerror', lambda error: row['pageErrors'].append(str(error)))
+    page.on('requestfailed', lambda request: row['failedRequests'].append({'url': request.url, 'failure': request.failure}))
+    page.on('console', lambda message: row['securityMessages'].append(message.text[:1000]) if message.type == 'error' else None)
     html = members['implementation.html'].decode().replace('./ads.min.js', './' + program).replace('</head>',
         '<style>body{margin:0}#publisher-primary,#publisher-peer{display:block;vertical-align:top;width:300px;height:320px;min-height:320px}</style></head>')
     stage, held = ('initial' if artifact['cacheEnabled'] else 'late-boundary'), []
@@ -378,7 +516,17 @@ def run_case(browser, artifact, program, case, gpt):
             item = {'at': page.evaluate('Date.now()'), 'stage': stage, 'bidder': bidder, 'request': body, 'response': response}
             row['bidderRequests'].append(item)
             if stage == 'late-boundary' and bidder == 'pubmatic':
-                held.append((intercepted, response, item))
+                request_bytes = request.post_data_buffer
+                check(isinstance(request_bytes, bytes), 'Actual native SSP request has no serialized POST bytes')
+                item.update(requestBodySha256=sha(request_bytes), requestByteSize=len(request_bytes),
+                            requestContentType=request.headers.get('content-type'),
+                            originalUrl=url,
+                            continuedUrl=transport.origin + '/pubmatic-body')
+                transport.mount(json.dumps(response).encode())
+                held.append(item)
+                # This is a real native fetch, with its own AbortController and
+                # response.text(). Only its synthetic destination is private.
+                intercepted.continue_(url=item['continuedUrl'])
             else:
                 intercepted.fulfill(content_type='application/json', headers=headers, body=json.dumps(response))
         elif parsed.scheme == 'https' and parsed.netloc in ('securepubads.g.doubleclick.net', 'pubads.g.doubleclick.net') and parsed.path == '/gampad/ads':
@@ -397,13 +545,14 @@ def run_case(browser, artifact, program, case, gpt):
 
     def release():
         check(len(held) == 1, 'Expected one actual batched PubMatic response')
-        intercepted, response, item = held.pop()
+        item = held.pop()
         item['fulfilledAt'] = page.evaluate('Date.now()')
-        intercepted.fulfill(content_type='application/json', headers=headers, body=json.dumps(response))
+        transport.release_body()
         wait_real(page, lambda: len([event for event in page.evaluate('__qa3412Late.journal') if event['kind'] == 'bid-response' and
                   event.get('auctionId') == row['boundaryAuctionId'] and event.get('bidder') == 'pubmatic' and event.get('cpm') == 9]) == 2,
                   'Actual native SDK did not retain both timed PubMatic responses')
         row['checkpoints']['released'] = observe(page)
+        wait_real(page, lambda: any(event['kind'] == 'body-written' for event in transport.snapshot()), 'Actual private TLS body did not finish')
 
     context.route('**/*', route)
     if hasattr(context, 'route_web_socket'):
@@ -417,6 +566,9 @@ def run_case(browser, artifact, program, case, gpt):
     page.clock.pause_at(now + timedelta(seconds=1))
     try:
         page.goto(ORIGIN + '/implementation.html', wait_until='domcontentloaded')
+        if row['engine'] == 'chromium':
+            row['transport']['localNetworkPermission']['nativeState'] = page.evaluate(
+                "async () => {try{return (await navigator.permissions.query({name:'local-network-access'})).state;}catch(error){return error.name;}}")
         if artifact['cacheEnabled']:
             advance(page, 5000)
             initial = observe(page)
@@ -434,6 +586,8 @@ def run_case(browser, artifact, program, case, gpt):
         page.evaluate("__qa341.phase='late-boundary'")
         row['gamBeforeBoundary'] = len(page.evaluate('__qa341.read().gamCalls'))
         advance_until(page, lambda: bool(held), 'Held actual PubMatic request did not begin')
+        wait_real(page, lambda: any(event['kind'] == 'fetch-body-start' and event['phase'] == 'late-boundary'
+                  for event in page.evaluate('__qa3412Late.journal')), 'Native timely headers/body wait did not begin')
         state = observe(page)
         auction = state['state']['auctions'][-1]
         row['boundaryAuctionId'] = auction['auctionId']
@@ -460,6 +614,7 @@ def run_case(browser, artifact, program, case, gpt):
                 release()
         advance(page, 1000)
         row['final'] = observe(page)
+        row['transport']['journal'] = transport.snapshot()
         row['status'] = 'PASS'
         validate_row(row, artifact)
     except Exception as error:
@@ -469,6 +624,7 @@ def run_case(browser, artifact, program, case, gpt):
         except Exception:
             pass
     finally:
+        row['transport']['journal'] = transport.snapshot()
         context.close()
     return row
 
@@ -480,6 +636,9 @@ def main():
     parser.add_argument('--only', help='Comma-separated artifact keys; output remains DIAGNOSTIC')
     parser.add_argument('--case', choices=CASES, help='One timing control; output remains DIAGNOSTIC')
     parser.add_argument('--verify-result', type=Path, help='Validate an existing complete raw result without launching a browser')
+    parser.add_argument('--parent-snapshot', type=Path, help='Launcher-written host network snapshot; required for real private body transport')
+    parser.add_argument('--tls-cert', type=Path, help='Ephemeral private-loopback test certificate; never committed')
+    parser.add_argument('--tls-key', type=Path, help='Ephemeral private-loopback test key; never committed or exported')
     args = parser.parse_args()
     inputs = json.loads(args.inputs.read_text())
     admission = admit(ROOT, inputs)
@@ -491,6 +650,10 @@ def main():
         print(json.dumps({'status': 'PASS', 'verifiedResult': str(args.verify_result)}))
         return
     from playwright.sync_api import sync_playwright
+    check(args.parent_snapshot and args.tls_cert and args.tls_key, 'Reviewed private network snapshot and ephemeral TLS paths are required')
+    parent = json.loads(args.parent_snapshot.read_text())
+    isolation = {'parent': parent, 'before': network_snapshot(), 'after': None}
+    assert_private_network(isolation['before'], parent, loopback_up=True)
     gpt, gpt_pin = load_gpt(ROOT)
     selected = [artifact for artifact in inputs['artifacts'] if not args.only or artifact['key'] in args.only.split(',')]
     check(selected and (not args.only or {row['key'] for row in selected} == set(args.only.split(','))), 'Unknown or empty selected artifacts')
@@ -504,9 +667,11 @@ def main():
         complete = len(rows) == len(selected) * 2 * len(cases)
         raw = {'kind': 'runtime3412-late-native-evidence', 'sourceHead': inputs['sourceHead'], 'runtimeSha256': inputs['runtime']['codeSha256'],
                'engine': args.engine, 'gptPin': gpt_pin, 'admission': admission, 'admissionAfter': admit(ROOT, inputs) if complete else None,
+               'networkIsolation': isolation,
                'status': ('DIAGNOSTIC' if diagnostic else 'PASS') if rows and all(row['status'] == 'PASS' for row in rows) else 'FAIL',
                'completed': complete and not diagnostic, 'rows': rows,
-               'limits': ['Original local candidate ZIP members, actual pinned SDK/GPT, synthetic transport and paused clock.',
+               'limits': ['Original local candidate ZIP members, actual pinned SDK/GPT, paused clock and real private TLS headers/delayed synthetic body.',
+                          'Only exact synthetic PubMatic requests continue to literal private loopback; browser certificate errors are ignored in that closed context.',
                           'No hosted TEST acquisition, live paid traffic, revenue or physical-tab claim.']}
         output.write_text(json.dumps(raw, indent=2) + '\n')
 
@@ -519,13 +684,17 @@ def main():
             for artifact in selected:
                 for program in ('ads.js', 'ads.min.js'):
                     for case in cases:
-                        row = run_case(browser, artifact, program, case, gpt)
+                        with LateBodyServer(args.tls_cert, args.tls_key, ORIGIN) as transport:
+                            row = run_case(browser, artifact, program, case, gpt, transport)
                         row['engine'] = args.engine
                         rows.append(row)
                         persist()
                         print(json.dumps({key: row.get(key) for key in ('engine', 'key', 'program', 'case', 'status', 'error')}), flush=True)
         finally:
             browser.close()
+    isolation['after'] = network_snapshot()
+    assert_private_network(isolation['after'], parent, loopback_up=True)
+    persist()
     check(rows and all(row['status'] == 'PASS' for row in rows), 'Native late regression failed; preserve raw evidence: ' + str(output))
     if not diagnostic:
         validate_result(json.loads(output.read_text()), admission)

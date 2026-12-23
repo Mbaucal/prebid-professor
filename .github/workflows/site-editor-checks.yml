@@ -306,6 +306,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: node scripts/bootstrap-toolchain.mjs
+      - name: Reject incomplete or falsely qualified 3.41.2 compiled handoffs
+        run: python -B -m unittest discover -s tests/runtime3412 -p test_compiled_handoff.py
       - name: Build the production Worker exactly as deploy uploads it (dist, no_bundle)
         run: node scripts/isolated-toolchain.mjs build && node scripts/prepare-test-workspace.mjs
       - name: Every serialized function has canonical source text installed by its Worker entry

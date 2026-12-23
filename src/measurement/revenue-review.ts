@@ -53,7 +53,7 @@ function context(plan:GamReportV2Plan){
 }
 export function reviewRuntimeVersion(plan:GamReportV2Plan){
   const version=plan.arms.A.runtimeVersion;
-  return (version==='3.40.0'||version==='3.40.1'||version==='3.41.0'||version==='3.41.1')&&plan.arms.B.runtimeVersion===version?version:null;
+  return (version==='3.40.0'||version==='3.40.1'||version==='3.41.0'||version==='3.41.1'||version==='3.41.2')&&plan.arms.B.runtimeVersion===version?version:null;
 }
 export function reviewEligible(plan:GamReportV2Plan){
   const r=plan.report;
@@ -228,7 +228,7 @@ export function validateGuardrails(input:Guardrails){
 }
 
 export function compareRevenue(plan:GamReportV2Plan,delivery:Delivery[],census:Census[],counts:PageCountDetail|null,collectionId:string|undefined,rules:Guardrails){
-  check(reviewEligible(plan),'Select an overall GAM plan with matching 3.40.0 or 3.40.1 arms and a stated revenue basis.');
+  check(reviewEligible(plan),'Select an overall GAM plan with matching supported script versions and a stated revenue basis.');
   const guardrails=validateGuardrails(rules);
   const issues=reconcile(plan,delivery,census,counts,collectionId);
   const matched=!issues.length;

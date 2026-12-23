@@ -39,6 +39,8 @@ def sha(body):
 
 def validate(result, artifacts, admission):
     validate_result_scope(result, 'lazy-lifecycle')
+    require(result.get('sourceHead') == admission['artifactSourceHead'], 'Raw lifecycle source header differs')
+    require(result.get('runtimeSha256') == admission['runtimeSha256'], 'Raw lifecycle runtime header differs')
     expected = {(a['key'], program, case) for a in artifacts
                 for program in ('ads.js', 'ads.min.js') for case in lazy.cases(a)}
     actual = {(row['key'], row['program'], row['case']) for row in result['rows']}

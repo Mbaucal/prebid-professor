@@ -1,6 +1,7 @@
 """Real Detailed UI; actual saved 3.40.1 plans and clearly synthetic totals.
 No CSV leaves the browser and no ad library or off-site resource is loaded.
 """
+import argparse
 import csv
 import copy
 import io
@@ -12,12 +13,16 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / '.generated/revenue-review340-ui'
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--runtime-version',choices=('3.40.1','3.41.2'),default='3.40.1')
+parser.add_argument('--out',type=Path)
+args=parser.parse_args()
+OUT = (args.out or ROOT / ('.generated/revenue-review3412-ui' if args.runtime_version=='3.41.2' else '.generated/revenue-review340-ui')).resolve()
 OUT.mkdir(parents=True, exist_ok=True)
 subprocess.run(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs',
-                'scripts/prepare-revenue-review340-ui.mjs',str(OUT)],check=True,cwd=ROOT)
+                'scripts/prepare-revenue-review340-ui.mjs',str(OUT),args.runtime_version],check=True,cwd=ROOT)
 saved=json.loads((OUT/'canonical-plans.json').read_text())
-assert saved['publisherStateUnchanged']
+assert saved['publisherStateUnchanged'] and saved['runtimeVersion']==args.runtime_version
 entry = """
 import {createRoot} from 'react-dom/client';
 import './src/dashboard-styles';
@@ -53,9 +58,9 @@ counts = dict(supported=True, status='ended', asOf='2026-11-15T00:00:00Z', cover
 host='https://fixture.invalid'
 cases=[dict(name='3400-counted',version='3.40.0',plan=plan,counts=counts,collectionId='collection',canonical=False)]
 for row in saved['cases']:
-    assert row['record']['loader']['version'] in ('1.6.2','1.6.3')
+    assert row['record']['loader']['version'] in saved['loaderVersions']
     assert row['downloadedZipSha256']==row['record']['bundle']['zipSha256']==row['plan']['zipSha256']
-    assert all(arm['runtimeVersion']=='3.40.1' for arm in row['plan']['arms'].values())
+    assert all(arm['runtimeVersion']==args.runtime_version for arm in row['plan']['arms'].values())
     synthetic=copy.deepcopy(row['pageCounts'])
     collection_id=row['record'].get('pageCounting',{}).get('id')
     if collection_id:
@@ -64,7 +69,7 @@ for row in saved['cases']:
         synthetic.update(totals=totals,days=[dict(date=row['plan']['report']['startDate'],**totals)],
                          outcomes={k:dict(executedA=v['executedA'],executedB=v['executedB'],notObserved=0)for k,v in totals.items()})
         synthetic['notes'].append('Synthetic QA totals; no received production assignments or authenticated revenue source.')
-    cases.append(dict(name=row['name'],version='3.40.1',plan=row['plan'],counts=synthetic,collectionId=collection_id,canonical=True))
+    cases.append(dict(name=row['name'],version=args.runtime_version,plan=row['plan'],counts=synthetic,collectionId=collection_id,canonical=True))
 errors=[]
 checks=[]
 requests=[]
@@ -125,9 +130,10 @@ with sync_playwright() as pw:
     for width in (1440,390):
         for case in cases:
             plan=case['plan'];counts=case['counts'];collection_id=case['collectionId'];requests.clear()
-            page=browser.new_page(viewport={'width':width,'height':860})
+            page=browser.new_page(viewport={'width':width,'height':860},service_workers='block')
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.route('**/*',handle)
+            page.route_web_socket('**/*',lambda socket:socket.close())
             page.goto(host)
             section=page.locator('details').filter(has=page.locator('summary',has_text='AdX revenue comparison'))
             expect(section.locator('summary').first).to_have_text('AdX revenue comparison · '+case['version'])
@@ -191,15 +197,17 @@ with sync_playwright() as pw:
             elif reason=='prebid':plan['prebidSha256']='f'*64
             elif reason=='identity':plan['identityKey']='TestId'
             else:plan['report']['revenueBasis']='unknown'
-            page=browser.new_page(viewport={'width':width,'height':860})
+            page=browser.new_page(viewport={'width':width,'height':860},service_workers='block')
             page.on('pageerror',lambda error:errors.append(str(error)))
-            page.route('**/*',handle);page.goto(host)
+            page.route('**/*',handle)
+            page.route_web_socket('**/*',lambda socket:socket.close());page.goto(host)
             expect(page.get_by_role('heading',name='Selected detailed report')).to_be_visible()
             expect(page.get_by_role('button',name='Review revenue and coverage')).to_have_count(0)
             checks.append(dict(width=width,refusal=reason,passed=True));page.close()
     browser.close()
 assert not errors, errors
 (OUT/'result.json').write_text(json.dumps({'passed':True,
-  'scope':'Actual Detailed UI; genuine saved 3.40.1 plans/records; synthetic CSV and receipt totals. No ad traffic or authenticated revenue source.',
+  'scope':'Actual Detailed UI; genuine saved '+args.runtime_version+' plans/records; synthetic CSV and receipt totals. No ad traffic or authenticated revenue source.',
+  'runtimeVersion':args.runtime_version,
   'checks':checks,'pageErrors':errors,'publisherStateUnchanged':saved['publisherStateUnchanged']},indent=2)+'\n')
-print('PASS · 1440 / 390 · 3.40.0, saved 3.40.1 plain/count, refusals, criteria, retry, CSV/JSON and stale review clearing')
+print('PASS · 1440 / 390 · 3.40.0, saved '+args.runtime_version+' plain/count, refusals, criteria, retry, CSV/JSON and stale review clearing')

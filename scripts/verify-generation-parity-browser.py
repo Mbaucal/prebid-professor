@@ -61,7 +61,7 @@ GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0', '3.40.0', '3.40.1')
 CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
 CMP_MANAGED_VERSIONS = ('3.38.1',)
 FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS
-DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0','3.41.1')
+DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0','3.41.1','3.41.2')
 NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
 NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
 
@@ -405,6 +405,15 @@ def pending_repaired_html_handoffs(handoffs, registry):
     return [{'runtimeVersion':'3.41.1','runtimeSha256':release['codeSha256'],'variants':12,'compiledDirectParity':True,'qualified':False,'fullAcceptance':False,'reason':'3.41.1 native browser and current-platform persistence qualification have separate source-bound receipts.'}]
 
 
+def pending_current_html_handoffs(handoffs, registry):
+    """The legacy foreign mock only attests compiled 3.41.2 package bytes."""
+    sys.path.insert(0, str(root / 'tests/runtime3412'))
+    from compiled_handoff import bind_pending_3412
+    import subprocess
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    return bind_pending_3412(handoffs, registry, output, root, head)
+
+
 def qualify_full_handoffs(*, retained_ci=False):
     report = json.loads((output / 'browser-results.json').read_text())
     assert report['passed'] is True and report['legacyMockPassed'] is True
@@ -412,7 +421,7 @@ def qualify_full_handoffs(*, retained_ci=False):
     assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
     registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
     assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS + DUAL_HTML_HANDOFF_VERSIONS for row in handoffs), 'Unknown native handoff'
-    dual_pending = (pending_dual_html_handoffs(handoffs, registry) if retained_ci and any(row['runtimeVersion']=='3.41.0' for row in handoffs) else []) + pending_repaired_html_handoffs(handoffs, registry)
+    dual_pending = (pending_dual_html_handoffs(handoffs, registry) if retained_ci and any(row['runtimeVersion']=='3.41.0' for row in handoffs) else []) + pending_repaired_html_handoffs(handoffs, registry) + pending_current_html_handoffs(handoffs, registry)
     dual_receipts = [] if retained_ci else qualify_dual_html_handoffs(handoffs, registry)
     if all(row['runtimeVersion'] in DUAL_HTML_HANDOFF_VERSIONS for row in handoffs):
         assert not retained_ci, 'Retained CI mode requires every existing managed native matrix'

@@ -12,7 +12,7 @@ from artifact_attestation import (AttestationError, BASE_CASES, BASE_FILES, SDK_
                                 attest_artifact, attest_fixtures, descriptor_pin,
                                 public_artifact, sha256, snapshot_serialization,
                                 attest_registry_history, git, BASELINE_COMMIT,
-                                LATER_CATALOG_COMMIT)
+                                LATER_CATALOG_COMMIT, LATER_3412_CATALOG_COMMIT)
 from native_assets import load_sdk
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,11 +22,48 @@ class HistoricalCatalogControls(unittest.TestCase):
     def setUp(self):
         self.previous = json.loads(git(ROOT, 'show', BASELINE_COMMIT + ':worker/runtime/runtime-releases.json'))
         self.approved = json.loads(git(ROOT, 'show', LATER_CATALOG_COMMIT + ':worker/runtime/runtime-releases.json'))
+        self.current = json.loads(git(ROOT, 'show', LATER_3412_CATALOG_COMMIT + ':worker/runtime/runtime-releases.json'))
 
     def test_old_catalog_and_exact_separate_successor_are_admitted(self):
         old = [row for row in self.approved if row['id'] != 'ad-runtime-3.41.1']
         attest_registry_history(ROOT, old, self.previous)
         attest_registry_history(ROOT, self.approved, self.previous)
+
+    def test_exact_3412_catalog_coexists_without_qualifying_another_runtime(self):
+        self.assertEqual(len(self.approved), 59)
+        self.assertEqual(len(self.current), 60)
+        self.assertEqual([row for row in self.current if row['id'] != 'ad-runtime-3.41.2'], self.approved)
+        entry = next(row for row in self.current if row['id'] == 'ad-runtime-3.41.2')
+        self.assertEqual(entry['sourceCommit'], '30c0e8bce9f7663974da62c2c9ecf1d5ceb3d697')
+        self.assertEqual(entry['codeSha256'], 'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef')
+        self.assertIsNone(attest_registry_history(ROOT, self.current, self.previous))
+
+    def test_3412_coexistence_refuses_changed_missing_reordered_or_extra_records(self):
+        def reject(edit):
+            candidate = copy.deepcopy(self.current)
+            edit(candidate)
+            with self.assertRaises(AttestationError):
+                attest_registry_history(ROOT, candidate, self.previous)
+        index = next(i for i, row in enumerate(self.current) if row['id'] == 'ad-runtime-3.41.2')
+        for old_index in range(len(self.current)):
+            if old_index != index:
+                with self.subTest(historicalIndex=old_index):
+                    reject(lambda rows: rows[old_index].update(sourceCommit='0' * 40))
+        reject(lambda rows: rows.pop(-1))
+        reject(lambda rows: rows.reverse())
+        reject(lambda rows: rows[index].update(sourceCommit='13f9e52442b647bcd8a5401cf3454b68e638889f'))
+        reject(lambda rows: rows[index].update(codeSha256='0' * 64))
+        reject(lambda rows: rows[index].update(version='3.41.3'))
+        reject(lambda rows: rows[index].update(channel='stable'))
+        reject(lambda rows: rows[index].update(extra='unreviewed'))
+        reject(lambda rows: rows.append(copy.deepcopy(rows[index])))
+        reject(lambda rows: rows.append({'id':'ad-runtime-3.41.3'}))
+
+    def test_3412_catalog_allowance_does_not_expand_frozen_341_descriptor_identity(self):
+        entry = next(row for row in self.current if row['id'] == 'ad-runtime-3.41.2')
+        descriptor = {key: entry[key] for key in ['id', 'version', 'codeSha256', 'configSchemaVersion', 'channel', 'capabilities']}
+        with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
+            descriptor_pin(descriptor)
 
     def test_no_changed_missing_reordered_or_unknown_release_is_admitted(self):
         old_index = next(i for i, row in enumerate(self.approved) if row['id'] not in ('ad-runtime-3.41.0', 'ad-runtime-3.41.1'))
