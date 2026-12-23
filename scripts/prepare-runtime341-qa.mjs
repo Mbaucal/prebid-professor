@@ -15,6 +15,7 @@ const ROOT=resolve(import.meta.dirname,'..');
 const RUNTIME_ID='ad-runtime-3.41.0', VERSION='3.41.0';
 const BASELINE='02cd8ff2b30057441a5e7ca7a6f005edcbd946a8';
 const LATER_CATALOG='81f616899ed015639683b95596334d5d0bdce14e';
+const LATER_3412_CATALOG='c4feba09ade3f656b69a290ad0ccbf182390e903';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -156,16 +157,24 @@ async function ordinaryFile(path){const stat=await lstat(path);assert(stat.isFil
 
 // A later catalog entry is not native qualification for that later runtime.
 // The caller obtains `reviewed` only from the immutable catalog commit above.
-export function assertRuntime341CatalogHistory(history,previous,reviewed=null){
+export function assertRuntime341CatalogHistory(history,previous,reviewed=null,reviewed3412=null){
   const historical=history.filter(row=>row.id!==RUNTIME_ID);
   if(canonical(historical)===canonical(previous))return;
-  assert.deepEqual(history,reviewed,'Historical registered releases changed or an unknown successor was introduced.');
-  const successors=history.filter(row=>row.id==='ad-runtime-3.41.1');
+  assert(Array.isArray(reviewed),'Use the immutable reviewed successor catalog.');
+  const successors=reviewed.filter(row=>row.id==='ad-runtime-3.41.1');
   assert.equal(successors.length,1,'Use the exact separately reviewed successor.');
   assert.equal(successors[0].version,'3.41.1');
   assert.equal(successors[0].codeSha256,'985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa');
   assert.equal(successors[0].sourceCommit,'0771ee8664eea69c2b82f29c2545f3c95a090150');
-  assert.deepEqual(historical.filter(row=>row.id!=='ad-runtime-3.41.1'),previous,'The complete historical catalog must remain unchanged.');
+  assert.deepEqual(reviewed.filter(row=>row.id!==RUNTIME_ID&&row.id!=='ad-runtime-3.41.1'),previous,'The complete historical catalog must remain unchanged.');
+  if(canonical(history)===canonical(reviewed))return;
+  assert.deepEqual(history,reviewed3412,'Historical registered releases changed or an unknown successor was introduced.');
+  const current=history.filter(row=>row.id==='ad-runtime-3.41.2');
+  assert.equal(current.length,1,'Use the exact separately reviewed 3.41.2 catalog.');
+  assert.equal(current[0].version,'3.41.2');
+  assert.equal(current[0].codeSha256,'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef');
+  assert.equal(current[0].sourceCommit,'30c0e8bce9f7663974da62c2c9ecf1d5ceb3d697');
+  assert.deepEqual(history.filter(row=>row.id!=='ad-runtime-3.41.2'),reviewed,'The complete59 reviewed historical releases must remain unchanged.');
 }
 
 /** No development descriptor or caller-supplied readiness flag is accepted. */
@@ -179,7 +188,8 @@ export async function registeredRuntime341(sourceRoot=ROOT){
   const records=history.filter(row=>row.id===RUNTIME_ID);assert.equal(records.length,1,'Use the actual unique registered HTML341 release.');
   const previous=JSON.parse(git(root,'show',BASELINE+':worker/runtime/runtime-releases.json'));
   const reviewed=canonical(history.filter(row=>row.id!==RUNTIME_ID))===canonical(previous)?null:JSON.parse(git(root,'show',LATER_CATALOG+':worker/runtime/runtime-releases.json'));
-  assertRuntime341CatalogHistory(history,previous,reviewed);
+  const reviewed3412=reviewed&&canonical(history)!==canonical(reviewed)?JSON.parse(git(root,'show',LATER_3412_CATALOG+':worker/runtime/runtime-releases.json')):null;
+  assertRuntime341CatalogHistory(history,previous,reviewed,reviewed3412);
   const release=records[0];assert.equal(release.codeSha256,descriptor.codeSha256);assert.equal(release.sourceManifest,'scripts/prepare-runtime341.mjs');
   assert.match(release.sourceCommit,/^[a-f0-9]{40}$/);assert.deepEqual([...release.capabilities].sort(),descriptor.capabilities);
   assert(Array.isArray(sourceComponents)&&sourceComponents.length,'Registered components are missing.');

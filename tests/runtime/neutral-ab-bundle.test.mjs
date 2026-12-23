@@ -62,12 +62,14 @@ test('publisher strings remain byte-exact while owned protocols are neutral; old
   const old=await composeAbBundle({...oldInput,loaderVersion:'1.2.0'}),auto=await composeAbBundle(oldInput);assert.equal(old.record.schema,'tessera-ab-test-1');assert.equal(auto.zipSha256,old.zipSha256);assert.deepEqual(auto.zip,old.zip);
   // Registration is append-only: existing release pins are unchanged.
   const historical=JSON.parse(execFileSync('git',['show','e43ff6dc2cf6d0a531ccc46fe2ca963d1c6fecb2:worker/experiments/ab-loader-registry.json'],{encoding:'utf8'}));
-  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.2','1.7.3'].includes(key))),historical);
+  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5'].includes(key))),historical);
   assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>key.startsWith('1.7.'))),{
     '1.7.0':{sha256:'192929a269724e3b17b73a576111e0438998ee4bac5e7401c170a29b0f2576b7',created:'2026-12-21'},
     '1.7.1':{sha256:'a53395fb19cbb45f5b63cb13a2622d9a79d67f9031217b08d6e1b2b0a8bc6be4',created:'2026-12-21'},
     '1.7.2':{sha256:'17c8cea07f199741664f716ad36125b3b8bb8e2f2af114add2f190e30334cad3',created:'2026-12-22'},
     '1.7.3':{sha256:'ba4d757b32f75c77d4dd99d88626677c05f1bf618930df148973e4b48bf56115',created:'2026-12-22'},
+    '1.7.4':{sha256:'f81aa34a9c116286558949372e1c9cbc3d19d7e310cab64186f81be4c904e8dd',created:'2026-12-23'},
+    '1.7.5':{sha256:'0962e5f7065277e9db1fee61ca5d54dc0a682dd06c24d30d69e4bf2e293f4964',created:'2026-12-23'},
   });
 });
 

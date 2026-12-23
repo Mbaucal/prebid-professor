@@ -110,7 +110,7 @@ with sync_playwright() as playwright:
       page.reload();expect(summary).to_contain_text(current);expect(summary).to_contain_text('Current version');expect(upgrade).to_have_count(0);expect(gam).to_be_checked();expect(save).to_be_disabled();picker();screen('saved-current')
       expect(selector.locator('option').filter(has_text='3.30.2')).to_contain_text('HTML · No GEO · Modular')
       prebid.check();choose('3.30.2');expect(summary).to_contain_text('HTML · No GEO · Modular')
-      expect(selector.locator('option:checked')).to_have_text('3.30.2 · HTML · No GEO')
+      expect(selector.locator('option:checked')).to_have_text('3.30.2 · HTML · No GEO · Preview')
       expect(panel).to_contain_text('automatically omits code for unused formats')
       expect(panel).to_contain_text('currency module and an external exchange rate feed')
       expect(panel).not_to_contain_text('Country detection supplies')
@@ -131,7 +131,7 @@ with sync_playwright() as playwright:
       expect(panel).not_to_contain_text('current-auction bid counts');expect(panel).not_to_contain_text('Use the supplied integration kit')
       gam.check();saved();page.reload();expect(gam).to_be_checked()
       expect(summary).to_contain_text('3.30.4 · React · HTML divs · GAM only · No GEO')
-      expect(selector.locator('option:checked')).to_have_text('3.30.4 · React · HTML divs')
+      expect(selector.locator('option:checked')).to_have_text('3.30.4 · React · HTML divs · Preview')
       expect(panel).to_contain_text('automatically detects');expect(panel).to_contain_text('refresh_policy=user_action')
       assert data()['selected']['runtimeVersion']=='3.30.4'
       screen('react-divs-gam-saved');choose('3.30.1')
