@@ -67,6 +67,7 @@ jobs:
           python scripts/verify-gam-report-v2-ui.py
           python scripts/verify-gam-csv-import-ui.py
           python scripts/verify-revenue-review340-ui.py
+          python scripts/verify-revenue-review340-ui.py --runtime-version 3.41.2
           python scripts/verify-revenue-controls340-ui.py
           python scripts/verify-original-sources-ui.py
       - name: Verify native 3.25.1 delivery, consent and failure recovery
@@ -111,6 +112,9 @@ jobs:
             .generated/measurement-layout-ui/**
             .generated/gam-report-v2-ui/**
             .generated/gam-csv-import-ui/**
+            .generated/revenue-review340-ui/**
+            .generated/revenue-review3412-ui/**
+            .generated/revenue-controls340-ui/**
             .generated/original-sources-ui/**
             .generated/ab-tests-main-workerd/**
             .generated/ab3401-main-workerd/**

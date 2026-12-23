@@ -55,7 +55,7 @@ async function payload(saved:Saved,changedValue=false){
       baseLazy:typeof lazy.enabled==='boolean'?lazy.enabled:null,
       baseDistance:typeof lazy.renderMarginPx==='number'?lazy.renderMarginPx:null};
   });
-  return {ok:true,settings,validationIssue,adUnits,revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.40.0',requiredScriptVersions:['3.40.0','3.40.1','3.41.0','3.41.1']};
+  return {ok:true,settings,validationIssue,adUnits,revision:await revision(saved),changed:changedValue,requiredScriptVersion:'3.40.0',requiredScriptVersions:['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']};
 }
 export async function getRevenueOptimization(env:DatabaseEnv,siteId:string){
   if(!env.DB)return apiError('D1 database binding is not configured yet.',503);

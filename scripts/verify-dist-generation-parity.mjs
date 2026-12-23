@@ -94,7 +94,7 @@ const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
 // Dual-mode HTML has an explicit matrix with real approved SDK bytes below;
 // it must not inherit GAM-only exclusions or the legacy mock's ownership.
-const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1'];
+const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1','3.41.2'];
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -559,7 +559,7 @@ try {
     const verified = await inspectViewabilityBuild(sdk.bytes, {version:sdkConfig.version, sha256:sha(sdk.bytes), modules:sdk.modules});
     assert.equal(verified.supported, true, '341 parity requires exact approved native HTML feedback bytes.');
     for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
-      const configName = `${version==='3.41.0'?'html341':'html3411'}-${demand}-${takeover}`, site = `parity-${configName}`;
+      const configName = `${version==='3.41.0'?'html341':version==='3.41.1'?'html3411':'html3412'}-${demand}-${takeover}`, site = `parity-${configName}`;
       await createSite(site, demand, frequency, sdk);
       const runtimes = (await json(settingsPath(site))).runtimes;
       const runtime = runtimes.find(row => row.version === version);
@@ -770,7 +770,7 @@ try {
 for (const version of DUAL_HTML_VERSIONS) {
   const artifacts=dualHtmlFixtures.filter(row=>row.key.endsWith('/'+version));
   if(!artifacts.length)continue;
-  const family=version==='3.41.0'?'341':'3411';
+  const family=version==='3.41.0'?'341':version==='3.41.1'?'3411':'3412';
   const {descriptor, sourceComponents} = await import('../.generated/runtime-'+family+'-manifest.mjs');
   const {runtimeReleaseHistory} = await import('../worker/runtime/runtime-release-history.mjs');
   const release = runtimeReleaseHistory.find(row => row.id === descriptor.id && row.version === descriptor.version);

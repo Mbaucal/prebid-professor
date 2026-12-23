@@ -1,3 +1,4 @@
+import {descriptor as html3412} from '../../.generated/runtime-3412-manifest.mjs';
 import {descriptor as html3411} from '../../.generated/runtime-3411-manifest.mjs';
 import {descriptor as opt3401} from '../../.generated/runtime-3401-manifest.mjs';
 import {descriptor as opt340} from '../../.generated/runtime-340-manifest.mjs';
@@ -24,10 +25,10 @@ function base64(bytes) {
   return btoa(result);
 }
 const check = (ok, message, status = 409) => { if (!ok) throw Object.assign(new Error(message), { status }); };
-const cmpProfiles=[html3411,html341,opt3401,opt340,unified339,cmpPublisher,cmpManaged,cmpStatic];
+const cmpProfiles=[html3412,html3411,html341,opt3401,opt340,unified339,cmpPublisher,cmpManaged,cmpStatic];
 const validated341 = new WeakMap();
-const claims341 = runtime => [html341,html3411].some(profile=>runtime?.runtimeId===profile.id||runtime?.runtimeVersion===profile.version);
-const htmlDescriptor=runtime=>[html341,html3411].find(profile=>runtime?.runtimeId===profile.id&&runtime?.runtimeVersion===profile.version);
+const claims341 = runtime => [html341,html3411,html3412].some(profile=>runtime?.runtimeId===profile.id||runtime?.runtimeVersion===profile.version);
+const htmlDescriptor=runtime=>[html341,html3411,html3412].find(profile=>runtime?.runtimeId===profile.id&&runtime?.runtimeVersion===profile.version);
 
 // The route supplies lineage; saved JSON cannot choose its own validation mode.
 // Copy bytes before asynchronous verification and retain an opaque receipt only
@@ -143,8 +144,7 @@ export function renderPackageTestPage(model) {
   const container = u => `<div id="${escape(u.domId||u.id)}" class="wrapperAd${u.type === 'BTF' ? ' lazyAd' : ''}"></div>`;
   let nativeFactory='';
   if(model.nativeBootstrap){
-    const successor=model.runtimeId===html3411.id;
-    const suffix=successor?'3411':'341';
+    const suffix=model.runtimeId===html3412.id?'3412':model.runtimeId===html3411.id?'3411':'341';
     const source=canonicalSources['worker/runtime-'+suffix+'/browser-sdk-lease.mjs']?.['createSdkLease'+suffix];
     check(typeof source==='string'&&!/<\/script/i.test(source),'The registered HTML 3.41 test-page SDK source is unavailable.');
     nativeFactory="<script>Object.defineProperty(window,'__AD_PREVIEW_SDK_FACTORY_"+suffix+"',{value:("+source+"),writable:false,configurable:false});</script>";

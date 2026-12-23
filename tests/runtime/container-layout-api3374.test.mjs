@@ -22,7 +22,7 @@ const put=(f,revision,value=settings(),extra={})=>updateContainerLayout(withAuth
 const stored=f=>JSON.parse(f.sqlite.prepare('SELECT config_json FROM publisher_configs WHERE publisher_id=?').get('generic-site').config_json);
 
 test('default GET is read-only and names the explicitly selected new version requirement',async()=>{
- const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.deepEqual(p.requiredScriptVersions,['3.37.4','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1']);assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
+ const f=setup(),raw=JSON.stringify(stored(f)),p=await get(f);assert.deepEqual(p.settings,defaultContainerLayoutSettings());assert.equal(p.saved,null);assert.equal(p.requiredScriptVersion,'3.37.4');assert.deepEqual(p.requiredScriptVersions,['3.37.4','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']);assert.equal(p.validationIssue,null);assert.equal(p.adUnits.find(u=>u.code==='Disabled').enabled,false);assert.equal(JSON.stringify(stored(f)),raw);assert.equal(f.log.puts.length,0);
 });
 test('GET/PUT/reopen preserves the exact selected pin, compatibility and unrelated controls',async()=>{
  const f=setup(),p=await get(f),r=await put(f,p.revision);assert.equal(r.status,200);const result=await r.json();assert.equal(result.changed,true);
@@ -83,7 +83,7 @@ test('3.39 per-unit settings survive save/reopen, disabled master and older clie
  Object.assign(value.layoutPolicies.Disabled,{centering:'center'});
  assert.equal(value.containerRecovery.enabled,false);
  const response=await put(f,initial.revision,value);assert.equal(response.status,200);const saved=await response.json();
- assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1']);
+ assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']);
  assert.deepEqual((await get(f)).settings,value);assert.deepEqual(stored(f).builtinRuntimeSelection,f.config.builtinRuntimeSelection);
  const older=structuredClone(value);for(const policy of Object.values(older.layoutPolicies)){delete policy.centering;delete policy.recoverEmptyFixedParent;}
  older.containerRecovery.enabled=true;

@@ -22,6 +22,9 @@ BASELINE_COMMIT = '02cd8ff2b30057441a5e7ca7a6f005edcbd946a8'
 # immutable reviewed tree only permits replaying the frozen 3.41.0 gate beside
 # the exact separately owned 3.41.1 release; it admits no arbitrary future rows.
 LATER_CATALOG_COMMIT = '81f616899ed015639683b95596334d5d0bdce14e'
+# Catalog coexistence only. This final binding retains all59 prior records;
+# admitting it never qualifies 3.41.2 or relabels historical execution receipts.
+LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -264,20 +267,31 @@ def attest_source(source, base):
 
 
 def attest_registry_history(root, registry, previous):
-    """Preserve the old history while allowing one exact later catalog snapshot."""
+    """Preserve history beside only the exact reviewed later catalog snapshots."""
     historical = [row for row in registry if row.get('id') != RUNTIME_ID]
     if same(historical, previous):
         return
     approved = parsed(git(root, 'show', LATER_CATALOG_COMMIT +
                           ':worker/runtime/runtime-releases.json'), 'Reviewed later catalog')
-    check(isinstance(approved, list) and same(registry, approved),
-          'Historical runtime entries changed or extra unqualified releases were introduced')
+    check(isinstance(approved, list), 'Reviewed later catalog is not a list')
     successors = [row for row in approved if row.get('id') == 'ad-runtime-3.41.1']
     check(len(successors) == 1 and successors[0].get('version') == '3.41.1' and
           successors[0].get('codeSha256') == '985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa' and
           successors[0].get('sourceCommit') == '0771ee8664eea69c2b82f29c2545f3c95a090150' and
-          same([row for row in historical if row.get('id') != 'ad-runtime-3.41.1'], previous),
+          same([row for row in approved if row.get('id') not in (RUNTIME_ID, 'ad-runtime-3.41.1')], previous),
           'Reviewed later catalog did not preserve the complete historical release records')
+    if same(registry, approved):
+        return
+    current = parsed(git(root, 'show', LATER_3412_CATALOG_COMMIT +
+                         ':worker/runtime/runtime-releases.json'), 'Reviewed 3.41.2 catalog')
+    check(isinstance(current, list) and same(registry, current),
+          'Historical runtime entries changed or extra unqualified releases were introduced')
+    successors = [row for row in current if row.get('id') == 'ad-runtime-3.41.2']
+    check(len(successors) == 1 and successors[0].get('version') == '3.41.2' and
+          successors[0].get('codeSha256') == 'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef' and
+          successors[0].get('sourceCommit') == '30c0e8bce9f7663974da62c2c9ecf1d5ceb3d697' and
+          same([row for row in current if row.get('id') != 'ad-runtime-3.41.2'], approved),
+          'Reviewed 3.41.2 catalog did not preserve all59 prior release records')
 
 
 def _bootstrap(value, sdk):

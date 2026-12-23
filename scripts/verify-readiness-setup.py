@@ -57,7 +57,7 @@ with sync_playwright() as playwright:
      else:fulfill(request)
     page.route('**/*',route)
     panel=page.get_by_role('region',name='Script setup',exact=True);summary=panel.locator('.script-version-summary')
-    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name='Use current version',exact=True)
+    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name=re.compile(r'^Use stable version \d+\.\d+\.\d+$'))
     selector=panel.get_by_role('combobox',name='Script version',exact=True)
     reload=panel.get_by_role('button',name='Reload script setup',exact=True)
     gam=panel.get_by_role('radio',name='GAM / AdX only',exact=False);prebid=panel.get_by_role('radio',name='GAM + Prebid',exact=False)
@@ -70,12 +70,13 @@ with sync_playwright() as playwright:
      expect(panel.locator('select')).to_have_count(1);expect(selector).to_be_visible()
      labels=selector.locator('option').all_text_contents()
      fresh=[label.split(' · ')[0] for label in labels if 'Saved earlier build' not in label]
-     assert fresh==['3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
+     assert fresh==['3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
+     assert '3.41.2 · HTML · Preview' in labels,labels
      cmp_labels=[label for label in labels if re.match(r'^3\.38\.[012] ·',label)]
      assert cmp_labels==[], 'Internal CMP dependency profiles must not be offered for new MAIN packages: '+repr(cmp_labels)
      assert '3.39.0 · Branding, tags & CMP · GAM only · Preview' in labels,labels
      metadata=data();assert metadata['currentRuntime']['version']==current,'New Previews cannot replace the stable default'
-     for version,prebid,managed,publisher in [('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
+     for version,prebid,managed,publisher in [('3.41.2',True,False,True),('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
       offered=next(item for item in metadata['runtimes'] if item['version']==version);pin=offered['pin'];caps=pin['capabilities']
       assert offered['channel']=='preview' and pin['runtimeId']=='ad-runtime-'+version and pin['runtimeVersion']==version
       assert 'consent-lifecycle' in caps and 'consent-readiness' in caps
@@ -109,7 +110,7 @@ with sync_playwright() as playwright:
       page.reload();expect(summary).to_contain_text(current);expect(summary).to_contain_text('Current version');expect(upgrade).to_have_count(0);expect(gam).to_be_checked();expect(save).to_be_disabled();picker();screen('saved-current')
       expect(selector.locator('option').filter(has_text='3.30.2')).to_contain_text('HTML · No GEO · Modular')
       prebid.check();choose('3.30.2');expect(summary).to_contain_text('HTML · No GEO · Modular')
-      expect(selector.locator('option:checked')).to_have_text('3.30.2 · HTML · No GEO')
+      expect(selector.locator('option:checked')).to_have_text('3.30.2 · HTML · No GEO · Preview')
       expect(panel).to_contain_text('automatically omits code for unused formats')
       expect(panel).to_contain_text('currency module and an external exchange rate feed')
       expect(panel).not_to_contain_text('Country detection supplies')
@@ -130,7 +131,7 @@ with sync_playwright() as playwright:
       expect(panel).not_to_contain_text('current-auction bid counts');expect(panel).not_to_contain_text('Use the supplied integration kit')
       gam.check();saved();page.reload();expect(gam).to_be_checked()
       expect(summary).to_contain_text('3.30.4 · React · HTML divs · GAM only · No GEO')
-      expect(selector.locator('option:checked')).to_have_text('3.30.4 · React · HTML divs')
+      expect(selector.locator('option:checked')).to_have_text('3.30.4 · React · HTML divs · Preview')
       expect(panel).to_contain_text('automatically detects');expect(panel).to_contain_text('refresh_policy=user_action')
       assert data()['selected']['runtimeVersion']=='3.30.4'
       screen('react-divs-gam-saved');choose('3.30.1')
