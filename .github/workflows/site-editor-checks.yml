@@ -10,7 +10,8 @@ permissions:
 jobs:
   editor:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Full immutable-runtime and editor UI coverage needs its own complete budget.
+    timeout-minutes: 60
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
