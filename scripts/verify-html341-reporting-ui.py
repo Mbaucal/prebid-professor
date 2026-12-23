@@ -52,9 +52,9 @@ with sync_playwright() as pw:
     if path==base+'/prebid-mode':route.fulfill(json={'prebidMode':{'enabled':mode=='off'}});return
     if path==base+'/prebid-builds':route.fulfill(json={'builds':[]});return
     if path==base+'/releases':
-     urls={k:'' for k in ['adsJs','adsMinJs','prebidJs','config','manifest','css','stickyCss','divCsv','implementation']};urls.update({'config':'/saved/config.json','implementation':'/saved/implementation.html','adsJs':'/saved/ads.js'})
-     route.fulfill(json={'ok':True,'releases':[{'id':'controlled341','version':'controlled341','publisherId':site,'status':'production','notes':None,'createdAt':'2026-12-20T12:00:00.000Z','publishedAt':None,'urls':urls}],'channels':{'current':{'config.json':urls['config'],'implementation.html':urls['implementation'],'ads.js':urls['adsJs']},'staging':{}}});return
-    if path=='/saved/config.json':route.fulfill(json=fixture['config']);return
+     urls={k:'' for k in ['adsJs','adsMinJs','prebidJs','config','manifest','css','stickyCss','divCsv','implementation']};urls.update({'config':'/saved/config.json','manifest':'/saved/manifest.json','implementation':'/saved/implementation.html','adsJs':'/saved/ads.js'})
+     route.fulfill(json={'ok':True,'releases':[{'id':fixture['exportReleaseId'],'version':fixture['exportReleaseId'],'publisherId':site,'status':'production','notes':None,'createdAt':'2026-12-20T12:00:00.000Z','publishedAt':None,'urls':urls}],'channels':{'current':{'config.json':urls['config'],'manifest.json':urls['manifest'],'implementation.html':urls['implementation'],'ads.js':urls['adsJs']},'staging':{}}});return
+    if path in ['/saved/config.json','/saved/manifest.json']:route.fulfill(content_type='application/json',body=fixture['exportFiles'][path.rsplit('/',1)[-1]]);return
     if path=='/saved/implementation.html':
      if flags['failImplementation']:flags['failImplementation']=False;route.fulfill(status=503,body='Controlled saved implementation unavailable');return
      route.fulfill(content_type='text/html',body=fixture['implementation']);return
@@ -90,7 +90,8 @@ with sync_playwright() as pw:
     expect(page.get_by_role('alert')).to_contain_text('selected CMP implementation could not be loaded');capture('export-error')
     page.get_by_role('button',name='Refresh',exact=True).click()
     expect(page.get_by_text('Saved CMP startup instructions for script 3.41.0.',exact=False)).to_be_visible()
-    expect(page.locator('pre').filter(has_text='Controlled saved 3.41 implementation')).to_be_visible()
+    expect(page.locator('pre').filter(has_text='Controlled saved 3.41 implementation')).to_have_text(fixture['implementation'])
+    expect(page.get_by_text('Do not add a separate Prebid script tag.',exact=False)).to_be_visible()
     facts=page.locator('.export-facts').filter(has=page.get_by_text('Demand',exact=True))
     expect(facts).to_contain_text('GAM + Prebid' if mode=='on' else 'GAM / AdX only')
     check(f'{width} {mode} saved package mode beats opposite current intent',True);capture('export-recovered')
