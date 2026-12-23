@@ -7,6 +7,9 @@ import {normalizeOutstream as normalizeSelected,outstreamContext} from '../../sh
 import {outstreamPlayerSize,applyOutstreamUnit,installOutstreamRenderGuard} from '../../worker/runtime-outstream-v2/browser-functions.mjs';
 import {assertRevenueDraftPreserved} from '../../worker/test-workspace/revenue-draft-guard.mjs';
 import {workspaceStore} from '../support/test-workspace-store.mjs';
+import {runtimeCatalog,previewInput} from '../../worker/test-workspace/runtime-catalog.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
+import {bidCacheSite} from './bid-cache323-site.mjs';
 import {initializeRevenueWorkspace,revenueJson,revenueRequest,revenueOutstream} from '../support/revenue-workspace-fixture.mjs';
 const fixed=revenueOutstream.units.Billboard;
 const {playerSize,...common}=fixed;
@@ -62,6 +65,39 @@ test('old fixed intent and old pins remain fixed; new intent needs the explicit 
  assert.deepEqual(normalizeOutstream(value(fixed),ctx),value(fixed));
  const s=snapshot(),config=JSON.parse(s.config.config_json);config.builtinRuntimeSelection={runtime:{runtimeId:'tessera-revenue-preview-2',runtimeVersion:'3.16.0-revenue.preview.2'}};s.config.config_json=JSON.stringify(config);
  assert.throws(()=>normalizeSelected(value(responsive),outstreamContext(s)),/Script version 3\.16\.0.*Use current version/);
+});
+test('exact 341 HTML pins retain selected responsive video, literal GAM codes and separate TakeOver scope',()=>{
+ for(const version of ['3.41.0','3.41.1','3.41.2'])for(const code of ['m.video','1Video','__proto__']){
+  const descriptor=runtimeCatalog.find(row=>row.version===version),s=bidCacheSite({outstream:true,takeOver:true});
+  const config=JSON.parse(s.config.config_json),previous=config.runtimeControls.outstream.units.P2;
+  const {playerSize,...settings}=previous;
+  config.runtimeControls.outstream={schemaVersion:1,units:Object.fromEntries([[code,{...settings,playerSizing:'size-map',playerSizes:{}}]])};
+  config.builtinRuntimeSelection={schemaVersion:2,runtime:pinRuntime(descriptor,{allowPreview:true}),prebid:null,enablePrebid:true};
+  s.units.find(unit=>unit.code==='P2').code=code;
+  s.maps.find(map=>map.name==='video').map_json=JSON.stringify([{viewport:[0,0],sizes:[[640,360]]},{viewport:[1024,0],sizes:[]}]);
+  s.config.config_json=JSON.stringify(config);
+  const before=structuredClone(s),ctx=outstreamContext(s),value=config.runtimeControls.outstream;
+  assert.equal(ctx.positionScoped,true,version);assert.equal(ctx.responsiveSizing,true,version);assert.equal(ctx.gamCodeCompatibility,true,version);
+  assert.deepEqual(normalizeSelected(value,ctx),value,version+' '+code);
+  const input=previewInput(s,descriptor,'20261223_120000');
+  assert.deepEqual(input.outstream.disabledRefreshCodes,[code]);
+  assert.equal(input.outstream.units[code].format,'outstream');
+  assert.deepEqual(input.outstream.units[code].playerSizeMaps[0].rows,[{viewport:[0,0],playerSize:[640,360]},{viewport:[1024,0],playerSize:null}]);
+  assert.deepEqual(s,before);
+  assert.throws(()=>normalizeSelected(value,{...ctx,modules:[]}),/checked Prebid 11\.34\.0 build with PubMatic/);
+  assert.throws(()=>normalizeSelected(value,{...ctx,blockedCodes:[code],blockedReasons:{[code]:'bottom Sticky'}}),/bottom Sticky/);
+ }
+});
+test('unknown and mismatched HTML pin identities do not acquire selected video capabilities',()=>{
+ for(const runtime of [
+  {runtimeId:'ad-runtime-3.41.3',runtimeVersion:'3.41.3'},
+  {runtimeId:'ad-runtime-3.41.2',runtimeVersion:'3.41.1'},
+  {runtimeId:'ad-runtime-3.41.1',runtimeVersion:'3.41.2'},
+ ]){
+  const s=snapshot(),config=JSON.parse(s.config.config_json);config.builtinRuntimeSelection={runtime};s.config.config_json=JSON.stringify(config);
+  const ctx=outstreamContext(s);assert.notEqual(ctx.positionScoped,true);assert.notEqual(ctx.responsiveSizing,true);assert.notEqual(ctx.gamCodeCompatibility,true);
+  assert.throws(()=>normalizeSelected(value(responsive),ctx),/Responsive video sizes require/);
+ }
 });
 test('active viewport chooses concrete video size, preserves banner params and disables empty rows',()=>{
  const settings=buildOutstreamInput(snapshot()).units.Billboard;

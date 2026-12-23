@@ -57,7 +57,7 @@ with sync_playwright() as playwright:
      else:fulfill(request)
     page.route('**/*',route)
     panel=page.get_by_role('region',name='Script setup',exact=True);summary=panel.locator('.script-version-summary')
-    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name='Use current version',exact=True)
+    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name='Use stable version '+current,exact=True)
     selector=panel.get_by_role('combobox',name='Script version',exact=True)
     reload=panel.get_by_role('button',name='Reload script setup',exact=True)
     gam=panel.get_by_role('radio',name='GAM / AdX only',exact=False);prebid=panel.get_by_role('radio',name='GAM + Prebid',exact=False)
@@ -70,7 +70,10 @@ with sync_playwright() as playwright:
      expect(panel.locator('select')).to_have_count(1);expect(selector).to_be_visible()
      labels=selector.locator('option').all_text_contents()
      fresh=[label.split(' · ')[0] for label in labels if 'Saved earlier build' not in label]
-     assert fresh==['3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.15.0','3.14.0','3.13.0'],labels
+     assert fresh==['3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.15.0','3.14.0','3.13.0'],labels
+     assert next(label for label in labels if label.startswith('3.41.2 · '))=='3.41.2 · HTML · Preview',labels
+     for version in ['3.41.1','3.41.0']:
+      assert next(label for label in labels if label.startswith(version+' · '))==version+' · HTML · Preview · Limited',labels
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')
     def choose(version):
      expect(selector).to_be_visible()

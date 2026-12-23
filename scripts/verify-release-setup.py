@@ -142,7 +142,7 @@ try:
     assert preview_notice.text_content()=='Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.'
     assert page.get_by_text('Unsaved version change',exact=False).is_visible()
     assert all(r['method']=='GET' for r in requests)
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     assert not preview_notice.is_visible()
     current_label=stable.split(' · ')[0]
@@ -195,7 +195,7 @@ try:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     page.screenshot(path=str(out/'runtime-322-notice-mobile.png'),full_page=True)
     assert all(r['method']=='GET' for r in requests)
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     assert legacy_notice.count()==0
     expect(version).to_have_accessible_description('Script version '+current_label+' · Current version for new scripts')
@@ -261,7 +261,7 @@ try:
     fit=select_fits(version);fits.append({'viewport':390,'context':'Releases inline setup','state':'saved',**fit});assert fit['fits'],fit
     page.screenshot(path=str(out/'runtime-322-saved-mobile.png'),full_page=True)
     # With 3.22.0 saved and another version selected, its choice still says it is the saved version.
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     labels=[label.strip() for label in version.locator('option').all_text_contents()]
     assert legacy+' · Saved version' in labels and legacy not in labels,labels

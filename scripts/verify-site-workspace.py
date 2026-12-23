@@ -80,7 +80,7 @@ try:
     expect(setup.locator('.script-version-summary')).to_contain_text(current['version'])
     expect(setup.get_by_role('button',name='Change version',exact=True)).to_have_count(0)
     expect(setup.locator('select')).to_have_count(1)
-    expect(setup.get_by_role('button',name='Use current version',exact=True)).to_have_count(0)
+    expect(setup.get_by_role('button',name='Use stable version '+current['version'],exact=True)).to_have_count(0)
     page.screenshot(path=str(out/'mobile-versions.png'),full_page=True)
     page.get_by_role('button',name='Generate and releases',exact=True).click()
     page.get_by_label('What changed?',exact=True).fill('Browser package check')
