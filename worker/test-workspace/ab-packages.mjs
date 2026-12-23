@@ -16,7 +16,7 @@ const isolatedStore=env=>({isolation:'explicit-test-store',db:env.DB,bucket:env.
 const supported=pin=>(pin?.runtimeId==='ad-runtime-3.40.1'&&pin?.runtimeVersion==='3.40.1')||isHtml341Runtime(pin);
 
 function requireSupported(pin){
-  if(!supported(pin))throw new WorkspaceError(422,'Choose two compatible saved 3.40.1, 3.41.0 or 3.41.1 TEST versions. Other script versions are not enabled in this TEST flow.');
+  if(!supported(pin))throw new WorkspaceError(422,'Choose two compatible saved 3.40.1, 3.41.0, 3.41.1 or 3.41.2 TEST versions. Other script versions are not enabled in this TEST flow.');
   // Verify the complete registered pin; the caller cannot supply or replace it.
   descriptorForPin(pin);
 }

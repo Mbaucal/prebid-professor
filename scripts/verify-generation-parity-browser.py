@@ -122,7 +122,7 @@ with sync_playwright() as pw:
     counter = 0
     for entry in manifest['entries']:
         directory = output / entry['dir']
-        native_html = entry['version'] == '3.41.0' or (entry['version'] == '3.41.1' and entry.get('runtimeId') == 'ad-runtime-3.41.1')
+        native_html = entry['version'] == '3.41.0' or (entry['version'] in ('3.41.1', '3.41.2') and entry.get('runtimeId') == 'ad-runtime-' + entry['version'])
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
         body, slots = containers((directory / 'implementation.html').read_text())
@@ -158,8 +158,8 @@ with sync_playwright() as pw:
             try:
                 page.goto(origin)
                 page.add_script_tag(content=mock)
-                if entry['version'] == '3.41.1' and entry.get('runtimeId') == 'ad-runtime-3.41.1':
-                    # The repaired profile verifies the SDK's targeting predicate
+                if entry['version'] in ('3.41.1', '3.41.2') and entry.get('runtimeId') == 'ad-runtime-' + entry['version']:
+                    # These profiles verify the SDK's targeting predicate
                     # through its config API; retain callback identity in this mock.
                     page.evaluate('''() => {
                         const values = {}, record = pbjs.setConfig;

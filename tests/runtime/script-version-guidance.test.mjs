@@ -62,6 +62,9 @@ function noVersionText(capabilities,history,notices){
 const upTo=version=>runtimeReleaseHistory.filter(r=>numeric(r.version)&&byVersion(r,{version})<=0);
 const TEST_3240=upTo('3.24.0');
 // Historical naming examples before the newly recorded cache-session warning.
+// Synthetic 3.22.0 fixtures must match that notice by identity, independent of newer notice order.
+const NOTICE_3220=runtimeNotices.find(notice=>notice.version==='3.22.0');
+assert.ok(NOTICE_3220);
 const BEFORE_SESSION_NOTICES=runtimeNotices.filter(notice=>notice.version!=='3.24.0');
 // MAIN's later releases are not offered on TEST; parent source registrations stay separate. These synthetic records have the capabilities MAIN registered for
 // 3.25.0 and 3.25.1 (3.24.0 plus GAM bid origin and request timing) and 3.26.0 (plus adaptive auction timeout).
@@ -331,7 +334,7 @@ test('versions come from release capabilities: the smallest step and the newest,
   // Synthetic releases: a suffixed build is never offered, an older release may be the smallest step, and the names
   // stay two however many releases qualify.
   const r=(version,channel,capabilities,codeSha256=version)=>({id:'tessera-'+version,version,channel,capabilities,codeSha256});
-  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],runtimeNotices[0].runtimeSha256)];
+  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],NOTICE_3220.runtimeSha256)];
   assert.equal(scriptVersionText(['a'],history),'4.2.0 (Preview) or 4.3.0');
   assert.equal(scriptVersionText(['x'],history),'4.0.0');
   assert.equal(scriptVersionText(['a','b','c','d'],history),'');
@@ -369,15 +372,19 @@ test('with no named version the guidance says whether a version with a runtime n
   const none=scriptGuidance({accounts:[],rules:true,cache:true},r3212,upTo('3.23.0'));
   assert.equal(none,'Script 3.21.2 cannot apply enabled bidder rules. No available script version applies bidder rules and bid caching together. Your saved settings and previous packages are unchanged.');
   // One option: no 'together', and the pronoun follows the number.
-  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:runtimeNotices[0].runtimeSha256}];
+  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:NOTICE_3220.runtimeSha256}];
   const one=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},accounts322);
   assert.equal(one,'Script 4.0.2 cannot apply bidder accounts (a1). No corrected script version is offered that applies bidder accounts. Versions with a runtime notice in Script setup still apply it. Your saved settings and previous packages are unchanged.');
   const oneNone=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},[]);
   assert.equal(oneNone,'Script 4.0.2 cannot apply bidder accounts (a1). No available script version applies bidder accounts. Your saved settings and previous packages are unchanged.');
-  // An adaptive timeout that no TEST release applies: no version applies it, with or without a notice.
-  const timeout=scriptGuidance({accounts:[],rules:true,cache:false,timeout:true},r3212);
+  // The historical TEST registry through 3.24.0 has no adaptive-timeout release, even with a notice.
+  const timeout=scriptGuidance({accounts:[],rules:true,cache:false,timeout:true},r3212,TEST_3240);
   assert.equal(timeout,'Script 3.21.2 cannot apply enabled bidder rules. No available script version applies bidder rules and adaptive timeout together. Your saved settings and previous packages are unchanged.');
-  for(const message of [noticed,none,one,oneNone,timeout])assert.equal(configurationErrorMessage(Error(message)),message,message);
+  // The retained 3.41 notices now cover profiles that do apply both options. They stay selectable, while generic
+  // guidance offers no corrected version; do not confuse that with an absence of capability in the whole history.
+  const currentTimeout=scriptGuidance({accounts:[],rules:true,cache:false,timeout:true},r3212);
+  assert.equal(currentTimeout,'Script 3.21.2 cannot apply enabled bidder rules. No corrected script version is offered that applies bidder rules and adaptive timeout together. Versions with a runtime notice in Script setup still apply them. Your saved settings and previous packages are unchanged.');
+  for(const message of [noticed,none,one,oneNone,timeout,currentTimeout])assert.equal(configurationErrorMessage(Error(message)),message,message);
   const generic=configurationErrorMessage(Error('x'));
   for(const altered of [one.replace('still apply it','still apply them'),one.replace('bidder accounts.','bidder accounts together.'),oneNone.replace('bidder accounts.','bidder accounts and.'),none.replace(' together.','.'),
     none.replace('bidder rules and bid caching','bidder rules and bid caching and bidder accounts'),none.replace('bidder rules and bid caching','bidder rules, bid caching')])

@@ -8,7 +8,7 @@ type Pin = { runtimeId: string; runtimeSha256: string; runtimeVersion: string; c
 type Runtime = { version: string; channel?: string; pin: Pin };
 type State = {
   revision: string; selected: Pin | null; enablePrebid: boolean; validationIssue: string | null;
-  prebid: { status: string; message: string };
+  prebid: { status: string; message: string; setupComplete?: boolean };
   userSyncWarning?: string | null;
   refreshSummary?: {warnings: string[]};
   currentRuntime?: Runtime | null;
@@ -107,10 +107,12 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       // Older servers may omit channel even for numeric preview versions.
       const allowPreview = selected.channel !== 'stable';
       await request({ action: 'setup', revision: state.revision, runtime: selected.pin, allowPreview, enablePrebid: prebid });
-      accept(await request());
-      setMessage(dualHtml && prebid
-        ? 'Script setup saved. Complete your Prebid setup, then generate your script.'
-        : 'Script setup saved. You can now generate your script.');
+      const next = await request();
+      accept(next);
+      setMessage(next.validationIssue ? 'Script setup saved. Review the configuration issue before generating.'
+        : next.enablePrebid && next.prebid.setupComplete === false
+          ? 'Script setup saved. Complete your Prebid setup, then generate your script.'
+          : 'Script setup saved. You can now generate your script.');
       await onChanged?.();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save script setup.'); setStale(true); }
     finally { setBusy(false); }
@@ -151,15 +153,16 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
             const preview = item.channel === 'preview';
             const shortLabel = selectedHere && (preview || runtimeNotice(item.pin) || deliveryNote);
             return <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
-              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview && !(selectedHere && deliveryNote) ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
+              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
             </option>;
           })}
         </select>
       </label>
       <div className="script-version-summary">
         <span id={summaryId}>Script version <strong>{selection ? runtimeLabel(selected?.version ?? selection.runtimeVersion) : 'Unavailable'}</strong>{runtimeIntegrationSuffix(selection)}{selected?.channel === 'preview' ? ' · Preview' : ''}{!selection ? '' : !state.selected && isCurrent ? ' · Current version for new scripts' : changedVersion ? ' · Unsaved version change' : isCurrent ? ' · Current version' : earlierBuild ? ' · Saved earlier build' : ' · Saved version'}</span>
-        {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use current version</button> : null}
+        {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use stable version {runtimeLabel(current.version)}</button> : null}
       </div>
+      {current && !isCurrent ? <p className="script-prebid-note">Preview versions require an explicit choice from Script version. The stable-version button selects {runtimeLabel(current.version)}.</p> : null}
       {selected?.channel === 'preview' ? <p className="script-prebid-note" role="note">Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.</p> : null}
       {deliveryNote ? <p id={deliveryId} className={gamOnly && prebid ? 'runtime-error' : 'script-prebid-note'} role="note">{deliveryNote}</p> : null}
       {integration ? <p className="script-prebid-note" role="note">
@@ -181,12 +184,12 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
           : state.prebid.message}</p>
         {onOpenPrebid ? <button type="button" onClick={onOpenPrebid}>Open Prebid.js</button> : null}
       </div> : null}
-      {state.validationIssue && !dirty ? <p className="runtime-error">{state.validationIssue}</p> : null}
+      {state.validationIssue && state.validationIssue !== deliveryNote && !dirty ? <p className="runtime-error">{state.validationIssue}</p> : null}
       {prebid && !gamOnly && state.userSyncWarning ? <p role="status" className="script-prebid-note">{state.userSyncWarning}</p> : null}
       {state.refreshSummary?.warnings.map(warning => <p role="status" className="script-prebid-note" key={warning}>{warning}</p>)}
       <div className="runtime-actions">
         <button type="button" disabled={busy || stale || unavailable || !selected || blockedBuild || (!dirty && !state.validationIssue)} onClick={() => void save()}>{busy ? 'Saving…' : 'Save script setup'}</button>
-        {onContinue && state.selected && !dirty && !state.validationIssue ? <button type="button" disabled={busy || unavailable} onClick={onContinue}>Continue to Generate</button> : null}
+        {onContinue && state.selected && !dirty && !state.validationIssue && (!state.enablePrebid || state.prebid.setupComplete !== false) ? <button type="button" disabled={busy || unavailable} onClick={onContinue}>Continue to Generate</button> : null}
         {stale || error || unavailable ? <button type="button" disabled={busy} onClick={() => void reload()}>Reload script setup</button> : null}
       </div>
       <p className="script-setup-footnote">Applies to your next generated script. Existing settings, generated packages and published versions are kept.</p>

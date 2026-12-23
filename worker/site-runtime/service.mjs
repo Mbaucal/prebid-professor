@@ -25,6 +25,9 @@ import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/p
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 
+import {isManagedIntegrationRuntime} from '../../shared/integration-kit/profiles.mjs';
+import {configurationErrorMessage as html3412ConfigurationError} from '../runtime-3412/configuration-error.mjs';
+
 export class SiteRuntimeError extends Error { constructor(message,status=422){super(message);this.status=status;} }
 const fail=(message,status)=>{throw new SiteRuntimeError(message,status);};
 const specs=[
@@ -113,6 +116,19 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const html341=isHtml341Runtime(body.runtime);
+  if(body.runtime?.runtimeId==='ad-runtime-3.41.2'&&body.runtime?.runtimeVersion==='3.41.2'){
+   const prior=config.builtinRuntimeSelection?.runtime;
+   const legacy=runtimeReleaseHistory.find(row=>row.id===config.generatorProfileId);
+   const known=legacy?{runtimeId:legacy.id,runtimeVersion:legacy.version}:null;
+   const requiresMigration=pin=>pin?.runtimeId==='ad-runtime-3.30.4'&&pin?.runtimeVersion==='3.30.4'||isManagedIntegrationRuntime(pin);
+   let recognizedPrior=false;
+   try{descriptorForPin(prior);recognizedPrior=true;}catch{}
+   // A verified built-in pin owns the current integration. Legacy metadata is
+   // dormant after that explicit choice; an unknown or forged pin cannot hide it.
+   if(requiresMigration(prior)||!recognizedPrior&&requiresMigration(known))fail('HTML 3.41.2 requires a separate integration migration from a React or managed integration profile. Keep the saved integration version until its HTML container and loader migration has been reviewed.');
+   const projected={...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}};
+   try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail(html3412ConfigurationError(e));}
+  }
   // Readiness follows the explicitly requested target profile; dormant HTML SDK intent stays saved.
   const setupConfig=!html341&&isHtml341Runtime(config.builtinRuntimeSelection?.runtime)
    ? {...config,enablePrebid,builtinRuntimeSelection:undefined} : {...config,enablePrebid};

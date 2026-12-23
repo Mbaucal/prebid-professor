@@ -4,8 +4,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 parser=argparse.ArgumentParser();parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parent.parent)
-root=parser.parse_args().root.resolve()
-out=root/'.generated/site-workspace-evidence';out.mkdir(exist_ok=True)
+parser.add_argument('--out',type=Path,help='Fresh isolated evidence directory; default keeps the existing CI artifact path')
+args=parser.parse_args();root=args.root.resolve()
+out=args.out.resolve()if args.out else root/'.generated/site-workspace-evidence'
+out.mkdir(exist_ok=args.out is None)
 process=subprocess.Popen(['node','--experimental-strip-types','--experimental-loader','./tests/support/ts-extension-loader.mjs','scripts/site-workspace-browser-fixture.mjs','--release-setup'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
 requests=[];errors=[]
 # MBA-419: 3.22.0 stays selectable and savable, labeled and explained. The
@@ -14,7 +16,7 @@ legacy='3.22.0 · No 3.21.1+ fixes'
 legacy_warning_start='3.22.0 adds bidder rules but is built on 3.21.0. It does not have the 3.21.1 and 3.21.2 fixes for page and category size maps when no key-value mapping sets a size map, contextual signals with existing Prebid RTD providers, and the TakeOver frequency cap and debug storage before CMP consent.'
 no_fixed_cache='A corrected compatible bid-cache version is not available in this TEST workspace.'
 def legacy_warning(current):
-    return legacy_warning_start+' 3.22.2 (Preview) has bidder rules with these fixes. '+current+' is the current version.'
+    return legacy_warning_start+' 3.22.2 (Preview) has bidder rules with these fixes. '+current+' is the current stable version.'
 def select_fits(select):
     # Closed-select text width against its content box minus the native arrow.
     # Measured in the rendered font, in the admin stack (src/styles.css) and in
@@ -142,7 +144,7 @@ try:
     assert preview_notice.text_content()=='Preview version selected. Save explicitly and verify a generated package on TEST before using it on a live site.'
     assert page.get_by_text('Unsaved version change',exact=False).is_visible()
     assert all(r['method']=='GET' for r in requests)
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     assert not preview_notice.is_visible()
     current_label=stable.split(' · ')[0]
@@ -195,7 +197,7 @@ try:
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
     page.screenshot(path=str(out/'runtime-322-notice-mobile.png'),full_page=True)
     assert all(r['method']=='GET' for r in requests)
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     assert legacy_notice.count()==0
     expect(version).to_have_accessible_description('Script version '+current_label+' · Current version for new scripts')
@@ -261,7 +263,7 @@ try:
     fit=select_fits(version);fits.append({'viewport':390,'context':'Releases inline setup','state':'saved',**fit});assert fit['fits'],fit
     page.screenshot(path=str(out/'runtime-322-saved-mobile.png'),full_page=True)
     # With 3.22.0 saved and another version selected, its choice still says it is the saved version.
-    page.get_by_role('button',name='Use current version',exact=True).click()
+    page.get_by_role('button',name='Use stable version '+stable.split(' · ')[0],exact=True).click()
     assert version.input_value()==by_label[stable]
     labels=[label.strip() for label in version.locator('option').all_text_contents()]
     assert legacy+' · Saved version' in labels and legacy not in labels,labels
