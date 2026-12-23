@@ -39,7 +39,13 @@ def admit(folder):
                 assert m['releaseId'] == m['version'] == row['descriptor']['releaseId']
             else:
                 assert row['key'] in ['test58f-off', 'test58f-on'] and m['kind'] == 'builtin-runtime-candidate' and m['completeRelease'] is False
-            for name, value in m['files'].items(): assert value == members[name], name
+            for name, value in m['files'].items():
+                assert {k: value[k] for k in ['sha256', 'byteSize']} == members[name], name
+                if row['sourceKind'] == 'release':
+                    assert set(value) == {'key', 'size', 'byteSize', 'sha256'}, name
+                    assert value['key'] == f"publishers/{m['siteId']}/releases/{m['releaseId']}/{name}", name
+                    assert value['size'] == value['byteSize'], name
+                else: assert set(value) == {'byteSize', 'sha256'}, name
         originals[row['key']] = body
     return index, assets, originals, sha(raw)
 
