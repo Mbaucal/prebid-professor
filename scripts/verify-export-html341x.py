@@ -1,5 +1,5 @@
 """MBA-514 actual React Export UI. Original ZIP members, no ad-library execution."""
-import argparse, hashlib, io, json, os, subprocess, sys, threading, traceback, zipfile
+import argparse, hashlib, io, json, os, subprocess, sys, threading, time, traceback, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -10,6 +10,14 @@ from native_http import network_snapshot, assert_private_network, enable_private
 from network_topology import compare_parent_topology
 
 def sha(data): return hashlib.sha256(data).hexdigest()
+def wait_for(page, expression, arg=None):
+    # Playwright's wait_for_function uses page-side eval, refused by this
+    # fixture's script-src 'self'. Poll through the ordinary automation API.
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if page.evaluate(expression, arg): return
+        page.wait_for_timeout(50)
+    raise AssertionError('Timed out waiting for the controlled fixture state: ' + expression)
 def inventory(archive):
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         assert len(z.namelist()) == len(set(z.namelist()))
@@ -177,7 +185,7 @@ def main():
                             row.update(exactHandoff=True, exactCopiedHandoff=True, exactDownloadedHandoff=True, allOriginalZipMembersPreserved=True, savedDemandMode=True, savedSdkFacts=True, gptCmpOrderPreserved=True, noSeparatePrebidTag=True)
                             checks = []
                             if key == '3.41.2-on':
-                                page.evaluate('key=>__exportFixture.hold(key)', key); page.get_by_role('button', name='Refresh', exact=True).click(); page.wait_for_function('__exportHold.started')
+                                page.evaluate('key=>__exportFixture.hold(key)', key); page.get_by_role('button', name='Refresh', exact=True).click(); wait_for(page, '__exportHold.started')
                                 expect(full).to_be_disabled(); expect(handoff.get_by_role('button', name='Copy', exact=True)).to_be_disabled(); assert handoff.locator('pre').text_content() != html
                                 page.evaluate('__exportHold.release()'); expect(full).to_be_enabled(); expect(handoff.locator('pre')).to_have_text(html); checks.append('loading-blocks-stale-actions')
                                 for member in ['config.json', 'implementation.html']:
@@ -188,14 +196,14 @@ def main():
                                 with page.expect_download() as capture: full.click()
                                 retry = args.out / f'{key}-{width}-retry.zip'; capture.value.save_as(retry); compare_zip(retry, key); checks.append('corrupt-original-member-refused-and-retry')
                                 old = next(r for r in index['artifacts'] if r['key'] == '3.41.0-off'); new = next(r for r in index['artifacts'] if r['key'] == '3.41.2-off')
-                                page.evaluate('key=>__exportFixture.hold(key,"implementation.html")', old['key']); select.select_option(old['descriptor']['releaseId']); page.wait_for_function('__exportHold.started')
+                                page.evaluate('key=>__exportFixture.hold(key,"implementation.html")', old['key']); select.select_option(old['descriptor']['releaseId']); wait_for(page, '__exportHold.started')
                                 select.select_option(new['descriptor']['releaseId']); expect(full).to_be_enabled()
                                 with zipfile.ZipFile(io.BytesIO(originals[new['key']])) as z: new_html = z.read('implementation.html').decode()
                                 expect(handoff.locator('pre')).to_have_text(new_html)
                                 page.evaluate('''() => {window.__staleTexts=[];window.__staleObserver=new MutationObserver(()=>window.__staleTexts.push(document.querySelector('.export-card-wide pre').textContent));window.__staleObserver.observe(document.querySelector('.export-card-wide pre'),{subtree:true,childList:true,characterData:true});}''')
                                 count = page.evaluate('key=>__exportFixture.completed.filter(r=>r.key===key&&r.name==="implementation.html").length', old['key'])
                                 page.evaluate('__exportHold.release()')
-                                page.wait_for_function('v=>__exportFixture.completed.filter(r=>r.key===v.key&&r.name==="implementation.html").length>v.count', arg={'key': old['key'], 'count': count})
+                                wait_for(page, 'v=>__exportFixture.completed.filter(r=>r.key===v.key&&r.name==="implementation.html").length>v.count', {'key': old['key'], 'count': count})
                                 # The stale body is fully read before the application receives it. Wait
                                 # a real WebCrypto digest and bounded React frames, then retain a stable
                                 # observation window so a late stale overwrite cannot pass immediately.
