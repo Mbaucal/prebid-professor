@@ -80,6 +80,7 @@ jobs:
         run: |
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/export-html341x-contract.test.mjs \
             tests/runtime/html3412-migration-authority.test.mjs \
             tests/runtime/site-test-page3412.test.mjs \
             tests/runtime/html3412-selection-returns.test.mjs \
@@ -185,7 +186,9 @@ jobs:
 
   ui3412:
     name: HTML 3.41.2 setup UI · ${{ matrix.engine }}
-    runs-on: ubuntu-24.04
+    # Match the existing offline native-browser runner; do not change host
+    # namespace or security policy to make the closed Export harness run.
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -220,11 +223,18 @@ jobs:
           python -m playwright install --with-deps ${{ matrix.engine }}
       - name: Verify 3.41.2 saved intent and error recovery at desktop and narrow widths
         run: python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+      - name: Prepare original complete releases for saved Export verification
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qa-export-html341x.mjs
+      - name: Verify saved HTML and complete ZIP exports at both widths
+        run: python scripts/verify-export-html341x.py --browser ${{ matrix.engine }}
       - name: Save synthetic UI evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: html3412-platform-${{ matrix.engine }}-ui-evidence
-          path: .generated/html3412-platform-ui/${{ matrix.engine }}/**
+          path: |
+            .generated/html3412-platform-ui/${{ matrix.engine }}/**
+            .generated/export-html341x/${{ matrix.engine }}/**
+            .generated/export-html341x/inputs.json
           if-no-files-found: ignore
           retention-days: 14

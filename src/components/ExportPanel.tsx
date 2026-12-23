@@ -4,6 +4,8 @@ import { zipSync } from 'fflate';
 import { api } from '../api';
 import { formatMinimumHeightCss } from '../export/min-height-css';
 import { downloadStoredPackage } from '../download/saved-package.mjs';
+import { savedExportProfile, validateSavedExportSetup, verifySavedExportMember } from '../export/saved-setup.mjs';
+import type { SavedExportProfile, SavedPrebidBuild } from '../export/saved-setup.mjs';
 import MinimumHeightCssExport from './MinimumHeightCssExport';
 import type { AdUnit, Site } from '../shared/types';
 
@@ -74,8 +76,7 @@ type BuildsPayload = {
 };
 
 type ExportSource = 'current' | 'staging' | 'release';
-type SavedExportSetup = {key:string;cmp:boolean;runtimeVersion:string|null;implementation:string;prebidEnabled:boolean};
-type SavedExportConfig = {runtime?:{runtimeId?:string;runtimeVersion?:string;capabilities?:string[]};options?:{enablePrebid?:boolean}};
+type SavedExportSetup = SavedExportProfile & {key:string;implementation:string;prebidBuild:SavedPrebidBuild|null};
 
 type ApiFailure = {
   error?: string;
@@ -296,7 +297,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
     const release=source==='current'?productionRelease:source==='staging'?stagingRelease:selectedRelease;
     return release?releaseArtifacts(release):artifacts;
   },[source,productionRelease,stagingRelease,selectedRelease,artifacts]);
-  const setupKey=JSON.stringify([publisherId,sourceVersion,setupArtifacts['config.json'],setupArtifacts['implementation.html']]);
+  const setupKey=JSON.stringify([publisherId,sourceVersion,setupArtifacts['config.json'],setupArtifacts['manifest.json'],setupArtifacts['implementation.html']]);
 
   useEffect(()=>{
     const url=setupArtifacts['config.json'];let cancelled=false;
@@ -304,23 +305,39 @@ export default function ExportPanel({ publisherId, site }: Props) {
     if(!url)return;
     void (async()=>{
       try{
-        const config=await requestJson<SavedExportConfig>(url,{cache:'no-store'}),runtime=config.runtime;
-        const cmp=Boolean(runtime&&['3.38.0','3.38.1','3.38.2','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1'].includes(runtime.runtimeVersion??'')&&runtime.runtimeId==='ad-runtime-'+runtime.runtimeVersion&&runtime.capabilities?.includes('consent-lifecycle'));
-        let html='';
-        if(cmp){
-          if(typeof config.options?.enablePrebid!=='boolean'||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');
-          const response=await fetch(setupArtifacts['implementation.html'],{cache:'no-store'});
-          if(!response.ok)throw Error('The selected CMP implementation could not be loaded. Refresh and try again.');
-          html=await response.text();if(!html.trim())throw Error('The selected CMP implementation is empty. Reopen its saved package.');
+        const response=await fetch(url,{cache:'no-store'});
+        if(!response.ok){
+          const failure:unknown=await response.json().catch(()=>null);
+          const message=failure&&typeof failure==='object'&&'error'in failure&&typeof failure.error==='string'?failure.error:null;
+          throw Error(message||'The selected package configuration could not be loaded. Refresh and try again.');
         }
-        if(!cancelled)setSavedSetup({key:setupKey,cmp,runtimeVersion:runtime?.runtimeVersion??null,implementation:html,prebidEnabled:config.options?.enablePrebid??prebidEnabled});
+        const configBytes=new Uint8Array(await response.arrayBuffer());
+        const config:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(configBytes));
+        const profile=savedExportProfile(config);
+        if(!profile.cmp){
+          if(!cancelled)setSavedSetup({key:setupKey,...profile,implementation:'',prebidBuild:null});
+          return;
+        }
+        if(!setupArtifacts['manifest.json']||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');
+        const [manifest,htmlResponse]=await Promise.all([
+          requestJson<unknown>(setupArtifacts['manifest.json'],{cache:'no-store'}),
+          fetch(setupArtifacts['implementation.html'],{cache:'no-store'}),
+        ]);
+        const setup=validateSavedExportSetup({config,manifest,siteId:publisherId,releaseId:sourceVersion});
+        if(!htmlResponse.ok)throw Error('The selected CMP implementation could not be loaded. Refresh and try again.');
+        const htmlBytes=new Uint8Array(await htmlResponse.arrayBuffer());
+        await Promise.all([verifySavedExportMember(manifest,'config.json',configBytes),verifySavedExportMember(manifest,'implementation.html',htmlBytes)]);
+        const html=new TextDecoder('utf-8',{fatal:true}).decode(htmlBytes);
+        if(!html.trim())throw Error('The selected CMP implementation is empty. Reopen its saved package.');
+        if(!cancelled)setSavedSetup({key:setupKey,...setup,implementation:html});
       }catch(reason){if(!cancelled)setSetupError(reason instanceof Error?reason.message:'The selected package setup could not be loaded.');}
     })();
     return()=>{cancelled=true;};
-  },[setupArtifacts,setupKey,prebidEnabled]);
+  },[setupArtifacts,setupKey,publisherId,sourceVersion]);
   const setupReady=Boolean(setupArtifacts['config.json']&&savedSetup?.key===setupKey);
   const cmpSetup=setupReady&&savedSetup?.cmp===true;
-  const effectivePrebidEnabled=cmpSetup?savedSetup!.prebidEnabled:prebidEnabled;
+  const effectivePrebidEnabled=cmpSetup?savedSetup!.prebidEnabled===true:prebidEnabled;
+  const savedBuild=setupReady&&savedSetup?.cmp?savedSetup.prebidBuild:null;
 
   const divs = useMemo(() => divMarkup(activeUnits), [activeUnits]);
   const csv = useMemo(() => divCsv(activeUnits), [activeUnits]);
@@ -349,10 +366,12 @@ export default function ExportPanel({ publisherId, site }: Props) {
   );
 
   const prebidConfig = useMemo(
-    () => prebidEnabled && currentBuild
-      ? `${JSON.stringify({ version: currentBuild.version, modules: currentBuild.modules }, null, 2)}\n`
-      : '',
-    [currentBuild, prebidEnabled],
+    () => {
+      if(!setupReady||!effectivePrebidEnabled)return '';
+      const build=cmpSetup?savedBuild:currentBuild;
+      return build&&Array.isArray(build.modules)?`${JSON.stringify({version:build.version,modules:build.modules},null,2)}\n`:'';
+    },
+    [currentBuild,effectivePrebidEnabled,cmpSetup,savedBuild,setupReady],
   );
 
   useEffect(() => {
@@ -562,7 +581,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
             </div>
           </div>
           {cmpSetup?<p>Saved CMP startup instructions for script {savedSetup?.runtimeVersion}. Keep the approved CMP stub first, then the wrapper before native ad libraries. The full ZIP preserves this package's original instructions and integration files.</p>:null}
-          {cmpSetup&&['3.41.0','3.41.1'].includes(savedSetup?.runtimeVersion??'')?<p>Follow this saved package's demand mode. When enabled, its wrapper starts the verified Prebid file from the same ZIP after the CMP permits operation. Do not add a separate Prebid script tag. Saved Prebid preferences stay inactive in a GAM / AdX-only package.</p>:null}
+          {cmpSetup&&savedSetup?.selfOwnedSdk?<p>Follow this saved package's demand mode. When enabled, its wrapper starts the verified Prebid file from the same ZIP after the CMP permits operation. Do not add a separate Prebid script tag. Saved Prebid preferences stay inactive in a GAM / AdX-only package.</p>:null}
           <pre className="export-code">{implementation || 'Generate a release to create implementation tags.'}</pre>
         </article>
 
@@ -602,9 +621,9 @@ export default function ExportPanel({ publisherId, site }: Props) {
             </div>
           </div>
           <pre className="export-code compact">
-            {prebidEnabled
-              ? prebidConfig || 'No current Prebid build is available.'
-              : 'Prebid is disabled for this site. No Prebid build config is required.'}
+            {!setupReady?'Loading the selected package setup…':effectivePrebidEnabled
+              ? prebidConfig || (cmpSetup&&savedBuild?`Saved package Prebid ${savedBuild.version}. Use its original Prebid file from the full ZIP; this package does not include build-module metadata.`:'No current Prebid build is available.')
+              : cmpSetup?'Prebid is disabled in this saved package. No Prebid build config is required.':'Prebid is disabled for this site. No Prebid build config is required.'}
           </pre>
         </article>
 
