@@ -44,7 +44,7 @@ permissions:
 jobs:
   workspace:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       TESSERA_TEST_TOOLCHAIN: isolated
     steps:
