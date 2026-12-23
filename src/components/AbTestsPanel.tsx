@@ -30,7 +30,7 @@ type Detail = {record:{name:string;testId:string;loader?:{version:string};pageCo
 type Props = {publisherId:string;endpoint:string;testOnly?:boolean;refreshKey?:number;onOpenMeasurement?:(id?:string)=>void;workspace?:boolean;siteName?:string;siteDomain?:string;history?:ReactNode;preferredExperimentId?:string};
 
 const TEST_ID = /^[a-z0-9_]{1,24}$/;
-const STOP_TEST = "To stop a test, restore version A's exact saved package at the same script URL, or roll back the Pages deployment to the approved control version. When using A's saved ZIP, serve ads.min.js as ads.js and keep its other delivery files unchanged. For 3.40.0, 3.40.1 or 3.41.0, restore the matching GPT tag when returning to a standalone wrapper. Then use Mark stopped.";
+const STOP_TEST = "To stop a test, restore version A's exact saved package at the same script URL, or roll back the Pages deployment to the approved control version. When using A's saved ZIP, serve ads.min.js as ads.js and keep its other delivery files unchanged. For 3.40.0, 3.40.1, 3.41.0 or 3.41.1, restore the matching GPT tag when returning to a standalone wrapper. Then use Mark stopped.";
 const FIELD_LABELS: Record<string,string> = {
   runtimeVersion:'Script version',revenueOptimization:'Revenue settings by scope',capabilities:'Script capabilities','bidCache.enabled':'Bid caching','bidCache.maxAgeSeconds':'Maximum bid age (seconds)',
   'bidCache.positions':'Bid cache positions','refresh.default':'Refresh','refresh.rules':'Refresh by position','refresh.stickySeconds':'Sticky refresh (seconds)',
@@ -187,7 +187,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
   const noticeAt=(at:string)=>pending?.at===at?<p className="ab-tests-status" role="status">{pending.text}</p>:notice?.at!==at?null:notice.error?<p role="alert" className="runtime-error" tabIndex={-1} data-focus-at={at}>{notice.text}</p>
     :<p className="ab-tests-status" role="status" tabIndex={-1} data-focus-at={at}>{notice.text}</p>;
   const cmpPairVersion=data?.versions.find(v=>v.id===a)?.runtimeVersion;
-  const cmpPair=['3.40.0','3.40.1','3.41.0'].includes(cmpPairVersion??'')&&[a,b].every(id=>data?.versions.some(v=>v.id===id&&v.runtimeVersion===cmpPairVersion));
+  const cmpPair=['3.40.0','3.40.1','3.41.0','3.41.1'].includes(cmpPairVersion??'')&&[a,b].every(id=>data?.versions.some(v=>v.id===id&&v.runtimeVersion===cmpPairVersion));
   const originalSources=Boolean(data?.versions.some(version=>(version.id===a||version.id===b)&&version.sourceKind==='original-script'));
   const countingEnabled=Boolean(counting.enabled&&data?.pageCounting?.supported&&!testOnly&&!originalSources);
   const countInput=pageCountingOptions({...counting,enabled:countingEnabled});
@@ -295,9 +295,9 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
       {a&&a===b?<p className="ab-tests-note">A/A check: both groups get the same version.</p>:null}
       {!testOnly&&data.pageCounting?<PageCountingFields value={counting} onChange={setCounting} disabled={busy} originalSources={originalSources} capability={data.pageCounting}/>:null}
       {cmpPair?<p className="ab-tests-help">Use the {cmpPairVersion} package example to load the approved CMP stub, then the selected wrapper and finally GPT. The example loads GPT once. Remove the separate GPT tag when using this example.</p>:null}
-      {cmpPair&&['3.40.1','3.41.0'].includes(cmpPairVersion??'')?<p className="ab-tests-help">Reserve VersionId and Variant for this test at page and slot level. Competing targeting or native API overrides can hold startup. Correct the integration and reload.</p>:null}
+      {cmpPair&&['3.40.1','3.41.0','3.41.1'].includes(cmpPairVersion??'')?<p className="ab-tests-help">Reserve VersionId and Variant for this test at page and slot level. Competing targeting or native API overrides can hold startup. Correct the integration and reload.</p>:null}
       <p className="ab-tests-help">The test name, the Version ID and both script version names are published inside /ads.js. Do not use private notes.</p>
-      {cmpPair&&cmpPairVersion==='3.41.0'?<p className="ab-tests-help">Both versions need the same demand mode and, with Prebid enabled, the same verified SDK. The package starts that SDK after CMP permission; do not add another Prebid tag. Saved preferences stay inactive in GAM / AdX-only packages.</p>:null}
+      {cmpPair&&['3.41.0','3.41.1'].includes(cmpPairVersion??'')?<p className="ab-tests-help">Both versions need the same demand mode and, with Prebid enabled, the same verified SDK. The package starts that SDK after CMP permission; do not add another Prebid tag. Saved preferences stay inactive in GAM / AdX-only packages.</p>:null}
       {cmpPair?<p className="ab-tests-help">Test a single revenue setting. Keep the same inventory and CMP settings for A and B.</p>:<p className="ab-tests-help">To compare adaptive auction timeout alone, generate both A and B with script 3.26.0 and the same settings and Prebid build, changing only the timeout policy. Comparing different script versions measures all changes between them.</p>}
       <div className="runtime-actions">
         <button type="button" disabled={busy||!available(a)||!available(b)||Boolean(countInput.error)||(countingEnabled&&!TEST_ID.test(testId))} onClick={()=>void run('form',check,'Checking compatibility…')}>Check compatibility</button>
@@ -325,13 +325,13 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
     {workspace?<details className="ab-tests-installation"><summary>Deploy and stop an A/B test</summary>
     <p className="ab-tests-help">Tessera includes the loader in the ZIP as /ads.js. It selects A or B using the saved traffic split and loads that test's script. There is no separate loader to configure.</p>
     <p className="ab-tests-help">Download the A/B ZIP and upload all of its files, unchanged, as one Pages deployment at your existing script URL. Saving or downloading a test does not publish it.</p>
-    <p className="ab-tests-help">Follow the saved package's installation instructions and keep the approved CMP setup. HTML 3.41.0 starts its packaged Prebid file only when enabled and permitted by CMP; do not add a separate Prebid tag. Earlier Prebid-enabled packages require their verified shared prebid.js before /ads.js. GAM-only bundles do not load Prebid. Check implementation.html for the matching GPT startup order.</p>
+    <p className="ab-tests-help">Follow the saved package's installation instructions and keep the approved CMP setup. HTML 3.41.0 and 3.41.1 start the packaged Prebid file only when enabled and permitted by CMP; do not add a separate Prebid tag. Earlier Prebid-enabled packages require their verified shared prebid.js before /ads.js. GAM-only bundles do not load Prebid. Check implementation.html for the matching GPT startup order.</p>
     <p className="ab-tests-help">Mark live and Mark stopped only record what you have done on your site; they do not publish or stop delivery.</p>
     <p className="ab-tests-help">{STOP_TEST}</p>
     </details>:<>
     <p className="ab-tests-help">Tessera includes the loader in the ZIP as /ads.js. It selects A or B using the saved traffic split and loads that test's script. There is no separate loader to configure.</p>
     <p className="ab-tests-help">Download the A/B ZIP and upload all of its files, unchanged, as one Pages deployment at your existing script URL. Saving or downloading a test does not publish it.</p>
-    <p className="ab-tests-help">Follow the saved package's installation instructions and keep the approved CMP setup. HTML 3.41.0 starts its packaged Prebid file only when enabled and permitted by CMP; do not add a separate Prebid tag. Earlier Prebid-enabled packages require their verified shared prebid.js before /ads.js. GAM-only bundles do not load Prebid. Check implementation.html for the matching GPT startup order.</p>
+    <p className="ab-tests-help">Follow the saved package's installation instructions and keep the approved CMP setup. HTML 3.41.0 and 3.41.1 start the packaged Prebid file only when enabled and permitted by CMP; do not add a separate Prebid tag. Earlier Prebid-enabled packages require their verified shared prebid.js before /ads.js. GAM-only bundles do not load Prebid. Check implementation.html for the matching GPT startup order.</p>
     <p className="ab-tests-help">Mark live and Mark stopped only record what you have done on your site; they do not publish or stop delivery.</p>
     <p className="ab-tests-help">{STOP_TEST}</p>
     </>}
@@ -346,7 +346,7 @@ function SiteAbTestsPanel({publisherId,endpoint,testOnly=false,refreshKey=0,onOp
         <AdaptivePolicyReview checks={loaded?.record.compatibility?.checks}/>
         {workspace&&loaded?.record.loader?<p>Saved loader <strong>{loaded.record.loader.version}</strong></p>:null}
         {['1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1'].includes(loaded?.record.loader?.version??'')?<p className="ab-tests-help">Follow implementation.html in this ZIP. To stop, restore your previous wrapper and its matching GPT tag together.</p>:null}
-        {['1.7.0','1.7.1'].includes(loaded?.record.loader?.version??'')?<p className="ab-tests-help">HTML 3.41.0 uses the saved demand mode. When enabled, the selected wrapper owns its packaged Prebid startup after CMP permission. Keep all packaged files unchanged and do not add a second Prebid tag.</p>:null}
+        {['1.7.0','1.7.1','1.7.2','1.7.3'].includes(loaded?.record.loader?.version??'')?<p className="ab-tests-help">HTML 3.41.0 and 3.41.1 use the saved demand mode. When enabled, the selected wrapper owns its packaged Prebid startup after CMP permission. Keep all packaged files unchanged and do not add a second Prebid tag.</p>:null}
         {loaded?.record.pageCounting?<p className="ab-tests-help">Page counting included in this ZIP · {loaded.record.pageCounting.timeZone} · collection ends {when(loaded.record.pageCounting.endsAt)}. Deploying and receiving counts are separate from saving.</p>:null}
         {detail&&'error' in detail?<p role="alert" className="runtime-error">{detail.error} <button disabled={busy} onClick={()=>void loadDetail(test.id)}>Retry</button></p>:null}
         {detail&&'error' in detail?null:<p>{!loaded?'Reading live and stopped marks…':!last?'Not marked live yet.':last.type==='marked-live'?`Marked live ${when(last.at)}.`:`Marked stopped ${when(last.at)}.`}</p>}

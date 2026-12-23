@@ -6,7 +6,7 @@ import { readPreviewSnapshot } from './runtime/builtin-preview-service.mjs';
 import { digest } from './runtime/preview-snapshot.mjs';
 import { runtimeCatalog, prepareSiteRuntimeSelection } from './test-workspace/runtime-catalog.mjs';
 import { commitSiteConfiguration } from './site-runtime/service.mjs';
-import {isHtml341Runtime} from '../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime} from '../shared/runtime-html/artifact-profile.mjs';
 
 export interface PrebidBuildEnv extends DatabaseEnv {
   BUILDS?: R2Bucket;

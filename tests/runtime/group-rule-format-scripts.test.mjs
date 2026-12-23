@@ -21,7 +21,7 @@ const from3210 = version => { const [major, minor] = numbers(version); return ma
 const releases = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && from3210(release.version));
 
 async function prebid(snapshot, descriptor) {
-  const input = previewInput(snapshot, descriptor, TS), requirements = descriptor.id==='ad-runtime-3.41.0' ?prebidRequirementsForRuntime(input,JSON.parse(snapshot.config.config_json),'11.34.0'):prebidRequirements(input, JSON.parse(snapshot.config.config_json));
+  const input = previewInput(snapshot, descriptor, TS), requirements = ['ad-runtime-3.41.0','ad-runtime-3.41.1'].includes(descriptor.id) ?prebidRequirementsForRuntime(input,JSON.parse(snapshot.config.config_json),'11.34.0'):prebidRequirements(input, JSON.parse(snapshot.config.config_json));
   if (!requirements.required) return null;
   const bytes = new TextEncoder().encode(`/* prebid.js v11.34.0\nModules: ${requirements.modules.join(', ')} */\nvoid 0;`).buffer;
   const build = {id: 'b', publisher_id: snapshot.site.id, status: 'current', version: '11.34.0', file_key: `publishers/${snapshot.site.id}/prebid-builds/b/prebid.js`, modules_json: JSON.stringify(requirements.modules)};
@@ -68,12 +68,12 @@ test('the Unit rules list of scripts that skip TakeOver and Outstream for group 
     for (const format of Object.keys(FORMATS)) for (const scope of ['__DEFAULT__', '__ATF__'])
       assert.equal(await excludes(descriptor, scope, format), GROUP_RULE_FORMAT_SCRIPTS.includes(release.version), `${release.version} ${scope} ${format}`);
   }
-  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.30.1', '3.30.2', '3.30.3', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1', '3.38.2', '3.41.0']);
+  assert.deepEqual([...GROUP_RULE_FORMAT_SCRIPTS], ['3.21.1', '3.21.2', '3.22.1', '3.22.2', '3.23.0', '3.24.0', '3.25.0', '3.25.1', '3.26.0', '3.27.0', '3.28.0', '3.29.0', '3.30.0', '3.30.1', '3.30.2', '3.30.3', '3.31.0', '3.32.0', '3.33.0', '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1', '3.38.2', '3.41.0', '3.41.1']);
 });
 
 test('the help text names every listed script and 3.22.0 explicitly, never "and later"', () => {
   const text = groupRuleFormatText();
-  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4, 3.38.1, 3.38.2 and 3.41.0, Default, ATF and BTF conditions apply only to those formats; '
+  assert.equal(text, 'In scripts 3.21.1, 3.21.2, 3.22.1, 3.22.2, 3.23.0, 3.24.0, 3.25.0, 3.25.1, 3.26.0, 3.27.0, 3.28.0, 3.29.0, 3.30.0, 3.30.1, 3.30.2, 3.30.3, 3.31.0, 3.32.0, 3.33.0, 3.35.0, 3.35.1, 3.35.2, 3.35.3, 3.35.4, 3.38.1, 3.38.2, 3.41.0 and 3.41.1, Default, ATF and BTF conditions apply only to those formats; '
     + 'TakeOver and Outstream keep their own maps and serving behavior. Scripts before 3.21.1 and script 3.22.0 can reject packages when those group rules reach TakeOver or Outstream.');
   assert.doesNotMatch(text, /or later|and later/);
 });

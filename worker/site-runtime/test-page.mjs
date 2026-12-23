@@ -1,3 +1,4 @@
+import {descriptor as html3411} from '../../.generated/runtime-3411-manifest.mjs';
 import {descriptor as opt3401} from '../../.generated/runtime-3401-manifest.mjs';
 import {descriptor as opt340} from '../../.generated/runtime-340-manifest.mjs';
 import {descriptor as unified339} from '../../.generated/runtime-339-manifest.mjs';
@@ -11,7 +12,7 @@ import {assertPinnedRuntime} from '../runtime/version-pin.mjs';
 import {descriptor as html341} from '../../.generated/runtime-341-manifest.mjs';
 import {canonicalSources} from '../../.generated/browser-canonical-source.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
-import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
+import {isHtml341Runtime,html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
 import {isInactiveHtml341Source} from '../experiments/html341-source.mjs';
 
 const decode = new TextDecoder('utf-8', { fatal: true });
@@ -23,9 +24,10 @@ function base64(bytes) {
   return btoa(result);
 }
 const check = (ok, message, status = 409) => { if (!ok) throw Object.assign(new Error(message), { status }); };
-const cmpProfiles=[html341,opt3401,opt340,unified339,cmpPublisher,cmpManaged,cmpStatic];
+const cmpProfiles=[html3411,html341,opt3401,opt340,unified339,cmpPublisher,cmpManaged,cmpStatic];
 const validated341 = new WeakMap();
-const claims341 = runtime => runtime?.runtimeId === html341.id || runtime?.runtimeVersion === html341.version;
+const claims341 = runtime => [html341,html3411].some(profile=>runtime?.runtimeId===profile.id||runtime?.runtimeVersion===profile.version);
+const htmlDescriptor=runtime=>[html341,html3411].find(profile=>runtime?.runtimeId===profile.id&&runtime?.runtimeVersion===profile.version);
 
 // The route supplies lineage; saved JSON cannot choose its own validation mode.
 // Copy bytes before asynchronous verification and retain an opaque receipt only
@@ -33,14 +35,14 @@ const claims341 = runtime => runtime?.runtimeId === html341.id || runtime?.runti
 export async function verifiedPackageTestModel(files,siteId,releaseId,{sourceKind}={}) {
   const config=JSON.parse(decode.decode(files['config.json']));
   if(!claims341(config.runtime))return packageTestModel(files,siteId,releaseId);
-  assertPinnedRuntime(config.runtime,html341,{configSchemaVersion:1,capabilities:['consent-lifecycle','publisher-compatibility','gam-request-reporting']});
+  assertPinnedRuntime(config.runtime,htmlDescriptor(config.runtime),{configSchemaVersion:1,capabilities:['consent-lifecycle','publisher-compatibility','gam-request-reporting']});
   const manifest=JSON.parse(decode.decode(files['manifest.json']));
   const names=html341PackageInventory(config.runtime,{prebidEnabled:manifest.mode?.effectivePrebid});
   check(JSON.stringify(Object.keys(files).sort())===JSON.stringify(names),'HTML 3.41 test package file set differs.');
   const copied={};let total=0;
   for(const name of names){const value=files[name];check(value instanceof Uint8Array&&value.byteLength>0&&value.byteLength<=8388608,'HTML 3.41 test package bytes differ.');total+=value.byteLength;check(total<=12582912,'HTML 3.41 test package exceeds 12 MB.');copied[name]=value.slice();}
   const safeConfig=JSON.parse(decode.decode(copied['config.json'])),safeManifest=JSON.parse(decode.decode(copied['manifest.json']));
-  assertPinnedRuntime(safeConfig.runtime,html341,{configSchemaVersion:1,capabilities:['consent-lifecycle','publisher-compatibility','gam-request-reporting']});
+  assertPinnedRuntime(safeConfig.runtime,htmlDescriptor(safeConfig.runtime),{configSchemaVersion:1,capabilities:['consent-lifecycle','publisher-compatibility','gam-request-reporting']});
   const inventory=await Promise.all(names.map(async name=>({name,byteSize:copied[name].byteLength,sha256:await sha256(copied[name])})));
   assertHtml341PackageMetadata({runtime:safeConfig.runtime,manifest:safeManifest,config:safeConfig,prebidBuild:safeConfig.prebidBuild,sourceKind,inventory});
   await assertHtml341NativeIntegrity(safeManifest,copied['prebid.js']);
@@ -125,7 +127,7 @@ export function packageTestModel(files, siteId, releaseId, receipt) {
   check(!modern||new Set(renderedUnits.map(unit=>unit.id)).size===renderedUnits.length&&new Set(renderedUnits.map(unit=>unit.domId)).size===renderedUnits.length,'Package publisher GAM mapping is ambiguous.');
   return {
     siteId, releaseId, runtimeVersion: config.runtime?.runtimeVersion || 'Unknown',
-    ...(modern?{html341:true,runtimeId:html341.id,mode,inactive,nativeBootstrap:mode.effectivePrebid?config.nativeBootstrap:null}:{}),
+    ...(modern?{html341:true,runtimeId:config.runtime.runtimeId,mode,inactive,nativeBootstrap:mode.effectivePrebid?config.nativeBootstrap:null}:{}),
     ...(cmpLifecycleStartup?{cmpLifecycleStartup:true}:{}),
     ...(managedDisplay ? {managedDisplay:true} : {}),
     ...(reactPreview ? {reactPreview} : {}),
@@ -141,9 +143,11 @@ export function renderPackageTestPage(model) {
   const container = u => `<div id="${escape(u.domId||u.id)}" class="wrapperAd${u.type === 'BTF' ? ' lazyAd' : ''}"></div>`;
   let nativeFactory='';
   if(model.nativeBootstrap){
-    const source=canonicalSources['worker/runtime-341/browser-sdk-lease.mjs']?.createSdkLease341;
+    const successor=model.runtimeId===html3411.id;
+    const suffix=successor?'3411':'341';
+    const source=canonicalSources['worker/runtime-'+suffix+'/browser-sdk-lease.mjs']?.['createSdkLease'+suffix];
     check(typeof source==='string'&&!/<\/script/i.test(source),'The registered HTML 3.41 test-page SDK source is unavailable.');
-    nativeFactory="<script>Object.defineProperty(window,'__AD_PREVIEW_SDK_FACTORY_341',{value:("+source+"),writable:false,configurable:false});</script>";
+    nativeFactory="<script>Object.defineProperty(window,'__AD_PREVIEW_SDK_FACTORY_"+suffix+"',{value:("+source+"),writable:false,configurable:false});</script>";
   }
   const cards = model.units.map(u => `<article class="slot-card" data-slot-card="${escape(u.id)}"><div class="slot-title"><strong>${escape(u.id)}</strong><small data-slot-state="${escape(u.id)}">Waiting</small></div>${u.sticky ? '<p class="muted">Sticky is attached directly to the page. Its saved CSS controls its screen position.</p>' : container(u)}</article>`).join('\n');
   const sticky = model.units.filter(u => u.sticky);

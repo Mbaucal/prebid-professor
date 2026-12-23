@@ -19,8 +19,9 @@ export function installUnavailablePreviewCookies341(win,model) {
 // Construction reserves ownership; only the saved wrapper may call ensure().
 export function installHtml341TestContext(win,model) {
   if(!model.html341||!model.nativeBootstrap)return null;
-  if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_341'))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
-  const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_341');
+  const successor=model.runtimeId==='ad-runtime-3.41.1',suffix=successor?'3411':'341';
+  if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_'+suffix))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
+  const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_'+suffix);
   if(!installed||installed.writable||installed.configurable||typeof installed.value!=='function')throw Error('The saved SDK factory is unavailable.');
   const namespace=Object.getOwnPropertyDescriptor(win,'pbjs');
   if((namespace&&!Object.hasOwn(namespace,'value'))||(!namespace&&'pbjs' in win))throw Error('A foreign Prebid namespace is present. Restart this test.');
@@ -49,13 +50,18 @@ export function installHtml341TestContext(win,model) {
   // precede pre-existing diagnostic commands and any early Sticky setup.
   Array.prototype.unshift.call(stub.que,()=>{
     if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)return;
-    const status=rootLease.snapshot().status;
+    const health=rootLease.snapshot(),status=health.status;
+    // 3.41.1 releases a slow request after three seconds but retains its one
+    // owned SDK load. Native queue processing still precedes onload, so apply
+    // this sandbox capability policy during that exact recoverable interval.
+    const lateOwnedLoad=successor&&status==='unavailable'&&health.reason==='load-timeout'&&
+      Object.getOwnPropertyDescriptor(win,'pbjs')?.value===stub;
     const configure=Object.getOwnPropertyDescriptor(stub,'setConfig');
-    if((status!=='loading'&&status!=='ready')||!configure||!Object.hasOwn(configure,'value')||typeof configure.value!=='function')return;
+    if((status!=='loading'&&status!=='ready'&&!lateOwnedLoad)||!configure||!Object.hasOwn(configure,'value')||typeof configure.value!=='function')return;
     configure.value.call(stub,{deviceAccess:false});
   });
-  const context=Object.freeze({schemaVersion:1,runtimeId:'ad-runtime-3.41.0',descriptor,owner,rootLease,baseUrl,nonce:''});
-  Object.defineProperty(win,'__AD_AB_SDK_341',{value:context,writable:false,configurable:false});
+  const context=Object.freeze({schemaVersion:1,runtimeId:successor?'ad-runtime-3.41.1':'ad-runtime-3.41.0',descriptor,owner,rootLease,baseUrl,nonce:''});
+  Object.defineProperty(win,'__AD_AB_SDK_'+suffix,{value:context,writable:false,configurable:false});
   return rootLease;
 }
 

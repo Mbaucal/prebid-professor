@@ -1,3 +1,4 @@
+import {isHtml341Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 // Mutable operator readiness for the explicit dual-mode HTML profile.
 // Saved intent is editable; only fresh owned bytes can establish readiness.
 import * as runtimeService from '../test-workspace/runtime-catalog.mjs';
@@ -21,7 +22,7 @@ const features = Object.freeze({
 /** Classification only. It never proves registered sources or native readiness. */
 export function isHtml341Intent(config) {
   const selection=config?.builtinRuntimeSelection, pin=selection?.runtime;
-  return selection?.schemaVersion===2 && pin?.runtimeId==='ad-runtime-3.41.0' && pin?.runtimeVersion==='3.41.0';
+  return selection?.schemaVersion===2 && isHtml341Runtime(pin);
 }
 
 function copyJson(value, ancestors=new Set(), budget={count:0}) {
@@ -82,10 +83,10 @@ export function createHtml341ControlAvailability(dependencies={}) {
     try {
       if (!isHtml341Intent(candidate)) throw Error('unsupported');
       runtime=catalog.find(row=>row.id===pin.runtimeId && row.version===pin.runtimeVersion);
-      if (runtime?.id!=='ad-runtime-3.41.0' || runtime.version!=='3.41.0') throw Error('unavailable');
+      if (!isHtml341Runtime({runtimeId:runtime?.id,runtimeVersion:runtime?.version})) throw Error('unavailable');
       assertPinnedRuntime(pin,runtime,{configSchemaVersion:1,capabilities:['config-preview',definition.capability]});
     } catch {
-      return notReady(requested,'Choose and save the exact HTML 3.41.0 script in Script setup before generating with this option.');
+      return notReady(requested,'Choose and save the exact HTML 3.41.0 or 3.41.1 script in Script setup before generating with this option.');
     }
     if (candidate.enablePrebid===false) return outcome(requested,{status:requested?'inactive':'off',
       reason:requested?'Saved for Prebid. Inactive while Prebid is off.':'Prebid is off. This option can be configured now and stays inactive.'});

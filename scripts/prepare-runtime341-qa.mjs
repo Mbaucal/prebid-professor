@@ -14,6 +14,7 @@ import {defaultOverlay} from '../worker/runtime-next/position-settings.mjs';
 const ROOT=resolve(import.meta.dirname,'..');
 const RUNTIME_ID='ad-runtime-3.41.0', VERSION='3.41.0';
 const BASELINE='02cd8ff2b30057441a5e7ca7a6f005edcbd946a8';
+const LATER_CATALOG='81f616899ed015639683b95596334d5d0bdce14e';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -153,6 +154,20 @@ export function runtime341QaSnapshots({includePrivateReference=false}={}){
 
 async function ordinaryFile(path){const stat=await lstat(path);assert(stat.isFile()&&!stat.isSymbolicLink(),'Use an ordinary input file: '+path);return readFile(path);}
 
+// A later catalog entry is not native qualification for that later runtime.
+// The caller obtains `reviewed` only from the immutable catalog commit above.
+export function assertRuntime341CatalogHistory(history,previous,reviewed=null){
+  const historical=history.filter(row=>row.id!==RUNTIME_ID);
+  if(canonical(historical)===canonical(previous))return;
+  assert.deepEqual(history,reviewed,'Historical registered releases changed or an unknown successor was introduced.');
+  const successors=history.filter(row=>row.id==='ad-runtime-3.41.1');
+  assert.equal(successors.length,1,'Use the exact separately reviewed successor.');
+  assert.equal(successors[0].version,'3.41.1');
+  assert.equal(successors[0].codeSha256,'985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa');
+  assert.equal(successors[0].sourceCommit,'0771ee8664eea69c2b82f29c2545f3c95a090150');
+  assert.deepEqual(historical.filter(row=>row.id!=='ad-runtime-3.41.1'),previous,'The complete historical catalog must remain unchanged.');
+}
+
 /** No development descriptor or caller-supplied readiness flag is accepted. */
 export async function registeredRuntime341(sourceRoot=ROOT){
   const root=resolve(sourceRoot);assert.equal(git(root,'rev-parse','--show-toplevel'),root,'Use an explicit source worktree root.');
@@ -162,7 +177,9 @@ export async function registeredRuntime341(sourceRoot=ROOT){
   const descriptor=validateRuntimeDescriptor(raw);assert.equal(descriptor.id,RUNTIME_ID);assert.equal(descriptor.version,VERSION);assert.equal(descriptor.channel,'preview');
   const history=JSON.parse(await readFile(resolve(root,'worker/runtime/runtime-releases.json'),'utf8'));
   const records=history.filter(row=>row.id===RUNTIME_ID);assert.equal(records.length,1,'Use the actual unique registered HTML341 release.');
-  assert.deepEqual(history.filter(row=>row.id!==RUNTIME_ID),JSON.parse(git(root,'show',BASELINE+':worker/runtime/runtime-releases.json')),'Historical registered releases changed.');
+  const previous=JSON.parse(git(root,'show',BASELINE+':worker/runtime/runtime-releases.json'));
+  const reviewed=canonical(history.filter(row=>row.id!==RUNTIME_ID))===canonical(previous)?null:JSON.parse(git(root,'show',LATER_CATALOG+':worker/runtime/runtime-releases.json'));
+  assertRuntime341CatalogHistory(history,previous,reviewed);
   const release=records[0];assert.equal(release.codeSha256,descriptor.codeSha256);assert.equal(release.sourceManifest,'scripts/prepare-runtime341.mjs');
   assert.match(release.sourceCommit,/^[a-f0-9]{40}$/);assert.deepEqual([...release.capabilities].sort(),descriptor.capabilities);
   assert(Array.isArray(sourceComponents)&&sourceComponents.length,'Registered components are missing.');

@@ -169,7 +169,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       {notice ? <p id={noticeId} className="script-prebid-note" role="note">{runtimeNoticeText(notice, choices, current)}</p> : null}
       <p className="script-prebid-note">Changing the script version keeps your ad units, size maps, bidders and other site settings. Save the setup, then generate a new package to apply it.</p>
       {selected?.pin.capabilities?.includes('consent-readiness') ? <p className="script-prebid-note">
-        Waits for your CMP decision before requesting ads.{gamOnly ? '' : ' If Prebid fails to load, Google ads are requested only after consent is resolved.'}
+        Waits for your CMP decision before requesting ads.{prebid && !gamOnly ? ' If Prebid fails to load, Google ads are requested only after consent is resolved.' : ''}
       </p> : null}
       {deliveryNote ? null : selected?.pin.capabilities?.includes('country-rules') ? <p className="script-prebid-note">Country detection supplies geo_country to GAM and to conditional size-map and slot rules. Only positions with a country condition wait for the result, for up to 1.5 seconds. Other positions continue normally. Unknown country follows the saved rules; the Only Serbia preset keeps the position off when country is unknown. Consent requirements stay the same.</p> : selected?.pin.capabilities?.includes('country-signal') ? <p className="script-prebid-note">Country detection runs in the background once per page. If the country is unavailable, ads continue normally. The country is available for diagnostics; it does not change consent or ad delivery.</p> : null}
       {selected?.pin.capabilities?.includes('gam-request-reporting') ? <p className="script-prebid-note">

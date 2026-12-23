@@ -10,10 +10,39 @@ from pathlib import Path
 
 from artifact_attestation import (AttestationError, BASE_CASES, BASE_FILES, SDK_FILES,
                                 attest_artifact, attest_fixtures, descriptor_pin,
-                                public_artifact, sha256, snapshot_serialization)
+                                public_artifact, sha256, snapshot_serialization,
+                                attest_registry_history, git, BASELINE_COMMIT,
+                                LATER_CATALOG_COMMIT)
 from native_assets import load_sdk
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class HistoricalCatalogControls(unittest.TestCase):
+    def setUp(self):
+        self.previous = json.loads(git(ROOT, 'show', BASELINE_COMMIT + ':worker/runtime/runtime-releases.json'))
+        self.approved = json.loads(git(ROOT, 'show', LATER_CATALOG_COMMIT + ':worker/runtime/runtime-releases.json'))
+
+    def test_old_catalog_and_exact_separate_successor_are_admitted(self):
+        old = [row for row in self.approved if row['id'] != 'ad-runtime-3.41.1']
+        attest_registry_history(ROOT, old, self.previous)
+        attest_registry_history(ROOT, self.approved, self.previous)
+
+    def test_no_changed_missing_reordered_or_unknown_release_is_admitted(self):
+        old_index = next(i for i, row in enumerate(self.approved) if row['id'] not in ('ad-runtime-3.41.0', 'ad-runtime-3.41.1'))
+        new_index = next(i for i, row in enumerate(self.approved) if row['id'] == 'ad-runtime-3.41.1')
+        def reject(edit):
+            candidate = copy.deepcopy(self.approved)
+            edit(candidate)
+            with self.assertRaises(AttestationError):
+                attest_registry_history(ROOT, candidate, self.previous)
+        reject(lambda rows: rows[old_index].update(sourceCommit='0' * 40))
+        reject(lambda rows: rows.pop(old_index))
+        reject(lambda rows: rows.reverse())
+        reject(lambda rows: rows.append({'id':'ad-runtime-3.41.2'}))
+        reject(lambda rows: rows[new_index].update(sourceCommit='0' * 40))
+        reject(lambda rows: rows[new_index].update(codeSha256='0' * 64))
+        reject(lambda rows: rows.append(copy.deepcopy(rows[new_index])))
 
 
 class ControlledArtifact:

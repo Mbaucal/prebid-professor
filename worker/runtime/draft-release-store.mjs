@@ -1,7 +1,7 @@
 import { sha256 } from './prebid-artifact-check.mjs';
 import {managedIntegrationFiles,managedPackageFileNames,assertManagedIntegrationContents} from '../managed-display-package.mjs';
-import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile.mjs';
-import {html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-341/artifact-profile.mjs';
+import {hasPublisherIntegration,publisherIntegrationCsv} from '../../shared/publisher-compatibility/package-profile-current.mjs';
+import {html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
 export {hasPublisherIntegration};
 
 // Storage adapter only. NOT imported by a Worker HTTP route. No env.DB/BUILDS fallback.
