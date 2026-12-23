@@ -80,6 +80,11 @@ jobs:
         run: |
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/site-test-page3412.test.mjs \
+            tests/runtime/html3412-selection-returns.test.mjs \
+            tests/runtime/ab-loader3412.test.mjs \
+            tests/runtime/html3412-setup-preflight.test.mjs \
+            tests/runtime/html3412-ab-diagnostics.test.mjs \
             tests/runtime/html341-selection-intent.test.mjs \
             tests/runtime/html341-platform-intent.test.mjs \
             tests/runtime/html341-test-plan-selection.test.mjs \
@@ -102,6 +107,11 @@ jobs:
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-html3411-platform-persistence.mjs
           python scripts/verify-runtime3411-persistence.py --receipt .generated/html3411-platform-persistence/receipt.json --head "$(git rev-parse HEAD)" --runtime-sha256 "$(node --input-type=module -e "import {descriptor} from './.generated/runtime-3411-manifest.mjs'; console.log(descriptor.codeSha256)")"
           TESSERA_3411_PERSISTENCE_RECEIPT=.generated/html3411-platform-persistence/receipt.json python tests/runtime3411/test_persistence_qualification.py
+      - name: Verify current-platform-bound 3.41.2 persistence and negative controls
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-html3412-platform-persistence.mjs
+          python scripts/verify-runtime3412-persistence.py --receipt .generated/html3412-platform-persistence/receipt.json --head "$(git rev-parse HEAD)" --runtime-sha256 "$(node --input-type=module -e "import {descriptor} from './.generated/runtime-3412-manifest.mjs'; console.log(descriptor.codeSha256)")"
+          TESSERA_3412_PERSISTENCE_RECEIPT=.generated/html3412-platform-persistence/receipt.json python tests/runtime3412/test_persistence_qualification.py
       - name: Save local contract and toolchain evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -111,6 +121,7 @@ jobs:
             .generated/html341-platform-ci/**
             .generated/html341-platform-persistence/**
             .generated/html3411-platform-persistence/**
+            .generated/html3412-platform-persistence/**
             .generated/toolchain-evidence/build.json
           if-no-files-found: ignore
           retention-days: 14
@@ -168,5 +179,51 @@ jobs:
             .generated/html341-${{ matrix.suite }}-ui/*.png
             .generated/html3411-platform-ui/*.json
             .generated/html3411-platform-ui/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ui3412:
+    name: HTML 3.41.2 setup UI · ${{ matrix.engine }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      TZ: UTC
+      TESSERA_TEST_TOOLCHAIN: isolated
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked isolated tools and prepare local sources
+        run: |
+          node scripts/bootstrap-toolchain.mjs
+          node scripts/isolated-toolchain.mjs prepare
+      - name: Install pinned Chromium UI tools
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps ${{ matrix.engine }}
+      - name: Verify 3.41.2 saved intent and error recovery at desktop and narrow widths
+        run: python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+      - name: Save synthetic UI evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: html3412-platform-${{ matrix.engine }}-ui-evidence
+          path: .generated/html3412-platform-ui/${{ matrix.engine }}/**
           if-no-files-found: ignore
           retention-days: 14

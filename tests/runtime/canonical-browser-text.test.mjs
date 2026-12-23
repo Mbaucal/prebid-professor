@@ -120,12 +120,14 @@ const reviewedToString = {
   // The 3.41 renderer escapes the same numeric UTF-16 code unit, not function source.
   'worker/experiments/ab-loader-cmp341.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/experiments/ab-loader-cmp3411.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3412.mjs': {'c.charCodeAt(0).toString()': 1},
   // Browser-only lease ownership compares the native text of the two installed
   // factories. It never embeds that text into generated code. Both actual
   // serialized createSdkLease341 copies are independently canonicalized above.
   // The other toString formats a numeric SHA digest byte as hexadecimal.
   'worker/runtime-341/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   'worker/runtime-3411/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
+  'worker/runtime-3412/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   // The minified arm bytes (Buffer) that compact() returns.
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.

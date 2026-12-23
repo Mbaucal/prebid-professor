@@ -5,6 +5,20 @@
 // saved pins and generated packages are unchanged. Match by version and
 // source checksum so a notice never moves to another build.
 export const runtimeNotices = Object.freeze([Object.freeze({
+  version: '3.41.1',
+  runtimeSha256: '985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa',
+  optionSuffix: ' · Limited',
+  warning: 'Automatic BTF positions can stop requesting after container replacement. With Prebid enabled, a valid bid arriving after the wrapper deadline can lose its GAM targeting. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new package.',
+  alternative: Object.freeze({version: '3.41.2', offers: 'the same optional-Prebid HTML profile with automatic BTF recovery and late-bid targeting safeguards'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
+  version: '3.41.0',
+  runtimeSha256: '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59',
+  optionSuffix: ' · Limited',
+  warning: 'Without a saved lazy rule, Automatic BTF positions can remain unrequested. Later container replacement and late Prebid bids also need the corrected HTML profile. Keep existing packages unchanged and explicitly choose the corrected Preview for a new package.',
+  alternative: Object.freeze({version: '3.41.2', offers: 'the same optional-Prebid HTML profile with automatic BTF initial loading, recovery and late-bid targeting safeguards'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
   version: '3.35.3',
   runtimeSha256: '90c0dc17699210254fa3b779b6191263ab9361615ab5e543c6417c7d8e6754e9',
   optionSuffix: ' · Limited',

@@ -1,5 +1,11 @@
 # Independent HTML341 native acceptance
 
+Historical evidence: `scripts/verify-runtime341-native.py` qualifies the original
+3.41.0 source and its matching platform fixture. Run it from that exact historical
+checkout; it is not a qualifier for the current platform or a later HTML release.
+Its frozen source and fixtures are intentionally unchanged. Use the selected
+release's versioned acceptance suite for a new Preview.
+
 Owner: independent QA. Application runtime, platform, catalog and CI edits belong
 to their separate owners. Historical runtime sources and all3401 evidence remain
 unchanged. Root owns actual TEST acquisition and release promotion.

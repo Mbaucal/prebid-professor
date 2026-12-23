@@ -57,7 +57,7 @@ with sync_playwright() as playwright:
      else:fulfill(request)
     page.route('**/*',route)
     panel=page.get_by_role('region',name='Script setup',exact=True);summary=panel.locator('.script-version-summary')
-    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name='Use current version',exact=True)
+    save=panel.get_by_role('button',name='Save script setup',exact=True);upgrade=panel.get_by_role('button',name=re.compile(r'^Use stable version \d+\.\d+\.\d+$'))
     selector=panel.get_by_role('combobox',name='Script version',exact=True)
     reload=panel.get_by_role('button',name='Reload script setup',exact=True)
     gam=panel.get_by_role('radio',name='GAM / AdX only',exact=False);prebid=panel.get_by_role('radio',name='GAM + Prebid',exact=False)

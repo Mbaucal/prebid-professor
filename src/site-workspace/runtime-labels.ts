@@ -36,11 +36,11 @@ export function isStickyTimerRuntime(pin: unknown) {
 
 export function isDualHtmlRuntime(pin: unknown) {
   return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
-    && ['3.41.0','3.41.1'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
+    && ['3.41.0','3.41.1','3.41.2'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
-  if (isDualHtmlRuntime(pin)) return compact ? ' · HTML · Optional Prebid' : ' · HTML · GAM + optional Prebid';
+  if (isDualHtmlRuntime(pin)) return ' · HTML';
   if (isStickyTimerRuntime(pin)) return compact ? ' · Revenue optimization' : ' · Revenue optimization · Sticky timer fix · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return compact ? ' · Revenue optimization' : ' · Revenue optimization · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.39.0' && pin.runtimeVersion === '3.39.0') return compact ? ' · Branding, tags & CMP' : ' · Branding, tags & CMP · GAM only';
@@ -61,8 +61,8 @@ export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
 
 export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
   if (isDualHtmlRuntime(pin)) return prebid
-    ? 'Keep your saved HTML inventory and settings. Host the generated prebid.js next to ads.js; the wrapper loads that verified file. Complete bidder and build setup before generating.'
-    : 'Uses your saved GAM inventory, layout, tags, CMP and refresh settings. Prebid preferences remain saved for later; this package loads no Prebid file and waits for no auction.';
+    ? 'Keep your saved HTML inventory and settings. Host the generated prebid.js next to your chosen ads.js or ads.min.js; the wrapper loads that verified file. When installing the new package, replace the older wrapper and remove any separate prebid.js script tag to avoid loading two SDKs. Complete bidder and build setup before generating.'
+    : 'Uses your saved GAM inventory, layout, tags, CMP and refresh settings. Prebid preferences remain saved for later; this package loads no Prebid file and waits for no auction. When installing it, replace the older wrapper and remove any separate prebid.js script tag.';
   if (isStickyTimerRuntime(pin)) return (prebid ? 'Switch to GAM / AdX only before saving. ' : '')
     + 'When refresh is off for all standard ad units, the Sticky timer now counts only time in the foreground. All 3.40.0 revenue settings remain available.';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return (prebid ? 'Switch to GAM / AdX only before generating. ' : '') + 'Recheck automatic refresh before sending. Configure grouping time, device loading distances, exclusions and local diagnostics. Includes layout, tags and safe CMP recovery.';
