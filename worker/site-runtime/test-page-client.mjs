@@ -19,7 +19,7 @@ export function installUnavailablePreviewCookies341(win,model) {
 // Construction reserves ownership; only the saved wrapper may call ensure().
 export function installHtml341TestContext(win,model) {
   if(!model.html341||!model.nativeBootstrap)return null;
-  const successor=model.runtimeId==='ad-runtime-3.41.1',suffix=successor?'3411':'341';
+  const successor=['ad-runtime-3.41.1','ad-runtime-3.41.2'].includes(model.runtimeId),suffix=model.runtimeId==='ad-runtime-3.41.2'?'3412':successor?'3411':'341';
   if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_'+suffix))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
   const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_'+suffix);
   if(!installed||installed.writable||installed.configurable||typeof installed.value!=='function')throw Error('The saved SDK factory is unavailable.');
@@ -51,7 +51,7 @@ export function installHtml341TestContext(win,model) {
   Array.prototype.unshift.call(stub.que,()=>{
     if(Object.getOwnPropertyDescriptor(win,'pbjs')?.value!==stub)return;
     const health=rootLease.snapshot(),status=health.status;
-    // 3.41.1 releases a slow request after three seconds but retains its one
+    // Corrected HTML releases a slow request after three seconds but retains its one
     // owned SDK load. Native queue processing still precedes onload, so apply
     // this sandbox capability policy during that exact recoverable interval.
     const lateOwnedLoad=successor&&status==='unavailable'&&health.reason==='load-timeout'&&
@@ -60,7 +60,7 @@ export function installHtml341TestContext(win,model) {
     if((status!=='loading'&&status!=='ready'&&!lateOwnedLoad)||!configure||!Object.hasOwn(configure,'value')||typeof configure.value!=='function')return;
     configure.value.call(stub,{deviceAccess:false});
   });
-  const context=Object.freeze({schemaVersion:1,runtimeId:successor?'ad-runtime-3.41.1':'ad-runtime-3.41.0',descriptor,owner,rootLease,baseUrl,nonce:''});
+  const context=Object.freeze({schemaVersion:1,runtimeId:model.runtimeId,descriptor,owner,rootLease,baseUrl,nonce:''});
   Object.defineProperty(win,'__AD_AB_SDK_'+suffix,{value:context,writable:false,configurable:false});
   return rootLease;
 }

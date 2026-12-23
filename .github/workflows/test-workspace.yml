@@ -84,6 +84,8 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime341-test-bridge.test.mjs tests/runtime/html341-test-plan-selection.test.mjs
       - name: Repaired HTML 3.41.1 contracts and authenticated original ZIPs
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3411-*.test.mjs tests/runtime/html3411-platform.test.mjs
+      - name: HTML 3.41.2 late bids, Automatic lifecycle, setup and native A/B contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-*.test.mjs tests/runtime/html3412-*.test.mjs tests/runtime/ab-loader3412.test.mjs tests/runtime/site-test-page3412.test.mjs
       - name: Keep named baseline output independent of the caller working directory
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
       - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow

@@ -29,7 +29,7 @@ const pinOf = version => runtimes.find(r => r.version === version).pin;
 test('only exact registered earlier builds carry notices; the registry is read, never changed', () => {
   const before = JSON.stringify(runtimeReleaseHistory);
   const noticed = runtimeReleaseHistory.filter(r => runtimeNotice({runtimeVersion: r.version, runtimeSha256: r.codeSha256}));
-  assert.deepEqual(noticed.map(r => r.version), ['3.24.0','3.23.0','3.22.0']);
+  assert.deepEqual(noticed.map(r => r.version), ['3.41.1','3.41.0','3.24.0','3.23.0','3.22.0']);
   const notice = runtimeNotice(pinOf('3.22.0'));
   assert.equal(notice.runtimeSha256, record.codeSha256);
   assert.equal(record.channel, 'stable', '3.22.0 stays a stable, savable choice without preview opt-in');
@@ -49,7 +49,7 @@ test('Script setup labels: 3.22.0 gets the short suffix, order and every other l
   assert.deepEqual(['3.22.1', '3.22.0', '3.21.2'].map(version => labels[index(version)]), ['3.22.1 · Preview', '3.22.0' + SUFFIX, '3.21.2']);
   assert.deepEqual(labels.filter(label => label.includes(SUFFIX)), ['3.22.0' + SUFFIX]);
   assert.equal(SUFFIX.split(' · ')[1], 'No 3.21.1+ fixes', 'Verifiers split labels on the existing separator');
-  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
+  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0','3.41.0','3.41.1'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
   assert.equal(runtimeNoticeSuffix(pinOf('3.23.0')),' · Earlier bid cache');
   assert.equal(runtimeNoticeSuffix(pinOf('3.24.0')),' · Limited');
 });
@@ -60,19 +60,19 @@ test('warning names the alternative and the current version from data, not from 
   assert(!/current/i.test(notice.warning), 'The fixed text never names the current version');
   // Derived as the endpoint does, excluding only the exact known earlier cache source.
   assert(current && current.channel === 'stable' && current.version !== '3.22.0');
-  assert.equal(runtimeNoticeText(notice, choices, current), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. ${current.version} is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices, current), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. ${current.version} is the current stable version.`);
   const today = {version: '3.21.2', channel: 'stable', pin: pinOf('3.21.2')};
-  assert.equal(runtimeNoticeText(notice, choices, today), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.21.2 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices, today), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.21.2 is the current stable version.`);
   // A later stable release (for example 3.23.0) becomes current without editing the notice.
   const future = {version: '3.23.0', channel: 'stable', pin: {runtimeVersion: '3.23.0', runtimeSha256: 'a'.repeat(64)}};
-  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, future]), future), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.23.0 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, future]), future), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.23.0 is the current stable version.`);
   // Missing recommendation: no current-version sentence.
   assert.equal(runtimeNoticeText(notice, choices, null), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes.`);
   // The alternative is named only when it is offered.
-  assert.equal(runtimeNoticeText(notice, choices.filter(item => item.version !== '3.22.2'), today), `${WARNING} 3.21.2 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices.filter(item => item.version !== '3.22.2'), today), `${WARNING} 3.21.2 is the current stable version.`);
   // If the alternative itself were the stable recommendation, it is named once.
   const promoted = {version: '3.22.2', channel: 'stable', pin: {runtimeVersion: '3.22.2', runtimeSha256: 'b'.repeat(64)}};
-  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, promoted]), promoted), `${WARNING} 3.22.2, the current version, has bidder rules with these fixes.`);
+  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, promoted]), promoted), `${WARNING} 3.22.2, the current stable version, has bidder rules with these fixes.`);
 });
 
 test('every offered alternative has no notice or newer patch, and TEST cache notices explicitly have no local alternative', () => {
@@ -105,7 +105,7 @@ test('the exact earlier cache source is labelled without changing its channel, p
   assert.equal(runtimeNotice({runtimeVersion:'3.23.0',runtimeSha256:'f'.repeat(64)}),undefined);
   const choices=publicRuntimeChoices(runtimes),text=runtimeNoticeText(notice,choices,current);
   assert(text.includes('A corrected compatible bid-cache version is not available in this TEST workspace.'));
-  assert(text.endsWith('3.21.2 is the current version.'));
+  assert(text.endsWith('3.21.2 is the current stable version.'));
   assert(!text.includes('3.24.0'));
   assert(!runtimeNoticeText(notice,choices.filter(r=>r.version!=='3.24.0'),current).includes('3.24.0'));
 });

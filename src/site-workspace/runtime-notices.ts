@@ -26,9 +26,9 @@ export function runtimeNoticeText(notice: RuntimeNotice, choices: readonly Choic
   const alternativeLabel = alternative ? runtimeLabel(alternative.version) : undefined;
   const parts = [notice.warning];
   if (alternative && alternativeLabel && suggested) {
-    const status = alternativeLabel === currentLabel ? ', the current version,' : alternative.channel === 'preview' ? ' (Preview)' : '';
+    const status = alternativeLabel === currentLabel ? ', the current stable version,' : alternative.channel === 'preview' ? ' (Preview)' : '';
     parts.push(`${alternativeLabel}${status} has ${suggested.offers}.`);
   }
-  if (currentLabel && currentLabel !== alternativeLabel && currentLabel !== notice.version) parts.push(`${currentLabel} is the current version.`);
+  if (currentLabel && currentLabel !== alternativeLabel && currentLabel !== notice.version) parts.push(`${currentLabel} is the current stable version.`);
   return parts.join(' ');
 }

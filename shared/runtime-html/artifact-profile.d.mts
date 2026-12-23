@@ -4,3 +4,5 @@ export function assertHtml341PackageMetadata(options: {runtime: unknown; manifes
 export function assertHtml341NativeIntegrity(manifest: unknown, bytes: Uint8Array | undefined): Promise<void>;
 
 export function isHtml3411Runtime(runtime: unknown): boolean;
+
+export function isHtml3412Runtime(runtime: unknown): boolean;
