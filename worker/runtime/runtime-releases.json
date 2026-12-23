@@ -2,8 +2,8 @@
   {
     "id": "ad-runtime-3.41.2",
     "version": "3.41.2",
-    "sourceCommit": "13f9e52442b647bcd8a5401cf3454b68e638889f",
-    "codeSha256": "e06a25b7855196d3c43ff4ef2a7f58eee478d31fc2646d7e96c19af037b12ac9",
+    "sourceCommit": "30c0e8bce9f7663974da62c2c9ecf1d5ceb3d697",
+    "codeSha256": "a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [

@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {parse} from 'acorn';
 import {createAutomaticLazy3412} from '../../worker/runtime-3412/browser-legacy-lazy.mjs';
+import {createAutomaticLazy3412 as createE06Automatic} from '../support/runtime3412-e06-lazy.mjs';
 
 function fixture({demand=true,observer=true,queuedGpt=false,consent=true}={}) {
   const observers=[],timers=new Map(),hosts=new Map(),slots=new Set(),handed=new Set();
@@ -184,6 +187,59 @@ test('settled refusal rearms only the exact current unsent initial generation',(
   assert.equal(attempts,3,'accepted current initial cannot be replayed');
 });
 
+// Faithful IO notification semantics, unlike manually firing a callback:
+// observing an existing target is a no-op; zero-area intersection ratio is 1;
+// 1 -> .75 stays in the same bucket for the Automatic display threshold [.5].
+function thresholdFixture(factory,{demand=false}={}) {
+  const observers=[],hosts=new Map(),requests=[],gam=[],handed=new Set(),timers=new Map();let seq=0,timer=0;
+  const win={adSlots:{},setTimeout(fn){timers.set(++timer,fn);return timer;},clearTimeout:id=>timers.delete(id)};
+  win.IntersectionObserver=function(callback,options){
+    const observed=new Map(),prefetch=options.rootMargin!=='0px',thresholds=Array.isArray(options.threshold)?options.threshold:[options.threshold];
+    const observer={observe(host){if(!observed.has(host))observed.set(host,null);},unobserve:host=>observed.delete(host),disconnect:()=>observed.clear(),
+      notify(){
+        const entries=[];
+        for(const [host,previous]of observed){
+          const intersecting=prefetch?host.prefetch:host.visible,ratio=intersecting?(host.width===0?1:prefetch?1:.75):0;
+          const index=thresholds.filter(value=>value<=ratio).length,key=intersecting+':'+index;
+          if(previous!==key){observed.set(host,key);entries.push({target:host,isIntersecting:intersecting,intersectionRatio:ratio});}
+        }
+        if(entries.length)callback(entries,observer);
+      }};observers.push(observer);return observer;
+  };
+  function send(list){for(const slot of list)if(win.adSlots[slot.code]===slot){assert(!handed.has(slot),'no repeated initial');handed.add(slot);gam.push(slot);}}
+  const hooks={current:slot=>win.adSlots[slot.code]===slot,element:code=>hosts.get(code),requestable:slot=>hosts.get(slot.code).width>0,
+    rule:()=>null,excluded:()=>false,config:()=>({type:'BTF'}),handed:(_code,slot)=>handed.has(slot),locks:{},hasDemand:()=>demand,
+    unit:code=>({code:win.adSlots[code].nativeId}),timeout:()=>800,request:(units,timeout,done)=>requests.push({units,done}),
+    fetch:send,dispatch:send,enqueue:fn=>fn(),applyTargeting(){}};
+  const create=vm.runInNewContext('('+factory+')'),lazy=create(win,{margin:'350px',displayPct:.5,timeout:800},hooks);
+  function add(code,width,visible){const host={isConnected:true,width,visible,prefetch:true},slot={code,nativeId:'native-'+(++seq)};hosts.set(code,host);win.adSlots[code]=slot;lazy.observe(code);return {host,slot};}
+  return {lazy,add,requests,gam,notify(){observers.forEach(io=>io.notify());},batch(){const jobs=[...timers.values()];timers.clear();jobs.forEach(fn=>fn());}};
+}
+
+function recoverThreshold(factory,{demand=false}={}) {
+  const f=thresholdFixture(factory,{demand}),blocked=f.add('Blocked',0,!demand),healthy=f.add('Healthy',300,true);
+  f.notify();f.batch();for(const request of f.requests)request.done();f.notify();
+  const initialRequests=f.requests.length;
+  blocked.host.width=300;f.lazy.observeAll();f.notify();f.batch();
+  for(const request of f.requests.slice(initialRequests))request.done();
+  if(demand){blocked.host.visible=true;f.notify();}
+  f.lazy.observeAll();f.notify();f.batch();
+  return {f,blocked,healthy,initialRequests};
+}
+
+test('e06 regression factory snapshot is byte-exact to its recorded unpublished source component',()=>{
+  const body=readFileSync(new URL('../support/runtime3412-e06-lazy.mjs',import.meta.url));
+  assert.equal(createHash('sha256').update(body).digest('hex'),'d8f26bbf530343713493bada2d2a97f17f15a59ac583e0752cf447c1f79d83f2');
+});
+
+for(const demand of [false,true])test('a refused native IO target gets one fresh notification on same-bucket recovery; demand='+demand,()=>{
+  const before=recoverThreshold(createE06Automatic.toString(),{demand}),after=recoverThreshold(createAutomaticLazy3412.toString(),{demand});
+  if(demand)assert.equal(before.f.requests.length,before.initialRequests,'e06 loses the recovered near-viewport prefetch until the later display path');
+  else assert(!before.f.gam.includes(before.blocked.slot),'e06 leaves the recovered current host unsent');
+  assert.deepEqual(after.f.gam,[after.healthy.slot,after.blocked.slot]);
+  if(demand)assert.equal(after.f.requests.length,after.initialRequests+1,'recovered near-viewport host gets one prefetch batch');
+});
+
 function emittedFunction(source,name) {
   let value=null;
   function walk(node) {
@@ -318,6 +374,10 @@ for(const projection of ['native','extended-gam'])test('actual '+projection+' co
   const before=redrawProbe(old,{owned:false}),after=redrawProbe(current,{owned:true,locks:projection==='native'});
   assert.deepEqual(before.requests,[before.oldSlot],'3.41.1 loses the replacement BTF on the same Automatic path');
   assert.deepEqual(after.requests,[after.oldSlot,after.newSlot],'each current physical host gets one initial handoff');
+  const thresholdBefore=recoverThreshold(createE06Automatic.toString(),{demand:false}),
+    thresholdAfter=recoverThreshold(emittedFunction(current,'createAutomaticLazy3412'),{demand:false});
+  assert.deepEqual(thresholdBefore.f.gam,[thresholdBefore.healthy.slot],'e06 native threshold state reproduces the actual browser failure');
+  assert.deepEqual(thresholdAfter.f.gam,[thresholdAfter.healthy.slot,thresholdAfter.blocked.slot],'actual emitted controller recovers one current initial and preserves the healthy peer');
   for(const scenario of [{},{duringTargeting:true},{waitingConsent:true}]){
     const legacy=settledReadinessProbe(old,scenario),fresh=settledReadinessProbe(current,scenario);
     assert.deepEqual(legacy.gam,[],'the old readiness path permanently claims a refused current initial');
