@@ -97,7 +97,7 @@ jobs:
       - name: Named-script TEST setup and isolated method boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/named-script-test.test.mjs
       - name: Authenticated isolated A/B packages from exact saved 3.40.1 drafts
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-ab-packages.test.mjs tests/runtime/ab-loader3401.test.mjs tests/runtime/ab-loader.test.mjs tests/runtime/ab-measurement-attempts.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-ab-packages.test.mjs tests/runtime/ab-loader3401.test.mjs tests/runtime/ab-loader.test.mjs tests/runtime/ab-measurement-attempts.test.mjs tests/runtime/ab-page-count-source-key.test.mjs
       - name: TEST site bid caching through the shared Demand → Prebid API, 3.23.0 Generate, bidder rules, route boundaries and wording
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/bid-cache-test-workspace.test.mjs tests/runtime/bid-cache-test-wording.test.mjs
       - name: Verify current-auction reporting and GAM-only omission

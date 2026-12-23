@@ -164,7 +164,7 @@ export async function readPageCountCollections(env,{site,tests,now=Date.now()}){
   return detail;
 }
 function recordContext(record,recordSha256,site){check(record?.site===site&&ABX.test(record.id)&&HASH.test(recordSha256??''),404,'A saved site-scoped test is required.');}
-function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
+function sourceProjection(record,recordSha256){return {site:record.site,experimentId:record.id,versionId:record.testId,reportingKey:['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5'].includes(record.loader.version)?'VersionId':'TestId',recordSha256,zipSha256:record.bundle.zipSha256,loader:{version:record.loader.version,sha256:record.loader.sha256},trafficBPercent:record.trafficBPercent,arms:Object.fromEntries(['A','B'].map(side=>[side,{release:record.arms[side].release,scriptSha256:record.arms[side].sha256}]))};}
 async function registeredRow(env,{site,record,recordSha256}){
   recordContext(record,recordSha256,site);
   if(!record.pageCounting)return null;
