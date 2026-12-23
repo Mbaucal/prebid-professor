@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests/runtime341'))
 sys.path.insert(0, str(ROOT / 'tests/runtime3412'))
-from native_admission import admit
+from native_admission import admit, validate_result_scope
 from native_assets import load_gpt
 from native_browser import CONSENT, OBSERVER, advance, until
 from synthetic_responses import decode_gam_request, filled_gam_response, ortb_request, ortb_banner_response
@@ -37,6 +37,7 @@ def sha(body):
 
 
 def validate(result, artifacts, admission):
+    validate_result_scope(result, 'lazy-lifecycle')
     expected = {(a['key'], program, case) for a in artifacts
                 for program in ('ads.js', 'ads.min.js') for case in lazy.cases(a)}
     actual = {(row['key'], row['program'], row['case']) for row in result['rows']}
@@ -56,7 +57,11 @@ def main():
     parser.add_argument('--inputs', type=Path, default=ROOT / '.generated/runtime3412-qa/inputs.json')
     parser.add_argument('--only', help='Comma-separated artifact keys; diagnostic subset')
     parser.add_argument('--case', choices=['offscreen', 'redraw', 'refresh', 'no-observer', 'layout-refusal', 'inflight', 'fullfetch-inflight'], help='Diagnostic case subset')
+    parser.add_argument('--program', choices=['ads.js', 'ads.min.js'], help='Diagnostic original-program subset')
+    parser.add_argument('--diagnostic-trace', action='store_true', help='Chromium-only read-only attribution; pauses alter timing and cannot qualify acceptance')
     args = parser.parse_args()
+    require(not args.diagnostic_trace or args.engine == 'chromium' and args.case and args.program == 'ads.js' and args.only,
+            'Attribution trace requires one explicit Chromium case, readable original program and fixture subset')
     inputs = json.loads(args.inputs.read_text())
     require(inputs['runtime']['version'] == '3.41.2', 'Fresh admitted 3.41.2 ZIPs are required')
     admission = admit(ROOT, inputs)
@@ -64,12 +69,14 @@ def main():
     artifacts = [a for a in inputs['artifacts'] if lazy.selected(a) and
                  (not args.only or a['key'] in args.only.split(','))]
     require(artifacts, 'No Automatic BTF originals were selected')
-    selected = [(a, p, c) for a in artifacts for p in ('ads.js', 'ads.min.js') for c in lazy.cases(a)
+    selected = [(a, p, c) for a in artifacts for p in ([args.program] if args.program else ('ads.js', 'ads.min.js')) for c in lazy.cases(a)
                 if not args.case or c == args.case]
     require(selected, 'No selected Automatic BTF native cases')
-    output = args.inputs.parent / ('lazy-native-' + args.engine + '.json')
     rows = []
-    diagnostic = bool(args.only or args.case)
+    diagnostic = bool(args.only or args.case or args.program or args.diagnostic_trace)
+    trace_suffix = '-trace-' + args.case + '-' + '-'.join(a['key'] for a in artifacts) if args.diagnostic_trace else ''
+    output = args.inputs.parent / ('lazy-native-' + args.engine + ('-diagnostic' if diagnostic else '') + trace_suffix + '.json')
+    require(not output.exists(), 'Preserve existing raw result; use fresh originals for another diagnostic run')
 
     def persist():
         failed = any(row['status'] != 'PASS' for row in rows)
@@ -107,7 +114,10 @@ def main():
                    'bidderRequests': [], 'blocked': [], 'pageErrors': [], 'checks': [], 'checkpoints': {}}
             context = browser.new_context(viewport={'width': 1280, 'height': 1200}, service_workers='block')
             page = context.new_page()
-            page.on('pageerror', lambda error: row['pageErrors'].append(str(error)))
+            row['pageErrorDetails'] = []
+            page.on('pageerror', lambda error: (row['pageErrors'].append(str(error)),
+                row['pageErrorDetails'].append({'message': str(error), 'stack': error.stack, 'name': error.name})))
+            trace = None
             held, holding = {}, {'group': None}
 
             def check(condition, message):
@@ -165,11 +175,19 @@ def main():
             context.route('**/*', route)
             if hasattr(context, 'route_web_socket'):
                 context.route_web_socket('**/*', lambda socket: socket.close())
-            context.add_init_script(CONSENT + '\n' + OBSERVER + '\n' + lazy.init_script(role))
+            extra = ''
+            if args.diagnostic_trace:
+                from lazy_diagnostic import PASSIVE_IO
+                extra = PASSIVE_IO
+            context.add_init_script(CONSENT + '\n' + OBSERVER + '\n' + lazy.init_script(role) + '\n' + extra)
             now = datetime(2026, 12, 23, 10, tzinfo=timezone.utc)
             page.clock.install(time=now)
             page.clock.pause_at(now + timedelta(seconds=1))
             try:
+                if args.diagnostic_trace:
+                    from lazy_diagnostic import PausedScopeTrace
+                    trace = PausedScopeTrace(context, page, members[program].decode(), ORIGIN + '/' + program)
+                    row['traceScope'] = 'Attribution only; debugger pauses alter timing. No variable write or original program/native method replacement.'
                 page.goto(ORIGIN + '/implementation.html', wait_until='domcontentloaded')
                 lazy.run(page, row, role, advance, until, check, transport=transport)
                 row['final'] = lazy.state(page)
@@ -182,6 +200,16 @@ def main():
                 except Exception as capture:
                     row['captureError'] = str(capture)
             finally:
+                if trace:
+                    try:
+                        row['passiveTrace'] = page.evaluate('window.__qa3412LazyDiagnostic')
+                        row['failureGeometry'] = lazy.geometry(page)
+                    except Exception as error:
+                        row['traceCaptureError'] = str(error)
+                    trace.close()
+                    row['pausedScopeTrace'] = {'records': trace.records, 'errors': trace.errors,
+                                               'runtimeExceptions': trace.exceptions,
+                                               'mode': 'read-only throwOnSideEffect=true; always resume'}
                 context.close()
             rows.append(row)
             persist()

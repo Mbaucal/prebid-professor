@@ -332,6 +332,7 @@ jobs:
           node scripts/bootstrap-toolchain.mjs
           node scripts/isolated-toolchain.mjs prepare
           python tests/runtime3412/test_cache_reader_semantics.py
+          python tests/runtime3412/test_late_targeting_semantics.py
           node --test tests/runtime/runtime341-original-catalog.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-late-bids.test.mjs tests/runtime/runtime3412-lifecycle.test.mjs
           node scripts/prepare-runtime3412-qa.mjs

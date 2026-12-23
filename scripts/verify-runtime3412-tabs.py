@@ -223,7 +223,7 @@ def main():
     assert inputs['runtime']['version']=='3.41.2'
     admission=admit(ROOT,inputs)
     out=args.out or args.inputs.parent/('tabs-'+args.engine);out.mkdir(parents=True,exist_ok=True)
-    rows=[];result={'schemaVersion':1,'kind':'runtime3412-fresh-actual-tab-evidence','status':'FAIL',
+    rows=[];result={'schemaVersion':1,'kind':'runtime3412-fresh-actual-tab-evidence','status':'FAIL','engine':args.engine,
         'sourceHead':inputs['sourceHead'],'runtimeSha256':inputs['runtime']['codeSha256'],'admission':admission,
         'limits':['Fresh local original programs with synthetic route transport; no hosted TEST ZIP acquisition or physical network namespace claim.',
         'Headed Chromium/Firefox use owned Xvfb/XTest. Firefox uses disclosed automation activity preferences; WebKit uses native page-proxy visibility.',

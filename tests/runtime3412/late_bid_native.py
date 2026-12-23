@@ -164,18 +164,52 @@ def admit(root, inputs):
     provided = {row['key'] for row in inputs['artifacts']}
     public = {'late-cache-off', 'late-cache-on'}
     check(len(provided) == len(inputs['artifacts']) and provided in (public, public | {key + '-1111' for key in public}), 'Mandatory late original inventory differs')
+    admitted = []
     for artifact in inputs['artifacts']:
         check(artifact['mode'] == 'on' and artifact['explicit'] is True and artifact['scenario'] == artifact['matrix'] == 'late-bid' and
               artifact['cacheEnabled'] is ('-on' in artifact['key']) and artifact['privateSdk'] is artifact['key'].endswith('-1111'), 'Late fixture role differs')
-        admit_artifact(artifact, descriptor)
+        members = admit_artifact(artifact, descriptor)
+        admitted.append({**{key: artifact[key] for key in ('key', 'scenario', 'zipSha256', 'sdkVersion', 'sdkSha256', 'cacheEnabled')},
+                         'wrapperPucVersion': wrapper_puc_version(members)})
     return {'artifactSourceHead': origin, 'runtimeSha256': descriptor['codeSha256'], 'components': components,
             'executedHarness': harness(root), 'matrix': 'late-bid',
-            'artifacts': [{key: row[key] for key in ('key', 'scenario', 'zipSha256', 'sdkVersion', 'sdkSha256', 'cacheEnabled')} for row in inputs['artifacts']]}
+            'artifacts': admitted}
 
 
 def adids(target):
     return {str(value) for key, values in target.items() if key == 'hb_adid' or key.startswith('hb_adid_')
             for value in (values if isinstance(values, list) else [values])}
+
+
+def wrapper_puc_version(members):
+    # Read the literal from the admitted readable original, never a patched
+    # program or a guessed SDK version. The inherited hb_ver contract is PUC.
+    matches = re.findall(r'\bvar\s+PUC_VERSION\s*=\s*("(?:[^"\\]|\\.)*")\s*;', members['ads.js'].decode())
+    check(len(matches) == 1, 'Original PUC version declaration is ambiguous')
+    value = json.loads(matches[0])
+    check(isinstance(value, str) and bool(re.fullmatch(r'\d+\.\d+\.\d+', value)), 'Original PUC version literal differs')
+    return value
+
+
+def validate_native_targeting(selected, wire, native, sdk_version, puc_version):
+    def values(value):
+        return value if isinstance(value, list) else [str(value)] if value is not None else None
+
+    sdk = {key: values(value) for key, value in selected.items() if key.startswith('hb_')}
+    actual = {key: value for key, value in wire.items() if key.startswith('hb_')}
+    gpt = {key: value for key, value in native.items() if key.startswith('hb_')}
+    check(set(actual) == set(gpt), 'Wire/native GPT targeting key inventory differs')
+    for key, expected in sdk.items():
+        check(key in actual and key in gpt and actual[key] == gpt[key] == expected,
+              'SDK-created native targeting value was changed: ' + key)
+    wrappers = {'hb_version': [sdk_version], 'hb_ver': [puc_version]}
+    for key in set(actual) - set(sdk):
+        check(key in wrappers, 'Unexplained added native targeting key: ' + key)
+        check(actual[key] == gpt[key] == wrappers[key], 'Wrapper-owned native targeting value differs: ' + key)
+    # This admitted native profile always invokes applyHbVerTargetingForSlots.
+    # Existing GAM measurement keys must not disappear in a coherent receipt.
+    for key, expected in wrappers.items():
+        check(actual.get(key) == gpt.get(key) == expected, 'Wrapper-owned native targeting value differs: ' + key)
 
 
 def observe(page):
@@ -202,6 +236,7 @@ def advance_until(page, predicate, message, limit=45000):
 def validate_row(row, artifact):
     check(row.get('status') == 'PASS' and not row['pageErrors'] and not row['final']['state']['errors'], 'Late row has errors')
     check(row['sdkVersion'] == artifact['sdkVersion'] and row['sdkSha256'] == artifact['sdkSha256'], 'Row SDK binding differs')
+    check(row['wrapperPucVersion'] == artifact['wrapperPucVersion'], 'Row PUC version differs from the original wrapper')
     initial, final = row['checkpoints']['initial']['state'], row['final']['state']
     expected_auctions = 2 if artifact['cacheEnabled'] else 1
     check(len(final['auctions']) == expected_auctions and len(final['calls']) == expected_auctions, 'Late bid repeated or lost an auction')
@@ -254,18 +289,12 @@ def validate_row(row, artifact):
             check(all(entry['targeting'].get('hb_bidder') == ['openx'] and entry['targeting'].get('hb_pb') == ['1.50'] for entry in entries), 'Timely native winner was lost without cache')
     for entry in entries:
         slot = next(slot for slot in gam[0]['slots'] if slot['nativeId'] == entry['nativeId'])
-        for key, values in entry['targeting'].items():
-            if key.startswith('hb_'):
-                check(slot['targeting'].get(key) == values, 'Wire/native GPT targeting differs')
         native = slot['nativeId']
         selectors = [event for event in journal if event['kind'] == 'native-get-return' and event.get('code') == native and event['seq'] < gam[0]['seq']]
         check(selectors, 'Missing real SDK selector observation')
         selected = selectors[-1]['value']
-        for key, values in entry['targeting'].items():
-            if key.startswith('hb_'):
-                value = selected.get(key)
-                value = value if isinstance(value, list) else [str(value)] if value is not None else None
-                check(value == values, 'SDK-created native targeting value was changed: ' + key)
+        validate_native_targeting(selected, entry['targeting'], slot['targeting'],
+                                  final['prebidVersion'], artifact['wrapperPucVersion'])
     # A response arriving after dispatch never schedules another request.
     check(len([request for request in row['bidderRequests'] if request['stage'] == 'late-boundary']) == 2, 'Late case increased SSP request count')
     check(len(final['gamCalls']) - row['gamBeforeBoundary'] == 1, 'Late response replayed a GAM handoff')
@@ -297,8 +326,10 @@ def validate_result(result, witness):
 
 def run_case(browser, artifact, program, case, gpt):
     members = admit_artifact(artifact, json.loads((ROOT / '.generated/runtime-3412-manifest.mjs').read_text().split('export const descriptor=', 1)[1].split(';', 1)[0]))
+    artifact = {**artifact, 'wrapperPucVersion': wrapper_puc_version(members)}
     row = {'key': artifact['key'], 'case': case, 'program': program, 'browserVersion': browser.version,
            'zipSha256': artifact['zipSha256'], 'sdkVersion': artifact['sdkVersion'], 'sdkSha256': artifact['sdkSha256'],
+           'wrapperPucVersion': artifact['wrapperPucVersion'],
            'wire': [], 'bidderRequests': [], 'blocked': [], 'pageErrors': [], 'checkpoints': {}}
     context = browser.new_context(viewport={'width': 1280, 'height': 1200}, service_workers='block')
     page = context.new_page()

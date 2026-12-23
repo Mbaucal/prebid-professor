@@ -127,7 +127,11 @@ export function createAutomaticLazy3412(win, settings, hooks) {
       if (stopped || !hooks.hasDemand()) return;
       entries.forEach(function(entry) {
         var job = targets.get(entry.target);
-        if (!entry.isIntersecting || !ready(job) || sent(job) || job.prefetched) return;
+        if (!entry.isIntersecting || !current(job) || sent(job) || job.prefetched) return;
+        if (!ready(job)) {
+          if (current(job)) prefetchIO.unobserve(job.host);
+          return;
+        }
         job.prefetched = true;
         prefetchIO.unobserve(job.host);
         queue.push(job);
@@ -139,7 +143,11 @@ export function createAutomaticLazy3412(win, settings, hooks) {
       entries.forEach(function(entry) {
         var job = targets.get(entry.target);
         if (!entry.isIntersecting || entry.intersectionRatio < settings.displayPct ||
-          !ready(job) || sent(job)) return;
+          !current(job) || sent(job)) return;
+        if (!ready(job)) {
+          if (current(job)) displayIO.unobserve(job.host);
+          return;
+        }
         if (!job.prefetched) {
           job.prefetched = true;
           display(job, true);

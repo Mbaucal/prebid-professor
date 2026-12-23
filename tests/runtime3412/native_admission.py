@@ -170,13 +170,25 @@ def admit_artifact(artifact, descriptor):
     return files
 
 
+def validate_result_scope(result, matrix):
+    """Receipt scope only; source, cardinality and native rows are checked below."""
+    kinds = {'cache-peer': ('runtime3412-independent-native-cache-review',),
+             'lazy-lifecycle': ('runtime3412-original-zip-lazy-lifecycle',),
+             'request': ('runtime3412-targeted-native', 'runtime3412-fresh-actual-tab-evidence')}
+    check(matrix in kinds and result.get('kind') in kinds[matrix], 'Native result scope differs')
+    engine = result.get('engine')
+    check(engine in ('chromium', 'firefox', 'webkit'), 'Foreign native result engine')
+    rows = result.get('rows')
+    check(isinstance(rows, list) and all(isinstance(row, dict) and row.get('engine') == engine for row in rows),
+          'Raw native row engine differs')
+    return result['kind'] == 'runtime3412-fresh-actual-tab-evidence'
+
+
 def validate_result(result, *, expected_rows, current_witness):
     check(result.get('completed') is True and result.get('status') == 'PASS', 'Incomplete native result')
     check(result.get('sourceHead') == current_witness['artifactSourceHead'] and result.get('runtimeSha256') == current_witness['runtimeSha256'], 'Raw result source header differs')
-    if current_witness['matrix'] == 'cache-peer':
-        check(result.get('kind') == 'runtime3412-independent-native-cache-review', 'Cache result scope differs')
+    tabs = validate_result_scope(result, current_witness['matrix'])
     rows = result.get('rows', [])
-    tabs = result.get('kind') == 'runtime3412-fresh-actual-tab-evidence'
     expected_cases = {(row['key'], program, case) for row in current_witness['artifacts'] if row['scenario'] != 'lazy-lifecycle' and (row['scenario'] == 'tabs') == tabs for program in ('ads.js', 'ads.min.js') for case in (('early-load-hidden', 'refresh-hidden') if tabs else ('request',))}
     actual_cases = {(row.get('key', row.get('binding', {}).get('artifactKey')), row['program'], row.get('case', 'request')) for row in rows}
     check(actual_cases == expected_cases, 'Missing or foreign raw native cases')

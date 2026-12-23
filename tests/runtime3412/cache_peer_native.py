@@ -34,7 +34,7 @@ def main():
     check(z.testzip() is None,'Original ZIP CRC');members={name:z.read(name) for name in z.namelist()}
    for name,pin in artifact['files'].items():check(sha(members[name])==pin['sha256'] and len(members[name])==pin['byteSize'],'Original file changed')
    for program in ['ads.js','ads.min.js']:
-    row={'key':artifact['key'],'scenario':artifact['scenario'],'program':program,'browserVersion':browser.version,'sdkVersion':artifact['sdkVersion'],'sdkSha256':artifact['sdkSha256'],'wire':[],'nativeZeroEvidence':[],'bidderRequests':[],'blocked':[],'pageErrors':[],'checkpoints':{}}
+    row={'key':artifact['key'],'scenario':artifact['scenario'],'engine':args.engine,'program':program,'browserVersion':browser.version,'sdkVersion':artifact['sdkVersion'],'sdkSha256':artifact['sdkSha256'],'wire':[],'nativeZeroEvidence':[],'bidderRequests':[],'blocked':[],'pageErrors':[],'checkpoints':{}}
     stage='initial';scenario=artifact['scenario'];context=browser.new_context(viewport={'width':1280,'height':1200},service_workers='block');page=context.new_page();page.on('pageerror',lambda error:row['pageErrors'].append(str(error)))
     html=members['implementation.html'].decode().replace('./ads.min.js','./'+program).replace('</head>','<style>body{margin:0}#publisher-primary,#publisher-peer{display:block;vertical-align:top;width:300px;height:320px;min-height:320px}</style></head>')
     def route(r):

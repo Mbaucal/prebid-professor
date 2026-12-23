@@ -1,7 +1,7 @@
 """Controlled reader contract examples. These are not native execution evidence."""
 import copy
 import unittest
-from native_admission import validate_cache_row
+from native_admission import validate_cache_row, validate_result_scope
 from cache_wire_observation import capture_native_zero
 
 SDK_SHA = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc'
@@ -122,6 +122,54 @@ class CacheReaderSemantics(unittest.TestCase):
             def evaluate(self, code, selector):
                 return None
         self.assertEqual(capture_native_zero(Page(), row['wire'][1]), [])
+
+
+class ReceiptScopeTests(unittest.TestCase):
+    """Header controls only; these small examples never qualify native output."""
+    kinds = [('request', 'runtime3412-targeted-native'),
+             ('request', 'runtime3412-fresh-actual-tab-evidence'),
+             ('cache-peer', 'runtime3412-independent-native-cache-review'),
+             ('lazy-lifecycle', 'runtime3412-original-zip-lazy-lifecycle')]
+
+    def result(self, kind, engine='chromium'):
+        return {'kind': kind, 'engine': engine, 'rows': [{'engine': engine}, {'engine': engine}]}
+
+    def test_exact_scope_accepts_each_browser_and_checks_every_row(self):
+        for matrix, kind in self.kinds:
+            for engine in ('chromium', 'firefox', 'webkit'):
+                with self.subTest(matrix=matrix, kind=kind, engine=engine):
+                    self.assertEqual(validate_result_scope(self.result(kind, engine), matrix),
+                                     kind == 'runtime3412-fresh-actual-tab-evidence')
+
+    def test_unknown_and_cross_family_kinds_rejected(self):
+        for matrix, kind in self.kinds:
+            with self.subTest(matrix=matrix, kind=kind):
+                for wrong in ('unrelated-PASS', None,
+                              'runtime3412-targeted-native' if matrix != 'request' else
+                              'runtime3412-independent-native-cache-review'):
+                    value = self.result(wrong)
+                    with self.assertRaisesRegex(AssertionError, 'result scope differs'):
+                        validate_result_scope(value, matrix)
+
+    def test_missing_or_foreign_top_engine_rejected_for_each_family(self):
+        for matrix, kind in self.kinds:
+            for wrong in (None, '', 'unknown-browser'):
+                with self.subTest(matrix=matrix, kind=kind, engine=wrong):
+                    with self.assertRaisesRegex(AssertionError, 'Foreign native result engine'):
+                        validate_result_scope(self.result(kind, wrong), matrix)
+
+    def test_wrong_or_missing_engine_in_any_raw_row_rejected_for_each_family(self):
+        for matrix, kind in self.kinds:
+            for index in (0, 1):
+                for wrong in (None, 'firefox'):
+                    with self.subTest(matrix=matrix, kind=kind, index=index, engine=wrong):
+                        value = self.result(kind)
+                        if wrong is None:
+                            value['rows'][index].pop('engine')
+                        else:
+                            value['rows'][index]['engine'] = wrong
+                        with self.assertRaisesRegex(AssertionError, 'row engine differs'):
+                            validate_result_scope(value, matrix)
 
 
 if __name__ == '__main__':

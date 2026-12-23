@@ -103,15 +103,45 @@ class NativeAdmissionTests(unittest.TestCase):
                 admit_artifact(artifact, self.inputs['runtime'])
 
     def result(self):
-        return {'completed': True, 'status': 'PASS', 'sourceHead': self.witness['artifactSourceHead'], 'runtimeSha256': self.witness['runtimeSha256'], 'admission': copy.deepcopy(self.witness),
+        return {'completed': True, 'status': 'PASS', 'engine': 'chromium', 'sourceHead': self.witness['artifactSourceHead'], 'runtimeSha256': self.witness['runtimeSha256'], 'admission': copy.deepcopy(self.witness),
                 'admissionAfter': copy.deepcopy(self.witness),
-                'kind': 'runtime3412-targeted-native', 'rows': [{'key': row['key'], 'program': program, 'status': 'PASS'} for row in self.witness['artifacts'] if row['scenario'] not in ('tabs','lazy-lifecycle') for program in ('ads.js', 'ads.min.js')]}
+                'kind': 'runtime3412-targeted-native', 'rows': [{'key': row['key'], 'program': program, 'status': 'PASS', 'engine': 'chromium'} for row in self.witness['artifacts'] if row['scenario'] not in ('tabs','lazy-lifecycle') for program in ('ads.js', 'ads.min.js')]}
 
     def test_missing_raw_row_rejected(self):
         value = self.result()
         value['rows'] = []
         with self.assertRaisesRegex(AssertionError, 'Missing or foreign'):
             validate_result(value, expected_rows=sum(row['scenario'] not in ('tabs','lazy-lifecycle') for row in self.witness['artifacts']) * 2, current_witness=self.witness)
+
+    def test_foreign_result_kind_rejected(self):
+        value = self.result()
+        value['kind'] = 'runtime3412-unrelated-pass'
+        with self.assertRaisesRegex(AssertionError, 'result scope differs'):
+            validate_result(value, expected_rows=len(value['rows']), current_witness=self.witness)
+
+    def test_generic_rows_cannot_be_relabelled_as_complete_tab_coverage(self):
+        value = self.result()
+        value['kind'] = 'runtime3412-fresh-actual-tab-evidence'
+        with self.assertRaisesRegex(AssertionError, 'Missing or foreign'):
+            validate_result(value, expected_rows=len(value['rows']), current_witness=self.witness)
+
+    def test_foreign_top_level_engine_rejected(self):
+        value = self.result()
+        value['engine'] = 'unknown-browser'
+        with self.assertRaisesRegex(AssertionError, 'Foreign native result engine'):
+            validate_result(value, expected_rows=len(value['rows']), current_witness=self.witness)
+
+    def test_wrong_raw_row_engine_rejected(self):
+        value = self.result()
+        value['rows'][-1]['engine'] = 'firefox'
+        with self.assertRaisesRegex(AssertionError, 'row engine differs'):
+            validate_result(value, expected_rows=len(value['rows']), current_witness=self.witness)
+
+    def test_missing_raw_row_engine_rejected(self):
+        value = self.result()
+        value['rows'][0].pop('engine')
+        with self.assertRaisesRegex(AssertionError, 'row engine differs'):
+            validate_result(value, expected_rows=len(value['rows']), current_witness=self.witness)
 
     def test_changed_runner_rejected(self):
         value = self.result()

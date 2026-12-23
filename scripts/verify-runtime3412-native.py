@@ -47,7 +47,7 @@ def main():
     output = args.inputs.parent / ('native-' + args.engine + '.json')
 
     def persist():
-        output.write_text(json.dumps({'schemaVersion': 1, 'kind': 'runtime3412-targeted-native',
+        output.write_text(json.dumps({'schemaVersion': 1, 'kind': 'runtime3412-targeted-native', 'engine': args.engine,
             'sourceHead': inputs['sourceHead'], 'runtimeSha256': inputs['runtime']['codeSha256'],
             'gptPin': gpt_pin, 'admission': admission, 'admissionAfter': admit(ROOT, inputs) if len(results) == len(selected) * 2 else None, 'completed': len(results) == len(selected) * 2 and not args.only,
             'status': 'FAIL' if failed else 'DIAGNOSTIC' if args.only else 'PASS', 'rows': results,
