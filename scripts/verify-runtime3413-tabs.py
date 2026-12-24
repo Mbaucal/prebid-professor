@@ -281,7 +281,7 @@ def validate(result, artifacts, admission):
         assert row['finalLedger']==_native_ledger(final,row['wire'],artifact),'Tab final native handoff/wire ledger differs'
         policies,eligible=saved_refresh_policy(artifact)
         owners,refresh_native=native_refresh_targets(initial,artifact,eligible)
-        assert row['savedRefreshPolicies']==policies and row['nativeRefreshOwners']==owners and row['nativeRefreshEligibleNativeIds']==sorted(refresh_native),'Tab original refresh ownership differs'
+        assert row['savedRefreshPolicies']==policies and row['nativeRefreshOwners']==owners and row.get('refreshEligibleNativeIds')==sorted(refresh_native),'Tab original refresh ownership differs'
         handed=lambda state:Counter(s['nativeId'] for call in state['gamCalls'] for s in call['slots'])
         first=Counter({native:1 for native in owners})
         assert handed(initial)==first and handed(hidden)==first,'Tab initial/hidden accepted handoff counts differ'
