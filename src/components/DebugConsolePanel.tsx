@@ -754,8 +754,8 @@ function buildCommands(scope: DebugScope): DebugCommand[] {
       id: 'revenue-delivery-340',
       category: 'Runtime',
       title: 'Request and refresh timing',
-      description: 'Inspect 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2 or 3.41.3 display positions, pending requests, measured render times and refresh outcomes. Copy the local JSON result for QA. No ad is requested.',
-      code: "(function(){var api=window.__AD_REVENUE;if(!api||typeof api.snapshot!=='function'){console.info('Open a page running 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2 or 3.41.3 in the top frame.');return;}var r=api.snapshot();console.table(r.positions);console.table(r.events);console.table(r.requestToRender);return JSON.stringify(r,null,2);})();",
+      description: 'Inspect 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3 or 3.41.4 display positions, pending requests, measured render times and refresh outcomes. Copy the local JSON result for QA. No ad is requested.',
+      code: "(function(){var api=window.__AD_REVENUE;if(!api||typeof api.snapshot!=='function'){console.info('Open a page running 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3 or 3.41.4 in the top frame.');return;}var r=api.snapshot();console.table(r.positions);console.table(r.events);console.table(r.requestToRender);return JSON.stringify(r,null,2);})();",
       bidderScope: 'all',
     },
     {

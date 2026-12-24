@@ -19,7 +19,7 @@ export function installUnavailablePreviewCookies341(win,model) {
 // Construction reserves ownership; only the saved wrapper may call ensure().
 export function installHtml341TestContext(win,model) {
   if(!model.html341||!model.nativeBootstrap)return null;
-  const successor=['ad-runtime-3.41.1','ad-runtime-3.41.2','ad-runtime-3.41.3'].includes(model.runtimeId),suffix=model.runtimeId==='ad-runtime-3.41.3'?'3413':model.runtimeId==='ad-runtime-3.41.2'?'3412':successor?'3411':'341';
+  const successor=['ad-runtime-3.41.1','ad-runtime-3.41.2','ad-runtime-3.41.3','ad-runtime-3.41.4'].includes(model.runtimeId),suffix=model.runtimeId==='ad-runtime-3.41.4'?'3414':model.runtimeId==='ad-runtime-3.41.3'?'3413':model.runtimeId==='ad-runtime-3.41.2'?'3412':successor?'3411':'341';
   if(Object.getOwnPropertyDescriptor(win,'__AD_AB_SDK_'+suffix))throw Error('An HTML 3.41 SDK context already exists. Restart this test.');
   const installed=Object.getOwnPropertyDescriptor(win,'__AD_PREVIEW_SDK_FACTORY_'+suffix);
   if(!installed||installed.writable||installed.configurable||typeof installed.value!=='function')throw Error('The saved SDK factory is unavailable.');

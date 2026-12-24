@@ -64,7 +64,19 @@ test('HTML 3.41.3 keeps explicit dual-mode delivery guidance only for its exact 
  assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file.*remove any separate prebid\.js script tag/);
  assert.deepEqual(pin,{runtimeVersion:'3.41.3',runtimeId:'ad-runtime-3.41.3'});
  for(const other of [{...pin,runtimeId:'ad-runtime-3.41.2'},{...pin,runtimeVersion:'3.41.2'},
-   {runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'}]){
+   {runtimeVersion:'3.41.5',runtimeId:'ad-runtime-3.41.5'}]){
+  assert.equal(runtimeIntegrationSuffix(other),'');assert.equal(htmlDeliveryNote(other,false),'');
+ }
+});
+
+test('HTML 3.41.4 keeps explicit dual-mode delivery guidance only for its exact identity',()=>{
+ const pin=Object.freeze({runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'});
+ assert.equal(runtimeIntegrationSuffix(pin),' · HTML');
+ assert.match(htmlDeliveryNote(pin,false),/GAM inventory.*loads no Prebid file and waits for no auction/);
+ assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file.*remove any separate prebid\.js script tag/);
+ assert.deepEqual(pin,{runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'});
+ for(const other of [{...pin,runtimeId:'ad-runtime-3.41.2'},{...pin,runtimeVersion:'3.41.2'},
+   {runtimeVersion:'3.41.5',runtimeId:'ad-runtime-3.41.5'}]){
   assert.equal(runtimeIntegrationSuffix(other),'');assert.equal(htmlDeliveryNote(other,false),'');
  }
 });

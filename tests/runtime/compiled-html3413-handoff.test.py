@@ -31,6 +31,8 @@ class CurrentCompiledHandoff(unittest.TestCase):
         self.output = Path(self.temporary.name) / 'parity'
         self.output.mkdir()
         self.report = json.loads((self.original / 'manifest.json').read_text())
+        self.report['entries'] = [row for row in self.report['entries'] if row['version'] == '3.41.3']
+        assert len(self.report['entries']) == 12, 'Use all twelve exact current compiled originals.'
         self.fixture = json.loads((self.original / 'runtime3413-native-fixtures.json').read_text())
         # The full CI output also contains every historical program. Mutations
         # need only the twelve current originals and their exact input/proof files.

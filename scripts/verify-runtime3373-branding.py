@@ -213,7 +213,26 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
                         if size[0]==480:check(abs(left[key]-old['left'][key])<1,'Original480left geometry changed: '+key)
                 clean(page,attempts,errors)
                 results.append({'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':True,'left':left,'right':right,'control':control})
-            except Exception as exc:results.append({'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':False,'error':str(exc)[:2000],'control':control})
+            except Exception as exc:
+                failed={'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':False,'error':str(exc)[:2000],'control':control}
+                # Preserve the failed assertion; capture its physical/request state
+                # so the next native CI failure can be diagnosed without guessing.
+                if ctx:
+                    try:
+                        failed['requestRows']=qa.request_rows(page)
+                        failed['physicalState']=page.evaluate("""() => ({
+                          visibility:document.visibilityState,viewport:[innerWidth,innerHeight],
+                          hosts:[...document.querySelectorAll('[id=Branding_Left],[id=Branding_Right]')].map(e=>{
+                            const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+                            return {id:e.id,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+                              display:s.display,visibility:s.visibility,iframeCount:e.querySelectorAll('iframe').length,
+                              ancestors:[...function*(n){for(let p=n.parentElement;p&&p!==document.body;p=p.parentElement)yield p;}(e)].map(p=>{
+                                const q=p.getBoundingClientRect(),t=getComputedStyle(p);return {id:p.id,className:p.className,
+                                  width:q.width,height:q.height,display:t.display,visibility:t.visibility,overflowX:t.overflowX};})};
+                          }),slots:window.__fixture?.slots?.map(s=>({id:s.id,path:s.path}))||[]
+                        })""")
+                    except Exception as diagnostic_error:failed['diagnosticError']=str(diagnostic_error)[:500]
+                results.append(failed)
             finally:
                 if ctx:ctx.close()
                 results[-1]['durationSeconds']=round(time.monotonic()-started,3)

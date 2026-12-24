@@ -406,7 +406,7 @@ function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
         <div className="supply-consent-card-heading">
           <div>
             <h3 id="cmp-recovery-title">CMP detection & recovery</h3>
-            <p>HTML 3.41.0, 3.41.1, 3.41.2 and 3.41.3 support the same saved settings for GAM / AdX with optional Prebid, CMP recovery, layout and article tag options. Scripts 3.39.0, 3.40.0 and 3.40.1 support GAM / AdX only. For React, keep an available script that supports your integration. Save your choice, then select the script before generating a new release.</p>
+            <p>HTML 3.41.0, 3.41.1, 3.41.2, 3.41.3 and 3.41.4 support the same saved settings for GAM / AdX with optional Prebid, CMP recovery, layout and article tag options. Scripts 3.39.0, 3.40.0 and 3.40.1 support GAM / AdX only. For React, keep an available script that supports your integration. Save your choice, then select the script before generating a new release.</p>
           </div>
         </div>
         {payload.consentLifecycleValidationIssue ? <p className="form-error" role="alert">{payload.consentLifecycleValidationIssue} Choose a recovery setting before saving.</p> : null}
@@ -421,7 +421,7 @@ function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
             </select>
           </label>
         </div>
-        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. Scripts 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2 and 3.41.3 use recovery by default.</p>
+        <p className="cmp-recovery-help" id="cmp-recovery-help">Recover when safe reconnects during supported CMP startup. Monitor and wait keeps the initial connection. Scripts 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3 and 3.41.4 use recovery by default.</p>
         <p className="cmp-recovery-help">Load the CMP stub first, this wrapper next, and ad libraries after it to support safe startup recovery.</p>
         <p className="cmp-recovery-help">Both choices wait for the CMP’s actual decision. Loading after {form.consentStallAfterMs / 1000} seconds appears in diagnostics; an open banner means the user is still choosing. Later CMP replacements can require a page reload.</p>
       </article>

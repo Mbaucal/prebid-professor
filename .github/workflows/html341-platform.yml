@@ -81,6 +81,15 @@ jobs:
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
             tests/runtime/export-html341x-contract.test.mjs \
+            tests/runtime/runtime3414-registration.test.mjs \
+            tests/runtime/runtime3414-catalog.test.mjs \
+            tests/runtime/html3414-platform.test.mjs \
+            tests/runtime/html3414-selection-returns.test.mjs \
+            tests/runtime/html3414-parity-contract.test.mjs \
+            tests/runtime/ab-loader3414.test.mjs \
+            tests/runtime/ab-page-count-html3414.test.mjs \
+            tests/runtime/revenue-review340.test.mjs \
+            tests/runtime/revenue-controls340.test.mjs \
             tests/runtime/html3412-migration-authority.test.mjs \
             tests/runtime/site-test-page3412.test.mjs \
             tests/runtime/html3412-selection-returns.test.mjs \
@@ -222,7 +231,9 @@ jobs:
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps ${{ matrix.engine }}
       - name: Verify 3.41.2 saved intent and error recovery at desktop and narrow widths
-        run: python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+        run: |
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4
       - name: Prepare original complete releases for saved Export verification
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qa-export-html341x.mjs
       - name: Verify saved HTML and complete ZIP exports at both widths
@@ -234,6 +245,7 @@ jobs:
           name: html3412-platform-${{ matrix.engine }}-ui-evidence
           path: |
             .generated/html3412-platform-ui/${{ matrix.engine }}/**
+            .generated/html3414-platform-ui/${{ matrix.engine }}/**
             .generated/export-html341x/${{ matrix.engine }}/**
             .generated/export-html341x/inputs.json
           if-no-files-found: ignore

@@ -9,7 +9,9 @@ import {pinRuntime} from '../worker/runtime/version-pin.mjs';
 import {siteRuntimeResponse} from '../worker/site-runtime/service.mjs';
 import {listPrebidBuilds,activatePrebidBuild} from '../worker/prebid-builds.ts';
 const origin='https://html3412-platform.fixture.invalid',base='/api/publishers/audit-site',savedCatalog=runtimeCatalog.slice(),savedHistory=runtimeReleaseHistory.slice();
-const descriptor=runtimeCatalog.find(row=>row.version==='3.41.2');if(!descriptor)throw Error('Prepare the local HTML 3.41.2 catalog first.');
+const selectedVersion=process.env.TESSERA_SETUP_UI_VERSION??'3.41.2';
+if(!['3.41.2','3.41.4'].includes(selectedVersion))throw Error('Use an explicitly reviewed setup UI version.');
+const descriptor=runtimeCatalog.find(row=>row.version===selectedVersion);if(!descriptor)throw Error('Prepare the exact selected HTML catalog first.');
 const f=adminAuditStore({config:{enablePrebid:false,userSync:false}}),gets=[];
 try{
  runtimeCatalog.splice(0,runtimeCatalog.length,...savedCatalog.filter(row=>row.id!==descriptor.id),descriptor);runtimeReleaseHistory.splice(0,runtimeReleaseHistory.length,...savedHistory.filter(row=>row.id!==descriptor.id),{...descriptor,title:'Controlled HTML 3.41 intent fixture',date:'2026-12-21',changes:['Controlled caller/UI validation; no release proof.']});

@@ -81,7 +81,7 @@ async function admit(key,path,expectedSha256,sourceKind,storedDescriptor){
  const row={key,sourceKind,archive:{path,sha256:expectedSha256},runtimeVersion:manifest.runtime.runtimeVersion,prebidEnabled:config.options.enablePrebid,projection:manifest.mode.projection,descriptor,profile:savedExportProfile(config),members:inventory};
  artifacts.push(row);return row;
 }
-for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3'])for(const enabled of [false,true])await original(version,enabled);
+for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'])for(const enabled of [false,true])await original(version,enabled);
 await original('3.41.2',false,true);
 if(options['test-off']){
  for(const[role,expected]of [['off','1eb8e9c9f030caee378dc92237b62775d5eb89b58a233469a2d21cfdd415ad55'],['on','3cc36f29ebb47cea50d589d3fef6300237266b24b40998db2e29524ae90d74f4']])await admit('test58f-'+role,resolve(options['test-'+role]),expected,'candidate');
@@ -118,4 +118,4 @@ await build({absWorkingDir:root,stdin:{contents:source,resolveDir:root,sourcefil
 await writeFile(resolve(out,'index.html'),'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saved HTML export QA</title><link rel="stylesheet" href="/bundle.css"></head><body><div id="root"></div><script type="module" src="/bundle.js"></script></body></html>');
 const generated=await Promise.all(['bundle.js','bundle.css','index.html'].map(async name=>({name,sha256:sha(await readFile(resolve(out,name)))})));
 await writeFile(resolve(out,'inputs.json'),JSON.stringify({schemaVersion:1,kind:'mba514-actual-main-release-export-fixtures',sourceHead,artifacts,generated,scope:'Synthetic MAIN D1/R2 original releases plus optional unchanged actual TEST candidates. Private SDK members are served only from their original ZIP in memory. No ad libraries execute.'},null,2)+'\n');
-console.log(JSON.stringify({out,sourceHead,mainReleases:9,testCandidates:artifacts.filter(r=>r.sourceKind==='candidate').length,adLibraryExecutions:0}));
+console.log(JSON.stringify({out,sourceHead,mainReleases:artifacts.filter(r=>r.sourceKind==='release').length,testCandidates:artifacts.filter(r=>r.sourceKind==='candidate').length,adLibraryExecutions:0}));

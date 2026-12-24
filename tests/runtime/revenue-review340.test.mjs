@@ -60,7 +60,7 @@ test('homogeneous 3.40.1 retains the same descriptive calculations and all repor
     {...current,arms:{A:{runtimeVersion:'3.40.0'},B:{runtimeVersion:'3.40.1'}}},
     {...current,arms:{A:{runtimeVersion:'3.40.1'},B:{runtimeVersion:'3.40.0'}}},
     {...current,arms:{A:{runtimeVersion:'3.39.0'},B:{runtimeVersion:'3.39.0'}}},
-    {...current,arms:{A:{runtimeVersion:'3.41.4'},B:{runtimeVersion:'3.41.4'}}},
+    {...current,arms:{A:{runtimeVersion:'3.41.5'},B:{runtimeVersion:'3.41.5'}}},
     {...current,prebidSha256:'a'.repeat(64)},
     {...current,identityKey:'TestId'},
     ...[{purpose:'prebid'},{metricFamily:'ad-server'},{revenueMetric:'cpm-cpc'},{revenueBasis:'unknown'},
@@ -70,7 +70,7 @@ test('homogeneous 3.40.1 retains the same descriptive calculations and all repor
     assert.throws(()=>compareRevenue(unsupported,delivery(),census(),receipts(),'collection',rules),/overall GAM plan/);
   }
 });
-for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3'])test('same-version '+version+' OFF keeps the existing AdX review prerequisites while ON and mixed pairs stay unavailable',()=>{
+for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'])test('same-version '+version+' OFF keeps the existing AdX review prerequisites while ON and mixed pairs stay unavailable',()=>{
   const current={...plan,arms:{A:{runtimeVersion:version},B:{runtimeVersion:version}}};
   assert.equal(reviewRuntimeVersion(current),version);assert.equal(reviewEligible(current),true);
   const report=compareRevenue(current,delivery(),census(),receipts(),'collection',rules);

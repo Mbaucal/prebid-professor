@@ -59,6 +59,7 @@ import {novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout337
 import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
 import {html341PackageInventory} from '../shared/runtime-html/artifact-profile.mjs';
 import {assertHtml3413ProgramContract} from './html3413-parity-contract.mjs';
+import {assertHtml3414ProgramContract} from './html3414-parity-contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -95,8 +96,8 @@ const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
 // Dual-mode HTML has an explicit matrix with real approved SDK bytes below;
 // it must not inherit GAM-only exclusions or the legacy mock's ownership.
-const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1','3.41.2','3.41.3'];
-const DUAL_HTML_FAMILIES = {'3.41.0':'341','3.41.1':'3411','3.41.2':'3412','3.41.3':'3413'};
+const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'];
+const DUAL_HTML_FAMILIES = {'3.41.0':'341','3.41.1':'3411','3.41.2':'3412','3.41.3':'3413','3.41.4':'3414'};
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -209,8 +210,9 @@ async function record(entry, bundled, direct, skip = new Set()) {
       requiredCases:['initial-filled','initial-no-fill','pending-cmp']};
     entry.dualHtmlExecution = {runtimeSha256:manifest.runtime.runtimeSha256,mode:manifest.mode,sourceKind:manifest.kind,
       originalSnapshotSha256:snapshotHash,effectiveConfigSha256:sha(bundled['config.json']),nativeBootstrap:manifest.nativeBootstrap};
-    if(entry.version==='3.41.3'){
-      const programs=Object.fromEntries(['ads.js','ads.min.js'].map(name=>[name,assertHtml3413ProgramContract(new TextDecoder().decode(bundled[name]),{mode:manifest.mode,config})]));
+    if(['3.41.3','3.41.4'].includes(entry.version)){
+      const inspect=entry.version==='3.41.4'?assertHtml3414ProgramContract:assertHtml3413ProgramContract;
+      const programs=Object.fromEntries(['ads.js','ads.min.js'].map(name=>[name,inspect(new TextDecoder().decode(bundled[name]),{mode:manifest.mode,config})]));
       entry.dualHtmlExecution.programContract=programs;
     }
     dualHtmlFixtures.push(fixture);
