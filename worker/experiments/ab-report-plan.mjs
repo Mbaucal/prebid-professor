@@ -48,9 +48,9 @@ async function savedScope(context,readVersion){
       check(pkg.release.id===source.release&&manifest.siteId===site&&HASH.test(manifest.runtime?.runtimeSha256)&&manifest.runtime.runtimeVersion===source.runtimeVersion,'Source version '+side+' has mismatched runtime identity.');
       check(config.runtime?.runtimeVersion===manifest.runtime.runtimeVersion&&config.runtime?.runtimeSha256===manifest.runtime.runtimeSha256,'Source version '+side+' has inconsistent runtime pins.');
       const lineage=await html341SourceLineage(files,manifest,config,source.release.startsWith('builtin-draft-')?'candidate':'release');
-      check(!['1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5'].includes(record.loader?.version)||lineage!==null,'HTML 3.41 reporting requires an exact HTML 3.41 saved source.');
+      check(!['1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5','1.7.6','1.7.7'].includes(record.loader?.version)||lineage!==null,'HTML 3.41 reporting requires an exact HTML 3.41 saved source.');
       check(await sha256(files['ads.min.js'])===source.sha256&&(lineage
-        ? ['1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5'].includes(record.loader?.version)&&canonical(record.sources?.[side])===canonical(lineage)&&record.nativeBootstrap!==undefined&&canonical(record.nativeBootstrap)===canonical(config.nativeBootstrap)
+        ? ['1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5','1.7.6','1.7.7'].includes(record.loader?.version)&&canonical(record.sources?.[side])===canonical(lineage)&&record.nativeBootstrap!==undefined&&canonical(record.nativeBootstrap)===canonical(config.nativeBootstrap)
         : await sha256(files['config.json'])===manifest.configHash),'Source version '+side+' differs from its saved experiment.');
       check((record.prebid===null&&!files['prebid.js'])||(record.prebid!==null&&await sha256(files['prebid.js'])===record.prebid.sha256),'The saved Prebid file differs from this experiment.');
       const current=normalizeInventoryPath(config.core?.gamPath);

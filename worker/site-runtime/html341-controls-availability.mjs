@@ -86,7 +86,7 @@ export function createHtml341ControlAvailability(dependencies={}) {
       if (!isHtml341Runtime({runtimeId:runtime?.id,runtimeVersion:runtime?.version})) throw Error('unavailable');
       assertPinnedRuntime(pin,runtime,{configSchemaVersion:1,capabilities:['config-preview',definition.capability]});
     } catch {
-      return notReady(requested,'Choose and save the exact HTML 3.41.0, 3.41.1 or 3.41.2 script in Script setup before generating with this option.');
+      return notReady(requested,'Choose and save the exact HTML 3.41.0, 3.41.1, 3.41.2 or 3.41.3 script in Script setup before generating with this option.');
     }
     if (candidate.enablePrebid===false) return outcome(requested,{status:requested?'inactive':'off',
       reason:requested?'Saved for Prebid. Inactive while Prebid is off.':'Prebid is off. This option can be configured now and stays inactive.'});

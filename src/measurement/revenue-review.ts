@@ -53,7 +53,7 @@ function context(plan:GamReportV2Plan){
 }
 export function reviewRuntimeVersion(plan:GamReportV2Plan){
   const version=plan.arms.A.runtimeVersion;
-  return (version==='3.40.0'||version==='3.40.1'||version==='3.41.0'||version==='3.41.1'||version==='3.41.2')&&plan.arms.B.runtimeVersion===version?version:null;
+  return (version==='3.40.0'||version==='3.40.1'||version==='3.41.0'||version==='3.41.1'||version==='3.41.2'||version==='3.41.3')&&plan.arms.B.runtimeVersion===version?version:null;
 }
 export function reviewEligible(plan:GamReportV2Plan){
   const r=plan.report;

@@ -57,6 +57,18 @@ test('public version labels hide only known development suffixes and never mutat
  assert.equal(runtimeLabel(pin.runtimeVersion),'3.16.0');assert.equal(pin.runtimeVersion,'3.16.0-revenue.preview.3');
 });
 
+test('HTML 3.41.3 keeps explicit dual-mode delivery guidance only for its exact identity',()=>{
+ const pin=Object.freeze({runtimeVersion:'3.41.3',runtimeId:'ad-runtime-3.41.3'});
+ assert.equal(runtimeIntegrationSuffix(pin),' · HTML');
+ assert.match(htmlDeliveryNote(pin,false),/GAM inventory.*loads no Prebid file and waits for no auction/);
+ assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file.*remove any separate prebid\.js script tag/);
+ assert.deepEqual(pin,{runtimeVersion:'3.41.3',runtimeId:'ad-runtime-3.41.3'});
+ for(const other of [{...pin,runtimeId:'ad-runtime-3.41.2'},{...pin,runtimeVersion:'3.41.2'},
+   {runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'}]){
+  assert.equal(runtimeIntegrationSuffix(other),'');assert.equal(htmlDeliveryNote(other,false),'');
+ }
+});
+
 test('supported choices use clean descending versions and the exact stable identity',()=>{
  const older=Object.freeze({version:'3.14.0',channel:'stable',pin:'readiness'}),stable=Object.freeze({version:'3.16.0',channel:'stable',pin:'stable'});
  const early=Object.freeze({version:'3.16.0-revenue.preview.1',channel:'preview',pin:'early'}),latest=Object.freeze({version:'3.16.0-revenue.preview.3',channel:'preview',pin:'latest'});
