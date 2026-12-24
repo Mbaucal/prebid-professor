@@ -33,6 +33,8 @@ import * as v174 from '../../worker/experiments/ab-loader-1.7.4.mjs';
 import * as v175 from '../../worker/experiments/ab-loader-1.7.5.mjs';
 import * as v176 from '../../worker/experiments/ab-loader-1.7.6.mjs';
 import * as v177 from '../../worker/experiments/ab-loader-1.7.7.mjs';
+import * as v178 from '../../worker/experiments/ab-loader-1.7.8.mjs';
+import * as v179 from '../../worker/experiments/ab-loader-1.7.9.mjs';
 import * as v150 from '../../worker/experiments/ab-loader-1.5.0.mjs';
 import {AA_RELEASE, staticAALoader} from '../../worker/experiments/static-aa-v1.mjs';
 
@@ -146,9 +148,11 @@ each('template never touches storage, cookies, CMP APIs, network calls or Prebid
 
 each('registry sha256 equals the template', ({L: {AB_LOADER_TEMPLATE}, version}) => {
   assert.equal(registry[version].sha256, sha256(AB_LOADER_TEMPLATE));
-  const registered = [...VERSIONS, v102, v110, v111, v120, v130, v140, v141, v150, v160, v161, v162, v163, v170, v171, v172, v173, v174, v175, v176, v177];
+  const registered = [...VERSIONS, v102, v110, v111, v120, v130, v140, v141, v150, v160, v161, v162, v163, v170, v171, v172, v173, v174, v175, v176, v177, v178, v179];
   assert.deepEqual(Object.keys(registry), registered.map(L => L.AB_LOADER_VERSION), 'Every registered version keeps its module and its tests');
   for (const L of registered) assert.equal(registry[L.AB_LOADER_VERSION].sha256, sha256(L.AB_LOADER_TEMPLATE), L.AB_LOADER_VERSION);
+  assert.deepEqual(registry['1.7.8'],{sha256:'07cfbd5df35afdc03acfc8fe57b1d0293a4e0e04b2e7c325f0d39cd72f5e88a8',created:'2026-12-24'});
+  assert.deepEqual(registry['1.7.9'],{sha256:'11c96c296ba5d18e7dd85d35ae5a9917c07ae35094e1e01504d38ebd20bdc716',created:'2026-12-24'});
   for (const [version, entry] of Object.entries(registry)) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
     assert.deepEqual(Object.keys(entry).sort(), ['created', 'sha256']);
