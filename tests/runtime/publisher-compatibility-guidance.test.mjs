@@ -42,7 +42,7 @@ test('active compatibility is a saved capability; dormant settings preserve the 
   assert.deepEqual(neededCapabilities(savedScriptNeeds(snapshot(true))),['publisher-compatibility']);
   const dual=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.41.2');
   assert(dual.capabilities.includes('publisher-compatibility')&&dual.capabilities.includes('bidder-rules'));
-  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),['3.41.3 (Preview)'],'the explicitly requested integration can select the shared dual-mode profile');
+  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),['3.41.4 (Preview)'],'the explicitly requested integration can select the shared dual-mode profile');
 });
 test('older selected scripts receive the explicit 3.37.3 recovery choice without changing settings',()=>{
   const active=snapshot(true),before=structuredClone(active);

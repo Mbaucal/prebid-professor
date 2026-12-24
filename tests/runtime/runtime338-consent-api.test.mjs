@@ -18,7 +18,7 @@ const put=(f,input)=>updateRuntimeIntegrations(withAuthenticatedActor(new Reques
 const audits=f=>f.sqlite.prepare('SELECT count(*) n FROM audit_log WHERE publisher_id=?').get('generic-site').n;
 
 test('GET is read-only and gives an absent choice plus a revision for an existing older script',async()=>{
-  const f=setup(),before=stored(f),result=await get(f);assert.equal(result.integrations.consentLifecycle,null);assert.equal(result.consentLifecycleRequiredScriptVersion,'3.39.0');assert.deepEqual(result.consentLifecycleRequiredScriptVersions,['3.41.3', '3.41.2', '3.41.1', '3.41.0', '3.40.1', '3.40.0', '3.39.0']);assert.match(result.revision,/^[a-f0-9]{64}$/);assert.equal(result.consentLifecycleValidationIssue,null);assert.deepEqual(stored(f),before);assert.equal(audits(f),0);assert.equal(f.log.puts.length,0);
+  const f=setup(),before=stored(f),result=await get(f);assert.equal(result.integrations.consentLifecycle,null);assert.equal(result.consentLifecycleRequiredScriptVersion,'3.39.0');assert.deepEqual(result.consentLifecycleRequiredScriptVersions,['3.41.4', '3.41.3', '3.41.2', '3.41.1', '3.41.0', '3.40.1', '3.40.0', '3.39.0']);assert.match(result.revision,/^[a-f0-9]{64}$/);assert.equal(result.consentLifecycleValidationIssue,null);assert.deepEqual(stored(f),before);assert.equal(audits(f),0);assert.equal(f.log.puts.length,0);
 });
 test('save/reopen preserves chosen mode, unrelated settings and current script selection; default removes only its key',async()=>{
   const f=setup();let p=await get(f);

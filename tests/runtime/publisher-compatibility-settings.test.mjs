@@ -54,7 +54,7 @@ test('schema, booleans, enum values, GAM destinations and DOM identifiers are st
   assert.equal(normalizePublisherCompatibility({...defaultPublisherCompatibility(),units:{Billboard:{gamCode:'folder/leaf'}}},inventory).units.Billboard.gamCode,'folder/leaf');
 });
 test('GET/PUT/reopen roundtrip keeps unrelated fields and exact old script selection',async()=>{
-  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,apiDefaults());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']);
+  const f=setup(),initial=await get(f);assert.equal(initial.saved,null);assert.deepEqual(initial.settings,apiDefaults());assert.equal(initial.siteGamPath,'/1234/site/');assert.equal(initial.adUnits.find(unit=>unit.code==='Draft').type,'DRAFT');assert.equal(initial.requiredScriptVersion,'3.37.3');assert.deepEqual(initial.requiredScriptVersions,['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4']);
   const response=await put(f,initial.revision);assert.equal(response.status,200);const result=await response.json();assert.equal(result.changed,true);assert.notEqual(result.revision,initial.revision);
   const after=stored(f);assert.deepEqual(after.runtimeControls.publisherCompatibility,apiSettings());delete after.runtimeControls.publisherCompatibility;assert.deepEqual(after,f.config);
   const reopened=await get(f);assert.deepEqual(reopened.settings,apiSettings());assert.deepEqual(reopened.saved,apiSettings());assert.equal(reopened.validationIssue,null);
@@ -106,7 +106,7 @@ test('both inventory route aliases reach the settings handlers and reject unsupp
 test('3.39 article tag options persist independently, preserve legacy callers and explicitly reset',async()=>{
   const f=setup(),p=await get(f),value={...apiSettings(),enabled:false,articleTagsMode:'multiple',fallbackToTags:true};
   const r=await put(f,p.revision,value);assert.equal(r.status,200);const saved=await r.json();
-  assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']);assert.deepEqual((await get(f)).settings,value);
+  assert.equal(saved.requiredScriptVersion,'3.39.0');assert.deepEqual(saved.requiredScriptVersions,['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4']);assert.deepEqual((await get(f)).settings,value);
   const older=settings();older.sendPosition=false;assert.equal((await put(f,saved.revision,older)).status,200);
   const fresh=await get(f);assert.equal(fresh.settings.articleTagsMode,'multiple');assert.equal(fresh.settings.fallbackToTags,true);assert.equal(fresh.settings.sendPosition,false);
   assert.equal((await put(f,saved.revision,value)).status,409);
