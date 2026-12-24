@@ -234,7 +234,7 @@ def main():
                                 assert not page.evaluate(r'__exportFixture.calls.some(p=>/\/current\/(config.json|manifest.json|implementation.html)$/.test(p))'); checks.append('current-channel-bound-to-immutable-release')
                                 stage = next(r for r in index['artifacts'] if r['key'] == ('3.41.1-off' if key == '3.41.2-on' else '3.41.3-on' if key == '3.41.3-off' else '3.41.3-off'))
                                 page.evaluate('key=>__exportFixture.stage(key)', stage['key']); page.get_by_role('button', name='Refresh', exact=True).click()
-                                staging = page.get_by_role('radio', name='Staging'); expect(staging).to_be_enabled(); staging.check(); expect(full).to_be_enabled()
+                                staging = page.get_by_role('radiogroup', name='Export source', exact=True).locator('label').filter(has=page.get_by_text('Staging', exact=True)).get_by_role('radio'); expect(staging).to_be_enabled(); staging.check(); expect(full).to_be_enabled()
                                 with zipfile.ZipFile(io.BytesIO(originals[stage['key']])) as z: stage_html = z.read('implementation.html').decode()
                                 expect(handoff.locator('pre')).to_have_text(stage_html)
                                 with page.expect_download() as capture: full.click()
