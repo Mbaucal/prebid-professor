@@ -147,7 +147,7 @@ test('authenticated head lookup fails closed with bounded status diagnostics and
     {name:'redirect',reply:()=>new Response(null,{status:302,headers:{location:'https://foreign.example.invalid/secret'}}),diagnostic:'GitHub HTTP 302'},
     {name:'followed redirect',reply:()=>{const r=new Response(JSON.stringify(valid));Object.defineProperty(r,'redirected',{value:true});return r;}},
     {name:'transport',reply:secret=>{throw Error(secret);},diagnostic:'GitHub transport unavailable'},
-    {name:'body read',reply:secret=>({status:200,redirected:false,async text(){throw Error(secret);}})},
+    {name:'body read',reply:secret=>({status:200,redirected:false,headers:new Headers(),body:{getReader(){throw Error(secret);}}})},
     {name:'JSON',reply:secret=>new Response(secret)},
     {name:'32KiB limit',reply:()=>new Response(' '.repeat(32769))},
     {name:'null',reply:()=>new Response('null')},
@@ -173,11 +173,40 @@ test('authenticated head lookup fails closed with bounded status diagnostics and
 });
 test('the exact 32KiB authenticated head response retains source pinning and dispatches once',async()=>{
   const f=await fixture(),calls=[];try{
-    const body=JSON.stringify({ref:'refs/heads/'+QA_BRANCH,object:{type:'commit',sha:head}}).padEnd(32768,' ');
+    const json=JSON.stringify({ref:'refs/heads/'+QA_BRANCH,object:{type:'commit',sha:head},note:'é'.repeat(100)});
+    const body=json+' '.repeat(32768-new TextEncoder().encode(json).length);
+    assert.equal(new TextEncoder().encode(body).length,32768);assert(body.length<32768);
     const row=await requestFixture(f,{fetcher:async(url,options)=>{calls.push({url,options});return options.method?new Response(null,{status:204}):new Response(body);}});
     assert.equal(row.status,'queued');assert.equal(row.commit,head);assert.equal(calls.length,2);
     assert.equal(calls.filter(item=>item.options.method==='POST').length,1);
   }finally{f.close();}
+});
+test('head metadata limits count UTF8 bytes and cancel over-limit streams before another read',async()=>{
+  const valid={ref:'refs/heads/'+QA_BRANCH,object:{type:'commit',sha:head}},encoder=new TextEncoder();
+  for(const kind of ['declared length','UTF8 overflow','chunked overflow','invalid UTF8']){
+    const f=await fixture();let pulls=0,cancels=0;try{
+      const unicode=JSON.stringify({...valid,note:'é'.repeat(17000)}),unicodeBytes=encoder.encode(unicode);
+      assert(unicode.length<32768);assert(unicodeBytes.length>32768);
+      const chunks=kind==='UTF8 overflow'?[unicodeBytes]:[encoder.encode(' '.repeat(16384)),encoder.encode(' '.repeat(16385))];
+      const fetcher=async()=>{
+        if(kind==='declared length')return {status:200,redirected:false,headers:new Headers({'content-length':'32769'}),body:{getReader(){assert.fail('Oversized declaration must be refused before reading');}}};
+        if(kind==='invalid UTF8')return new Response(new Uint8Array([0xc0,0xaf]));
+        return new Response(new ReadableStream({
+          pull(controller){const chunk=chunks[pulls++];if(chunk)controller.enqueue(chunk);else controller.error(Error(f.env.TEST_GITHUB_ACTIONS_TOKEN));},
+          cancel(){cancels++;},
+        },{highWaterMark:0}));
+      };
+      await assert.rejects(requestFixture(f,{fetcher}),error=>{
+        assert.equal(error.status,503,kind);assert.match(error.message,/head could not be confirmed/);
+        assert(!error.message.includes(f.env.TEST_GITHUB_ACTIONS_TOKEN));return true;
+      });
+      if(kind==='UTF8 overflow'||kind==='chunked overflow'){
+        assert.equal(pulls,chunks.length,kind);assert.equal(cancels,1,kind);
+      }
+      const state=(await readState(f.env.BUILDS)).state;assert.equal(state.revision,2);assert.equal(state.requests.length,0);
+      assert(!f.qaPuts.some(key=>key.includes('/manifests/')));assert.equal(f.log.puts.length,0);
+    }finally{f.close();}
+  }
 });
 test('stale form, role reversal, missing acknowledgement and duplicate dispatch fail without publisher writes',async()=>{
   const f=await fixture();try{

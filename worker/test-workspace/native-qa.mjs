@@ -136,9 +136,7 @@ async function githubHead(env,fetcher){
   const status=Number.isInteger(r.status)&&r.status>=0&&r.status<=599?String(r.status):'unavailable';
   check(r.status===200,'The reviewed TEST workflow head could not be confirmed (GitHub HTTP '+status+').',503);
   check(!r.redirected,'The reviewed TEST workflow head could not be confirmed (GitHub redirect refused).',503);
-  let text;try{text=await r.text();}catch{check(false,'The reviewed TEST workflow head could not be confirmed.',503);}
-  check(text.length<=32768,'The reviewed TEST workflow head could not be confirmed.',503);
-  let value;try{value=JSON.parse(text);}catch{check(false,'The reviewed TEST workflow head could not be confirmed.',503);}
+  let value;try{value=decode(await boundedBytes(r,32*1024));}catch{check(false,'The reviewed TEST workflow head could not be confirmed.',503);}
   check(value?.ref==='refs/heads/'+QA_BRANCH&&value.object?.type==='commit'&&COMMIT.test(value.object.sha),
     'The reviewed TEST workflow head could not be confirmed.',503);return value.object.sha;
 }
