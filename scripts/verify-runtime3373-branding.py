@@ -193,6 +193,8 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
     for width,size in BRANDING:
         for template in templates.rows:
             ctx=None;started=time.monotonic()
+            trace_enabled=getattr(templates,'branding_trace_enabled',False)
+            if hasattr(templates,'capture_branding_stage'):templates.branding_trace_enabled=True
             try:
                 ctx,page,attempts,errors=templates.open(browser,source,template,width,size)
                 left=measure(page,'/34670701/novosti.rs/Branding_Left');right=measure(page,'/34670701/novosti.rs/Branding_Right')
@@ -215,12 +217,16 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
                         if size[0]==480:check(abs(left[key]-old['left'][key])<1,'Original480left geometry changed: '+key)
                 clean(page,attempts,errors)
                 results.append({'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':True,'left':left,'right':right,'control':control})
+                if hasattr(templates,'branding_trace'):results[-1]['stageTrace']=templates.branding_trace(page)
             except Exception as exc:
                 failed={'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':False,'error':str(exc)[:2000],'control':control}
                 # Preserve the failed assertion; capture its physical/request state
                 # so the next native CI failure can be diagnosed without guessing.
                 if ctx:
                     try:
+                        if hasattr(templates,'capture_branding_stage'):
+                            templates.capture_branding_stage(page,'branding-assertion-failed')
+                            failed['stageTrace']=templates.branding_trace(page)
                         failed['requestRows']=qa.request_rows(page)
                         failed['physicalState']=page.evaluate("""() => ({
                           visibility:document.visibilityState,viewport:[innerWidth,innerHeight],
@@ -236,6 +242,7 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
                     except Exception as diagnostic_error:failed['diagnosticError']=str(diagnostic_error)[:500]
                 results.append(failed)
             finally:
+                if hasattr(templates,'capture_branding_stage'):templates.branding_trace_enabled=trace_enabled
                 if ctx:ctx.close()
                 results[-1]['durationSeconds']=round(time.monotonic()-started,3)
                 print('branding',json.dumps(results[-1]),flush=True)

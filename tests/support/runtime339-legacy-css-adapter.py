@@ -2,8 +2,9 @@
 
 The historical open function is copied below with exactly one guard replaced.
 Its Chromium-specific count becomes exact CSS identity plus a clean same-engine
-parser baseline. Every following layout, consent and geometry assertion stays
-in the unchanged historical functions.
+parser baseline. Read-only observations at the existing timing checkpoints expose
+native layout/readiness state without adding waits or clock advances. Every
+following layout, consent and geometry assertion stays unchanged.
 """
 import gzip
 import hashlib
@@ -22,6 +23,39 @@ CONTROLS = '''() => ({
  asideDisplay:getComputedStyle(document.getElementById('css-aside')).display,
  containerWidth:getComputedStyle(document.getElementById('css-container')).width
 })'''
+# This expression observes current native DOM/CSS and existing runtime inspectors.
+# It registers no observers/listeners and never invokes a runtime prepare/wake path.
+BRANDING_STAGE_STATE = r'''() => {
+ const codes=['Branding_Left','Branding_Right'],fixture=window.__fixture;
+ const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+ const style=e=>{const s=getComputedStyle(e);return {display:s.display,visibility:s.visibility,opacity:s.opacity,
+   position:s.position,overflowX:s.overflowX,overflowY:s.overflowY,width:s.width,minWidth:s.minWidth,maxWidth:s.maxWidth,
+   boxSizing:s.boxSizing,paddingLeft:s.paddingLeft,paddingRight:s.paddingRight,marginLeft:s.marginLeft,
+   left:s.left,right:s.right,transform:s.transform,clip:s.clip,clipPath:s.clipPath,
+   inlineWidth:e.style.getPropertyValue('width'),inlineMinWidth:e.style.getPropertyValue('min-width'),
+   inlineMinWidthPriority:e.style.getPropertyPriority('min-width')};};
+ const inspect=(api,code)=>{try{return api?.inspect?JSON.parse(JSON.stringify(api.inspect(code))):null;}
+   catch(e){return {diagnosticError:String(e).slice(0,300)};}};
+ const snapshot=api=>{try{return api?.snapshot?JSON.parse(JSON.stringify(api.snapshot())):null;}
+   catch(e){return {diagnosticError:String(e).slice(0,300)};}};
+ const slots=fixture?.slots||[],wire=fixture?.wire||[];
+ return {at:Date.now(),documentReadyState:document.readyState,visibility:document.visibilityState,
+   viewport:[innerWidth,innerHeight],scroll:[scrollX,scrollY],gptReady:window.googletag?.apiReady===true,
+   fixture:{slotCount:slots.length,requestCount:wire.length,
+     slots:slots.slice(0,48).map(s=>({id:s.id,path:s.path,hostConnected:!!document.getElementById(s.id)?.isConnected})),
+     requests:wire.slice(0,48).map(r=>({path:r.path,nativeId:r.nativeId,at:r.at,creativeSize:r.creativeSize,
+       hiddenAtSend:r.hiddenAtSend})),errors:(fixture?.errors||[]).slice(0,5),forbidden:(fixture?.forbidden||[]).slice(0,5)},
+   branding:codes.map(code=>({code,
+     physical:[...document.querySelectorAll('[id='+JSON.stringify(code)+']')].slice(0,4).map(e=>({id:e.id,
+       connected:e.isConnected,rect:rect(e),clientWidth:e.clientWidth,clientHeight:e.clientHeight,style:style(e),
+       iframeCount:e.querySelectorAll('iframe').length,
+       ancestors:[...function*(n){for(let p=n.parentElement,c=0;p&&p!==document.body&&c++<8;p=p.parentElement)yield p;}(e)]
+         .map(p=>({id:p.id,className:p.className,rect:rect(p),clientWidth:p.clientWidth,style:style(p)}))})),
+     readiness:inspect(window.__AD_LAYOUT_READINESS||window.__AD_NOVOSTI_READINESS,code),
+     recovery:inspect(window.__AD_CONTAINER_READINESS,code)})),
+   publisher:snapshot(window.__AD_PUBLISHER_INTEGRATION),consent:snapshot(window.__AD_CMP)};
+}'''
+
 CONTROL_HTML = '''<!doctype html><html><head></head><body>
 <div class="container" id="css-container"><div class="row"><div class="d-flex" id="css-flex"></div></div></div>
 <div class="mobile-bnr"><div class="bnr bnr-vertical-content-mobile" id="css-mobile"></div></div>
@@ -107,12 +141,29 @@ def templates_class(previous, engine):
         def __init__(self, directory):
             super().__init__(directory)
             self.css_parser = NativeCssBaseline(directory, self.manifest, self.css, engine)
+            self.open_trace, self.open_trace_page = [], None
+            self.branding_trace_enabled = False
+
+        def capture_branding_stage(self, page, stage):
+            # Diagnostics cannot satisfy or replace a historical assertion.
+            if not self.branding_trace_enabled or self.open_trace_page is not page:
+                return
+            row = {'stage': stage, 'explicitClockAdvanceMs': 0}
+            try:
+                row['state'] = page.evaluate(BRANDING_STAGE_STATE)
+            except Exception as error:
+                row['diagnosticError'] = str(error)[:500]
+            self.open_trace.append(row)
+
+        def branding_trace(self, page):
+            return list(self.open_trace) if self.open_trace_page is page else []
 
         def open(self,browser,source,name,width,preferred=None,largest=False,consent_delay=0,consent=True,transform=None,hide_sticky=False):
             previous=qa.native_context.__globals__['mapped_stub']
             qa.native_context.__globals__['mapped_stub']=lambda:nested_stub(preferred,largest)
             try:ctx,page,attempts,errors=qa.native_context(browser,width=width,html=self.gz(self.rows[name]['htmlGzip']),source=None)
             finally:qa.native_context.__globals__['mapped_stub']=previous
+            self.open_trace, self.open_trace_page = [], page
             style=page.add_style_tag(content=self.css)
             self.css_parser.validate(browser,style)
             for script in [self.jquery,self.owl,self.layout]:page.add_script_tag(content=script)
@@ -120,15 +171,20 @@ def templates_class(previous, engine):
             page.evaluate('__NOVOSTI_ORIGINAL_LAYOUT.pruneInitialCopies();__NOVOSTI_ORIGINAL_LAYOUT.positionPage()')
             if transform:page.evaluate("t=>document.querySelector('.banner-left').style.transform=t",transform)
             if hide_sticky:page.evaluate("()=>{const e=document.getElementById('Adhesion'),p=document.createElement('div');p.id='hidden-sticky-ancestor';p.hidden=true;e.replaceWith(p);p.appendChild(e);}")
+            self.capture_branding_stage(page,'before-wrapper')
             page.add_script_tag(content=source);advance(page,500)
+            self.capture_branding_stage(page,'after-wrapper-advance')
             check(not qa.request_rows(page),'Request bypassed pending CMP')
             page.evaluate('__NOVOSTI_ORIGINAL_LAYOUT.resizeBranding()');advance(page,350)
+            self.capture_branding_stage(page,'after-publisher-resize-advance')
             page.evaluate('window.__qaPageWidthBeforeFill=Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)')
             if consent_delay:advance(page,consent_delay)
+            self.capture_branding_stage(page,'before-cmp-response')
             if consent is not None:
                 data=json.loads(json.dumps(qa.DECIDED))
                 if consent:data.update(tcString='synthetic-grant',purpose={'consents':{'1':True,'3':True,'4':True}},vendor={'consents':{'755':True}})
                 page.evaluate('d=>__emitCmp(d)',data);advance(page,1500)
+            self.capture_branding_stage(page,'after-cmp-checkpoint')
             return ctx,page,attempts,errors
 
     return Templates339

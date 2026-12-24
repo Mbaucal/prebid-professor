@@ -27,11 +27,14 @@ const descriptor=version=>runtimeCatalog.find(row=>row.version===version);
 
 test('MAIN exposes existing bundled choices plus 3.39, 3.40 and the Sticky correction, while internal descriptors/history stay intact',async()=>{
   const f=await fixture(),before=f.state(),settings=await f.json('/builtin-site-settings');
-  const old=runtimeCatalog.filter(row=>!internal.includes(row.version)&&!['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3'].includes(row.version));
-  assert.equal(runtimeCatalog.length,60);assert.equal(runtimeReleaseHistory.length,61);
-  assert.equal(old.length,50);assert.equal(settings.runtimes.length,old.length+7);
-  assert.deepEqual(settings.runtimes.map(row=>row.version),[...old.map(row=>row.version),'3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']);
-  assert.equal(settings.history.length,58,'History retains both old reference builds; only one is bundled/selectable.');
+  const old=runtimeCatalog.filter(row=>!internal.includes(row.version)&&!['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'].includes(row.version));
+  assert.equal(runtimeCatalog.length,61);assert.equal(runtimeReleaseHistory.length,62);
+  assert.equal(old.length,50);assert.equal(settings.runtimes.length,old.length+8);
+  assert.deepEqual(settings.runtimes.map(row=>row.version),[...old.map(row=>row.version),'3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4']);
+  assert.equal(settings.history.length,59,'History retains both old reference builds; only one is bundled/selectable.');
+  const successor=settings.runtimes.find(row=>row.version==='3.41.4');
+  assert.equal(successor.channel,'preview');assert.deepEqual(successor.pin,pinRuntime(descriptor('3.41.4'),{allowPreview:true}));
+  assert.equal(successor.pin.runtimeSha256,'443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8');
   for(const version of internal){assert(descriptor(version));assert(runtimeReleaseHistory.some(row=>row.version===version));assert(!settings.runtimes.some(row=>row.version===version));assert(!settings.history.some(row=>row.version===version));}
   assert.equal(f.state(),before);
 });
@@ -39,17 +42,21 @@ test('MAIN exposes existing bundled choices plus 3.39, 3.40 and the Sticky corre
 test('MAIN allowlist rejects future identities and mismatched ID/version pairs without altering the raw catalog',()=>{
   const before=runtimeCatalog.slice();
   assert.equal(isPublicMainRuntime({id:'ad-runtime-3.42.0',version:'3.42.0'}),false);
+  assert.equal(isPublicMainRuntime({id:'ad-runtime-3.41.5',version:'3.41.5'}),false);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.38.0',runtimeVersion:'3.39.0'}),false);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.39.0',runtimeVersion:'3.39.0'}),true);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.41.2',runtimeVersion:'3.41.2'}),true);
   assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.41.3',runtimeVersion:'3.41.3'}),true);
-  assert.equal(publicMainRuntimeCatalog([...runtimeCatalog,{id:'ad-runtime-3.42.0',version:'3.42.0'}]).length,57);
+  assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.41.4',runtimeVersion:'3.41.4'}),true);
+  assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.41.4',runtimeVersion:'3.41.3'}),false);
+  assert.equal(isPublicMainRuntime({runtimeId:'ad-runtime-3.41.3',runtimeVersion:'3.41.4'}),false);
+  assert.equal(publicMainRuntimeCatalog([...runtimeCatalog,{id:'ad-runtime-3.42.0',version:'3.42.0'},{id:'ad-runtime-3.41.5',version:'3.41.5'}]).length,58);
   assert.deepEqual(runtimeCatalog,before);
 });
 
 test('MAIN control metadata recommends publicly offered versions while saved settings remain untouched',async()=>{
   const f=await fixture(),before=f.state(),layout=await f.json('/container-layout'),integration=await f.json('/publisher-compatibility'),consent=await f.json('/runtime-integrations');
-  assert.deepEqual(consent.consentLifecycleRequiredScriptVersions,['3.41.3', '3.41.2', '3.41.1', '3.41.0', '3.40.1', '3.40.0', '3.39.0']);assert.equal(consent.consentLifecycleRequiredScriptVersion,'3.39.0');
+  assert.deepEqual(consent.consentLifecycleRequiredScriptVersions,['3.41.4', '3.41.3', '3.41.2', '3.41.1', '3.41.0', '3.40.1', '3.40.0', '3.39.0']);assert.equal(consent.consentLifecycleRequiredScriptVersion,'3.39.0');
   for(const versions of [layout.requiredScriptVersions,integration.requiredScriptVersions,consent.consentLifecycleRequiredScriptVersions])assert(versions.every(version=>!internal.includes(version)));
   assert.equal(f.state(),before);
 });
