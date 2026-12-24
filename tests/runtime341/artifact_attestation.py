@@ -27,6 +27,7 @@ LATER_CATALOG_COMMIT = '81f616899ed015639683b95596334d5d0bdce14e'
 LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
 # Exact complete successor row; never native qualification for that successor.
 LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
+LATER_3414_ROW_SHA256 = 'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -288,13 +289,20 @@ def attest_registry_history(root, registry, previous):
                          ':worker/runtime/runtime-releases.json'), 'Reviewed 3.41.2 catalog')
     admitted = registry
     gam_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.3']
+    late_cmp = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4']
+    if late_cmp:
+        check(len(late_cmp) == 1 and
+              sha256(json.dumps(late_cmp[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3414_ROW_SHA256,
+              'Unreviewed 3.41.4 catalogue row')
+        check(len(gam_recovery) == 1, 'The complete reviewed 3.41.3 history is mandatory')
     if gam_recovery:
         check(len(gam_recovery) == 1 and
               sha256(json.dumps(gam_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3413_ROW_SHA256,
               'Unreviewed 3.41.3 catalogue row')
-        check(same(registry, [gam_recovery[0], *current]),
-              'Prior60 reviewed catalogue records or their order changed')
-        admitted = registry[1:]
+        prefix = [late_cmp[0], gam_recovery[0]] if late_cmp else [gam_recovery[0]]
+        check(same(registry, [*prefix, *current]),
+              'Reviewed prior catalogue records or their order changed')
+        admitted = registry[len(prefix):]
     check(isinstance(current, list) and same(admitted, current),
           'Historical runtime entries changed or extra unqualified releases were introduced')
     successors = [row for row in current if row.get('id') == 'ad-runtime-3.41.2']

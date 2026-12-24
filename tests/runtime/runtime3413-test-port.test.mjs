@@ -15,7 +15,7 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='ob
   Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
 
 test('TEST prepends only the exact 3.41.3 release and preserves all62 complete old records and their raw suffix',async()=>{
-  const path='worker/runtime/runtime-releases.json',prior=saved(path),current=await readFile(path),rows=JSON.parse(current);
+  const path='worker/runtime/runtime-releases.json',prior=saved(path),current=await readFile(path),rows=JSON.parse(current).filter(row=>row.id!=='ad-runtime-3.41.4');
   assert.equal(JSON.parse(prior).length,62);assert.equal(rows.length,63);
   assert.equal(rows[0].id,'ad-runtime-3.41.3');assert.deepEqual(rows.slice(1),JSON.parse(prior));
   assert(current.subarray(-prior.length+1).equals(prior.subarray(1)));
@@ -30,7 +30,7 @@ test('TEST registers only one new offered descriptor beside its existing creativ
     return array.elements.map(node=>node.type==='Identifier'?node.name:node.arguments[0].name);
   }
   const old=choices(saved(path).toString()),current=choices(await readFile(path,'utf8'));
-  assert.deepEqual(current,[...old,'html3413']);assert(old.includes('creative'));assert(old.includes('demand'));
+  assert.deepEqual(current.filter(name=>name!=='html3414'),[...old,'html3413']);assert(old.includes('creative'));assert(old.includes('demand'));
 });
 
 test('TEST compiles the identical registered515-file universal3.41.3 source without editing frozen parents',async()=>{
@@ -41,5 +41,5 @@ test('TEST compiles the identical registered515-file universal3.41.3 source with
 test('TEST availability preserves every prior identity and adds only the explicit 3.41.3 choice',async()=>{
   const prior=saved('worker/test-workspace/runtime-availability.mjs').toString();
   const expected=JSON.parse(prior.slice(prior.indexOf('['),prior.indexOf('].map')+1));
-  assert.deepEqual(testRuntimeIdentities,[["ad-runtime-3.41.3","3.41.3"],...expected]);
+  assert.deepEqual(testRuntimeIdentities.filter(([id])=>id!=='ad-runtime-3.41.4'),[["ad-runtime-3.41.3","3.41.3"],...expected]);
 });

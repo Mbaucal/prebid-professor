@@ -25,6 +25,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from compiled_test_html3413_handoff import bind_pending_3413
+from compiled_test_html3414_handoff import bind_pending_3414
 
 root = Path(__file__).resolve().parent.parent
 output = Path(sys.argv[1] if len(sys.argv) > 1 else root / '.generated/generation-parity')
@@ -124,7 +125,9 @@ with sync_playwright() as pw:
     page.clock.install(time=now)
     counter = 0
     for entry in manifest['entries']:
-        if entry['version']=='3.41.3' and entry.get('runtimeId')=='ad-runtime-3.41.3':
+        if entry['version']=='3.41.4' or entry.get('runtimeId')=='ad-runtime-3.41.4':
+            assert entry['version']=='3.41.4' and entry.get('runtimeId')=='ad-runtime-3.41.4', 'Mismatched 3.41.4 cannot enter legacy mock execution'
+        if entry['version'] in ('3.41.3','3.41.4') and entry.get('runtimeId')=='ad-runtime-'+entry['version']:
             compiled_handoffs.append({'dir':entry['dir'],'runtimeVersion':entry['version'],
                 'runtimeSha256':entry['dualHtmlExecution']['runtimeSha256'],'identicalToDirect':entry['identical'],
                 'programs':['ads.js','ads.min.js'],'dualHtmlExecution':entry['dualHtmlExecution'],
@@ -213,6 +216,7 @@ with sync_playwright() as pw:
     browser.close()
 
 compiled_receipts=bind_pending_3413(compiled_handoffs,json.loads((root/'worker/runtime/runtime-releases.json').read_text()),output,root,subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip())
+compiled_receipts+=bind_pending_3414(compiled_handoffs,json.loads((root/'worker/runtime/runtime-releases.json').read_text()),output,root,subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip())
 
 report = {'compiledOnlyHandoffs':compiled_handoffs,'compiledOnlyReceipts':compiled_receipts,'scope': 'Chromium %s, repository GPT/Prebid mock, TCF stub with all purposes granted, external requests aborted, virtual clock' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': 2 * len(results), 'seconds': round(time.time() - started, 1),

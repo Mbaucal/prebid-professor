@@ -34,7 +34,7 @@ test('all original TEST release records and their order remain exact after new s
 test('TEST availability adds the explicit combined and revenue Previews and source bytes match its registered pin',()=>{
  const identities=rows=>rows.map(row=>[row.id,row.version]).sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv));
  assert.deepEqual(identities(runtimeCatalog),[...testRuntimeIdentities].sort(([a,av],[b,bv])=>a.localeCompare(b)||av.localeCompare(bv)));
- assert.equal(runtimeCatalog.length,33);assert(runtimeCatalog.every(isTestRuntimeAvailable));
+ assert.equal(runtimeCatalog.length,34);assert(runtimeCatalog.every(isTestRuntimeAvailable));
  assert(!isTestRuntimeAvailable({id:'ad-runtime-3.38.2',version:'3.38.2'}));
  const previous=runtimeReleaseHistory.find(row=>row.id===descriptor.id&&row.version===descriptor.version);
  assert.equal(previous.codeSha256,'24b6ed7172b87ced22d43c10c3015b3a91a85c7c3b7ca37423866b2ab075d761');
@@ -82,8 +82,8 @@ test('TEST recommendations use its offered engines while exact archived pins ret
  const archived=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.35.4');assert(archived);
  assert(!isTestRuntimeAvailable(archived));
  assert.deepEqual(scriptVersionsWith(['bid-cache']),[]);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.41.3']);
- assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.1','3.41.3']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility']).map(row=>row.version),['3.39.0','3.41.4']);
+ assert.deepEqual(scriptVersionsWith(['publisher-compatibility','revenue-optimization']).map(row=>row.version),['3.40.1','3.41.4']);
  assert.equal(noticedScriptVersionApplies(['bid-cache']),true);
  assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,[{version:archived.version,runtimeSha256:archived.codeSha256}]),false);
  assert.deepEqual(scriptVersionsWith(['bid-cache'],[archived],[]).map(row=>row.version),['3.35.4'],'an explicit caller inventory remains authoritative');

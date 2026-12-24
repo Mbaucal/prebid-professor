@@ -1,3 +1,4 @@
+import {previewInput as html3414Input} from './runtime-3414/snapshot.mjs';
 import {requireRevenue} from '../shared/revenue-optimization/settings.mjs';
 import {requireRuntime339Settings} from './runtime-339/settings-guard.mjs';
 import {requireConsentLifecycleRuntime} from '../shared/consent-lifecycle/settings.mjs';
@@ -49,10 +50,10 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
-  if(id==='ad-runtime-3.41.0'&&version==='3.41.0'||id==='ad-runtime-3.41.1'&&version==='3.41.1'||id==='ad-runtime-3.41.2'&&version==='3.41.2'||id==='ad-runtime-3.41.3'&&version==='3.41.3'){
+  if(id==='ad-runtime-3.41.4'&&version==='3.41.4'||id==='ad-runtime-3.41.0'&&version==='3.41.0'||id==='ad-runtime-3.41.1'&&version==='3.41.1'||id==='ad-runtime-3.41.2'&&version==='3.41.2'||id==='ad-runtime-3.41.3'&&version==='3.41.3'){
     // This profile validates its own requested/effective projection. Historical
     // version guards remain unchanged and never receive a counterfeit identity.
-    const input=(version==='3.41.3'?html3413Input:version==='3.41.2'?html3412Input:version==='3.41.1'?html3411Input:html341Input)(snapshot,descriptor,'20000101_000000');
+    const input=(version==='3.41.4'?html3414Input:version==='3.41.3'?html3413Input:version==='3.41.2'?html3412Input:version==='3.41.1'?html3411Input:html341Input)(snapshot,descriptor,'20000101_000000');
     assertSizeMapCompatibility(snapshot,runtime);
     const config=JSON.parse(snapshot.config.config_json);
     if(config.enablePrebid){requireBidderAccounts(snapshot,runtime);requireAdaptiveTimeoutRuntime(config,runtime);}

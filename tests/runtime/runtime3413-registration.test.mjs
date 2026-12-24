@@ -41,7 +41,7 @@ test('3.41.3 provenance keeps an exact bounded manifest without widening histori
   assert.throws(()=>verifyRuntimeReleaseProvenance([release],read([...paths,'worker/extra.mjs'])),/bounded and unique/);
   assert.throws(()=>verifyRuntimeReleaseProvenance([release],read([...paths.slice(1),paths[1]])),/bounded and unique/);
   assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3412.mjs'}],read(paths)),/own exact source manifest/);
-  for(const version of ['3.41.0','3.41.1','3.41.2','3.41.4']){
+  for(const version of ['3.41.0','3.41.1','3.41.2','3.41.5']){
     const manifestPath=version==='3.41.0'?'scripts/prepare-runtime341.mjs':version==='3.41.1'?'scripts/prepare-runtime3411.mjs':'scripts/prepare-runtime3412.mjs';
     assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'ad-runtime-'+version,version,sourceManifest:manifestPath}],read(paths)),/bounded and unique/);
   }

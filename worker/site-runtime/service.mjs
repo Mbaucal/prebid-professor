@@ -1,4 +1,5 @@
-import {isHtml341Runtime,isHtml3413Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
+import {configurationErrorMessage as html3414ConfigurationError} from '../runtime-3414/configuration-error.mjs';
+import {isHtml341Runtime,isHtml3413Runtime,isHtml3414Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {normalizeGpid} from '../runtime-demand-v1/snapshot.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
@@ -117,8 +118,8 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const html341=isHtml341Runtime(body.runtime);
-  const html3413=isHtml3413Runtime(body.runtime);
-  if(html3413||body.runtime?.runtimeId==='ad-runtime-3.41.2'&&body.runtime?.runtimeVersion==='3.41.2'){
+  const html3414=isHtml3414Runtime(body.runtime),html3413=isHtml3413Runtime(body.runtime);
+  if(html3414||html3413||body.runtime?.runtimeId==='ad-runtime-3.41.2'&&body.runtime?.runtimeVersion==='3.41.2'){
    const prior=config.builtinRuntimeSelection?.runtime;
    const legacy=runtimeReleaseHistory.find(row=>row.id===config.generatorProfileId);
    const known=legacy?{runtimeId:legacy.id,runtimeVersion:legacy.version}:null;
@@ -129,7 +130,7 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
    // dormant after that explicit choice; an unknown or forged pin cannot hide it.
    if(requiresMigration(prior)||!recognizedPrior&&requiresMigration(known))fail('HTML '+body.runtime.runtimeVersion+' requires a separate integration migration from a React or managed integration profile. Keep the saved integration version until its HTML container and loader migration has been reviewed.');
    const projected={...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}};
-   try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail((html3413?html3413ConfigurationError:html3412ConfigurationError)(e));}
+   try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail((html3414?html3414ConfigurationError:html3413?html3413ConfigurationError:html3412ConfigurationError)(e));}
   }
   // Readiness follows the explicitly requested target profile; dormant HTML SDK intent stays saved.
   const setupConfig=!html341&&isHtml341Runtime(config.builtinRuntimeSelection?.runtime)

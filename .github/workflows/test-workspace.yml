@@ -39,10 +39,25 @@ on:
       - .github/workflows/test-workspace.yml
   push:
     branches: [feature/isolated-runtime-workspace-v1]
+  workflow_dispatch:
+    inputs:
+      native_qa_request_id:
+        description: Immutable authenticated private QA request
+        required: true
+        type: string
+      native_qa_manifest_sha256:
+        description: Exact private manifest digest
+        required: true
+        type: string
+      expected_sha:
+        description: Exact TEST commit bound by the private request
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   workspace:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -84,8 +99,14 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime341-test-bridge.test.mjs tests/runtime/html341-test-plan-selection.test.mjs
       - name: Repaired HTML 3.41.1 contracts and authenticated original ZIPs
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3411-*.test.mjs tests/runtime/html3411-platform.test.mjs
+      - name: Private hosted native admission and public receipt privacy boundaries
+        run: |
+          python -B -m unittest discover -s tests/hosted343 -p 'test_*.py'
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/native-qa-ingress.test.mjs
       - name: HTML 3.41.2 late bids, Automatic lifecycle, setup and native A/B contracts
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-*.test.mjs tests/runtime/html3412-*.test.mjs tests/runtime/ab-loader3412.test.mjs tests/runtime/site-test-page3412.test.mjs
+      - name: Late CMP startup and exact 3.41.4 TEST source/history contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3414-*.test.mjs tests/runtime/runtime3413-test-port.test.mjs
       - name: Keep named baseline output independent of the caller working directory
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
       - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow
@@ -131,6 +152,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Browser settings, stale-tab protection, Generate, Save, reopen and exact download
         run: python scripts/verify-test-workspace.py
+      - name: Private native QA staging and immutable result UI with synthetic public inputs
+        run: python -B scripts/verify-native-qa-ui.py
       - name: Shared Config controls, explicit combined Preview and two verified original ZIPs
         run: python -B scripts/verify-test-config-controls.py
       - name: Revenue optimization and existing settings in saved 3.40.0 packages
@@ -176,6 +199,9 @@ jobs:
             .generated/test-workspace-active-dry-run/metafile.json
             .generated/test-workspace-active-dry-run/active-compiler-receipt.json
             .generated/test-workspace-evidence/*.json
+            .generated/native-qa-ui-evidence/result.json
+            .generated/native-qa-ui-evidence/1440/*.png
+            .generated/native-qa-ui-evidence/390/*.png
             .generated/test-config-controls/*.json
             .generated/test-config-controls/*.png
             .generated/test-config-controls340/*.json
@@ -202,6 +228,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   generation-parity:
+    if: github.event_name != 'workflow_dispatch'
     # Generated ads.js from the deployed TEST Worker bundle must equal a direct compile and run.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -232,13 +259,17 @@ jobs:
       - name: Every serialized function has canonical source text installed by its Worker entry
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/canonical-browser-text.test.mjs
       - name: Current HTML program contracts preserve inherited factories and TEST acquisition scope
-        run: node --experimental-strip-types --test tests/runtime/html3413-parity-contract.test.mjs tests/runtime/html3413-test-parity-routing.test.mjs
+        run: node --experimental-strip-types --test tests/runtime/html3413-parity-contract.test.mjs tests/runtime/html3413-test-parity-routing.test.mjs tests/runtime/html3414-parity-contract.test.mjs tests/runtime/html3414-test-parity-routing.test.mjs
       - name: Every selectable runtime from the sealed Worker on LOCAL workerd equals the direct compile
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-workerd-generation-parity.mjs
       - name: Bind the twelve current TEST originals without native acceptance
         env:
           TESSERA_3413_TEST_PARITY_OUTPUT: .generated/generation-parity
         run: python -B tests/runtime/compiled-test-html3413-handoff.test.py
+      - name: Bind twelve distinct344 compiled originals without native acceptance
+        env:
+          TESSERA_3414_TEST_PARITY_OUTPUT: .generated/generation-parity
+        run: python -B tests/runtime/compiled-test-html3414-handoff.test.py
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
@@ -257,9 +288,14 @@ jobs:
             .generated/generation-parity/runtime3413-test-compiled-fixtures.json
             .generated/generation-parity/runtime3413-test-source/**
             .generated/generation-parity/runtime3413-test-inputs/**
+            .generated/generation-parity/html3414-*/**
+            .generated/generation-parity/runtime3414-test-compiled-fixtures.json
+            .generated/generation-parity/runtime3414-test-source/**
+            .generated/generation-parity/runtime3414-test-inputs/**
           if-no-files-found: ignore
           retention-days: 14
   adapter-wire:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -310,6 +346,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
   runtime3413-native:
+    if: github.event_name != 'workflow_dispatch'
     name: HTML3413 original ZIP lifecycle · ${{ matrix.engine }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -370,4 +407,69 @@ jobs:
             .generated/runtime3413-qa/
             .generated/export-html341x/
           if-no-files-found: error
+          retention-days: 14
+  native-hosted343:
+    # One claim/run owns both originals. Engines execute sequentially, with a
+    # fresh closed namespace per engine. No deployment or publisher writes.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/isolated-runtime-workspace-v1' && github.repository == 'Mbaucal/prebid-professor'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+      NATIVE_QA_REQUEST_ID: ${{ inputs.native_qa_request_id }}
+      NATIVE_QA_MANIFEST_SHA256: ${{ inputs.native_qa_manifest_sha256 }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+    steps:
+      - name: Admit only an exact trusted TEST dispatch before accessing secrets
+        run: |
+          python - <<'PY'
+          import os,re,uuid
+          assert os.environ['GITHUB_REF']=='refs/heads/feature/isolated-runtime-workspace-v1'
+          assert os.environ['GITHUB_REPOSITORY']=='Mbaucal/prebid-professor'
+          assert re.fullmatch('[a-f0-9]{40}',os.environ['EXPECTED_SHA'])
+          assert os.environ['GITHUB_SHA']==os.environ['EXPECTED_SHA']
+          assert re.fullmatch('[a-f0-9]{64}',os.environ['NATIVE_QA_MANIFEST_SHA256'])
+          assert str(uuid.UUID(os.environ['NATIVE_QA_REQUEST_ID']))==os.environ['NATIVE_QA_REQUEST_ID']
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare the locked committed runtime and verify private input boundaries
+        run: |
+          node scripts/bootstrap-toolchain.mjs --profile test
+          node scripts/prepare-builtin-runtime.mjs
+          python -B -m unittest discover -s tests/hosted343 -p 'test_*.py'
+      - name: Install ordinary pinned native tools before private execution
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium firefox webkit
+          command -v Xvfb
+          command -v unshare
+      - name: Claim and privately download exact unchanged hosted originals
+        env:
+          TEST_TRANSFER_SECRET: ${{ secrets.TESSERA_TEST_DEPLOY_SECRET }}
+        run: python -B scripts/fetch-hosted343-native-inputs.py --out ".generated/native-hosted343-private/${NATIVE_QA_REQUEST_ID}"
+      - name: Run three separately sealed engines and retain private proofs in TEST R2
+        env:
+          TEST_TRANSFER_SECRET: ${{ secrets.TESSERA_TEST_DEPLOY_SECRET }}
+        run: python -B scripts/run-hosted343-native.py --inputs ".generated/native-hosted343-private/${NATIVE_QA_REQUEST_ID}" --manifest-sha "$NATIVE_QA_MANIFEST_SHA256" --post
+      - name: Publish only independently allowlisted scalar and hash receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hosted-native-private-input-receipts-${{ github.run_id }}
+          path: |
+            .generated/native-hosted343-public/chromium.json
+            .generated/native-hosted343-public/firefox.json
+            .generated/native-hosted343-public/webkit.json
+          if-no-files-found: warn
           retention-days: 14
