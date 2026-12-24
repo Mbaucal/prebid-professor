@@ -27,6 +27,7 @@
  *   --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-workerd-generation-parity.mjs
  */
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import {mkdtemp, readFile, mkdir, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -38,10 +39,14 @@ import {guardedModules, guardCalls, describeCalls} from './canonical-text-guard.
 import {readPreviewSnapshot} from '../worker/runtime/builtin-preview-service.mjs';
 import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../worker/test-workspace/runtime-catalog.mjs';
 import {takeOverForBuild} from '../worker/test-workspace/takeover-settings.mjs';
+import {isHtml3413TestRuntime,captureHtml3413TestOriginal,writeHtml3413TestFixture} from './html3413-test-parity.mjs';
+import {inspectViewabilityBuild} from '../shared/bid-viewability/build-proof.mjs';
 import {selectedWorkspaceRuntime} from '../worker/test-workspace/runtime-selection.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
+const sourceHead=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+const html3413Snapshots=new WeakMap(),html3413Artifacts=[];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const compiledPath = resolve(root, '.generated/test-workspace-active-dry-run/index.js');
 const script = await readFile(compiledPath, 'utf8');
@@ -143,8 +148,11 @@ async function saveBidCache(s, bidCache) {
 async function directSiteRuntime(s, buildTimestamp) {
   const snapshot = await saved(s);
   const selected = await readPinnedSiteRuntime({siteId: 'test-site', snapshot, catalog: runtimeCatalog}, s.env.BUILDS);
-  return (await buildArtifactCandidate({snapshot: selected.snapshot, pin: selected.pin, prebid: selected.prebid,
+  const before=isHtml3413TestRuntime(selected.descriptor)?structuredClone(selected.snapshot):null;
+  const files=(await buildArtifactCandidate({snapshot: selected.snapshot, pin: selected.pin, prebid: selected.prebid,
     takeOver: takeOverForBuild(snapshot), buildTimestamp, countryTarget: 'test'})).files;
+  if(before){assert.deepEqual(selected.snapshot,before);html3413Snapshots.set(files,before);}
+  return files;
 }
 // Unbundled equivalent of candidate() in worker/test-workspace/index.mjs (/test-api/generate and /test-api/save).
 async function directGenerate(s, buildTimestamp, takeOverEnabled) {
@@ -175,6 +183,13 @@ async function record(entry, bundled, direct) {
   const manifest = JSON.parse(new TextDecoder().decode(bundled['manifest.json']));
   if (manifest.runtime.runtimeVersion !== entry.version) differing.push(`manifest.json (runtime ${manifest.runtime.runtimeVersion}, expected ${entry.version})`);
   entry.runtimeId = manifest.runtime.runtimeId;
+  if(isHtml3413TestRuntime({id:entry.runtimeId,version:entry.version})){
+    assert.equal(differing.length,0,'Current TEST compiled/direct originals must match first.');
+    assert(html3413Snapshots.has(direct),'Capture the actual direct-generation input.');
+    html3413Artifacts.push(await captureHtml3413TestOriginal({entry,bundled,direct,snapshot:html3413Snapshots.get(direct),output,compiledSha256:sha(script)}));
+    entry.identical=true;entry.compared=names;entries.push(entry);
+    console.log(`identical ${entry.dir} (compiled only; no legacy mock execution)`);return;
+  }
   entry.dir = `${entry.config}/${entry.path}/${entry.version}`;
   entry.files = {};
   await mkdir(join(output, entry.dir), {recursive: true});
@@ -282,6 +297,7 @@ for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Obje
     assert.deepEqual(runtimes.map(r => r.version), runtimeCatalog.map(r => r.version), 'The Worker offers a different runtime catalog');
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
+      if(isHtml3413TestRuntime(runtime))continue; // The explicit current twelve-row matrix below owns this profile.
       const entry = {config: configName, demand, takeover, path: 'site-runtime', version: runtime.version};
       if(['3.39.0','3.40.0','3.40.1'].includes(runtime.version)&&(demand==='prebid'||takeover!=='none')){
         await assert.rejects(select(s,runtime,demand==='prebid'),demand==='prebid'?/does not support Prebid/:/supports Banner, Branding and Sticky/);
@@ -334,6 +350,45 @@ for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Obje
     await rm(s.directory, {recursive: true, force: true});
   }
 }
+// Only 3.41.3 uses approved native SDK bytes here. Both TEST acquisition
+// routes preserve candidate drafts; none of these programs enters the legacy mock.
+const html3413Sdk=new Uint8Array(await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid.js')));
+const html3413SdkConfig=JSON.parse(await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid-config.json'),'utf8'));
+assert.equal((await inspectViewabilityBuild(html3413Sdk,{version:'11.34.0',sha256:sha(html3413Sdk),modules:html3413SdkConfig.modules})).supported,true);
+for(const demand of ['gam','prebid'])for(const[takeover,frequency]of Object.entries(TAKEOVERS)){
+  const configName=`html3413-${demand}-${takeover}`,s=await start(configName);
+  const common={config:configName,demand,takeover,version:'3.41.3'};
+  try{
+    const offered=(await s.json('/test-api/site-runtime')).runtimes;
+    await select(s,offered.find(row=>row.version===reference),false);await addUnits(s);
+    if(demand==='prebid'){
+      const response=await s.mf.dispatchFetch(origin+'/test-api/prebid/upload',{method:'POST',headers:{cookie:s.cookie,origin,'content-type':'application/javascript','x-tessera-upload':'prebid-test-file'},body:html3413Sdk});
+      const upload=await response.json();assert.equal(response.status,200,upload.error);
+      const before=await s.json('/test-api/prebid-settings');
+      await s.json('/test-api/prebid-settings',{expectedRevision:before.revision,acknowledge:true,draft:{...before.draft,enablePrebid:true,buildId:upload.file.id,bidders:[{bidder:'pubmatic',params:{publisherId:'20002',adSlot:'30003@300x250'},enabled:true}]}});
+    }
+    const runtime=offered.find(isHtml3413TestRuntime);assert(runtime,'The TEST bundle must offer the exact current profile.');
+    await select(s,runtime,demand==='prebid');
+    if(frequency!==null)await addTakeOver(s,demand,frequency);
+    let state=await s.json('/test-api/site-runtime');
+    const response=await s.call('/test-api/site-runtime',{action:'bundle',revision:state.revision,acknowledge:true});
+    assert.equal(response.status,200,await response.clone().text());
+    let bundled=await zipFiles(response);
+    await record({...common,path:'site-runtime'},bundled,await directSiteRuntime(s,stampOf(bundled)));
+    state=await s.json('/test-api/site-runtime');
+    const generated=await s.json('/test-api/site-packages',{action:'generate',notes:'Current TEST compiled parity',revision:state.revision},201);
+    const saved=await s.call('/test-api/site-packages',{action:'download',releaseId:generated.release.id});assert.equal(saved.status,200);
+    bundled=await zipFiles(saved);
+    await record({...common,path:'saved-package'},bundled,await directSiteRuntime(s,stampOf(bundled)));
+    const calls=await guardCalls(s.mf,origin);guard[configName]=describeCalls(calls);
+    if(calls.length)failures.push(configName+': non-canonical serialization: '+guard[configName].join('; '));
+  }catch(error){refused({...common,path:'current-matrix'},error);}
+  finally{await s.mf.dispose();await rm(s.directory,{recursive:true,force:true});}
+}
+if(html3413Artifacts.length===12)await writeHtml3413TestFixture({root,output,sourceHead,artifacts:html3413Artifacts});
+else failures.push('Current TEST matrix must retain all twelve compiled originals.');
+assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceHead,'Parity source changed during generation.');
+
 // The account path is a saved package from the sealed TEST Worker, including
 // capped TakeOver plus independent site/custom/omitted upstream chains.
 for (const version of ['3.22.1','3.22.2','3.24.0']) {
@@ -388,5 +443,5 @@ console.log(JSON.stringify({entries: entries.length, identical: entries.filter(e
   guardCalls: Object.values(guard).flat().length, failures: failures.length, outbound}));
 assert.equal(outbound, 0, 'The Worker attempted an outbound request');
 // Every Prebid configuration generated bid caching with each runtime that has it.
-assert.equal(bidCaching, Object.keys(TAKEOVERS).length * runtimeCatalog.filter(r => r.capabilities.includes('bid-cache')).length, 'No runtime with bid caching was generated with bid caching on');
+assert.equal(bidCaching, Object.keys(TAKEOVERS).length * runtimeCatalog.filter(r => !isHtml3413TestRuntime(r)&&r.capabilities.includes('bid-cache')).length, 'No runtime with bid caching was generated with bid caching on');
 assert.deepEqual(failures, [], `${failures.length} checks failed: output differs from the direct compile, a function was serialized without canonical text, or generation failed`);

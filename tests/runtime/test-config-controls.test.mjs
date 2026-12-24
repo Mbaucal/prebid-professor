@@ -55,11 +55,11 @@ test('three real configuration handlers save/reopen independently and reject sta
   assert.deepEqual(config(f),saved);assert.equal(f.sqlite.prepare('SELECT total_changes() n').get().n,changes);assert.equal(f.objects.size,0);
   layout=await read(f,cookie,'container-layout');r=await call(f,api('container-layout'),cookie,{expectedRevision:layout.revision},'DELETE');assert.equal(r.status,200);assert.equal(Object.hasOwn(config(f).runtimeControls,'containerRecovery'),false);
 });
-test('layout and publisher control guidance includes exact 3412 without selecting or rewriting a saved profile',async()=>{
+test('layout and publisher control guidance includes exact 3413 without selecting or rewriting a saved profile',async()=>{
   const {f,cookie}=await ready();
   const expected={
-    'container-layout':{basic:['3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2'],advanced:['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']},
-    'publisher-compatibility':{basic:['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2'],advanced:['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']},
+    'container-layout':{basic:['3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3'],advanced:['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']},
+    'publisher-compatibility':{basic:['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3'],advanced:['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']},
   };
   for(const advanced of [false,true]){
     if(advanced){
@@ -100,7 +100,7 @@ test('3.40 revenue controls use authenticated TEST storage, stale revision check
   const initial=await read(f,cookie,name);
   assert.deepEqual(initial.settings,{schemaVersion:1,scopes:{}});
   assert.equal(initial.requiredScriptVersion,'3.40.0');
-  assert.deepEqual(initial.requiredScriptVersions,['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']);
+  assert.deepEqual(initial.requiredScriptVersions,['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']);
   const settings={schemaVersion:1,scopes:{
     __DEFAULT__:{refreshBatchWindowMs:250,lineItemIds:[123456789]},
     __BTF__:{mobile:{mode:'lazy',distancePx:500,maxPx:900,adaptive:true}},
@@ -171,7 +171,7 @@ test('TEST opts in to the Sticky correction without losing revenue settings or c
     assert.equal(response.status,200,response.status===200?undefined:await response.text());
     return new Uint8Array(await response.arrayBuffer());
   };
-  for(const version of ['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']){
+  for(const version of ['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']){
     const state=await (await call(f,selectionPath,cookie)).json();
     const selected=state.runtimes.find(row=>row.version===version);
     assert.equal(selected.pin.runtimeId,'ad-runtime-'+version);

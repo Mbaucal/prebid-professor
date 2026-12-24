@@ -18,10 +18,13 @@ import json
 import os
 import re
 import sys
+import subprocess
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+from compiled_test_html3413_handoff import bind_pending_3413
 
 root = Path(__file__).resolve().parent.parent
 output = Path(sys.argv[1] if len(sys.argv) > 1 else root / '.generated/generation-parity')
@@ -101,7 +104,7 @@ def check(entry, errors, initial, final, slots):
     return problems
 
 
-results, failures = [], []
+results, failures, compiled_handoffs = [], [], []
 started = time.time()
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
@@ -121,6 +124,12 @@ with sync_playwright() as pw:
     page.clock.install(time=now)
     counter = 0
     for entry in manifest['entries']:
+        if entry['version']=='3.41.3' and entry.get('runtimeId')=='ad-runtime-3.41.3':
+            compiled_handoffs.append({'dir':entry['dir'],'runtimeVersion':entry['version'],
+                'runtimeSha256':entry['dualHtmlExecution']['runtimeSha256'],'identicalToDirect':entry['identical'],
+                'programs':['ads.js','ads.min.js'],'dualHtmlExecution':entry['dualHtmlExecution'],
+                'execution':'not-executed-in-legacy-mock','passed':None})
+            continue
         directory = output / entry['dir']
         native_html = entry['version'] == '3.41.0' or (entry['version'] in ('3.41.1', '3.41.2') and entry.get('runtimeId') == 'ad-runtime-' + entry['version'])
         for name, digest in entry['files'].items():
@@ -203,7 +212,9 @@ with sync_playwright() as pw:
     version = browser.version
     browser.close()
 
-report = {'scope': 'Chromium %s, repository GPT/Prebid mock, TCF stub with all purposes granted, external requests aborted, virtual clock' % version,
+compiled_receipts=bind_pending_3413(compiled_handoffs,json.loads((root/'worker/runtime/runtime-releases.json').read_text()),output,root,subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip())
+
+report = {'compiledOnlyHandoffs':compiled_handoffs,'compiledOnlyReceipts':compiled_receipts,'scope': 'Chromium %s, repository GPT/Prebid mock, TCF stub with all purposes granted, external requests aborted, virtual clock' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': 2 * len(results), 'seconds': round(time.time() - started, 1),
           'abortedRequests': sorted(set(outbound)), 'results': results, 'failures': failures, 'passed': not failures}
 (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
