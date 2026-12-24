@@ -119,6 +119,7 @@ const reviewedToString = {
   'worker/experiments/ab-loader-cmp3411.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/experiments/ab-loader-cmp3412.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/experiments/ab-loader-cmp3413.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3414.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/runtime-341/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   'worker/runtime-3411/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   'worker/runtime-3412/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
