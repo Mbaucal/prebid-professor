@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / 'tests/runtime341'))
 sys.path.insert(0, str(ROOT / 'tests/runtime3413'))
 from native_admission import admit, KINDS
 import lazy_lifecycle_native as lazy
+import configured_lifecycle_native as configured
 import missing_io_resilience as resilience
 
 
@@ -31,6 +32,8 @@ def main():
     artifacts = [a for a in inputs['artifacts'] if lazy.selected(a)]
     if result.get('kind') == KINDS['lazy']:
         verifier('lazy').validate(result, artifacts, admission)
+    elif result.get('kind') == KINDS['configured']:
+        verifier('lazy').validate(result, [a for a in inputs['artifacts'] if configured.selected(a)], admission, configured_control=True)
     elif result.get('kind') == KINDS['tabs']:
         verifier('tabs').validate(result, inputs['artifacts'], admission)
     elif result.get('kind') == KINDS['resilience']:

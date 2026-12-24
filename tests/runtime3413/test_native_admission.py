@@ -24,7 +24,7 @@ class OriginalAdmissionTests(unittest.TestCase):
 
     def test_fresh_sources_and_all_three_modes_are_admitted(self):
         self.assertEqual(self.witness['runtimeSha256'], self.inputs['runtime']['codeSha256'])
-        self.assertEqual(len(self.witness['artifacts']), 9)
+        self.assertEqual(len(self.witness['artifacts']), 11)
         self.assertEqual({a['mode'] for a in self.witness['artifacts']}, {'on', 'off', 'off-extended'})
 
     def test_missing_role_cannot_reduce_coverage(self):
@@ -54,6 +54,17 @@ class OriginalAdmissionTests(unittest.TestCase):
         artifact['sdkSource']['version'] = '11.11.0' if artifact['sdkSource']['version'] == '11.34.0' else '11.34.0'
         with self.assertRaisesRegex(AssertionError, 'SDK profile'):
             admit_artifact(artifact, self.inputs['runtime'])
+
+    def test_configured_rule_control_cannot_claim_foreign_publisher_or_rule(self):
+        for mutation in ('publisher', 'rule', 'archive', 'scope'):
+            artifact = copy.deepcopy(next(a for a in self.inputs['artifacts'] if a['key'] == 'configured-alo-off'))
+            source = artifact['ruleControl']
+            if mutation == 'publisher': source['publisher'] = 'novosti'
+            elif mutation == 'rule': source['lazyRules']['__BTF__']['renderMarginPx'] = 350
+            elif mutation == 'archive': source['archiveSha256'] = '0' * 64
+            else: source['scope'] = 'actual-publisher-source'
+            with self.assertRaises(AssertionError):
+                admit_artifact(artifact, self.inputs['runtime'])
 
     def test_foreign_manifest_runtime_rejected_after_coherent_zip_rehash(self):
         artifact = copy.deepcopy(next(a for a in self.inputs['artifacts'] if a['key'] == 'lazy-off'))

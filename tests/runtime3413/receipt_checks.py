@@ -1,6 +1,7 @@
 """Independent readers for recorded native checkpoints; no browser operations."""
 from collections import Counter
 import math
+import re
 import json
 from pathlib import Path
 
@@ -149,6 +150,71 @@ def requested_gam_paths(artifact):
             mappings.get(unit['code'],{}).get('gamCode',unit['code'])
             for unit in snapshot['units'] if unit['enabled']==1 and unit['type']!='DRAFT'}
 
+
+def visible_dom_owner(observation, expected, *, host_count):
+    require(isinstance(observation, dict) and observation.get('nativeId') == expected[2]
+            and positive_id(observation.get('nativeToken')) and positive_id(observation.get('ownerHostToken'))
+            and positive_id(observation.get('selectedHostToken')) and observation.get('ownerHostToken') == expected[0]
+            and observation.get('selectedHostToken') == expected[0] and observation.get('ownerVisible') is True
+            and type(observation.get('nativeMatchCount')) is int and observation['nativeMatchCount'] == 1
+            and type(observation.get('isChild')) is bool,
+            'Native DOM host is not uniquely owned by the selected visible authored copy')
+    hosts=observation.get('hosts')
+    require(isinstance(hosts,list) and len(hosts)==host_count and
+            all(positive_id(host.get('hostToken')) and type(host.get('visible')) is bool and
+                type(host.get('containsNative')) is bool for host in hosts) and
+            len({host['hostToken'] for host in hosts})==host_count,
+            'Missing or ambiguous authored DOM copy evidence')
+    require([host['hostToken'] for host in hosts if host['visible']]==[expected[0]] and
+            [host['hostToken'] for host in hosts if host['containsNative']]==[expected[0]],
+            'A hidden authored copy owns or receives the current native request')
+    require(observation['isChild'] is (observation['nativeToken'] != expected[0]),
+            'Native child and authored outer DOM identities disagree')
+
+
+def redraw_dom_evidence(row, first, redraw, duplicate, mobile, repeated, desktop):
+    ordinary=row['mode']=='off'
+    checkpoints=(first,redraw,duplicate,mobile,repeated,desktop)
+    for index,cp in enumerate(checkpoints):
+        visible_dom_owner(cp.get('dom'),owner(cp),host_count=1 if index<2 else 2)
+        prefix=cp.get('domRequests')
+        require(isinstance(prefix,list) and len(prefix)==cp['peerWireCount'] and
+                prefix==row.get('domRequests',[])[:len(prefix)],
+                'Checkpoint native DOM-request prefix/count differs')
+        slot=current_peer(cp['state'])
+        expected_ancestry=[slot['nativeId'],'publisher-peer'] if cp['dom']['isChild'] else ['publisher-peer']
+        require(slot.get('ancestorIds')==expected_ancestry, 'Current native GPT ancestry differs from its authored owner')
+    if ordinary:
+        require(not first['dom']['isChild'] and not redraw['dom']['isChild'] and
+                owner(first)[2]==owner(redraw)[2]=='publisher-peer',
+                'Ordinary OFF direct authored identity changed before duplicate arrival')
+        require(owner(duplicate)[0]==owner(redraw)[0] and owner(duplicate)[1]!=owner(redraw)[1],
+                'Legacy duplicate migration changed the visible outer or reused its retired direct slot')
+        migrated=(duplicate,mobile,desktop)
+        require(all(cp['dom']['isChild'] and re.fullmatch(r'ad-publisher-slot-[1-9][0-9]*',owner(cp)[2]) for cp in migrated)
+                and len({owner(cp)[2] for cp in migrated})==3,
+                'Legacy duplicate migration did not own a fresh unique child for each responsive generation')
+        generations=(first,redraw,duplicate,mobile,desktop)
+    else:
+        require(all(cp['dom']['isChild'] for cp in checkpoints), 'Existing native child ownership was lost')
+        require(redraw['dom']['nativeToken']==duplicate['dom']['nativeToken'], 'Hidden copy replaced an existing native child')
+        generations=(first,redraw,mobile,desktop)
+    require(mobile['dom']['nativeToken']==repeated['dom']['nativeToken'], 'Same mobile generation changed its native DOM child')
+    require(len({cp['dom']['nativeToken'] for cp in generations})==len(generations),
+            'A retired native DOM host was reused by a later physical generation')
+    requests=row.get('domRequests')
+    accepted=slots(row['final'],'Peer')
+    require(isinstance(requests,list) and len(requests)==len(generations)==len(accepted),
+            'Missing or duplicate native DOM request evidence')
+    for index,(request,cp,slot) in enumerate(zip(requests,generations,accepted)):
+        visible_dom_owner(request,owner(cp),host_count=1 if index<2 else 2)
+        require(positive_id(request.get('slotObject')) and number(request.get('at'))
+                and request['at']>=0 and request['slotObject']==identity(slot)==owner(cp)[1] and request.get('nativeId')==slot['nativeId']
+                and request.get('path')==slot['path'] and request['nativeToken']==cp['dom']['nativeToken'],
+                'Native request does not bind the accepted current GPT/DOM generation')
+        require(slot.get('targeting',{}).get('refresh_count')==['0'],
+                'A current physical initial consumed a refresh counter')
+
 def validate_lifecycle_row(row):
     validate_native_events(row['final'])
     case = row['case']
@@ -159,17 +225,21 @@ def validate_lifecycle_row(row):
         initial_sequence(row, [first_object])
     elif case == 'redraw':
         redraw = checkpoint(row, 'redrawn-display', peer_count=2, primary_count=1, visible=(.70, .80))
-        hidden = checkpoint(row, 'hidden-duplicate', peer_count=2, primary_count=1, visible=(.70, .80))
-        mobile = checkpoint(row, 'mobile-copy-display', peer_count=3, primary_count=1, visible=(.70, .80))
-        repeated = checkpoint(row, 'mobile-same-host-resize', peer_count=3, primary_count=1, visible=(.70, .80))
-        desktop = checkpoint(row, 'desktop-return-display', peer_count=4, primary_count=1, visible=(.70, .80))
-        same_owner(redraw, hidden)
+        duplicate_count=3 if row['mode']=='off' else 2
+        hidden = checkpoint(row, 'hidden-duplicate', peer_count=duplicate_count, primary_count=1, visible=(.70, .80))
+        mobile = checkpoint(row, 'mobile-copy-display', peer_count=duplicate_count+1, primary_count=1, visible=(.70, .80))
+        repeated = checkpoint(row, 'mobile-same-host-resize', peer_count=duplicate_count+1, primary_count=1, visible=(.70, .80))
+        desktop = checkpoint(row, 'desktop-return-display', peer_count=duplicate_count+2, primary_count=1, visible=(.70, .80))
+        if row['mode']!='off':
+            same_owner(redraw, hidden)
         same_owner(mobile, repeated)
-        require(len({owner(cp)[1] for cp in (first, redraw, mobile, desktop)}) == 4,
+        generations=(first,redraw,hidden,mobile,desktop) if row['mode']=='off' else (first,redraw,mobile,desktop)
+        require(len({owner(cp)[1] for cp in generations}) == len(generations),
                 'Redraw/responsive switch reused a retired physical GPT generation')
         require(len({owner(cp)[0] for cp in (first, redraw, mobile)}) == 3 and owner(desktop)[0] == owner(redraw)[0],
                 'Authored responsive-copy DOM ownership differs')
-        initial_sequence(row, [owner(cp)[1] for cp in (first, redraw, mobile, desktop)])
+        redraw_dom_evidence(row,first,redraw,hidden,mobile,repeated,desktop)
+        initial_sequence(row, [owner(cp)[1] for cp in generations])
     elif case in ('zero-at-entry', 'initial-zero'):
         start_name, end_name = ('zero-at-entry', 'zero-entry-recovered') if case == 'zero-at-entry' else ('initial-zero', 'initial-zero-recovered')
         before = checkpoint(row, start_name, peer_count=0, primary_count=1, zero=True, visible=(0, 0))

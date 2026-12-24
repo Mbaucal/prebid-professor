@@ -2,8 +2,10 @@
 
 The shared driver owns native asset admission, synthetic HTTP transport, closed
 network routing and browser launch. This module changes only publisher HTML,
-viewport, scroll, consent callbacks and clock. It never replaces IO, GPT or SDK
-methods. VM tests separately cover deliberately stale observer/queued callbacks.
+viewport, scroll, consent callbacks and clock. Its inherited observer delegates
+GPT creation and refresh to the original methods to record calls and native
+events; it never substitutes their outcomes, IO or packaged SDK methods. VM
+tests separately cover deliberately stale observer/queued callbacks.
 """
 
 CSS = """<style id="qa3413-lazy-layout">
@@ -18,13 +20,39 @@ html,body{margin:0;min-height:6500px;scroll-behavior:auto!important}
 
 DOM_OBSERVER = r'''(() => {
   const ids=new WeakMap();let serial=0;
-  window.__qa3413DOM={
-    identity(value){if(!value)return null;if(!ids.has(value))ids.set(value,++serial);return ids.get(value);},
+  function identity(value){if(!value)return null;if(!ids.has(value))ids.set(value,++serial);return ids.get(value);}
+  function visible(el){
+    if(!el||!el.isConnected)return false;
+    for(let node=el;node&&node.nodeType===1;node=node.parentElement){
+      const style=getComputedStyle(node);
+      if(node.hidden||style.display==='none'||style.visibility==='hidden'||style.visibility==='collapse'||
+         style.contentVisibility==='hidden'||Number(style.opacity)===0)return false;
+    }
+    const rect=el.getBoundingClientRect();return rect.width>0&&rect.height>0;
+  }
+  const api=window.__qa3413DOM={requests:[],identity,
     host(){const nodes=Array.from(document.querySelectorAll('[id="publisher-peer"]'));
-      const candidates=nodes.filter(el=>{const s=getComputedStyle(el);return s.display!=='none'&&s.visibility!=='hidden';});
-      return candidates.find(el=>el.getBoundingClientRect().width>0)||candidates[0]||null;}
+      return nodes.find(visible)||nodes.find(el=>{const s=getComputedStyle(el);return s.display!=='none'&&s.visibility!=='hidden';})||null;},
+    ownership(nativeId){
+      const native=nativeId?document.getElementById(nativeId):null;
+      const nodes=Array.from(document.querySelectorAll('[id="publisher-peer"]'));
+      const owner=native&&nodes.find(el=>el===native||el.contains(native));
+      return {nativeId:nativeId||null,nativeToken:identity(native),ownerHostToken:identity(owner),
+        selectedHostToken:identity(api.host()),ownerVisible:visible(owner),isChild:!!owner&&native!==owner,
+        nativeMatchCount:nativeId?Array.from(document.querySelectorAll('[id]')).filter(el=>el.id===nativeId).length:0,
+        hosts:nodes.map(el=>({hostToken:identity(el),visible:visible(el),containsNative:!!native&&(el===native||el.contains(native))}))};
+    }
   };
+  // Public native event observation only. The existing passive observer is
+  // queued first and supplies the same GPT object identity used by checkpoints.
+  googletag.cmd.push(() => googletag.pubads().addEventListener('slotRequested', event => {
+    const nativeId=event.slot.getSlotElementId(),path=event.slot.getAdUnitPath();
+    if(!path.endsWith('/CustomPeer'))return;
+    const observed=Array.from(__qa341.gptEvents).reverse().find(row=>row.type==='slotRequested'&&row.slot.nativeId===nativeId&&row.slot.path===path);
+    api.requests.push({at:Date.now(),slotObject:observed?.slot.object??null,path,...api.ownership(nativeId)});
+  }));
 })();'''
+
 
 def selected(artifact):
     return artifact['scenario'] in ('lazy-lifecycle', 'sticky-global-off')
@@ -80,6 +108,13 @@ def current_peer(page):
     }""")
 
 
+def peer_dom(page):
+    return page.evaluate("""() => {
+      const slot=__qa341.read().positions.find(s=>s.path.endsWith('/CustomPeer'));
+      return __qa3413DOM.ownership(slot?.nativeId);
+    }""")
+
+
 def geometry(page):
     return page.evaluate("""() => {
       const el=__qa3413DOM.host();if(!el)return null;
@@ -102,7 +137,8 @@ def scroll_peer(page, *, distance=None, ratio=None):
 
 
 def checkpoint(page, row, name):
-    row['checkpoints'][name] = {'state': state(page), 'geometry': geometry(page),
+    row['checkpoints'][name] = {'state': state(page), 'geometry': geometry(page), 'dom': peer_dom(page),
+        'domRequests': page.evaluate('__qa3413DOM.requests'),
         'consent': page.evaluate('__qa341Consent()'), 'wireCount': len(row['wire']),
         'peerWireCount': len(peer_entries(row)), 'primaryWireCount': len(primary_entries(row))}
 
@@ -188,34 +224,58 @@ def run_redraw(page, row, artifact, advance, until, check):
       const mobile=document.createElement('div');mobile.id=desktop.id;mobile.className='wrapperAd qa-copy-mobile';
       mobile.dataset.qaMobile='true';desktop.after(mobile);
     }""")
-    advance(page, 200)
-    check(current_peer(page)['object'] == current['object'] and len(peer_entries(row)) == before + 1,
-          'Hidden duplicate DOM ID replaced the visible current physical host')
+    # The inherited ordinary GAM owner deliberately migrates a direct authored
+    # ID into a unique child when the first duplicate arrives, even if hidden.
+    duplicate_count = before + 1 + (1 if artifact['mode'] == 'off' else 0)
+    if artifact['mode'] == 'off':
+        until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != current['object'],
+              'Duplicate arrival did not migrate the legacy direct GPT host')
+        until(page, lambda: len(peer_entries(row)) == duplicate_count,
+              'Legacy duplicate migration did not receive exactly one current initial')
+    advance(page, 500)
+    duplicate = current_peer(page)
+    dom = peer_dom(page)
+    check(duplicate['hostToken'] == current['hostToken'] and dom['ownerHostToken'] == current['hostToken']
+          and dom['selectedHostToken'] == current['hostToken'] and dom['ownerVisible'],
+          'Duplicate arrival selected the hidden copy or changed the authored visible outer')
+    check(len(dom['hosts']) == 2 and sum(host['visible'] for host in dom['hosts']) == 1
+          and dom['nativeMatchCount'] == 1 and dom['isChild'],
+          'Duplicate native host is not a unique child of the one visible authored copy')
+    if artifact['mode'] == 'off':
+        check(duplicate['nativeId'].startswith('ad-publisher-slot-') and duplicate['object'] != current['object'],
+              'Legacy duplicate migration did not own a fresh unique child GPT generation')
+        assert_retired(page, call_boundary, {old['object'], current['object']}, check, after=1)
+    else:
+        check(duplicate['object'] == current['object'], 'Hidden duplicate changed the existing native child owner')
+    check(len(peer_entries(row)) == duplicate_count, 'Duplicate arrival repeated a physical generation initial')
     checkpoint(page, row, 'hidden-duplicate')
     page.set_viewport_size({'width': 680, 'height': 1200})
     page.evaluate("dispatchEvent(new Event('orientationchange'))")
-    until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != current['object'],
+    until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != duplicate['object'],
           'Responsive switch did not select the visible duplicate authored ID')
     scroll_peer(page, ratio=.75)
-    until(page, lambda: len(peer_entries(row)) == before + 2,
+    until(page, lambda: len(peer_entries(row)) == duplicate_count + 1,
           'Visible responsive copy did not receive one initial request')
     mobile = current_peer(page)
     check(mobile['hostToken'] != current['hostToken'], 'Responsive switch reused the hidden DOM reference')
-    assert_retired(page, call_boundary, {old['object'], current['object']}, check, after=1)
+    assert_retired(page, call_boundary, {old['object'], current['object'], duplicate['object']}, check,
+                   after=duplicate_count - before)
     checkpoint(page, row, 'mobile-copy-display')
     page.evaluate("dispatchEvent(new Event('resize'));dispatchEvent(new Event('orientationchange'))")
     advance(page, 1000)
-    check(current_peer(page)['object'] == mobile['object'] and len(peer_entries(row)) == before + 2,
+    check(current_peer(page)['object'] == mobile['object'] and len(peer_entries(row)) == duplicate_count + 1,
           'Same responsive physical host received a duplicate initial request')
     checkpoint(page, row, 'mobile-same-host-resize')
     page.set_viewport_size({'width': 1280, 'height': 1200})
     until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != mobile['object'],
           'Desktop return failed to create a new current physical GPT slot')
     scroll_peer(page, ratio=.75)
-    until(page, lambda: len(peer_entries(row)) == before + 3,
+    until(page, lambda: len(peer_entries(row)) == duplicate_count + 2,
           'Restored desktop copy did not receive its one new initial request')
     advance(page, 500)
-    check(len(peer_entries(row)) == before + 3, 'Desktop return duplicated its current initial request')
+    check(len(peer_entries(row)) == duplicate_count + 2, 'Desktop return duplicated its current initial request')
+    assert_retired(page, call_boundary, {old['object'], current['object'], duplicate['object'], mobile['object']},
+                   check, after=duplicate_count - before + 1)
     check(len(primary_entries(row)) == 1, 'BTF replacement repeated the healthy ATF initial')
     checkpoint(page, row, 'desktop-return-display')
     check_no_demand(page, row, artifact, check)

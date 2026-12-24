@@ -23,8 +23,10 @@ from native_assets import load_gpt
 from native_browser import CONSENT, OBSERVER, advance, until
 from synthetic_responses import decode_gam_request, filled_gam_response, ortb_request, ortb_banner_response
 import lazy_lifecycle_native as lazy
+import configured_lifecycle_native as configured
 import missing_io_resilience as resilience
 from receipt_checks import validate_lifecycle_row, requested_gam_paths
+from configured_receipt_checks import validate_row as validate_configured_row
 
 ORIGIN = 'https://lazy3413.example.invalid'
 
@@ -38,12 +40,13 @@ def sha(body):
     return hashlib.sha256(body).hexdigest()
 
 
-def validate(result, artifacts, admission):
-    validate_result_scope(result, 'lazy')
+def validate(result, artifacts, admission, *, configured_control=False):
+    matrix = configured if configured_control else lazy
+    validate_result_scope(result, 'configured' if configured_control else 'lazy')
     require(result.get('sourceHead') == admission['artifactSourceHead'], 'Raw lifecycle source header differs')
     require(result.get('runtimeSha256') == admission['runtimeSha256'], 'Raw lifecycle runtime header differs')
     expected = {(a['key'], program, case) for a in artifacts
-                for program in ('ads.js', 'ads.min.js') for case in lazy.cases(a)}
+                for program in ('ads.js', 'ads.min.js') for case in matrix.cases(a)}
     actual = {(row['key'], row['program'], row['case']) for row in result['rows']}
     require(result['completed'] and result['status'] == 'PASS', 'Incomplete Automatic BTF result')
     require(actual == expected and len(result['rows']) == len(expected), 'Missing/duplicate Automatic BTF native cases')
@@ -56,7 +59,11 @@ def validate(result, artifacts, admission):
                 'Missing or failed native assertions')
         require(not row['pageErrors'] and not row['final']['errors'], 'Browser/observer errors')
         require(row['checkpoints'] and lazy.peer_entries(row), 'Missing viewport/raw native wire evidence')
-        validate_lifecycle_row(row)
+        if configured_control:
+            require(row.get('ruleControl') == artifact['ruleControl'], 'Configured original rule provenance differs')
+            validate_configured_row(row)
+        else:
+            validate_lifecycle_row(row)
         wrapper = [r for r in row['resources'] if r['kind'] == 'wrapper']
         require(len(wrapper) == 1 and wrapper[0]['member'] == row['program'] and wrapper[0]['sha256'] == artifact['files'][row['program']]['sha256'], 'Executed original program differs')
         allowed_paths=requested_gam_paths(artifact)
@@ -81,39 +88,44 @@ def main():
     parser.add_argument('--engine', choices=['chromium', 'firefox', 'webkit'], required=True)
     parser.add_argument('--inputs', type=Path, default=ROOT / '.generated/runtime3413-qa/inputs.json')
     parser.add_argument('--only', help='Comma-separated artifact keys; diagnostic subset')
-    parser.add_argument('--case', choices=['offscreen', 'redraw', 'refresh', 'zero-at-entry', 'initial-zero', 'consent-recovery', 'sticky-global-off', 'no-observer', 'inflight', 'fullfetch-inflight'], help='Diagnostic case subset')
+    parser.add_argument('--case', choices=['offscreen', 'redraw', 'refresh', 'zero-at-entry', 'initial-zero', 'consent-recovery', 'sticky-global-off', 'no-observer', 'inflight', 'fullfetch-inflight', 'configured-recovery'], help='Diagnostic case subset')
     parser.add_argument('--program', choices=['ads.js', 'ads.min.js'], help='Diagnostic original-program subset')
     parser.add_argument('--resilience', action='store_true', help='Separate missing-IO wrapper-flow evidence; never native browser support or acceptance')
+    parser.add_argument('--configured', action='store_true', help='Separate configured500 archived-rule control; synthetic inventory, ordinary OFF')
     args = parser.parse_args()
+    require(not (args.configured and args.resilience), 'Configured500 and missing-IO scopes are separate')
+    matrix = configured if args.configured else lazy
     inputs = json.loads(args.inputs.read_text())
     require(inputs['runtime']['version'] == '3.41.3', 'Fresh admitted 3.41.3 ZIPs are required')
     admission = admit(ROOT, inputs)
     gpt, gpt_pin = load_gpt(ROOT)
-    artifacts = [a for a in inputs['artifacts'] if lazy.selected(a) and
+    artifacts = [a for a in inputs['artifacts'] if matrix.selected(a) and
                  (not args.only or a['key'] in args.only.split(','))]
     require(artifacts, 'No Automatic BTF originals were selected')
     inventory = resilience_inventory = lazy.resilience_cases
     if not args.resilience:
-        inventory = lazy.cases
+        inventory = matrix.cases
     selected = [(a, p, c) for a in artifacts for p in ([args.program] if args.program else ('ads.js', 'ads.min.js')) for c in inventory(a)
                 if not args.case or c == args.case]
     require(selected, 'No selected Automatic BTF native cases')
     rows = []
     diagnostic = bool(args.only or args.case or args.program)
-    output = args.inputs.parent / (('missing-io-resilience-' if args.resilience else 'lazy-native-') + args.engine + ('-diagnostic' if diagnostic else '') + '.json')
+    output = args.inputs.parent / (('configured-native-' if args.configured else 'missing-io-resilience-' if args.resilience else 'lazy-native-') + args.engine + ('-diagnostic' if diagnostic else '') + '.json')
     require(not output.exists(), 'Preserve existing raw result; use fresh originals for another diagnostic run')
 
     def persist():
         passed_status = resilience.DISPOSITION if args.resilience else 'PASS'
         failed = any(row['status'] != passed_status for row in rows)
         complete = len(rows) == len(selected)
-        result = {'schemaVersion': 1, 'kind': resilience.KIND if args.resilience else 'runtime3413-original-zip-lazy-lifecycle',
+        result = {'schemaVersion': 1, 'kind': configured.KIND if args.configured else resilience.KIND if args.resilience else 'runtime3413-original-zip-lazy-lifecycle',
                   'sourceHead': inputs['sourceHead'], 'runtimeSha256': inputs['runtime']['codeSha256'],
                   'gptPin': gpt_pin, 'admission': admission, 'admissionAfter': admit(ROOT, inputs) if complete else None,
                   'engine': args.engine, 'completed': complete and not diagnostic,
                   'status': 'FAIL' if failed else 'DIAGNOSTIC' if diagnostic else passed_status, 'rows': rows,
                   'limits': ['Original ZIP programs, native pinned SDK/GPT, actual IO and DOM/viewport, controlled clock and synthetic SSP/GAM transport.',
                              'Local source qualification only; hosted TEST acquisition and actual user tab switching are separate.']}
+        if args.configured:
+            result['limits'] += ['Synthetic configured500 inventories preserve the archived ALO/Novosti effective lazy-rule shapes; these are not current publisher source snapshots or full publisher templates.']
         if args.resilience:
             result['nativeAcceptance'] = False
             result['limits'] += ['The browser IO capability is deliberately absent. Wrapper-flow assertions do not qualify GPT creative delivery or missing-IO native support.',
@@ -137,11 +149,13 @@ def main():
             for name, pin in artifact['files'].items():
                 require(sha(members[name]) == pin['sha256'] and len(members[name]) == pin['byteSize'], 'Original member changed: ' + name)
             role = {**artifact, 'scenario': 'lazy-' + case}
-            html = lazy.decorate_html(members['implementation.html'].decode().replace('./ads.min.js', './' + program), role)
+            html = matrix.decorate_html(members['implementation.html'].decode().replace('./ads.min.js', './' + program), role)
             row = {'engine': args.engine, 'browserVersion': browser.version, 'key': artifact['key'],
                    'mode': artifact['mode'], 'projection': artifact['projection'], 'program': program, 'case': case,
-                   'scenario': 'lazy-lifecycle', 'zipSha256': artifact['zipSha256'], 'wire': [],
+                   'scenario': 'configured-500' if args.configured else 'lazy-lifecycle', 'zipSha256': artifact['zipSha256'], 'wire': [],
                    'bidderRequests': [], 'blocked': [], 'pageErrors': [], 'checks': [], 'checkpoints': {}, 'resources': []}
+            if args.configured:
+                row['ruleControl'] = artifact['ruleControl']
             context = browser.new_context(viewport={'width': 1280, 'height': 1200}, service_workers='block')
             page = context.new_page()
             row['pageErrorDetails'] = []
@@ -212,14 +226,15 @@ def main():
             extra = ''
             if args.resilience:
                 extra += '\n' + resilience.OBSERVE_ERRORS
-            context.add_init_script(CONSENT + '\n' + OBSERVER + '\n' + lazy.init_script(role) + '\n' + extra)
+            context.add_init_script(CONSENT + '\n' + OBSERVER + '\n' + matrix.init_script(role) + '\n' + extra)
             now = datetime(2026, 12, 23, 10, tzinfo=timezone.utc)
             page.clock.install(time=now)
             page.clock.pause_at(now + timedelta(seconds=1))
             try:
                 page.goto(ORIGIN + '/implementation.html', wait_until='domcontentloaded')
-                lazy.run(page, row, role, advance, until, check, transport=transport)
+                matrix.run(page, row, role, advance, until, check, transport=transport)
                 row['final'] = lazy.state(page)
+                row['domRequests'] = page.evaluate('__qa3413DOM.requests')
                 lazy.check_no_demand(page, row, artifact, check)
                 if artifact['mode']=='on':
                     check(len([r for r in row['resources'] if r['kind']=='sdk'])==1 and row['final']['instrumentation']['nativeRequestPointerUnchanged'] is True, 'One exact native SDK lease and native request pointer survive the lifecycle')
@@ -235,6 +250,7 @@ def main():
                 row['status'], row['error'] = 'FAIL', str(error)
                 try:
                     row['final'] = lazy.state(page)
+                    row['domRequests'] = page.evaluate('__qa3413DOM.requests')
                 except Exception as capture:
                     row['captureError'] = str(capture)
             finally:
@@ -249,7 +265,7 @@ def main():
         if args.resilience:
             resilience.validate_result(result, artifacts, admission, resilience_inventory)
         else:
-            validate(result, artifacts, admission)
+            validate(result, artifacts, admission, configured_control=args.configured)
 
 
 if __name__ == '__main__':

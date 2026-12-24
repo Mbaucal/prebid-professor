@@ -12,10 +12,19 @@ MODES = ('on', 'off', 'off-extended')
 PROGRAMS = ('ads.js', 'ads.min.js')
 ENGINES = ('chromium', 'firefox', 'webkit')
 KINDS = {'lazy': 'runtime3413-original-zip-lazy-lifecycle',
+         'configured': 'runtime3413-original-zip-configured-500',
          'tabs': 'runtime3413-fresh-actual-tab-evidence',
          'resilience': 'runtime3413-missing-io-wrapper-resilience'}
 SDK_PINS = {'11.34.0': 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc',
             '11.11.0': 'c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098'}
+CONFIGURED_CONTROLS = {
+    'alo': {'archiveSha256': '2aaf47bbe34b9cbb11f321101377a91ee702523bbba9636d815a7231a4cecc60',
+            'configSha256': '1bea91181b9fa6ea122508ae52aca74ac777819a0552424363457806ce380df1',
+            'lazyRules': {'__BTF__': {'enabled': True, 'fetchMarginPx': 500, 'renderMarginPx': 500}}},
+    'novosti': {'archiveSha256': '1fa9b2d709d4fe37e675dafee751e722c7b80b74acdf03128d8f984e12f050bc',
+                'configSha256': 'bafe51026fb0e2c774ea4a81fec91f12077d3e66b1c48055c2f8155245a07cf3',
+                'lazyRules': {'__ATF__': {'enabled': False, 'fetchMarginPx': 0, 'renderMarginPx': 0},
+                              '__BTF__': {'enabled': True, 'fetchMarginPx': 500, 'renderMarginPx': 500}}}}
 
 
 def check(condition, message):
@@ -62,9 +71,11 @@ def harness(root):
 
 
 def required_artifacts():
-    return {prefix + '-' + mode: (mode, scenario != 'lazy-lifecycle', scenario)
+    result = {prefix + '-' + mode: (mode, scenario != 'lazy-lifecycle', scenario)
             for mode in MODES for prefix, scenario in
             (('lazy', 'lazy-lifecycle'), ('sticky', 'sticky-global-off'), ('tab', 'tabs'))}
+    result.update({'configured-' + publisher + '-off': ('off', True, 'configured-500') for publisher in CONFIGURED_CONTROLS})
+    return result
 
 
 def admit(root, inputs):
@@ -137,6 +148,14 @@ def admit_artifact(artifact, descriptor):
         check(config['lazyRules'] == {}, 'Explicit lazy original cannot cover Automatic lifecycle')
         peer = 'publisher-peer' if projection == 'gam-only' else 'Peer'
         check(any(u['id'] == peer and u['type'] == 'BTF' for u in config['core']['explicitUnits']), 'Automatic peer is not BTF')
+    if artifact['scenario'] == 'configured-500':
+        rule_source = artifact.get('ruleControl', {})
+        publisher = rule_source.get('publisher')
+        check(publisher in CONFIGURED_CONTROLS and artifact['key'] == 'configured-' + publisher + '-off', 'Unknown configured rule control')
+        expected = {'publisher': publisher, 'scope': 'synthetic-inventory-archived-effective-rule-control', **CONFIGURED_CONTROLS[publisher]}
+        check(rule_source == expected and config['lazyRules'] == expected['lazyRules'], 'Configured archived rule/provenance differs')
+        check(artifact['mode'] == 'off' and artifact['explicit'] is True and projection == 'gam-only'
+              and any(u['id'] == 'publisher-peer' and u['type'] == 'BTF' for u in config['core']['explicitUnits']), 'Configured control must retain ordinary OFF BTF')
     snapshot = json.loads((folder / 'snapshot.json').read_text())
     check(sha(json.dumps(snapshot, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == manifest['configHash'],
           'Original requested snapshot differs')

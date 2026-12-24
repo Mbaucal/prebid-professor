@@ -17,6 +17,12 @@ import {runtime341QaSnapshots} from './prepare-runtime341-qa.mjs';
 
 const root=resolve(import.meta.dirname,'..'),stamp='20261224_120000';
 export const PRIVATE_SDK_SHA256='c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098';
+// Rule controls preserve the separately archived effective lazy intent. They
+// are synthetic inventories, never a recovered publisher source snapshot.
+export const configuredRuleControls={
+ alo:{archiveSha256:'2aaf47bbe34b9cbb11f321101377a91ee702523bbba9636d815a7231a4cecc60',configSha256:'1bea91181b9fa6ea122508ae52aca74ac777819a0552424363457806ce380df1',lazyRules:{__BTF__:{enabled:true,fetchMarginPx:500,renderMarginPx:500}}},
+ novosti:{archiveSha256:'1fa9b2d709d4fe37e675dafee751e722c7b80b74acdf03128d8f984e12f050bc',configSha256:'bafe51026fb0e2c774ea4a81fec91f12077d3e66b1c48055c2f8155245a07cf3',lazyRules:{__ATF__:{enabled:false,fetchMarginPx:0,renderMarginPx:0},__BTF__:{enabled:true,fetchMarginPx:500,renderMarginPx:500}}}
+};
 const sha=bytes=>createHash('sha256').update(bytes instanceof ArrayBuffer?new Uint8Array(bytes):bytes).digest('hex');
 const refresh={enabled:true,minSeconds:30,minViewPct:50,exitViewPct:25,accumulateViewTime:false,minGapSeconds:30,maxRefreshes:20,requirePreviousViewable:false,checkEveryMs:1000};
 export function runtime3413QaSnapshots(){
@@ -41,6 +47,13 @@ export function runtime3413QaSnapshots(){
   snapshot.config.config_json=JSON.stringify(config);
   rows.push({key:(scenario==='lazy-lifecycle'?'lazy':scenario==='sticky-global-off'?'sticky':'tab')+'-'+mode,
    mode,explicit:scenario!=='lazy-lifecycle',scenario,snapshot});
+ }
+ for(const [publisher,source]of Object.entries(configuredRuleControls)){
+  const snapshot=structuredClone(rows.find(row=>row.key==='lazy-off').snapshot);
+  snapshot.site={...snapshot.site,id:'qa3413-configured-'+publisher,name:'HTML3413 synthetic '+publisher+' archived-rule control'};
+  snapshot.rules.push(...Object.entries(source.lazyRules).map(([rule_key,lazy])=>({rule_key,rule_json:JSON.stringify({lazy})})));
+  rows.push({key:'configured-'+publisher+'-off',mode:'off',explicit:true,scenario:'configured-500',
+   ruleControl:{publisher,scope:'synthetic-inventory-archived-effective-rule-control',...source},snapshot});
  }
  return rows;
 }

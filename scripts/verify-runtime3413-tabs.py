@@ -305,7 +305,8 @@ def main():
         'sourceHead':inputs['sourceHead'],'runtimeSha256':inputs['runtime']['codeSha256'],'admission':admission,
         'limits':['Fresh local original programs with synthetic route transport; no hosted TEST ZIP acquisition or physical network namespace claim.',
         'Headed Chromium/Firefox use owned Xvfb/XTest. Firefox uses disclosed automation activity preferences; WebKit uses native page-proxy visibility.',
-        'No getter, visibility event, native SDK callback, request method or generated program is replaced.']}
+        'No visibility getter/event, native Prebid requestBids/callback, packaged SDK bytes or generated program is replaced.',
+        'The inherited observer delegates GPT creation and pubads.refresh to their originals and records calls and native public events.']}
     def persist():
         result['rows']=rows;result['completed']=len(rows)==12
         result['admissionAfter']=admit(ROOT,inputs)if len(rows)==12 else None

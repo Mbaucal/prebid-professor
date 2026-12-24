@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     for title in ['HTML 341 plain','HTML 341 counted']:
      article=page.get_by_role('article',name='A/B test: '+title,exact=True)
      expect(article.get_by_text('GAM key',exact=False)).to_contain_text('VersionId')
-     expect(article.get_by_text('HTML 3.41.0, 3.41.1 and 3.41.2 use the saved demand mode.',exact=False)).to_be_visible()
+     expect(article.get_by_text('HTML 3.41.0, 3.41.1, 3.41.2 and 3.41.3 use the saved demand mode.',exact=False)).to_be_visible()
     capture('ab341-guidance',page.locator('#ab-tests'))
     page.get_by_label('Test name',exact=True).fill('Controlled 341 proposed')
     page.get_by_role('button',name='Check compatibility',exact=True).click();expect(page.get_by_role('status').filter(has_text='Compatible.')).to_be_visible()
@@ -96,7 +96,7 @@ with sync_playwright() as pw:
     expect(facts).to_contain_text('GAM + Prebid' if mode=='on' else 'GAM / AdX only')
     check(f'{width} {mode} saved package mode beats opposite current intent',True);capture('export-recovered')
     page.get_by_role('button',name='Revenue',exact=True).click()
-    expect(page.get_by_text('With Prebid enabled, 3.41.0, 3.41.1 and 3.41.2 recheck eligibility',exact=False)).to_be_visible()
+    expect(page.get_by_text('With Prebid enabled, 3.41.0, 3.41.1, 3.41.2 and 3.41.3 recheck eligibility',exact=False)).to_be_visible()
     page.get_by_label('Refresh batch window',exact=False).select_option('500')
     page.get_by_role('button',name='Save revenue settings',exact=True).click()
     expect(page.get_by_role('alert')).to_contain_text('Controlled revenue save unavailable')

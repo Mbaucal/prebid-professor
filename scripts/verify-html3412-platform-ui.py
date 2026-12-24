@@ -46,7 +46,7 @@ with sync_playwright() as p:
    expect(off).to_be_checked();expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text('3.41.2');expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text('HTML · Preview');expect(panel.get_by_role('button',name='Use stable version 3.21.2',exact=True)).to_be_visible();capture('off')
    version=panel.get_by_role('combobox',name='Script version',exact=True);selected=version.input_value()
    for historical in ['3.41.0','3.41.1']:
-    historical_value=version.locator('option').evaluate_all('(items,version)=>items.find(item=>item.value.startsWith(version+":")).value',historical);version.select_option(historical_value);expect(version.locator('option:checked')).to_contain_text('HTML · Preview · Limited');expect(panel.get_by_role('note').filter(has_text='3.41.2 (Preview) has')).to_be_visible();capture('limited-'+historical)
+    historical_value=version.locator('option').evaluate_all('(items,version)=>items.find(item=>item.value.startsWith(version+":")).value',historical);version.select_option(historical_value);expect(version.locator('option:checked')).to_contain_text('HTML · Preview · Limited');expect(panel.get_by_role('note').filter(has_text='3.41.3 (Preview) has')).to_be_visible();capture('limited-'+historical)
    version.select_option(selected)
    before=state();check(f'{width} original requested A',before['config']['builtinRuntimeSelection']['requestedPrebidBuildId']=='saved-A')
    on.check();expect(save).to_be_enabled();flags['failSave']=True;save.click();expect(panel.get_by_role('alert').filter(has_text='Synthetic save unavailable')).to_be_visible();expect(on).to_be_checked();capture('save-error')

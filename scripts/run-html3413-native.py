@@ -28,7 +28,13 @@ def main():
     assert subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=normal'], cwd=ROOT, text=True) == '', 'Commit the reviewed harness before execution'
     paths = {inputs, ROOT / 'scripts/closed-native-launcher-v1.py', Path(__file__).resolve()}
     for directory in ('tests/runtime341', 'tests/runtime3412', 'tests/runtime3413'):
-        for path in (ROOT / directory).iterdir():
+        folder = ROOT / directory
+        # The independent TEST line retains the 3.41.2 controller tests under
+        # tests/runtime. No 3.41.3 driver imports a runtime3412 Python helper.
+        if directory == 'tests/runtime3412' and not folder.exists():
+            continue
+        assert folder.is_dir(), 'Required native helper closure is missing'
+        for path in folder.iterdir():
             if path.is_file() and path.suffix in ('.py', '.js', '.mjs'):
                 paths.add(path)
     for path in (ROOT / 'scripts').glob('*runtime3413*'):
@@ -43,12 +49,13 @@ def main():
         records[path.relative_to(ROOT).as_posix()] = sha(path.read_bytes())
     common = ['--engine', args.engine, '--inputs', str(inputs)]
     commands = [[sys.executable, '-B', 'scripts/verify-runtime3413-lazy.py', *common],
+                [sys.executable, '-B', 'scripts/verify-runtime3413-lazy.py', *common, '--configured'],
                 [sys.executable, '-B', 'scripts/verify-runtime3413-lazy.py', *common, '--resilience'],
                 [sys.executable, '-B', 'scripts/verify-runtime3413-tabs.py', *common]]
-    for result in ('lazy-native-' + args.engine + '.json', 'missing-io-resilience-' + args.engine + '.json', 'tabs-' + args.engine + '/result.json'):
+    for result in ('lazy-native-' + args.engine + '.json', 'configured-native-' + args.engine + '.json', 'missing-io-resilience-' + args.engine + '.json', 'tabs-' + args.engine + '/result.json'):
         commands.append([sys.executable, '-B', 'scripts/verify-runtime3413-result.py', '--inputs', str(inputs), '--result', str(inputs.parent / result)])
     plan = {'root': str(ROOT), 'head': source_head, 'loopbackEnabled': True,
-            'scope': 'HTML 3.41.3 original ZIP lifecycle, Sticky, tab and separate missing-IO controls; synthetic ad transport only',
+            'scope': 'HTML 3.41.3 original ZIP Automatic/configured lifecycle, Sticky, tab and separate missing-IO controls; synthetic ad transport only',
             'files': records, 'commands': commands}
     plan_path = inputs.parent / ('closed-plan-' + args.engine + '.json')
     output = inputs.parent / ('closed-execution-' + args.engine)
