@@ -1,0 +1,475 @@
+name: Isolated test workspace checks
+on:
+  pull_request:
+    branches: [main, feature/builtin-runtime-foundation-v1, feature/isolated-runtime-workspace-v1]
+    paths:
+      - src/components/BuiltinRuntimePreviewPanel.tsx
+      - src/components/SitePackagesPanel.tsx
+      - src/components/ContainerLayoutPanel.tsx
+      - src/components/RevenueControls.tsx
+      - src/components/revenue-controls.css
+      - src/components/PublisherCompatibilityPanel.tsx
+      - src/components/SupplyChainConsentPanel.tsx
+      - src/download/**
+      - src/runtime-controls.css
+      - src/supply-chain-consent.css
+      - src/builtin-runtime-preview.css
+      - src/preview/**
+      - src/site-workspace/**
+      - src/shared/**
+      - src/components/ScriptLibraryPanel.tsx
+      - src/components/PositionBidCachePanel.tsx
+      - src/components/PrebidModePanel.tsx
+      - src/prebid-mode.css
+      - src/components/ConfirmDeleteButton.tsx
+      - src/components/ab-experiments.css
+      - src/components/confirm-delete.css
+      - worker/**
+      - shared/**
+      - ops/runtime-test/**
+      - wrangler.jsonc
+      - scripts/**
+      - tools/**
+      - tests/**
+      - migrations/**
+      - vendor/**
+      - package.json
+      - package-lock.json
+      - tsconfig*.json
+      - .github/workflows/test-workspace.yml
+  push:
+    branches: [feature/isolated-runtime-workspace-v1]
+  workflow_dispatch:
+    inputs:
+      native_qa_request_id:
+        description: Immutable authenticated private QA request
+        required: true
+        type: string
+      native_qa_manifest_sha256:
+        description: Exact private manifest digest
+        required: true
+        type: string
+      expected_sha:
+        description: Exact TEST commit bound by the private request
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  workspace:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked tools without lifecycle scripts
+        run: node scripts/bootstrap-toolchain.mjs --profile test
+      - name: Check both declared test configurations without credentials or network
+        run: node scripts/check-test-activation.mjs
+      - name: Preserve runtime versions and their recorded history
+        env:
+          RUNTIME_HISTORY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ ! "$RUNTIME_HISTORY_BASE" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected the complete published history baseline commit SHA."
+            exit 1
+          fi
+          node scripts/check-runtime-release-history.mjs "$RUNTIME_HISTORY_BASE"
+      - name: Prepare from the connected TEST build directory without accessing any database
+        working-directory: ops/runtime-test
+        run: |
+          node ../../scripts/prepare-builtin-runtime.mjs
+          node ../../scripts/prepare-test-workspace.mjs
+      - name: Strict TEST app, Worker and tooling typecheck
+        run: node scripts/isolated-toolchain.mjs typecheck --profile test
+      - name: Combined Preview settings, source pin, TEST boundaries and original saved ZIP
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/runtime340-*.test.mjs tests/runtime/test-config-controls.test.mjs tests/runtime/test-combined-carry.test.mjs
+      - name: Universal HTML 3.41 mode intent, authenticated original ZIPs and exact native A/B inputs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime341-test-bridge.test.mjs tests/runtime/html341-test-plan-selection.test.mjs
+      - name: Repaired HTML 3.41.1 contracts and authenticated original ZIPs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3411-*.test.mjs tests/runtime/html3411-platform.test.mjs
+      - name: Private hosted native admission and public receipt privacy boundaries
+        run: |
+          python -B -m unittest discover -s tests/hosted343 -p 'test_*.py'
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/native-qa-ingress.test.mjs
+      - name: HTML 3.41.2 late bids, Automatic lifecycle, setup and native A/B contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-*.test.mjs tests/runtime/html3412-*.test.mjs tests/runtime/ab-loader3412.test.mjs tests/runtime/site-test-page3412.test.mjs
+      - name: Late CMP startup and exact 3.41.4 TEST source/history contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3414-*.test.mjs tests/runtime/runtime3413-test-port.test.mjs
+      - name: Keep named baseline output independent of the caller working directory
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-build-cwd.test.mjs
+      - name: Exercise real authentication, compiler, SQL schema and stored-draft HTTP workflow
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-workspace.test.mjs tests/runtime/test-workspace-schema-guards.test.mjs tests/runtime/draft-release-store.test.mjs tests/runtime/test-package-cleanup.test.mjs tests/runtime/test-workspace-activation.test.mjs tests/runtime/standalone-bundle-guard.test.mjs tests/runtime/site-runtime-selection.test.mjs tests/runtime/runtime-selection-cas.test.mjs tests/runtime/test-runtime-selection.test.mjs tests/runtime/runtime-release-history.test.mjs tests/runtime/runtime-lineage.test.mjs tests/runtime/runtime-allow-list-parity.test.mjs tests/runtime/tanjug-pilot.test.mjs
+      - name: Preserve saved SDK intent across HTML and historical version selection
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/html341-legacy-selection-transition.test.mjs
+      - name: Verify read-only ads version UI routes
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ads-versions-preview.test.mjs
+      - name: Named-script TEST setup and isolated method boundaries
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/named-script-test.test.mjs
+      - name: Authenticated isolated A/B packages from exact saved 3.40.1 drafts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/test-ab-packages.test.mjs tests/runtime/ab-loader3401.test.mjs tests/runtime/ab-loader.test.mjs tests/runtime/ab-measurement-attempts.test.mjs tests/runtime/ab-page-count-source-key.test.mjs
+      - name: TEST site bid caching through the shared Demand → Prebid API, 3.23.0 Generate, bidder rules, route boundaries and wording
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/bid-cache-test-workspace.test.mjs tests/runtime/bid-cache-test-wording.test.mjs
+      - name: Verify current-auction reporting and GAM-only omission
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/gam-reporting.test.mjs tests/runtime/demand-signals.test.mjs tests/runtime/identity-inspect.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/test-prebid-plan.test.mjs
+      - name: Compile disabled and explicit active TEST configurations without deploying
+        working-directory: ops/runtime-test
+        env:
+          CI: 'true'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node ../../scripts/isolated-toolchain.mjs test-build --profile test
+          node ../../scripts/isolated-toolchain.mjs test-deploy-check --profile test
+          node --test ../../tests/runtime/test-toolchain-seal.test.mjs
+      - name: Require the active config to compile to the exact Worker bytes tested below
+        run: node scripts/check-test-activation.mjs --compare-bundles
+      - name: Public country signal on the actual compiled TEST Worker
+        run: node scripts/verify-geo-country.mjs --workspace
+      - name: Verify compiled Worker with LOCAL Miniflare D1 and R2 including restart
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          node scripts/verify-workerd-workspace.mjs
+          node scripts/verify-workerd-selection.mjs
+          node scripts/verify-workerd-standalone.mjs
+          node scripts/verify-workerd-delivery.mjs
+          node scripts/verify-named-script-test-workerd.mjs
+          node scripts/verify-test-ab-packages-workerd.mjs
+      - name: Install pinned Chromium verification tools
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Browser settings, stale-tab protection, Generate, Save, reopen and exact download
+        run: python scripts/verify-test-workspace.py
+      - name: Private native QA staging and immutable result UI with synthetic public inputs
+        run: python -B scripts/verify-native-qa-ui.py
+      - name: Shared Config controls, explicit combined Preview and two verified original ZIPs
+        run: python -B scripts/verify-test-config-controls.py
+      - name: Revenue optimization and existing settings in saved 3.40.0 packages
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.0'
+        run: python -B scripts/verify-test-config-controls.py
+      - name: Sticky lifecycle and revenue settings in saved 3.40.1 packages
+        env:
+          TEST_CONFIG_RUNTIME_VERSION: '3.40.1'
+        run: python -B scripts/verify-test-config-controls.py
+      - name: Universal HTML 3.41 desktop and narrow settings, error recovery and original ZIP download
+        run: |
+          python -B scripts/verify-runtime341-test-ui.py
+          python -B scripts/verify-runtime341-test-ui.py --plan-only
+      - name: Reused named-script UI, explicit setup, collision refusal and exact download
+        run: python scripts/verify-named-script-test-ui.py
+      - name: Isolated A/B form, compatibility errors, retained entries and immutable download links
+        run: |
+          python -B scripts/verify-test-ab-packages-ui.py
+          TEST_AB_RUNTIME_VERSION=3.41.0 python -B scripts/verify-test-ab-packages-ui.py
+      - name: Compare generated reporting runtime against unchanged delivery behavior
+        run: |
+          node --experimental-strip-types scripts/prepare-reporting-browser-fixtures.mjs
+          python scripts/verify-gam-reporting.py
+      - name: Tanjug pilot preview and exact package download with all external traffic blocked
+        run: python scripts/verify-tanjug-pilot.py
+      - name: Verify Send All Bids and stable GPID with native Prebid core and synthetic adapters
+        run: |
+          node --experimental-strip-types scripts/prepare-demand-browser-fixtures.mjs
+          python scripts/verify-demand-signals.py
+      - name: New TEST deployment setup and version history (synthetic jobs only)
+        run: python scripts/verify-deployment-ui.py
+      - name: Keep only synthetic report and screenshots, never sessions or databases
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-workspace-evidence
+          path: |
+            .generated/geo-evidence/workspace-results.json
+            .generated/toolchain-evidence/*.json
+            .generated/test-workspace-dry-run/metafile.json
+            .generated/test-workspace-dry-run/active-compiler-receipt.json
+            .generated/test-workspace-active-dry-run/metafile.json
+            .generated/test-workspace-active-dry-run/active-compiler-receipt.json
+            .generated/test-workspace-evidence/*.json
+            .generated/native-qa-ui-evidence/result.json
+            .generated/native-qa-ui-evidence/1440/*.png
+            .generated/native-qa-ui-evidence/390/*.png
+            .generated/test-config-controls/*.json
+            .generated/test-config-controls/*.png
+            .generated/test-config-controls340/*.json
+            .generated/test-config-controls340/*.png
+            .generated/test-config-controls3401/*.json
+            .generated/test-config-controls3401/*.png
+            .generated/test-workspace-evidence/*.png
+            .generated/tanjug-pilot-evidence/*.json
+            .generated/tanjug-pilot-evidence/*.png
+            .generated/delivery-evidence/*.json
+            .generated/delivery-evidence/*.png
+            .generated/reporting-evidence/browser-results.json
+            .generated/demand-evidence/browser-results.json
+            .generated/named-script-test-evidence/*.json
+            .generated/named-script-test-evidence/*.png
+            .generated/test-ab-packages/*.json
+            .generated/test-ab-packages/*.zip
+            .generated/test-ab-packages-ui/result.json
+            .generated/test-ab-packages-ui/*.png
+            .generated/runtime341-test-bridge/**
+            .generated/runtime3411-test-bridge/**
+            .generated/runtime341-test-ui/**
+            .generated/runtime341-test-plan-ui/**
+          if-no-files-found: ignore
+          retention-days: 14
+  generation-parity:
+    if: github.event_name != 'workflow_dispatch'
+    # Generated ads.js from the deployed TEST Worker bundle must equal a direct compile and run.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TZ: UTC
+      TESSERA_TEST_TOOLCHAIN: isolated
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked tools without lifecycle scripts
+        run: node scripts/bootstrap-toolchain.mjs --profile test
+      - name: Build and seal the TEST Worker exactly as test-deploy uploads it
+        working-directory: ops/runtime-test
+        env:
+          CI: 'true'
+        run: |
+          node ../../scripts/isolated-toolchain.mjs test-build --profile test
+          node ../../scripts/isolated-toolchain.mjs test-deploy-check --profile test
+      - name: Every serialized function has canonical source text installed by its Worker entry
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/canonical-browser-text.test.mjs
+      - name: Current HTML program contracts preserve inherited factories and TEST acquisition scope
+        run: node --experimental-strip-types --test tests/runtime/html3413-parity-contract.test.mjs tests/runtime/html3413-test-parity-routing.test.mjs tests/runtime/html3414-parity-contract.test.mjs tests/runtime/html3414-test-parity-routing.test.mjs
+      - name: Every selectable runtime from the sealed Worker on LOCAL workerd equals the direct compile
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-workerd-generation-parity.mjs
+      - name: Bind the twelve current TEST originals without native acceptance
+        env:
+          TESSERA_3413_TEST_PARITY_OUTPUT: .generated/generation-parity
+        run: python -B tests/runtime/compiled-test-html3413-handoff.test.py
+      - name: Bind twelve distinct344 compiled originals without native acceptance
+        env:
+          TESSERA_3414_TEST_PARITY_OUTPUT: .generated/generation-parity
+        run: python -B tests/runtime/compiled-test-html3414-handoff.test.py
+      - name: Install pinned Chromium verification tools
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Run every generated ads.js and ads.min.js with GPT mock and granted consent (no network)
+        run: python scripts/verify-generation-parity-browser.py
+      - name: Keep only the synthetic generation report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generation-parity-evidence
+          path: |
+            .generated/generation-parity/manifest.json
+            .generated/generation-parity/browser-results.json
+            .generated/generation-parity/html3413-*/**
+            .generated/generation-parity/runtime3413-test-compiled-fixtures.json
+            .generated/generation-parity/runtime3413-test-source/**
+            .generated/generation-parity/runtime3413-test-inputs/**
+            .generated/generation-parity/html3414-*/**
+            .generated/generation-parity/runtime3414-test-compiled-fixtures.json
+            .generated/generation-parity/runtime3414-test-source/**
+            .generated/generation-parity/runtime3414-test-inputs/**
+          if-no-files-found: ignore
+          retention-days: 14
+  adapter-wire:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Checkout exact upstream Prebid 11.34.0 source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: prebid/Prebid.js
+          ref: 195e0c6069928ed906bde550cb4e4183d1dc8474
+          path: .generated/upstream-prebid
+          persist-credentials: false
+      - name: Build complete Prebid with GPT pre-auction, User ID and real SSP adapters
+        working-directory: .generated/upstream-prebid
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install gulp build --modules=gptPreAuction,consentManagementTcf,tcfControl,currency,userId,id5IdSystem,pubmaticBidAdapter,ixBidAdapter,rubiconBidAdapter
+      - name: Prepare actual Tessera scripts with and without synthetic identity
+        run: |
+          node scripts/bootstrap-toolchain.mjs --profile test
+          node scripts/prepare-builtin-runtime.mjs
+          node --experimental-strip-types scripts/prepare-demand-browser-fixtures.mjs --wire
+          node --experimental-strip-types scripts/prepare-demand-browser-fixtures.mjs --wire --no-ids
+      - name: Install pinned browser tools
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Verify genuine serialized adapter requests without contacting any SSP
+        env:
+          PREBID_WIRE_BUILD: .generated/upstream-prebid/build/dist/prebid.js
+        run: python scripts/verify-demand-wire.py
+      - name: Keep only synthetic verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: demand-adapter-wire-evidence
+          path: .generated/demand-evidence/wire-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+  runtime3413-native:
+    if: github.event_name != 'workflow_dispatch'
+    name: HTML3413 original ZIP lifecycle · ${{ matrix.engine }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked tools and prepare exact versioned sources
+        run: |
+          node scripts/bootstrap-toolchain.mjs --profile test
+          node scripts/isolated-toolchain.mjs prepare --profile test
+      - name: Check GAM lifecycle, saved configuration and original A/B identity
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/runtime3413-gam-lazy.test.mjs \
+            tests/runtime/runtime3413-configured.test.mjs \
+            tests/runtime/html3413-platform.test.mjs \
+            tests/runtime/ab-loader3413.test.mjs \
+            tests/runtime/ab-page-count-html3413.test.mjs \
+            tests/runtime/runtime3413-registration.test.mjs \
+            tests/runtime/runtime3413-test-port.test.mjs \
+            tests/runtime/export-html341x-contract.test.mjs
+          node scripts/prepare-runtime3413-qa.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qa-export-html341x.mjs
+          TESSERA_3413_NATIVE_INPUTS=.generated/runtime3413-qa/inputs.json python -B -m unittest discover -s tests/runtime3413 -p 'test_*.py'
+      - name: Install pinned native engine and ordinary dependencies
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps ${{ matrix.engine }}
+          command -v Xvfb
+          command -v unshare
+      - name: Generate original 3.41.3 ZIPs and seal offline execution
+        run: |
+          python -B scripts/run-html3413-native.py --engine ${{ matrix.engine }}
+      - name: Verify saved Export originals in its separate closed namespace
+        run: python -B scripts/verify-export-html341x.py --browser ${{ matrix.engine }}
+      - name: Preserve original ZIPs, raw native rows and namespace receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime3413-original-native-${{ matrix.engine }}-${{ github.sha }}
+          path: |
+            .generated/runtime3413-qa/
+            .generated/export-html341x/
+          if-no-files-found: error
+          retention-days: 14
+  native-hosted343:
+    # One claim/run owns both originals. Engines execute sequentially, with a
+    # fresh closed namespace per engine. No deployment or publisher writes.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/isolated-runtime-workspace-v1' && github.repository == 'Mbaucal/prebid-professor'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+      NATIVE_QA_REQUEST_ID: ${{ inputs.native_qa_request_id }}
+      NATIVE_QA_MANIFEST_SHA256: ${{ inputs.native_qa_manifest_sha256 }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+    steps:
+      - name: Admit only an exact trusted TEST dispatch before accessing secrets
+        run: |
+          python - <<'PY'
+          import os,re,uuid
+          assert os.environ['GITHUB_REF']=='refs/heads/feature/isolated-runtime-workspace-v1'
+          assert os.environ['GITHUB_REPOSITORY']=='Mbaucal/prebid-professor'
+          assert re.fullmatch('[a-f0-9]{40}',os.environ['EXPECTED_SHA'])
+          assert os.environ['GITHUB_SHA']==os.environ['EXPECTED_SHA']
+          assert re.fullmatch('[a-f0-9]{64}',os.environ['NATIVE_QA_MANIFEST_SHA256'])
+          assert str(uuid.UUID(os.environ['NATIVE_QA_REQUEST_ID']))==os.environ['NATIVE_QA_REQUEST_ID']
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare the locked committed runtime and verify private input boundaries
+        run: |
+          node scripts/bootstrap-toolchain.mjs --profile test
+          node scripts/prepare-builtin-runtime.mjs
+          python -B -m unittest discover -s tests/hosted343 -p 'test_*.py'
+      - name: Install ordinary pinned native tools before private execution
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium firefox webkit
+          command -v Xvfb
+          command -v unshare
+      - name: Claim and privately download exact unchanged hosted originals
+        env:
+          TEST_TRANSFER_SECRET: ${{ secrets.TESSERA_TEST_DEPLOY_SECRET }}
+        run: python -B scripts/fetch-hosted343-native-inputs.py --out ".generated/native-hosted343-private/${NATIVE_QA_REQUEST_ID}"
+      - name: Run three separately sealed engines and retain private proofs in TEST R2
+        env:
+          TEST_TRANSFER_SECRET: ${{ secrets.TESSERA_TEST_DEPLOY_SECRET }}
+        run: python -B scripts/run-hosted343-native.py --inputs ".generated/native-hosted343-private/${NATIVE_QA_REQUEST_ID}" --manifest-sha "$NATIVE_QA_MANIFEST_SHA256" --post
+      - name: Publish only independently allowlisted scalar and hash receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hosted-native-private-input-receipts-${{ github.run_id }}
+          path: |
+            .generated/native-hosted343-public/chromium.json
+            .generated/native-hosted343-public/firefox.json
+            .generated/native-hosted343-public/webkit.json
+          if-no-files-found: warn
+          retention-days: 14

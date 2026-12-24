@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "artifactSha256": "ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc",
+  "auditSha256": "50860815fcf5ba119ac5c173ce0336ddc3bc0ad34e3436cfce5fc8ce4836984e",
+  "productionReproduction": {
+    "passed": true,
+    "sha256": "ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc",
+    "sameCheckedInstallation": true,
+    "auditModuleExcluded": true
+  },
+  "checks": {
+    "independentActualNativeCases": 53,
+    "independentActualNativePolicyCases": 21,
+    "independentNaturalLocalGptCases": 4,
+    "independentDomAssertions": 193,
+    "productionOffBrowserCases": 3,
+    "compiledObserverLifecycleBrowserCases": 2,
+    "engineUnitCases": 22
+  },
+  "limits": "Synthetic intercepted traffic only; no publisher activation, SSP acceptance, revenue measurement or long-session publisher profile proof."
+}

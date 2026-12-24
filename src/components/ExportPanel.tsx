@@ -1,6 +1,12 @@
+import { escapeHtml } from '../../shared/gam/ad-unit-code.mjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { zipSync } from 'fflate';
 import { api } from '../api';
+import { formatMinimumHeightCss } from '../export/min-height-css';
+import { downloadStoredPackage } from '../download/saved-package.mjs';
+import { savedExportProfile, validateSavedExportSetup, verifySavedExportMember } from '../export/saved-setup.mjs';
+import type { SavedExportProfile, SavedPrebidBuild } from '../export/saved-setup.mjs';
+import MinimumHeightCssExport from './MinimumHeightCssExport';
 import type { AdUnit, Site } from '../shared/types';
 
 type Props = {
@@ -70,6 +76,7 @@ type BuildsPayload = {
 };
 
 type ExportSource = 'current' | 'staging' | 'release';
+type SavedExportSetup = SavedExportProfile & {key:string;implementation:string;prebidBuild:SavedPrebidBuild|null};
 
 type ApiFailure = {
   error?: string;
@@ -89,6 +96,12 @@ const ARTIFACT_ORDER = [
 ] as const;
 
 type ArtifactName = (typeof ARTIFACT_ORDER)[number];
+
+// Display only: keep full versions in URLs, selections and downloaded packages.
+function releaseLabel(version: string): string {
+  const builtin = /^builtin-(release|draft)-([a-f0-9]{64})$/.exec(version);
+  return builtin ? `${builtin[1] === 'draft' ? 'Draft' : 'Release'} ${builtin[2].slice(0, 8)}` : version;
+}
 
 async function requestJson<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
   const response = await fetch(input, init);
@@ -134,7 +147,7 @@ function divMarkup(units: AdUnit[]): string {
   return units
     .map((unit) => {
       const className = classForUnit(unit);
-      return `<!-- ${unit.code} -->\n<div id="${unit.code}" class="${className}"></div>`;
+      return `<!-- ${escapeHtml(unit.code).replace(/--/g, '&#45;&#45;')} -->\n<div id="${escapeHtml(unit.code)}" class="${className}"></div>`;
     })
     .join('\n\n');
 }
@@ -147,7 +160,7 @@ function divCsv(units: AdUnit[]): string {
   const rows = [['Ad unit name', 'Div', 'class']];
   for (const unit of units) {
     const className = classForUnit(unit);
-    rows.push([unit.code, `<div id="${unit.code}" class="${className}"></div>`, className]);
+    rows.push([unit.code, `<div id="${escapeHtml(unit.code)}" class="${className}"></div>`, className]);
   }
   return `${rows.map((row) => row.map(csvCell).join(',')).join('\n')}\n`;
 }
@@ -206,6 +219,9 @@ export default function ExportPanel({ publisherId, site }: Props) {
   const [buildingZip, setBuildingZip] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [savedSetup,setSavedSetup] = useState<SavedExportSetup|null>(null);
+  const [setupError,setSetupError] = useState('');
+  const [packageMessage,setPackageMessage] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -277,11 +293,57 @@ export default function ExportPanel({ publisherId, site }: Props) {
     : source === 'staging'
       ? stagingRelease?.version ?? 'staging'
       : selectedRelease?.version ?? 'draft';
+  const setupArtifacts=useMemo(()=>{
+    const release=source==='current'?productionRelease:source==='staging'?stagingRelease:selectedRelease;
+    return release?releaseArtifacts(release):artifacts;
+  },[source,productionRelease,stagingRelease,selectedRelease,artifacts]);
+  const setupKey=JSON.stringify([publisherId,sourceVersion,setupArtifacts['config.json'],setupArtifacts['manifest.json'],setupArtifacts['implementation.html']]);
+
+  useEffect(()=>{
+    const url=setupArtifacts['config.json'];let cancelled=false;
+    setSavedSetup(null);setSetupError('');setPackageMessage('');
+    if(!url)return;
+    void (async()=>{
+      try{
+        const response=await fetch(url,{cache:'no-store'});
+        if(!response.ok){
+          const failure:unknown=await response.json().catch(()=>null);
+          const message=failure&&typeof failure==='object'&&'error'in failure&&typeof failure.error==='string'?failure.error:null;
+          throw Error(message||'The selected package configuration could not be loaded. Refresh and try again.');
+        }
+        const configBytes=new Uint8Array(await response.arrayBuffer());
+        const config:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(configBytes));
+        const profile=savedExportProfile(config);
+        if(!profile.cmp){
+          if(!cancelled)setSavedSetup({key:setupKey,...profile,implementation:'',prebidBuild:null});
+          return;
+        }
+        if(!setupArtifacts['manifest.json']||!setupArtifacts['implementation.html'])throw Error('The selected CMP package setup is incomplete. Reopen its saved package.');
+        const [manifest,htmlResponse]=await Promise.all([
+          requestJson<unknown>(setupArtifacts['manifest.json'],{cache:'no-store'}),
+          fetch(setupArtifacts['implementation.html'],{cache:'no-store'}),
+        ]);
+        const setup=validateSavedExportSetup({config,manifest,siteId:publisherId,releaseId:sourceVersion});
+        if(!htmlResponse.ok)throw Error('The selected CMP implementation could not be loaded. Refresh and try again.');
+        const htmlBytes=new Uint8Array(await htmlResponse.arrayBuffer());
+        await Promise.all([verifySavedExportMember(manifest,'config.json',configBytes),verifySavedExportMember(manifest,'implementation.html',htmlBytes)]);
+        const html=new TextDecoder('utf-8',{fatal:true}).decode(htmlBytes);
+        if(!html.trim())throw Error('The selected CMP implementation is empty. Reopen its saved package.');
+        if(!cancelled)setSavedSetup({key:setupKey,...setup,implementation:html});
+      }catch(reason){if(!cancelled)setSetupError(reason instanceof Error?reason.message:'The selected package setup could not be loaded.');}
+    })();
+    return()=>{cancelled=true;};
+  },[setupArtifacts,setupKey,publisherId,sourceVersion]);
+  const setupReady=Boolean(setupArtifacts['config.json']&&savedSetup?.key===setupKey);
+  const cmpSetup=setupReady&&savedSetup?.cmp===true;
+  const effectivePrebidEnabled=cmpSetup?savedSetup!.prebidEnabled===true:prebidEnabled;
+  const savedBuild=setupReady&&savedSetup?.cmp?savedSetup.prebidBuild:null;
 
   const divs = useMemo(() => divMarkup(activeUnits), [activeUnits]);
   const csv = useMemo(() => divCsv(activeUnits), [activeUnits]);
 
   const scriptTags = useMemo(() => {
+    if(!setupReady||cmpSetup)return '';
     const lines: string[] = [];
     if (artifacts['min-height.css']) {
       lines.push(`<link rel="stylesheet" href="${artifacts['min-height.css']}">`);
@@ -296,18 +358,20 @@ export default function ExportPanel({ publisherId, site }: Props) {
       lines.push(`<script src="${artifacts['ads.min.js']}"></script>`);
     }
     return lines.join('\n');
-  }, [artifacts, prebidEnabled]);
+  }, [artifacts, prebidEnabled,setupReady,cmpSetup]);
 
   const implementation = useMemo(
-    () => `${scriptTags}${scriptTags && divs ? '\n\n' : ''}${divs}\n`,
-    [divs, scriptTags],
+    () => !setupReady?'':cmpSetup?savedSetup!.implementation:`${scriptTags}${scriptTags && divs ? '\n\n' : ''}${divs}\n`,
+    [divs, scriptTags,setupReady,cmpSetup,savedSetup],
   );
 
   const prebidConfig = useMemo(
-    () => prebidEnabled && currentBuild
-      ? `${JSON.stringify({ version: currentBuild.version, modules: currentBuild.modules }, null, 2)}\n`
-      : '',
-    [currentBuild, prebidEnabled],
+    () => {
+      if(!setupReady||!effectivePrebidEnabled)return '';
+      const build=cmpSetup?savedBuild:currentBuild;
+      return build&&Array.isArray(build.modules)?`${JSON.stringify({version:build.version,modules:build.modules},null,2)}\n`:'';
+    },
+    [currentBuild,effectivePrebidEnabled,cmpSetup,savedBuild,setupReady],
   );
 
   useEffect(() => {
@@ -317,6 +381,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
       return;
     }
     let cancelled = false;
+    setCssText('');
     setLoadingCss(true);
     fetch(url, { cache: 'no-store' })
       .then(async (response) => {
@@ -324,7 +389,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
         return response.text();
       })
       .then((text) => {
-        if (!cancelled) setCssText(text);
+        if (!cancelled) setCssText(formatMinimumHeightCss(text));
       })
       .catch(() => {
         if (!cancelled) setCssText('');
@@ -380,10 +445,15 @@ export default function ExportPanel({ publisherId, site }: Props) {
       setError('Generate a release before downloading an implementation package.');
       return;
     }
+    if(!setupReady){setError(setupError||'Wait for the selected package setup to load before downloading.');return;}
 
     setBuildingZip(true);
     setError(null);
     try {
+      if(cmpSetup){
+        await downloadStoredPackage(sourceVersion,setPackageMessage,{siteId:publisherId});
+        return;
+      }
       const files: Record<string, Uint8Array> = {};
       for (const name of ARTIFACT_ORDER) {
         const url = artifacts[name];
@@ -443,45 +513,50 @@ export default function ExportPanel({ publisherId, site }: Props) {
         </div>
         <div className="export-toolbar-actions">
           <button className="button secondary" onClick={() => void load()} type="button">Refresh</button>
-          <button className="button primary" disabled={buildingZip || !Object.values(artifacts).some(Boolean)} onClick={() => void downloadPackage()} type="button">
+          <button className="button primary" disabled={buildingZip || !setupReady || !Object.values(artifacts).some(Boolean)} onClick={() => void downloadPackage()} type="button">
             {buildingZip ? 'Building ZIP…' : 'Download full ZIP'}
           </button>
         </div>
       </div>
 
       {error ? <div className="form-error config-error">{error}</div> : null}
+      {setupError?<div role="alert" className="form-error config-error">{setupError} Use Refresh to reload the selected package.</div>:null}
+      {artifacts['config.json']&&!setupReady&&!setupError?<p role="status">Loading the selected package setup…</p>:null}
+      {packageMessage?<p role="status">{packageMessage}</p>:null}
 
       <div className="export-source-panel">
         <div>
           <span className="panel-kicker">Artifact source</span>
-          <h3>{sourceVersion}</h3>
-          <p>{prebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'} · {activeUnits.length} active ad unit(s)</p>
+          <h3 title={sourceVersion}>{releaseLabel(sourceVersion)}</h3>
+          <p>{effectivePrebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'} · {activeUnits.length} active ad unit(s)</p>
         </div>
         <div className="export-source-options" role="radiogroup" aria-label="Export source">
           <label className={source === 'current' ? 'selected' : ''}>
             <input checked={source === 'current'} disabled={!productionRelease} name="export-source" onChange={() => setSource('current')} type="radio" />
             <span>Production current</span>
-            <small>{productionRelease?.version ?? 'Not published'}</small>
+            <small title={productionRelease?.version}>{productionRelease ? releaseLabel(productionRelease.version) : 'Not published'}</small>
           </label>
           <label className={source === 'staging' ? 'selected' : ''}>
             <input checked={source === 'staging'} disabled={!stagingRelease} name="export-source" onChange={() => setSource('staging')} type="radio" />
             <span>Staging</span>
-            <small>{stagingRelease?.version ?? 'Not published'}</small>
+            <small title={stagingRelease?.version}>{stagingRelease ? releaseLabel(stagingRelease.version) : 'Not published'}</small>
           </label>
           <label className={source === 'release' ? 'selected' : ''}>
             <input checked={source === 'release'} disabled={!releases.length} name="export-source" onChange={() => setSource('release')} type="radio" />
             <span>Immutable release</span>
             <select
+              aria-label="Release version"
               disabled={!releases.length}
               onChange={(event) => {
                 setSelectedReleaseId(event.target.value);
                 setSource('release');
               }}
               value={selectedReleaseId}
+              title={selectedRelease?.version}
             >
               {releases.map((release) => (
-                <option key={release.id} value={release.id}>
-                  {release.version} · {release.status}
+                <option key={release.id} value={release.id} title={release.version}>
+                  {releaseLabel(release.version)} · {release.status}
                 </option>
               ))}
             </select>
@@ -501,10 +576,12 @@ export default function ExportPanel({ publisherId, site }: Props) {
           <div className="export-card-heading">
             <div><span className="panel-kicker">Publisher implementation</span><h3>Full HTML handoff</h3></div>
             <div className="export-card-actions">
-              <button onClick={() => void copyText(implementation, 'implementation')} type="button">{copied === 'implementation' ? '✓ Copied' : 'Copy'}</button>
-              <button onClick={() => downloadText(implementation, `implementation-${safeFileName(site.id)}.html`, 'text/html')} type="button">Download</button>
+              <button disabled={!setupReady} onClick={() => void copyText(implementation, 'implementation')} type="button">{copied === 'implementation' ? '✓ Copied' : 'Copy'}</button>
+              <button disabled={!setupReady} onClick={() => downloadText(implementation, `implementation-${safeFileName(site.id)}.html`, 'text/html')} type="button">Download</button>
             </div>
           </div>
+          {cmpSetup?<p>Saved CMP startup instructions for script {savedSetup?.runtimeVersion}. Keep the approved CMP stub first, then the wrapper before native ad libraries. The full ZIP preserves this package's original instructions and integration files.</p>:null}
+          {cmpSetup&&savedSetup?.selfOwnedSdk?<p>Follow this saved package's demand mode. When enabled, its wrapper starts the verified Prebid file from the same ZIP after the CMP permits operation. Do not add a separate Prebid script tag. Saved Prebid preferences stay inactive in a GAM / AdX-only package.</p>:null}
           <pre className="export-code">{implementation || 'Generate a release to create implementation tags.'}</pre>
         </article>
 
@@ -519,16 +596,9 @@ export default function ExportPanel({ publisherId, site }: Props) {
           <pre className="export-code compact">{divs || 'No active ad units.'}</pre>
         </article>
 
-        <article className="export-card">
-          <div className="export-card-heading">
-            <div><span className="panel-kicker">Layout stability</span><h3>Minimum-height CSS</h3></div>
-            <div className="export-card-actions">
-              <button disabled={!cssText} onClick={() => void copyText(cssText, 'css')} type="button">{copied === 'css' ? '✓ Copied' : 'Copy'}</button>
-              <button disabled={!cssText} onClick={() => downloadText(cssText, `min-height-${safeFileName(site.id)}.css`, 'text/css')} type="button">Download</button>
-            </div>
-          </div>
-          <pre className="export-code compact">{loadingCss ? 'Loading CSS artifact…' : cssText || 'CSS artifact is not available for this source.'}</pre>
-        </article>
+        <MinimumHeightCssExport cssText={cssText} loading={loadingCss} copied={copied === 'css'}
+          onCopy={() => void copyText(cssText, 'css')}
+          onDownload={() => downloadText(cssText, `min-height-${safeFileName(site.id)}.css`, 'text/css')} />
 
         <article className="export-card">
           <div className="export-card-heading">
@@ -551,9 +621,9 @@ export default function ExportPanel({ publisherId, site }: Props) {
             </div>
           </div>
           <pre className="export-code compact">
-            {prebidEnabled
-              ? prebidConfig || 'No current Prebid build is available.'
-              : 'Prebid is disabled for this site. No Prebid build config is required.'}
+            {!setupReady?'Loading the selected package setup…':effectivePrebidEnabled
+              ? prebidConfig || (cmpSetup&&savedBuild?`Saved package Prebid ${savedBuild.version}. Use its original Prebid file from the full ZIP; this package does not include build-module metadata.`:'No current Prebid build is available.')
+              : cmpSetup?'Prebid is disabled in this saved package. No Prebid build config is required.':'Prebid is disabled for this site. No Prebid build config is required.'}
           </pre>
         </article>
 
@@ -565,7 +635,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
             <div><dt>Site</dt><dd>{site.name}</dd></div>
             <div><dt>Domain</dt><dd>{site.domain}</dd></div>
             <div><dt>GAM path</dt><dd><code>{site.gamPath}</code></dd></div>
-            <div><dt>Demand</dt><dd>{prebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'}</dd></div>
+            <div><dt>Demand</dt><dd>{effectivePrebidEnabled ? 'GAM + Prebid' : 'GAM / AdX only'}</dd></div>
             <div><dt>Version</dt><dd><code>{sourceVersion}</code></dd></div>
             <div><dt>Published</dt><dd>{formatTime(source === 'current' ? productionRelease?.publishedAt ?? null : source === 'staging' ? stagingRelease?.publishedAt ?? null : selectedRelease?.publishedAt ?? null)}</dd></div>
           </dl>
@@ -578,7 +648,7 @@ export default function ExportPanel({ publisherId, site }: Props) {
           <div className="export-artifact-list">
             {ARTIFACT_ORDER.map((name) => {
               const url = artifacts[name];
-              const hiddenForAdx = name === 'prebid.js' && !prebidEnabled;
+              const hiddenForAdx = name === 'prebid.js' && !effectivePrebidEnabled;
               return (
                 <div className={hiddenForAdx ? 'inactive' : ''} key={name}>
                   <code>{name}</code>
