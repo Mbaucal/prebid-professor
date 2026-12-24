@@ -30,10 +30,25 @@ on:
       - .github/workflows/test-workspace.yml
   push:
     branches: [feature/isolated-runtime-workspace-v1]
+  workflow_dispatch:
+    inputs:
+      native_qa_request_id:
+        description: Immutable authenticated private QA request
+        required: true
+        type: string
+      native_qa_manifest_sha256:
+        description: Exact private manifest digest
+        required: true
+        type: string
+      expected_sha:
+        description: Exact TEST commit bound by the private request
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   workspace:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04 # Playwright 1.55 browser dependencies are pinned to this supported OS.
     timeout-minutes: 15
     env:
