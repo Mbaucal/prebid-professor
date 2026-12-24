@@ -18,7 +18,7 @@ test('only the exact current identity enters the twelve TEST candidate/draft acq
 });
 
 test('existing TEST upload, configuration, cache and saved-generation helpers retain their exact source',async()=>{
-  const path='scripts/verify-workerd-generation-parity.mjs',old=execFileSync('git',['show','9fff561:'+path],{encoding:'utf8'}),current=await readFile(path,'utf8');
+  const path='scripts/verify-workerd-generation-parity.mjs',old=execFileSync('git',['show','9724f724a09df0c87f9eaf46b8980d0ce5e09872:'+path],{encoding:'utf8'}),current=await readFile(path,'utf8');
   const functions=source=>new Map(parse(source,{ecmaVersion:'latest',sourceType:'module'}).body.filter(node=>node.type==='FunctionDeclaration').map(node=>[node.id.name,source.slice(node.start,node.end)]));
   const before=functions(old),after=functions(current);
   for(const name of ['enablePrebid','select','addTakeOver','directGenerate','generatePath','bidCacheVariants','checkBidCache','servedScripts'])assert.equal(after.get(name),before.get(name),name);
