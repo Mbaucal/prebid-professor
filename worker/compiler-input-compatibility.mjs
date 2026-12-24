@@ -13,6 +13,7 @@ import * as full3353Guards from './runtime-3353/settings-guard.mjs';
 import * as full3354Guards from './runtime-3354/settings-guard.mjs';
 import {requirePublisherCompatibilityRuntime} from './runtime-3373/settings-guard.mjs';
 import {requireContainerLayoutRuntime} from './runtime-3374/settings-guard.mjs';
+import {previewInput as html3413Input} from './runtime-3413/snapshot.mjs';
 import {previewInput as html3412Input} from './runtime-3412/snapshot.mjs';
 import {previewInput as html3411Input} from './runtime-3411/snapshot.mjs';
 import {previewInput as html341Input} from './runtime-341/snapshot.mjs';
@@ -48,10 +49,10 @@ export function assertSchainCompatibility(schain, runtime) {
 export function assertSnapshotCompilerCompatibility(snapshot, runtime) {
   const id=runtime?.id ?? runtime?.runtimeId,version=runtime?.version ?? runtime?.runtimeVersion;
   const descriptor={...runtime,id,version};
-  if(id==='ad-runtime-3.41.0'&&version==='3.41.0'||id==='ad-runtime-3.41.1'&&version==='3.41.1'||id==='ad-runtime-3.41.2'&&version==='3.41.2'){
+  if(id==='ad-runtime-3.41.0'&&version==='3.41.0'||id==='ad-runtime-3.41.1'&&version==='3.41.1'||id==='ad-runtime-3.41.2'&&version==='3.41.2'||id==='ad-runtime-3.41.3'&&version==='3.41.3'){
     // This profile validates its own requested/effective projection. Historical
     // version guards remain unchanged and never receive a counterfeit identity.
-    const input=(version==='3.41.2'?html3412Input:version==='3.41.1'?html3411Input:html341Input)(snapshot,descriptor,'20000101_000000');
+    const input=(version==='3.41.3'?html3413Input:version==='3.41.2'?html3412Input:version==='3.41.1'?html3411Input:html341Input)(snapshot,descriptor,'20000101_000000');
     assertSizeMapCompatibility(snapshot,runtime);
     const config=JSON.parse(snapshot.config.config_json);
     if(config.enablePrebid){requireBidderAccounts(snapshot,runtime);requireAdaptiveTimeoutRuntime(config,runtime);}

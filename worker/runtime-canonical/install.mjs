@@ -1,3 +1,4 @@
+import * as gamAutomaticLazy3413 from '../runtime-3413/browser-gam-lazy.mjs';
 import * as sdk3412 from '../runtime-3412/browser-sdk-lease.mjs';
 import * as identity3412 from '../runtime-3412/browser-identity.mjs';
 import * as publisher3412 from '../runtime-3412/browser-publisher.mjs';
@@ -61,6 +62,7 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-3413/browser-gam-lazy.mjs': gamAutomaticLazy3413,
   'worker/runtime-3412/browser-sdk-lease.mjs': sdk3412,
   'worker/runtime-3412/browser-identity.mjs': identity3412,
   'worker/runtime-3412/browser-publisher.mjs': publisher3412,

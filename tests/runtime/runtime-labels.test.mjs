@@ -1,11 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+import {runtimeLabel,publicRuntimeHistory,publicRuntimeChoices,runtimeIntegrationSuffix,htmlDeliveryNote} from '../../src/site-workspace/runtime-labels.ts';
 
 test('public version labels hide only known development suffixes and never mutate pins',()=>{
  for(const [input,output] of [['3.16.0','3.16.0'],['3.16.0-revenue.preview.3','3.16.0'],['3.10.0-tessera.preview.1','3.10.0'],['3.16.0-customer.preview.3','3.16.0-customer.preview.3'],['custom-revenue.preview.3','custom-revenue.preview.3'],['','Invalid saved version']])assert.equal(runtimeLabel(input),output);
  const pin=Object.freeze({runtimeVersion:'3.16.0-revenue.preview.3',runtimeSha256:'c257412bbcfa4e004a4e56dd320b4c043bdfc4b755bde7cdfa32b09ce4a189da'});
  assert.equal(runtimeLabel(pin.runtimeVersion),'3.16.0');assert.equal(pin.runtimeVersion,'3.16.0-revenue.preview.3');
+});
+
+test('HTML 3.41.3 keeps explicit dual-mode delivery guidance only for its exact identity',()=>{
+ const pin=Object.freeze({runtimeVersion:'3.41.3',runtimeId:'ad-runtime-3.41.3'});
+ assert.equal(runtimeIntegrationSuffix(pin),' · HTML');
+ assert.match(htmlDeliveryNote(pin,false),/GAM inventory.*loads no Prebid file and waits for no auction/);
+ assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file.*remove any separate prebid\.js script tag/);
+ assert.deepEqual(pin,{runtimeVersion:'3.41.3',runtimeId:'ad-runtime-3.41.3'});
+ for(const other of [{...pin,runtimeId:'ad-runtime-3.41.2'},{...pin,runtimeVersion:'3.41.2'},
+   {runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'}]){
+  assert.equal(runtimeIntegrationSuffix(other),'');assert.equal(htmlDeliveryNote(other,false),'');
+ }
 });
 
 test('supported choices use clean descending versions and the exact stable identity',()=>{

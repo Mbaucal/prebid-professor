@@ -1,6 +1,7 @@
 /** TEST offers its retained engines and the explicitly added combined Preview only.
  * Other parent registrations remain available for immutable source verification. */
 export const testRuntimeIdentities=Object.freeze([
+  ["ad-runtime-3.41.3","3.41.3"],
   ["ad-runtime-3.41.2","3.41.2"],
   ["ad-runtime-3.41.1","3.41.1"],
   ["ad-runtime-3.41.0","3.41.0"],

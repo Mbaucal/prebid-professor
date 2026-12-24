@@ -17,6 +17,7 @@
 
 /** Installed by ./install.mjs, which every Worker entry imports. */
 export const runtimeFunctions = {
+  'worker/runtime-3413/browser-gam-lazy.mjs': ['createGamAutomaticLazy3413'],
   'worker/runtime-3412/browser-sdk-lease.mjs': ['createSdkLease3412'],
   'worker/runtime-3412/browser-identity.mjs': ['createNativeIdentity3412'],
   'worker/runtime-3412/browser-publisher.mjs': ['createPublisher3412'],

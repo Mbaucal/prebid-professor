@@ -67,7 +67,7 @@ test('old fixed intent and old pins remain fixed; new intent needs the explicit 
  assert.throws(()=>normalizeSelected(value(responsive),outstreamContext(s)),/Script version 3\.16\.0.*Use current version/);
 });
 test('exact 341 HTML pins retain selected responsive video, literal GAM codes and separate TakeOver scope',()=>{
- for(const version of ['3.41.0','3.41.1','3.41.2'])for(const code of ['m.video','1Video','__proto__']){
+ for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3'])for(const code of ['m.video','1Video','__proto__']){
   const descriptor=runtimeCatalog.find(row=>row.version===version),s=bidCacheSite({outstream:true,takeOver:true});
   const config=JSON.parse(s.config.config_json),previous=config.runtimeControls.outstream.units.P2;
   const {playerSize,...settings}=previous;
@@ -90,7 +90,7 @@ test('exact 341 HTML pins retain selected responsive video, literal GAM codes an
 });
 test('unknown and mismatched HTML pin identities do not acquire selected video capabilities',()=>{
  for(const runtime of [
-  {runtimeId:'ad-runtime-3.41.3',runtimeVersion:'3.41.3'},
+  {runtimeId:'ad-runtime-3.41.4',runtimeVersion:'3.41.4'},
   {runtimeId:'ad-runtime-3.41.2',runtimeVersion:'3.41.1'},
   {runtimeId:'ad-runtime-3.41.1',runtimeVersion:'3.41.2'},
  ]){
