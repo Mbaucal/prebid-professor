@@ -32,6 +32,8 @@ jobs:
       - name: Build and bind the actual active Worker module graph
         run: npm run build
       - name: Verify exact security backport and all active advisory findings
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/audit-isolated-toolchain.mjs
       - name: Preserve compatible raw report filenames and summarize scopes
         if: always()
