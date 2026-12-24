@@ -86,5 +86,13 @@
   "1.7.7": {
     "sha256": "7b65714e60e177f35bbeafbee25b8c316a2f2d6de5dab6a7442010ae33a1670c",
     "created": "2026-12-24"
+  },
+  "1.7.8": {
+    "sha256": "07cfbd5df35afdc03acfc8fe57b1d0293a4e0e04b2e7c325f0d39cd72f5e88a8",
+    "created": "2026-12-24"
+  },
+  "1.7.9": {
+    "sha256": "11c96c296ba5d18e7dd85d35ae5a9917c07ae35094e1e01504d38ebd20bdc716",
+    "created": "2026-12-24"
   }
 }

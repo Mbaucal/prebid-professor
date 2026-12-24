@@ -40,13 +40,17 @@ import {readPreviewSnapshot} from '../worker/runtime/builtin-preview-service.mjs
 import {runtimeCatalog, readPinnedSiteRuntime, buildArtifactCandidate} from '../worker/test-workspace/runtime-catalog.mjs';
 import {takeOverForBuild} from '../worker/test-workspace/takeover-settings.mjs';
 import {isHtml3413TestRuntime,captureHtml3413TestOriginal,writeHtml3413TestFixture} from './html3413-test-parity.mjs';
+import {isHtml3414TestRuntime,captureHtml3414TestOriginal,writeHtml3414TestFixture} from './html3414-test-parity.mjs';
 import {inspectViewabilityBuild} from '../shared/bid-viewability/build-proof.mjs';
 import {selectedWorkspaceRuntime} from '../worker/test-workspace/runtime-selection.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
+assert(process.argv.length<=4&&(!process.argv[3]||process.argv[3]==='--html3414-only'),'Only the fixed344 compiled development cohort may be selected.');
+const html3414Only=process.argv[3]==='--html3414-only';
 const sourceHead=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const html3413Snapshots=new WeakMap(),html3413Artifacts=[];
+const html3414Snapshots=new WeakMap(),html3414Artifacts=[];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const compiledPath = resolve(root, '.generated/test-workspace-active-dry-run/index.js');
 const script = await readFile(compiledPath, 'utf8');
@@ -270,6 +274,7 @@ async function generatePath(s, entry, takeOverEnabled) {
   } catch (error) { refused(entry, error); }
 }
 
+if(!html3414Only){
 for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
   const configName = `${demand}-${takeover}`;
   const s = await start(configName);
@@ -297,7 +302,7 @@ for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Obje
     assert.deepEqual(runtimes.map(r => r.version), runtimeCatalog.map(r => r.version), 'The Worker offers a different runtime catalog');
     let positioned = false, latest = null;
     for (const runtime of runtimes) {
-      if(isHtml3413TestRuntime(runtime))continue; // The explicit current twelve-row matrix below owns this profile.
+      if(isHtml3413TestRuntime(runtime)||isHtml3414TestRuntime(runtime))continue; // Separate exact twelve-row matrices own these profiles.
       const entry = {config: configName, demand, takeover, path: 'site-runtime', version: runtime.version};
       if(['3.39.0','3.40.0','3.40.1'].includes(runtime.version)&&(demand==='prebid'||takeover!=='none')){
         await assert.rejects(select(s,runtime,demand==='prebid'),demand==='prebid'?/does not support Prebid/:/supports Banner, Branding and Sticky/);
@@ -389,8 +394,69 @@ if(html3413Artifacts.length===12)await writeHtml3413TestFixture({root,output,sou
 else failures.push('Current TEST matrix must retain all twelve compiled originals.');
 assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceHead,'Parity source changed during generation.');
 
+}
+
+// Exact3.41.4 acquisitions use the approved public SDK and their own source/contract proof.
+async function directSiteRuntime3414(s, buildTimestamp) {
+  const snapshot = await saved(s);
+  const selected = await readPinnedSiteRuntime({siteId: 'test-site', snapshot, catalog: runtimeCatalog}, s.env.BUILDS);
+  const before=isHtml3414TestRuntime(selected.descriptor)?structuredClone(selected.snapshot):null;
+  const files=(await buildArtifactCandidate({snapshot: selected.snapshot, pin: selected.pin, prebid: selected.prebid,
+    takeOver: takeOverForBuild(snapshot), buildTimestamp, countryTarget: 'test'})).files;
+  if(before){assert.deepEqual(selected.snapshot,before);html3414Snapshots.set(files,before);}
+  return files;
+}
+async function record3414(entry,bundled,direct){
+  const names=[...new Set([...Object.keys(bundled),...Object.keys(direct)])].sort();
+  const manifest=JSON.parse(new TextDecoder().decode(bundled['manifest.json']));
+  entry.runtimeId=manifest.runtime.runtimeId;
+  assert(isHtml3414TestRuntime({id:entry.runtimeId,version:entry.version}),'Only the exact3.41.4 profile enters this acquisition.');
+  assert.equal(manifest.runtime.runtimeVersion,entry.version);
+  assert(html3414Snapshots.has(direct),'Capture the original3.41.4 direct-generation input.');
+  html3414Artifacts.push(await captureHtml3414TestOriginal({entry,bundled,direct,snapshot:html3414Snapshots.get(direct),output,compiledSha256:sha(script)}));
+  entry.identical=true;entry.compared=names;entries.push(entry);
+  console.log(`identical ${entry.dir} (compiled only; no legacy mock execution)`);
+}
+const html3414Sdk=new Uint8Array(await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid.js')));
+const html3414SdkConfig=JSON.parse(await readFile(resolve(root,'vendor/prebid/ad-viewability-11.34.0-1/prebid-config.json'),'utf8'));
+assert.equal((await inspectViewabilityBuild(html3414Sdk,{version:'11.34.0',sha256:sha(html3414Sdk),modules:html3414SdkConfig.modules})).supported,true);
+for(const demand of ['gam','prebid'])for(const[takeover,frequency]of Object.entries(TAKEOVERS)){
+  const configName=`html3414-${demand}-${takeover}`,s=await start(configName);
+  const common={config:configName,demand,takeover,version:'3.41.4'};
+  try{
+    const offered=(await s.json('/test-api/site-runtime')).runtimes;
+    await select(s,offered.find(row=>row.version===reference),false);await addUnits(s);
+    if(demand==='prebid'){
+      const response=await s.mf.dispatchFetch(origin+'/test-api/prebid/upload',{method:'POST',headers:{cookie:s.cookie,origin,'content-type':'application/javascript','x-tessera-upload':'prebid-test-file'},body:html3414Sdk});
+      const upload=await response.json();assert.equal(response.status,200,upload.error);
+      const before=await s.json('/test-api/prebid-settings');
+      await s.json('/test-api/prebid-settings',{expectedRevision:before.revision,acknowledge:true,draft:{...before.draft,enablePrebid:true,buildId:upload.file.id,bidders:[{bidder:'pubmatic',params:{publisherId:'20002',adSlot:'30003@300x250'},enabled:true}]}});
+    }
+    const runtime=offered.find(isHtml3414TestRuntime);assert(runtime,'The TEST bundle must offer the exact current profile.');
+    await select(s,runtime,demand==='prebid');
+    if(frequency!==null)await addTakeOver(s,demand,frequency);
+    let state=await s.json('/test-api/site-runtime');
+    const response=await s.call('/test-api/site-runtime',{action:'bundle',revision:state.revision,acknowledge:true});
+    assert.equal(response.status,200,await response.clone().text());
+    let bundled=await zipFiles(response);
+    await record3414({...common,path:'site-runtime'},bundled,await directSiteRuntime3414(s,stampOf(bundled)));
+    state=await s.json('/test-api/site-runtime');
+    const generated=await s.json('/test-api/site-packages',{action:'generate',notes:'Current TEST compiled parity',revision:state.revision},201);
+    const saved=await s.call('/test-api/site-packages',{action:'download',releaseId:generated.release.id});assert.equal(saved.status,200);
+    bundled=await zipFiles(saved);
+    await record3414({...common,path:'saved-package'},bundled,await directSiteRuntime3414(s,stampOf(bundled)));
+    const calls=await guardCalls(s.mf,origin);guard[configName]=describeCalls(calls);
+    if(calls.length)failures.push(configName+': non-canonical serialization: '+guard[configName].join('; '));
+  }catch(error){refused({...common,path:'current-matrix'},error);}
+  finally{await s.mf.dispose();await rm(s.directory,{recursive:true,force:true});}
+}
+if(html3414Artifacts.length===12)await writeHtml3414TestFixture({root,output,sourceHead,artifacts:html3414Artifacts});
+else failures.push('Current TEST matrix must retain all twelve compiled originals.');
+assert.equal(execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),sourceHead,'Parity source changed during3.41.4 generation.');
+
 // The account path is a saved package from the sealed TEST Worker, including
 // capped TakeOver plus independent site/custom/omitted upstream chains.
+if(!html3414Only){
 for (const version of ['3.22.1','3.22.2','3.24.0']) {
   const s = await start('prebid-accounts-'+version);
   const entry = {config:'prebid-accounts-'+version,demand:'prebid',takeover:'interval-5',path:'saved-package',version,accountCase:true};
@@ -436,12 +502,14 @@ for (const version of ['3.22.1','3.22.2','3.24.0']) {
   } catch(error) {refused(entry,error);}
   finally {await s.mf.dispose();await rm(s.directory,{recursive:true,force:true});}
 }
+}
 const report = {scope: 'LOCAL Miniflare/workerd with local D1/R2; sealed TEST Worker bundle vs unbundled Node compile; NOT hosted',
-  compiledSha256: sha(script), outbound, runtimes: runtimeCatalog.map(r => r.version), served, guard, entries, failures, passed: failures.length === 0 && outbound === 0};
+  cohort:html3414Only?'html3414-compiled-only':'full-test-parity',qualified:false,fullAcceptance:false,
+  compiledSha256: sha(script), outbound, runtimes: runtimeCatalog.filter(r=>!html3414Only||isHtml3414TestRuntime(r)).map(r => r.version), served, guard, entries, failures, passed: failures.length === 0 && outbound === 0};
 await writeFile(join(output, 'manifest.json'), JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({entries: entries.length, identical: entries.filter(e => e.identical).length, bidCache: entries.filter(e => e.bidCache?.matches).length, served: served.filter(e => e.identical).length,
   guardCalls: Object.values(guard).flat().length, failures: failures.length, outbound}));
 assert.equal(outbound, 0, 'The Worker attempted an outbound request');
 // Every Prebid configuration generated bid caching with each runtime that has it.
-assert.equal(bidCaching, Object.keys(TAKEOVERS).length * runtimeCatalog.filter(r => !isHtml3413TestRuntime(r)&&r.capabilities.includes('bid-cache')).length, 'No runtime with bid caching was generated with bid caching on');
+assert.equal(bidCaching, html3414Only?0:Object.keys(TAKEOVERS).length * runtimeCatalog.filter(r => !isHtml3413TestRuntime(r)&&!isHtml3414TestRuntime(r)&&r.capabilities.includes('bid-cache')).length, 'No runtime with bid caching was generated with bid caching on');
 assert.deepEqual(failures, [], `${failures.length} checks failed: output differs from the direct compile, a function was serialized without canonical text, or generation failed`);

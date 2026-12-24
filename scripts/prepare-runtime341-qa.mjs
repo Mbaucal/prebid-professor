@@ -18,6 +18,7 @@ const LATER_CATALOG='81f616899ed015639683b95596334d5d0bdce14e';
 const LATER_3412_CATALOG='c4feba09ade3f656b69a290ad0ccbf182390e903';
 // Exact complete new row only; this does not qualify the successor runtime.
 const LATER_3413_ROW_SHA256='c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc';
+const LATER_3414_ROW_SHA256='a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -172,11 +173,18 @@ export function assertRuntime341CatalogHistory(history,previous,reviewed=null,re
   if(canonical(history)===canonical(reviewed))return;
   let admittedHistory=history;
   const gamRecovery=history.filter(row=>row.id==='ad-runtime-3.41.3');
+  const lateCmp=history.filter(row=>row.id==='ad-runtime-3.41.4');
+  if(lateCmp.length){
+    assert.equal(lateCmp.length,1,'Use one exact reviewed 3.41.4 catalogue row.');
+    assert.equal(sha(canonical(lateCmp[0])),LATER_3414_ROW_SHA256,'Unreviewed 3.41.4 catalogue row.');
+    assert.equal(gamRecovery.length,1,'The complete reviewed 3.41.3 history is mandatory.');
+  }
   if(gamRecovery.length){
     assert.equal(gamRecovery.length,1,'Use one exact reviewed 3.41.3 catalogue row.');
     assert.equal(sha(canonical(gamRecovery[0])),LATER_3413_ROW_SHA256,'Unreviewed 3.41.3 catalogue row.');
-    assert.deepEqual(history,[gamRecovery[0],...reviewed3412],'Preserve all60 reviewed prior records and their order.');
-    admittedHistory=history.slice(1);
+    const prefix=lateCmp.length?[lateCmp[0],gamRecovery[0]]:[gamRecovery[0]];
+    assert.deepEqual(history,[...prefix,...reviewed3412],'Preserve all reviewed prior records and their order.');
+    admittedHistory=history.slice(prefix.length);
   }
   assert.deepEqual(admittedHistory,reviewed3412,'Historical registered releases changed or an unknown successor was introduced.');
   const current=admittedHistory.filter(row=>row.id==='ad-runtime-3.41.2');

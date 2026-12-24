@@ -35,6 +35,7 @@ import { loginPage, workspacePage, workspaceScript } from './page.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { tanjugPilotResponse } from './tanjug-pilot.mjs';
 import { deploymentResponse, runnerPath, runnerResponse } from './deployments.mjs';
+import { nativeQaResponse, qaRunnerPath, nativeQaRunnerResponse } from './native-qa.mjs';
 import { adsVersionsPreviewResponse } from './ads-versions-preview.mjs';
 import { siteWorkspaceResponse, siteWorkspaceMethodAllowed } from './site-workspace.mjs';
 import { isTestUnitRuleItemPath, unitRulesResponse } from './unit-rules.mjs';
@@ -93,6 +94,7 @@ async function route(request,env) {
   const {origin,auth}=workspaceBoundary(request,env);
   if (!['GET','POST'].includes(request.method)&&!configControlsMethodAllowed(request)&&!namedScriptMethodAllowed(request)&&!siteWorkspaceMethodAllowed(request)&&!(['PATCH','DELETE'].includes(request.method)&&isTestUnitRuleItemPath(new URL(request.url).pathname))) throw new WorkspaceError(405,'Method not allowed.');
   if (runnerPath(new URL(request.url).pathname)) return runnerResponse(request,env,headers);
+  if (qaRunnerPath(new URL(request.url).pathname)) return nativeQaRunnerResponse(request,env,headers);
   sameOrigin(request,origin);
   const url=new URL(request.url), path=url.pathname;
   if (path==='/login' && request.method==='GET') return html(loginPage());
@@ -128,6 +130,8 @@ async function route(request,env) {
   if (!actor) return path.startsWith('/test-api/')||path.startsWith('/api/') ? json({error:'Test sign-in required.'},401)
     : new Response(null,{status:303,headers:{...headers,location:'/login'}});
   if (path==='/api/auth/logout' && request.method==='POST') return handleLogout(request);
+  const nativeQa=await nativeQaResponse(request,env,actor,headers);
+  if(nativeQa)return nativeQa;
   const configControls=await configControlsResponse(request,env,actor,headers);
   if(configControls)return configControls;
   const unitRules=await unitRulesResponse(request,env,actor,headers);

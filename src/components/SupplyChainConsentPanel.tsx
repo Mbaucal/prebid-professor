@@ -406,7 +406,7 @@ function ConsentScope({ publisherId, onChanged, endpoint }: Props) {
         <div className="supply-consent-card-heading">
           <div>
             <h3 id="cmp-recovery-title">CMP detection & recovery</h3>
-            <p>HTML 3.41.0, 3.41.1, 3.41.2 and 3.41.3 support GAM / AdX with optional Prebid, CMP recovery, layout and article tag options. Choose 3.39.0, 3.40.0 or 3.40.1 for GAM / AdX only. Earlier profiles: 3.38.0 for GAM / AdX, 3.38.2 for standard HTML with Prebid, or 3.38.1 for the full React integration. Save your choice, then select the script before generating a new release.</p>
+            <p>HTML 3.41.0, 3.41.1, 3.41.2, 3.41.3 and 3.41.4 support GAM / AdX with optional Prebid, CMP recovery, layout and article tag options. Choose 3.39.0, 3.40.0 or 3.40.1 for GAM / AdX only. Earlier profiles: 3.38.0 for GAM / AdX, 3.38.2 for standard HTML with Prebid, or 3.38.1 for the full React integration. Save your choice, then select the script before generating a new release.</p>
           </div>
         </div>
         {payload.consentLifecycleValidationIssue ? <p className="form-error" role="alert">{payload.consentLifecycleValidationIssue} Choose a recovery setting before saving.</p> : null}

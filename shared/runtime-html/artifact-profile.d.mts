@@ -8,3 +8,5 @@ export function isHtml3411Runtime(runtime: unknown): boolean;
 export function isHtml3412Runtime(runtime: unknown): boolean;
 
 export function isHtml3413Runtime(runtime: unknown): boolean;
+
+export function isHtml3414Runtime(runtime: unknown): boolean;

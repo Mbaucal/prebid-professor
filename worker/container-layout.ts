@@ -41,7 +41,7 @@ async function payload(saved:Saved,changedValue=false){
   return {ok:true,settings,saved:Object.keys(stored).length?stored:null,validationIssue,
     adUnits:saved.units.map(unit=>({...unit,enabled:unit.enabled===1})),revision:await revision(saved),changed:changedValue,
     requiredScriptVersion:hasAdvancedContainerLayoutSettings(config)?'3.39.0':'3.37.4',
-    requiredScriptVersions:hasAdvancedContainerLayoutSettings(config)?['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']:['3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3']};
+    requiredScriptVersions:hasAdvancedContainerLayoutSettings(config)?['3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4']:['3.37.4','3.38.0','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4']};
 }
 export async function getContainerLayout(env:DatabaseEnv,siteId:string){
   if(!env.DB)return apiError('D1 database binding is not configured yet.',503);

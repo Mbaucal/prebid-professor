@@ -37,7 +37,7 @@ const DUAL_HTML_ADAPTERS = new Set([
   'worker/site-runtime/outstream-settings.mjs:runtimeEligible',
   'shared/outstream/selected-settings.mjs:outstreamContext',
 ]);
-const dualHtml = release => release.id==='ad-runtime-3.41.0'&&release.version==='3.41.0'||release.id==='ad-runtime-3.41.1'&&release.version==='3.41.1'||release.id==='ad-runtime-3.41.2'&&release.version==='3.41.2'||release.id==='ad-runtime-3.41.3'&&release.version==='3.41.3';
+const dualHtml = release => release.id==='ad-runtime-3.41.0'&&release.version==='3.41.0'||release.id==='ad-runtime-3.41.1'&&release.version==='3.41.1'||release.id==='ad-runtime-3.41.2'&&release.version==='3.41.2'||release.id==='ad-runtime-3.41.3'&&release.version==='3.41.3'||release.id==='ad-runtime-3.41.4'&&release.version==='3.41.4';
 // Version-owned sources and the registry itself are not admin allow-lists.
 const frozen = path => /^worker\/runtime-[^/]+\//.test(path) || path === 'worker/runtime/runtime-releases.json';
 const versionLiteral = /^(?:tessera-)?3\.21\.1$/;

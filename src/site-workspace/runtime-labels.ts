@@ -36,7 +36,7 @@ export function isStickyTimerRuntime(pin: unknown) {
 
 export function isDualHtmlRuntime(pin: unknown) {
   return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
-    && ['3.41.0','3.41.1','3.41.2','3.41.3'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
+    && ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
