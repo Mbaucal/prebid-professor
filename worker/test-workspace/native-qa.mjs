@@ -125,14 +125,21 @@ export async function stageOriginal(env,actor,request,{time=Date.now()}={}) {
 function manifestInput(row){return Object.fromEntries(['inputId','zipSha256','zipByteSize','manifestSha256','configSha256',
   'runtime','prebidBuild','mode','nativeBootstrap','files','generation'].map(key=>[key,key==='inputId'?row.id:row[key]]));}
 async function githubHead(env,fetcher){
-  const r=await fetcher(`https://api.github.com/repos/${QA_REPOSITORY}/git/ref/heads/${QA_BRANCH}`,{
-    // This repository/ref is public. Do not require or broaden the existing
-    // dispatch token's permissions just to pin this public source identity.
-    redirect:'manual',signal:AbortSignal.timeout(20000),headers:{
-      Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Tessera-TEST-native-QA'}});
-  check(r.status===200&&!r.redirected,'The reviewed TEST workflow head could not be confirmed.',503);
-  const text=await r.text();check(text.length<=32768,'The reviewed TEST workflow head could not be confirmed.',503);
-  const value=JSON.parse(text);check(value.ref==='refs/heads/'+QA_BRANCH&&value.object?.type==='commit'&&COMMIT.test(value.object.sha),
+  let r;
+  try{
+    // Reuse the existing dispatch credential only at this fixed GitHub API
+    // destination. Public metadata still requires exact source validation.
+    r=await fetcher(`https://api.github.com/repos/${QA_REPOSITORY}/git/ref/heads/${QA_BRANCH}`,{
+      redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+env.TEST_GITHUB_ACTIONS_TOKEN,
+        Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'Tessera-TEST-native-QA'}});
+  }catch{check(false,'The reviewed TEST workflow head could not be confirmed (GitHub transport unavailable).',503);}
+  const status=Number.isInteger(r.status)&&r.status>=0&&r.status<=599?String(r.status):'unavailable';
+  check(r.status===200,'The reviewed TEST workflow head could not be confirmed (GitHub HTTP '+status+').',503);
+  check(!r.redirected,'The reviewed TEST workflow head could not be confirmed (GitHub redirect refused).',503);
+  let text;try{text=await r.text();}catch{check(false,'The reviewed TEST workflow head could not be confirmed.',503);}
+  check(text.length<=32768,'The reviewed TEST workflow head could not be confirmed.',503);
+  let value;try{value=JSON.parse(text);}catch{check(false,'The reviewed TEST workflow head could not be confirmed.',503);}
+  check(value?.ref==='refs/heads/'+QA_BRANCH&&value.object?.type==='commit'&&COMMIT.test(value.object.sha),
     'The reviewed TEST workflow head could not be confirmed.',503);return value.object.sha;
 }
 export async function createQaRequest(env,actor,body,{time=Date.now(),fetcher=fetch}={}) {
@@ -200,15 +207,17 @@ function claimed(row,request,time){
 function verifiedRun(value,runId,commit){return value&&value.runId===runId&&value.commit===commit
   && value.repository===QA_REPOSITORY&&value.workflowPath==='.github/workflows/'+QA_WORKFLOW
   && value.event==='workflow_dispatch'&&value.branch===QA_BRANCH&&value.observedStatus==='in_progress';}
-async function verifyActualRun(runId,commit,fetcher,time){
-  let value;
+async function verifyActualRun(env,runId,commit,fetcher,time){
+  let r;
   try{
-    const r=await fetcher(`https://api.github.com/repos/${QA_REPOSITORY}/actions/runs/${runId}`,{
-      redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'application/vnd.github+json',
+    r=await fetcher(`https://api.github.com/repos/${QA_REPOSITORY}/actions/runs/${runId}`,{
+      redirect:'error',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+env.TEST_GITHUB_ACTIONS_TOKEN,Accept:'application/vnd.github+json',
         'X-GitHub-Api-Version':'2022-11-28','User-Agent':'Tessera-TEST-native-QA'}});
-    check(r.status===200&&!r.redirected,'The actual GitHub workflow identity could not be verified.',503);
-    value=decode(await boundedBytes(r,64*1024));
-  }catch{check(false,'The actual GitHub workflow identity could not be verified.',503);}
+  }catch{check(false,'The actual GitHub workflow identity could not be verified (GitHub transport unavailable).',503);}
+  const status=Number.isInteger(r.status)&&r.status>=0&&r.status<=599?String(r.status):'unavailable';
+  check(r.status===200,'The actual GitHub workflow identity could not be verified (GitHub HTTP '+status+').',503);
+  check(!r.redirected,'The actual GitHub workflow identity could not be verified.',503);
+  let value;try{value=decode(await boundedBytes(r,64*1024));}catch{check(false,'The actual GitHub workflow identity could not be verified.',503);}
   check(String(value?.id)===runId&&value.repository?.full_name===QA_REPOSITORY
     && value.path==='.github/workflows/'+QA_WORKFLOW&&value.event==='workflow_dispatch'
     && value.head_sha===commit&&value.head_branch===QA_BRANCH&&value.status==='in_progress',
@@ -233,7 +242,7 @@ export async function nativeQaRunnerResponse(request,env,headers,{time=Date.now(
       && verifiedRun(pending.verifiedRun,body.runId,body.commit),'This request is already claimed or completed.',409);verification=pending.verifiedRun;}
     else{
       check(['dispatching','queued','dispatch-unknown'].includes(pending.status),'This request cannot be claimed.',409);
-      verification=await verifyActualRun(body.runId,body.commit,fetcher,time);
+      verification=await verifyActualRun(env,body.runId,body.commit,fetcher,time);
     }
     const state=await changeState(env.BUILDS,undefined,latest=>{
       const row=qaRequest(latest,id);check(active(row,time),'The compatibility request expired.',409);

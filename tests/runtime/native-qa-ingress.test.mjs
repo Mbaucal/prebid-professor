@@ -119,18 +119,64 @@ test('paired historical revisions remain valid after editor changes; requests di
     const state=(await readState(f.env.BUILDS)).state,stored=state.requests[0];
     assert.equal(state.inputs.length,2);assert.notEqual(state.inputs[0].generation.configRevision,state.inputs[1].generation.configRevision);
     assert.equal(calls.length,2);const sent=JSON.parse(calls[1].options.body);
+    assert.equal(calls[0].url,'https://api.github.com/repos/Mbaucal/prebid-professor/git/ref/heads/'+QA_BRANCH);
+    assert.equal(calls[0].options.redirect,'manual');assert(calls[0].options.signal instanceof AbortSignal);
+    assert.equal(calls[0].options.headers.Authorization,'Bearer '+f.env.TEST_GITHUB_ACTIONS_TOKEN);
+    assert.equal(calls[1].url,'https://api.github.com/repos/Mbaucal/prebid-professor/actions/workflows/test-workspace.yml/dispatches');
+    assert.equal(calls[1].options.headers.Authorization,calls[0].options.headers.Authorization);
     assert.equal(sent.ref,QA_BRANCH);assert.deepEqual(Object.keys(sent.inputs).sort(),['expected_sha','native_qa_manifest_sha256','native_qa_request_id']);
     assert.equal(sent.inputs.expected_sha,head);assert.equal(sent.inputs.native_qa_request_id,row.id);assert.equal(sent.inputs.native_qa_manifest_sha256,row.manifestSha256);
     assert(!JSON.stringify(sent).includes('prebid'));assert(!JSON.stringify(state).includes(NATIVE_QA_SECRET));
+    assert(!JSON.stringify(state).includes(f.env.TEST_GITHUB_ACTIONS_TOKEN));assert(!JSON.stringify(row).includes(f.env.TEST_GITHUB_ACTIONS_TOKEN));
     assert.equal(stored.commit,head);assert.equal(stored.runtimeSha256,QA_SOURCE);
     assert.equal(f.log.puts.length,0);assert(!f.qaPuts.some(key=>key.includes('test-deployments')));
     const claimed=await claim(f,row);assert.equal(claimed.status,'running');await claim(f,row);
     const manifestResponse=await runner(f,row,'manifest');const manifest=await manifestResponse.json();
     assert.equal(manifest.commit,head);assert.equal(manifest.runtimeSha256,QA_SOURCE);
+    assert(!JSON.stringify(manifest).includes(f.env.TEST_GITHUB_ACTIONS_TOKEN));
     assert.equal(manifest.inputs.on.generation.configRevision,'b'.repeat(64));assert.equal(manifest.inputs.off.generation.configRevision,'c'.repeat(64));
     assert.equal(manifest.inputs.on.files.length,13);assert.equal(manifest.inputs.off.files.length,11);
     assert.equal(await sha256(new Uint8Array(await (await runner(f,row,'inputs/off')).arrayBuffer())),state.inputs[1].zipSha256);
     await assert.rejects(runner(f,row,'inputs/onRoundtrip'),/not approved/);
+  }finally{f.close();}
+});
+test('authenticated head lookup fails closed with bounded status diagnostics and no request or credential persistence',async()=>{
+  const valid={ref:'refs/heads/'+QA_BRANCH,object:{type:'commit',sha:head}};
+  const variants=[
+    ...[401,403,404,429,503].map(status=>({name:'HTTP '+status,reply:secret=>new Response(secret,{status}),diagnostic:'GitHub HTTP '+status})),
+    {name:'redirect',reply:()=>new Response(null,{status:302,headers:{location:'https://foreign.example.invalid/secret'}}),diagnostic:'GitHub HTTP 302'},
+    {name:'followed redirect',reply:()=>{const r=new Response(JSON.stringify(valid));Object.defineProperty(r,'redirected',{value:true});return r;}},
+    {name:'transport',reply:secret=>{throw Error(secret);},diagnostic:'GitHub transport unavailable'},
+    {name:'body read',reply:secret=>({status:200,redirected:false,async text(){throw Error(secret);}})},
+    {name:'JSON',reply:secret=>new Response(secret)},
+    {name:'32KiB limit',reply:()=>new Response(' '.repeat(32769))},
+    {name:'null',reply:()=>new Response('null')},
+    {name:'ref',reply:()=>new Response(JSON.stringify({...valid,ref:'refs/heads/main'}))},
+    {name:'object type',reply:()=>new Response(JSON.stringify({...valid,object:{...valid.object,type:'tag'}}))},
+    {name:'commit',reply:()=>new Response(JSON.stringify({...valid,object:{...valid.object,sha:'a'.repeat(39)}}))},
+  ];
+  for(const item of variants){const f=await fixture(),calls=[];try{
+    const secret=f.env.TEST_GITHUB_ACTIONS_TOKEN;
+    await assert.rejects(requestFixture(f,{fetcher:async(url,options)=>{
+      calls.push({url,options});assert.equal(url,'https://api.github.com/repos/Mbaucal/prebid-professor/git/ref/heads/'+QA_BRANCH);
+      assert.equal(options.headers.Authorization,'Bearer '+secret);assert.equal(options.redirect,'manual');return item.reply(secret);
+    }}),error=>{
+      assert.equal(error.status,503,item.name);assert.match(error.message,/The reviewed TEST workflow head could not be confirmed/);
+      if(item.diagnostic)assert(error.message.includes(item.diagnostic),item.name);
+      assert(error.message.length<160);assert(!error.message.includes(secret));assert(!error.message.includes('foreign.example.invalid'));return true;
+    });
+    assert.equal(calls.length,1);const state=(await readState(f.env.BUILDS)).state;
+    assert.equal(state.revision,2);assert.equal(state.inputs.length,2);assert.equal(state.requests.length,0);
+    assert(!f.qaPuts.some(key=>key.includes('/manifests/')));assert(!JSON.stringify(state).includes(secret));
+    assert.equal(f.log.puts.length,0);
+  }finally{f.close();}}
+});
+test('the exact 32KiB authenticated head response retains source pinning and dispatches once',async()=>{
+  const f=await fixture(),calls=[];try{
+    const body=JSON.stringify({ref:'refs/heads/'+QA_BRANCH,object:{type:'commit',sha:head}}).padEnd(32768,' ');
+    const row=await requestFixture(f,{fetcher:async(url,options)=>{calls.push({url,options});return options.method?new Response(null,{status:204}):new Response(body);}});
+    assert.equal(row.status,'queued');assert.equal(row.commit,head);assert.equal(calls.length,2);
+    assert.equal(calls.filter(item=>item.options.method==='POST').length,1);
   }finally{f.close();}
 });
 test('stale form, role reversal, missing acknowledgement and duplicate dispatch fail without publisher writes',async()=>{
@@ -179,10 +225,43 @@ test('the first claim verifies actual public GitHub run metadata and caches only
     await assert.rejects(claim(f,row,{}, {fetcher:async()=>new Response('{}',{status:503})}),/could not be verified/);
     const calls=[];await claim(f,row,{}, {fetcher:actualRun({},calls)});
     assert.equal(calls.length,1);assert.equal(calls[0].url,'https://api.github.com/repos/Mbaucal/prebid-professor/actions/runs/'+runId);
-    assert.equal(calls[0].options.redirect,'error');assert.equal(calls[0].options.headers.Authorization,undefined);
+    assert.equal(calls[0].options.redirect,'error');assert(calls[0].options.signal instanceof AbortSignal);
+    assert.equal(calls[0].options.headers.Authorization,'Bearer '+f.env.TEST_GITHUB_ACTIONS_TOKEN);
     await claim(f,row,{}, {fetcher:async()=>assert.fail('Cached identical claim must not fetch GitHub again')});
     const cached=(await readState(f.env.BUILDS)).state.requests[0].verifiedRun;
     assert.equal(cached.runId,runId);assert.equal(cached.commit,head);assert.equal(cached.event,'workflow_dispatch');
+    assert(!JSON.stringify(cached).includes(f.env.TEST_GITHUB_ACTIONS_TOKEN));
+  }finally{f.close();}
+});
+test('authenticated run lookup retains redirect, size and identity guards without exposing transport data',async()=>{
+  const f=await fixture();try{
+    const row=await requestFixture(f),base=(await readState(f.env.BUILDS)).state.revision,secret=f.env.TEST_GITHUB_ACTIONS_TOKEN;
+    const variants=[
+      ...[401,403,404,429,503].map(status=>({reply:()=>new Response(secret,{status}),diagnostic:'GitHub HTTP '+status})),
+      {reply:()=>new Response(null,{status:302,headers:{location:'https://foreign.example.invalid/secret'}}),diagnostic:'GitHub HTTP 302'},
+      {reply:()=>{const r=new Response('{}');Object.defineProperty(r,'redirected',{value:true});return r;}},
+      {reply:()=>{throw Error(secret);},diagnostic:'GitHub transport unavailable'},
+      {reply:()=>new Response(secret)},
+      {reply:()=>new Response(' '.repeat(64*1024+1))},
+      {reply:()=>new Response('{}',{headers:{'content-length':String(64*1024+1)}})},
+    ];
+    for(const item of variants){let count=0;
+      await assert.rejects(claim(f,row,{}, {fetcher:async(url,options)=>{
+        count++;assert.equal(url,'https://api.github.com/repos/Mbaucal/prebid-professor/actions/runs/'+runId);
+        assert.equal(options.headers.Authorization,'Bearer '+secret);assert.equal(options.redirect,'error');return item.reply();
+      }}),error=>{
+        assert.equal(error.status,503);assert.match(error.message,/The actual GitHub workflow identity could not be verified/);
+        if(item.diagnostic)assert(error.message.includes(item.diagnostic));
+        assert(error.message.length<160);assert(!error.message.includes(secret));assert(!error.message.includes('foreign.example.invalid'));return true;
+      });
+      assert.equal(count,1);const state=(await readState(f.env.BUILDS)).state;
+      assert.equal(state.revision,base);assert.equal(state.requests[0].status,'queued');assert.equal(state.requests[0].runId,undefined);
+      assert(!JSON.stringify(state).includes(secret));
+    }
+    const value={id:Number(runId),repository:{full_name:'Mbaucal/prebid-professor'},path:'.github/workflows/test-workspace.yml',
+      event:'workflow_dispatch',head_sha:head,head_branch:QA_BRANCH,status:'in_progress'};
+    await claim(f,row,{}, {fetcher:async()=>new Response(JSON.stringify(value).padEnd(64*1024,' '))});
+    assert.equal((await readState(f.env.BUILDS)).state.requests[0].status,'running');
   }finally{f.close();}
 });
 test('an explicit OFF-only cohort needs no owned SDK and cannot claim dual-mode coverage',async()=>{
