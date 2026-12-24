@@ -70,9 +70,9 @@ with sync_playwright() as playwright:
      expect(panel.locator('select')).to_have_count(1);expect(selector).to_be_visible()
      labels=selector.locator('option').all_text_contents()
      fresh=[label.split(' · ')[0] for label in labels if 'Saved earlier build' not in label]
-     assert fresh==['3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.15.0','3.14.0','3.13.0'],labels
-     assert next(label for label in labels if label.startswith('3.41.2 · '))=='3.41.2 · HTML · Preview',labels
-     for version in ['3.41.1','3.41.0']:
+     assert fresh==['3.41.3','3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.15.0','3.14.0','3.13.0'],labels
+     assert next(label for label in labels if label.startswith('3.41.3 · '))=='3.41.3 · HTML · Preview',labels
+     for version in ['3.41.2','3.41.1','3.41.0']:
       assert next(label for label in labels if label.startswith(version+' · '))==version+' · HTML · Preview · Limited',labels
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')
     def choose(version):
