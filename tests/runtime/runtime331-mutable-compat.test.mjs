@@ -60,5 +60,5 @@ test('group-rule help explicitly names supported 3.41.0, 3.41.1, 3.41.2 and 3.41
   assert.doesNotMatch(text, /3\.38\.0|3\.38\.3/);
   assert.doesNotMatch(text, /and later|or later/);
   assert.doesNotMatch(text, /3\.34\.0|3\.34\.1|3\.33\.1|3\.35\.5/);
-  assert.doesNotMatch(text, /3\.41\.3|3\.42\.0/);
+  assert.doesNotMatch(text, /3\.41\.4|3\.42\.0/);
 });

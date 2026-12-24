@@ -25,6 +25,8 @@ LATER_CATALOG_COMMIT = '81f616899ed015639683b95596334d5d0bdce14e'
 # Catalog coexistence only. This final binding retains all59 prior records;
 # admitting it never qualifies 3.41.2 or relabels historical execution receipts.
 LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
+# Exact complete successor row; never native qualification for that successor.
+LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -284,7 +286,16 @@ def attest_registry_history(root, registry, previous):
         return
     current = parsed(git(root, 'show', LATER_3412_CATALOG_COMMIT +
                          ':worker/runtime/runtime-releases.json'), 'Reviewed 3.41.2 catalog')
-    check(isinstance(current, list) and same(registry, current),
+    admitted = registry
+    gam_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.3']
+    if gam_recovery:
+        check(len(gam_recovery) == 1 and
+              sha256(json.dumps(gam_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3413_ROW_SHA256,
+              'Unreviewed 3.41.3 catalogue row')
+        check(same(registry, [gam_recovery[0], *current]),
+              'Prior60 reviewed catalogue records or their order changed')
+        admitted = registry[1:]
+    check(isinstance(current, list) and same(admitted, current),
           'Historical runtime entries changed or extra unqualified releases were introduced')
     successors = [row for row in current if row.get('id') == 'ad-runtime-3.41.2']
     check(len(successors) == 1 and successors[0].get('version') == '3.41.2' and

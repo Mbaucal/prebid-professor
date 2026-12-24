@@ -24,6 +24,7 @@ from native_browser import CONSENT, OBSERVER, advance, until
 from synthetic_responses import decode_gam_request, filled_gam_response, ortb_request, ortb_banner_response
 import lazy_lifecycle_native as lazy
 import missing_io_resilience as resilience
+from receipt_checks import validate_lifecycle_row, requested_gam_paths
 
 ORIGIN = 'https://lazy3413.example.invalid'
 
@@ -55,8 +56,11 @@ def validate(result, artifacts, admission):
                 'Missing or failed native assertions')
         require(not row['pageErrors'] and not row['final']['errors'], 'Browser/observer errors')
         require(row['checkpoints'] and lazy.peer_entries(row), 'Missing viewport/raw native wire evidence')
+        validate_lifecycle_row(row)
         wrapper = [r for r in row['resources'] if r['kind'] == 'wrapper']
         require(len(wrapper) == 1 and wrapper[0]['member'] == row['program'] and wrapper[0]['sha256'] == artifact['files'][row['program']]['sha256'], 'Executed original program differs')
+        allowed_paths=requested_gam_paths(artifact)
+        require(all(slot['path'] in allowed_paths for call in row['final']['gamCalls'] for slot in call['slots']), 'Native handoff path differs from requested original binding')
         calls = row['final']['gamCalls']
         require(calls and all(call['returned'] and not call['error'] for call in calls), 'Native GAM call failed')
         handed = Counter(slot['nativeId'] for call in calls for slot in call['slots'])

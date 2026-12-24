@@ -10,6 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tests/runtime341'))
 sys.path.insert(0,str(ROOT/'tests/runtime3413'))
 from native_admission import admit,validate_result_scope,validate_binding
+from receipt_checks import stable_calls
 from early_tab_native import (NativeBrowserBridge,PrivateXvfb,NativeVisibility,case_context,
     checkpoint,saved_refresh_policy,native_refresh_targets,VISIBILITY_OBSERVER)
 from artifact_attestation import read_file,sha256
@@ -35,7 +36,7 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
     html=fixture_page(original['implementation.html'],program,artifact['logicalBindings'])
     gpt,gpt_pin=load_gpt(root)
     row={'schemaVersion':1,'kind':'runtime3413-native-early-tab-case','runtime3413Qualified':False,'fullAcceptance':False,
-         'engine':engine,'program':program,'case':name,'binding':case_binding(artifact,program),'passed':False,
+         'engine':engine,'program':program,'case':name,'binding':case_binding(artifact,program),'zipSha256':artifact['zipSha256'],'passed':False,
          'scope':'Original wrapper native page-visibility request races only','transport':'Original exact bytes with isolated synthetic route transport; no physical namespace claim',
          'checks':[],'resources':[],'bidderRequests':[],'wire':[],'blocked':[],'errors':[],'gptPin':gpt_pin,
          'fixturePage':{'originalHtmlSha256':sha256(original['implementation.html']),'servedHtmlSha256':sha256(html.encode()),
@@ -218,24 +219,74 @@ def run_original_case(browser,bridge,root,artifact,program,name,engine):
     return row
 
 
+def tab_artifact(original, runtime_sha):
+    folder=Path(original['folder'])
+    config=json.loads((folder/'config.json').read_text())
+    manifest=json.loads((folder/'manifest.json').read_text())
+    snapshot=json.loads((folder/'snapshot.json').read_text());requested=json.loads(snapshot['config']['config_json'])
+    mappings=requested['runtimeControls']['publisherCompatibility']['units']
+    bindings={u['code']:{'code':u['code'],'domId':mappings[u['code']]['domId'],
+        'gamPath':snapshot['site']['gam_path'].rstrip('/')+'/'+mappings[u['code']]['gamCode']}
+        for u in snapshot['units'] if u['enabled']==1 and u['type']!='DRAFT'}
+    return {'key':original['key'],'filesDir':str(folder),'files':original['files'],'zipSha256':original['zipSha256'],
+        'mode':manifest['mode'],'logicalBindings':bindings,'config':config,
+        'roles':{'primaryLogicalId':'Primary','peerLogicalId':'Peer'},
+        'runtimeSha256':runtime_sha,'sourceKind':'fresh-local-original',
+        'effectiveConfigSha256':original['files']['config.json']['sha256'],
+        'originalSnapshotSha256':hashlib.sha256((folder/'snapshot.json').read_bytes()).hexdigest(),
+        'sdkSha256':original['files'].get('prebid.js',{}).get('sha256'),
+        'programHashes':{name:original['files'][name]['sha256']for name in ['ads.js','ads.min.js']},
+        'coreInventoryNamespace':'publisher-dom'if manifest['mode']['projection']=='gam-only'else'logical'}
+
+
+def validate_tab_row_binding(row, artifact):
+    assert row['zipSha256']==artifact['zipSha256'],'Tab original ZIP binding differs'
+    assert row['binding']==case_binding(artifact,row['program']),'Tab original runtime/config/program/SDK binding differs'
+    wrappers=[r for r in row['resources'] if r['kind']=='wrapper']
+    assert len(wrappers)==1 and wrappers[0]['sha256']==artifact['programHashes'][row['program']] and wrappers[0]['url']==ORIGIN+'/original/'+row['program'],'Tab executed original program differs'
+    sdk=[r for r in row['resources'] if r['kind']=='sdk']
+    state=row['state']
+    if artifact['mode']['effectivePrebid']:
+        lease=(state['runtime'].get('readiness') or {}).get('sdk')
+        assert len(sdk)==1 and sdk[0]['sha256']==artifact['sdkSha256'] and lease and lease['sha256']==artifact['sdkSha256'] and lease['requests']==1 and lease['status']=='ready','Tab native SDK lease differs'
+        assert state['calls'] and state['auctions'] and row['bidderRequests'] and state['instrumentation']['nativeRequestPointerUnchanged'] is True,'Tab native SDK request authority differs'
+    else:
+        assert not sdk and not state['calls'] and not state['auctions'] and not row['bidderRequests'] and state['prebidVersion'] is None,'Tab OFF initialized native demand'
+
+
 def validate(result, artifacts, admission):
     validate_result_scope(result, 'tabs')
     validate_binding(result, admission)
-    expected = {(a['key'], program, case) for a in artifacts if a['scenario']=='tabs'
+    originals={a['key']:a for a in artifacts if a['scenario']=='tabs'}
+    expected = {(key, program, case) for key in originals
                 for program in ('ads.js','ads.min.js') for case in ('early-load-hidden','refresh-hidden')}
     rows=result['rows']
     actual=[(r['binding']['artifactKey'],r['program'],r['case']) for r in rows]
     assert result.get('completed') is True and result.get('status')=='PASS','Incomplete native tab result'
     assert len(actual)==len(set(actual)) and set(actual)==expected,'Missing/duplicate native tab cases'
+    admitted={key:tab_artifact(original,admission['runtimeSha256']) for key,original in originals.items()}
     for row in rows:
+        artifact=admitted[row['binding']['artifactKey']]
+        validate_tab_row_binding(row,artifact)
         assert row.get('passed') is True and row.get('checks') and all(c.get('passed') is True for c in row['checks']),'Failed/missing native tab assertions'
         assert [c['action'] for c in row['visibilityControls']]==['hide','show'],'Missing native visibility controls'
         for control in row['visibilityControls']:
             expected_state='hidden' if control['action']=='hide' else 'visible'
             assert control['after']['state']==expected_state and control['before']['state']!=expected_state,'Unobserved native visibility transition'
+        initial,hidden,final=row['initial']['state'],row['hidden']['state'],row['state']
         assert row['hidden']['visibility']['state']=='hidden','Missing actual hidden checkpoint'
-        assert len(row['hidden']['wire'])==len(row['initial']['wire']) and len(row['hidden']['state']['gamCalls'])==len(row['initial']['state']['gamCalls']),'Hidden refresh reached GAM'
-        assert not row.get('errors') and not row['state']['errors'],'Native tab errors'
+        assert len(row['hidden']['wire'])==len(row['initial']['wire']) and stable_calls(hidden)==stable_calls(initial),'Hidden refresh reached GAM'
+        assert not row.get('errors') and not final['errors'],'Native tab errors'
+        assert row['initialLedger']==_native_ledger(initial,row['initial']['wire'],artifact),'Tab initial native handoff/wire ledger differs'
+        assert row['finalLedger']==_native_ledger(final,row['wire'],artifact),'Tab final native handoff/wire ledger differs'
+        policies,eligible=saved_refresh_policy(artifact)
+        owners,refresh_native=native_refresh_targets(initial,artifact,eligible)
+        assert row['savedRefreshPolicies']==policies and row['nativeRefreshOwners']==owners and row['nativeRefreshEligibleNativeIds']==sorted(refresh_native),'Tab original refresh ownership differs'
+        handed=lambda state:Counter(s['nativeId'] for call in state['gamCalls'] for s in call['slots'])
+        first=Counter({native:1 for native in owners})
+        assert handed(initial)==first and handed(hidden)==first,'Tab initial/hidden accepted handoff counts differ'
+        assert handed(final)==Counter({native:2 if native in refresh_native else 1 for native in owners}),'Tab visible return did not refresh exactly the saved eligible positions'
+        assert all(slot['targeting'].get('refresh_count')==['1' if slot['nativeId'] in refresh_native else '0'] for slot in final['nativeSlots']),'Tab visible refresh_count targeting differs'
 
 
 def main():
@@ -265,22 +316,7 @@ def main():
         if display:result['display']=display.proof
         with sync_playwright()as pw:
           for original in [row for row in inputs['artifacts']if row['scenario']=='tabs']:
-            folder=Path(original['folder']);config=json.loads((folder/'config.json').read_text())
-            manifest=json.loads((folder/'manifest.json').read_text())
-            snapshot=json.loads((folder/'snapshot.json').read_text());requested=json.loads(snapshot['config']['config_json'])
-            mappings=requested['runtimeControls']['publisherCompatibility']['units']
-            bindings={u['code']:{'code':u['code'],'domId':mappings[u['code']]['domId'],
-                'gamPath':snapshot['site']['gam_path'].rstrip('/')+'/'+mappings[u['code']]['gamCode']}
-                for u in snapshot['units'] if u['enabled']==1 and u['type']!='DRAFT'}
-            artifact={'key':original['key'],'filesDir':str(folder),'files':original['files'],'zipSha256':original['zipSha256'],
-              'mode':manifest['mode'],'logicalBindings':bindings,'config':config,
-              'roles':{'primaryLogicalId':'Primary','peerLogicalId':'Peer'},
-              'runtimeSha256':inputs['runtime']['codeSha256'],'sourceKind':'fresh-local-original',
-              'effectiveConfigSha256':original['files']['config.json']['sha256'],
-              'originalSnapshotSha256':hashlib.sha256((folder/'snapshot.json').read_bytes()).hexdigest(),
-              'sdkSha256':original['files'].get('prebid.js',{}).get('sha256'),
-              'programHashes':{name:original['files'][name]['sha256']for name in ['ads.js','ads.min.js']},
-              'coreInventoryNamespace':'publisher-dom'if manifest['mode']['projection']=='gam-only'else'logical'}
+            artifact=tab_artifact(original,inputs['runtime']['codeSha256'])
             for program in ['ads.js','ads.min.js']:
               for name in ['early-load-hidden','refresh-hidden']:
                 owned=out/('browser-'+str(len(rows)));owned.mkdir(exist_ok=True)

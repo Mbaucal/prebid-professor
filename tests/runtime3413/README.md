@@ -24,7 +24,11 @@ retirement. The node controller tests cover explicitly stale observer callbacks.
 Ordinary OFF retains its historical absence of an Automatic missing-IO fallback.
 All comparisons use actual GPT slot object identity and authored DOM references;
 ordinary OFF keeps its authored wire IDs, so a same string ID is not physical
-ownership evidence. Healthy peers and available operation counters are checked.
+ownership evidence. The independent receipt reader requires each case checkpoint, typed host and GPT
+identities, exact raw wire prefixes, native slotRequested object events, CMP
+authority and accepted handoff sequences. Healthy peers and available operation
+counters are checked. Tabs bind the exact admitted ZIP/config/program/SDK and
+recompute the immutable native handoff/wire ledger.
 
 The producer generates nine originals. Its default ON source is the pinned
 checked-in public 11.34 SDK, SHA-256
@@ -47,7 +51,7 @@ Preparation and pure checks, with a clean committed release source:
 
 ```sh
 node scripts/prepare-runtime3413-qa.mjs
-python -B -m unittest discover -s tests/runtime3413 -p test_result_binding.py
+python -B -m unittest discover -s tests/runtime3413 -p 'test_*binding.py'
 TESSERA_3413_NATIVE_INPUTS=.generated/runtime3413-qa/inputs.json python -B -m unittest discover -s tests/runtime3413 -p test_native_admission.py
 ```
 

@@ -103,7 +103,8 @@ def scroll_peer(page, *, distance=None, ratio=None):
 
 def checkpoint(page, row, name):
     row['checkpoints'][name] = {'state': state(page), 'geometry': geometry(page),
-                                'wireCount': len(row['wire']), 'peerWireCount': len(peer_entries(row))}
+        'consent': page.evaluate('__qa341Consent()'), 'wireCount': len(row['wire']),
+        'peerWireCount': len(peer_entries(row)), 'primaryWireCount': len(primary_entries(row))}
 
 
 def check_no_demand(page, row, artifact, check):
@@ -190,6 +191,7 @@ def run_redraw(page, row, artifact, advance, until, check):
     advance(page, 200)
     check(current_peer(page)['object'] == current['object'] and len(peer_entries(row)) == before + 1,
           'Hidden duplicate DOM ID replaced the visible current physical host')
+    checkpoint(page, row, 'hidden-duplicate')
     page.set_viewport_size({'width': 680, 'height': 1200})
     page.evaluate("dispatchEvent(new Event('orientationchange'))")
     until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != current['object'],
@@ -205,6 +207,7 @@ def run_redraw(page, row, artifact, advance, until, check):
     advance(page, 1000)
     check(current_peer(page)['object'] == mobile['object'] and len(peer_entries(row)) == before + 2,
           'Same responsive physical host received a duplicate initial request')
+    checkpoint(page, row, 'mobile-same-host-resize')
     page.set_viewport_size({'width': 1280, 'height': 1200})
     until(page, lambda: bool(current_peer(page)) and current_peer(page)['object'] != mobile['object'],
           'Desktop return failed to create a new current physical GPT slot')
@@ -272,6 +275,7 @@ def run_consent_recovery(page, row, artifact, advance, until, check):
     page.evaluate("__qa341.phase='lazy-cmp-granted';__qa341SetConsent(true)")
     until(page, lambda: len(peer_entries(row)) == 1 and len(primary_entries(row)) == 1,
           'Current CMP grant did not release the current initial requests')
+    checkpoint(page, row, 'consent-granted-initial')
     old = current_peer(page)
     boundary = len(state(page)['gamCalls'])
     page.evaluate("__qa341.phase='lazy-cmp-revoked';__qa341SetConsent(false)")
@@ -298,7 +302,7 @@ def run_sticky(page, row, artifact, advance, until, check):
           'Sticky/global-refresh-OFF initial roles did not all become ready')
     initial = state(page)
     boundary = len(row['wire'])
-    row['checkpoints']['sticky-initial'] = {'state': initial, 'wireCount': boundary}
+    checkpoint(page, row, 'sticky-initial')
     page.evaluate("__qa341.phase='sticky-global-refresh-off'")
     advance(page, 37000)
     check(len(sticky(boundary)) == 1 and not primary_entries(row, boundary) and not peer_entries(row, boundary),
@@ -308,7 +312,7 @@ def run_sticky(page, row, artifact, advance, until, check):
     check(calls and all(slot['path'].endswith('/CustomSticky') for slot in calls),
           'Sticky override refreshed a disabled display peer')
     compare_counters(initial, final, len(calls), check)
-    row['checkpoints']['sticky-refreshed'] = {'state': final, 'wireCount': len(row['wire'])}
+    checkpoint(page, row, 'sticky-refreshed')
     check_no_demand(page, row, artifact, check)
 
 
@@ -328,7 +332,7 @@ def run_refresh(page, row, artifact, advance, until, check):
     advance(page, 500)
     before = len(row['wire'])
     initial = state(page)
-    row['checkpoints']['before-refresh'] = initial
+    checkpoint(page, row, 'before-refresh')
     page.evaluate("__qa341.phase='lazy-automatic-refresh'")
     advance(page, 37000)
     check(len(peer_entries(row, before)) == 1, 'Displayed Automatic BTF did not refresh exactly once naturally')
