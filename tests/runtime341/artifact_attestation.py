@@ -25,6 +25,10 @@ LATER_CATALOG_COMMIT = '81f616899ed015639683b95596334d5d0bdce14e'
 # Catalog coexistence only. This final binding retains all59 prior records;
 # admitting it never qualifies 3.41.2 or relabels historical execution receipts.
 LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
+# Exact complete successor row; never native qualification for that successor.
+LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
+LATER_3414_ROW_SHA256 = 'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120'
+LATER_3414_PREVIEW2_ROW_SHA256 = '5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -284,7 +288,29 @@ def attest_registry_history(root, registry, previous):
         return
     current = parsed(git(root, 'show', LATER_3412_CATALOG_COMMIT +
                          ':worker/runtime/runtime-releases.json'), 'Reviewed 3.41.2 catalog')
-    check(isinstance(current, list) and same(registry, current),
+    admitted = registry
+    gam_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.3']
+    late_cmp = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4']
+    deferred_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4-preview.2']
+    if deferred_recovery:
+        check(len(deferred_recovery) == 1 and
+              sha256(json.dumps(deferred_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3414_PREVIEW2_ROW_SHA256,
+              'Unreviewed 3.41.4 Preview2 catalogue row')
+        check(len(late_cmp) == 1, 'The complete reviewed 3.41.4 history is mandatory')
+    if late_cmp:
+        check(len(late_cmp) == 1 and
+              sha256(json.dumps(late_cmp[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3414_ROW_SHA256,
+              'Unreviewed 3.41.4 catalogue row')
+        check(len(gam_recovery) == 1, 'The complete reviewed 3.41.3 history is mandatory')
+    if gam_recovery:
+        check(len(gam_recovery) == 1 and
+              sha256(json.dumps(gam_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3413_ROW_SHA256,
+              'Unreviewed 3.41.3 catalogue row')
+        prefix = [*deferred_recovery, *late_cmp, gam_recovery[0]]
+        check(same(registry, [*prefix, *current]),
+              'Reviewed prior catalogue records or their order changed')
+        admitted = registry[len(prefix):]
+    check(isinstance(current, list) and same(admitted, current),
           'Historical runtime entries changed or extra unqualified releases were introduced')
     successors = [row for row in current if row.get('id') == 'ad-runtime-3.41.2']
     check(len(successors) == 1 and successors[0].get('version') == '3.41.2' and

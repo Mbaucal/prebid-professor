@@ -54,10 +54,10 @@ test('3.32 refresh descriptions retain inherited visibility and Sticky threshold
   assert.deepEqual(input, before);
 });
 
-test('group-rule help retains 3.32 and explicitly names supported 3.41.0, 3.41.1 and 3.41.2 alongside earlier reviewed versions', () => {
+test('group-rule help retains 3.32 and explicitly names supported 3.41.0, 3.41.1, 3.41.2, 3.41.3 and 3.41.4 alongside earlier reviewed versions', () => {
   const text = groupRuleFormatText();
-  assert.match(text, /3\.30\.0, 3\.30\.1, 3\.30\.2, 3\.30\.3, 3\.31\.0, 3\.32\.0, 3\.33\.0, 3\.35\.0, 3\.35\.1, 3\.35\.2, 3\.35\.3, 3\.35\.4, 3\.38\.1, 3\.38\.2, 3\.41\.0, 3\.41\.1 and 3\.41\.2, Default/);
+  assert.match(text, /3\.30\.0, 3\.30\.1, 3\.30\.2, 3\.30\.3, 3\.31\.0, 3\.32\.0, 3\.33\.0, 3\.35\.0, 3\.35\.1, 3\.35\.2, 3\.35\.3, 3\.35\.4, 3\.38\.1, 3\.38\.2, 3\.41\.0, 3\.41\.1, 3\.41\.2, 3\.41\.3, 3\.41\.4 and 3\.41\.4-preview\.2, Default/);
   assert.doesNotMatch(text, /3\.38\.0|3\.38\.3/);
   assert.doesNotMatch(text, /and later|or later/);
-  assert.doesNotMatch(text, /3\.41\.3|3\.42\.0/);
+  assert.doesNotMatch(text, /3\.41\.5|3\.42\.0/);
 });

@@ -78,5 +78,29 @@
   "1.7.5": {
     "sha256": "0962e5f7065277e9db1fee61ca5d54dc0a682dd06c24d30d69e4bf2e293f4964",
     "created": "2026-12-23"
+  },
+  "1.7.6": {
+    "sha256": "60a046e13a192512376d915f38791d40719f342ece692ef5ca3a808c891fe696",
+    "created": "2026-12-24"
+  },
+  "1.7.7": {
+    "sha256": "7b65714e60e177f35bbeafbee25b8c316a2f2d6de5dab6a7442010ae33a1670c",
+    "created": "2026-12-24"
+  },
+  "1.7.8": {
+    "sha256": "07cfbd5df35afdc03acfc8fe57b1d0293a4e0e04b2e7c325f0d39cd72f5e88a8",
+    "created": "2026-12-24"
+  },
+  "1.7.9": {
+    "sha256": "11c96c296ba5d18e7dd85d35ae5a9917c07ae35094e1e01504d38ebd20bdc716",
+    "created": "2026-12-24"
+  },
+  "1.7.10": {
+    "sha256": "df71c63dd374c25a1cb7f61042695cf6dfcb70cd5a6e9d55bd5fa34927467d0a",
+    "created": "2026-12-25"
+  },
+  "1.7.11": {
+    "sha256": "06e10fd083db9b2533aeb077ad0d6f5b14cd36587c788032b81afc1ef9de13e6",
+    "created": "2026-12-25"
   }
 }

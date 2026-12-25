@@ -1,3 +1,8 @@
+import * as container3414Preview2 from '../runtime-3414-preview2/browser-container.mjs';
+import * as legacyPublisher3414Preview2 from '../runtime-3414-preview2/browser-publisher-legacy.mjs';
+import * as publisher3414Preview2 from '../runtime-3414-preview2/browser-publisher.mjs';
+import * as consentLifecycle3414 from '../runtime-3414/browser-consent-lifecycle.mjs';
+import * as gamAutomaticLazy3413 from '../runtime-3413/browser-gam-lazy.mjs';
 import * as sdk3412 from '../runtime-3412/browser-sdk-lease.mjs';
 import * as identity3412 from '../runtime-3412/browser-identity.mjs';
 import * as publisher3412 from '../runtime-3412/browser-publisher.mjs';
@@ -60,6 +65,11 @@ export function installCanonicalText(listed, modules) {
 }
 
 installCanonicalText(runtimeFunctions, {
+  'worker/runtime-3414-preview2/browser-container.mjs': container3414Preview2,
+  'worker/runtime-3414-preview2/browser-publisher-legacy.mjs': legacyPublisher3414Preview2,
+  'worker/runtime-3414-preview2/browser-publisher.mjs': publisher3414Preview2,
+  'worker/runtime-3414/browser-consent-lifecycle.mjs': consentLifecycle3414,
+  'worker/runtime-3413/browser-gam-lazy.mjs': gamAutomaticLazy3413,
   'worker/runtime-3412/browser-sdk-lease.mjs': sdk3412,
   'worker/runtime-3412/browser-identity.mjs': identity3412,
   'worker/runtime-3412/browser-publisher.mjs': publisher3412,

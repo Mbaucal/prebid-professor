@@ -22,8 +22,8 @@ export function runtimeNoticeSuffix(pin: PinLike) {
 export function runtimeNoticeText(notice: RuntimeNotice, choices: readonly Choice[], current?: { version: string } | null) {
   const currentLabel = current ? runtimeLabel(current.version) : undefined;
   const suggested = notice.alternative;
-  const alternative = suggested && choices.find(item => runtimeLabel(item.version) === suggested.version);
-  const alternativeLabel = alternative ? runtimeLabel(alternative.version) : undefined;
+  const alternative = suggested && choices.find(item => item.version === suggested.version || runtimeLabel(item.version) === suggested.version);
+  const alternativeLabel = alternative ? runtimeLabel(alternative.version) + (alternative.version === '3.41.4-preview.2' ? ' Preview2' : '') : undefined;
   const parts = [notice.warning];
   if (alternative && alternativeLabel && suggested) {
     const status = alternativeLabel === currentLabel ? ', the current stable version,' : alternative.channel === 'preview' ? ' (Preview)' : '';
