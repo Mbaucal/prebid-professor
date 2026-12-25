@@ -1,3 +1,8 @@
+import {previewInput as html3414Preview2Input} from '../runtime-3414-preview2/snapshot.mjs';
+import {prebidRequirements as html3414Preview2Requirements} from '../runtime-3414-preview2/prebid-requirements.mjs';
+import {createArtifactBuilder3414Preview2} from '../runtime-3414-preview2/artifact-candidate.mjs';
+import {prepareSiteRuntimeSelection as prepare3414Preview2,readPinnedSiteRuntime as read3414Preview2} from '../runtime-3414-preview2/site-runtime-selection.mjs';
+import {descriptor as html3414Preview2} from '../../.generated/runtime-3414-preview2-manifest.mjs';
 import {previewInput as html3414Input} from '../runtime-3414/snapshot.mjs';
 import {prebidRequirements as html3414Requirements} from '../runtime-3414/prebid-requirements.mjs';
 import {createArtifactBuilder3414} from '../runtime-3414/artifact-candidate.mjs';
@@ -23,7 +28,7 @@ import {previewInput as html341Input} from '../runtime-341/snapshot.mjs';
 import {prebidRequirements as html341Requirements} from '../runtime-341/prebid-requirements.mjs';
 import {createArtifactBuilder341} from '../runtime-341/artifact-candidate.mjs';
 import {prepareSiteRuntimeSelection as prepare341,readPinnedSiteRuntime as read341} from '../runtime-341/site-runtime-selection.mjs';
-import {isHtml341Runtime,isHtml3411Runtime,isHtml3412Runtime,isHtml3413Runtime,isHtml3414Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
+import {isHtml341Runtime,isHtml3411Runtime,isHtml3412Runtime,isHtml3413Runtime,isHtml3414Runtime,isHtml3414Preview2Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {descriptor as opt3401} from '../../.generated/runtime-3401-manifest.mjs';
 import {buildArtifactCandidate as opt3401Candidate} from '../runtime-3401/artifact-candidate.mjs';
 import {previewInput as opt3401Input} from '../runtime-3401/snapshot.mjs';
@@ -258,6 +263,10 @@ import { assertSizeMapCompatibility } from '../site-runtime/size-map-compatibili
 import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibility.mjs';
 export const runtimeCatalog=[validateRuntimeDescriptor(next),reference,validateRuntimeDescriptor(creative),validateRuntimeDescriptor(reporting),validateRuntimeDescriptor(demand),validateRuntimeDescriptor(readiness),validateRuntimeDescriptor(revenue),validateRuntimeDescriptor(revenueV2),validateRuntimeDescriptor(revenueV3),validateRuntimeDescriptor(stable316),validateRuntimeDescriptor(patch3161),validateRuntimeDescriptor(patch3162),validateRuntimeDescriptor(conditional317),validateRuntimeDescriptor(geo318),validateRuntimeDescriptor(geo319),validateRuntimeDescriptor(maps320),validateRuntimeDescriptor(codes3191),validateRuntimeDescriptor(combined3201),validateRuntimeDescriptor(contextual321),validateRuntimeDescriptor(rules322),validateRuntimeDescriptor(patch3211),validateRuntimeDescriptor(patch3212),validateRuntimeDescriptor(accounts3221),validateRuntimeDescriptor(cache323),validateRuntimeDescriptor(lazy3222),validateRuntimeDescriptor(combined324),validateRuntimeDescriptor(unified339),validateRuntimeDescriptor(opt340),validateRuntimeDescriptor(opt3401),validateRuntimeDescriptor(html341),validateRuntimeDescriptor(html3411),validateRuntimeDescriptor(html3412),validateRuntimeDescriptor(html3413),validateRuntimeDescriptor(html3414)];
 export const runtimeDescriptor=runtimeCatalog[0];
+// The private MAIN original generator can compile its exact reviewed successor.
+// TEST operator choices retain their historical catalog until explicit promotion.
+const privateOriginalRuntimeCatalog=[...runtimeCatalog,validateRuntimeDescriptor(html3414Preview2)];
+export function mainNativeQaCatalog(){return [...privateOriginalRuntimeCatalog];}
 // New placement metadata remains in the saved snapshot and its provenance hash.
 // Frozen generators receive only their historical settings; never rewrite them.
 function legacyOptionSnapshot(snapshot,descriptor){
@@ -300,14 +309,14 @@ function snapshotForRuntime(snapshot,descriptor){
   return changed?{...snapshot,config:{...snapshot.config,config_json:JSON.stringify(config)}}:snapshot;
 }
 export function descriptorForPin(pin){
-  const descriptor=runtimeCatalog.find(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion);
+  const descriptor=privateOriginalRuntimeCatalog.find(r=>r.id===pin?.runtimeId&&r.version===pin?.runtimeVersion);
   assertPinnedRuntime(pin,descriptor,{configSchemaVersion:1,capabilities:['config-preview']});
   return descriptor;
 }
 export function previewInput(snapshot,descriptor,time,takeOver){
   if(isHtml341Runtime({runtimeId:descriptor?.id,runtimeVersion:descriptor?.version})){
     assertSnapshotCompilerCompatibility(snapshot,descriptor);
-    return (descriptor.id===html3414.id?html3414Input:descriptor.id===html3413.id?html3413Input:descriptor.id===html3412.id?html3412Input:descriptor.id===html3411.id?html3411Input:html341Input)(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
+    return (descriptor.id===html3414Preview2.id?html3414Preview2Input:descriptor.id===html3414.id?html3414Input:descriptor.id===html3413.id?html3413Input:descriptor.id===html3412.id?html3412Input:descriptor.id===html3411.id?html3411Input:html341Input)(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));
   }
   requireRuntime339Settings(JSON.parse(snapshot.config.config_json),descriptor);
   if(descriptor.id===opt3401.id){assertSnapshotCompilerCompatibility(snapshot,descriptor);return opt3401Input(snapshot,descriptor,time,takeOver??takeOverForBuild(snapshot));}
@@ -390,7 +399,7 @@ export function previewInput(snapshot,descriptor,time,takeOver){
 // Keep the full catalog for versioned selectors and validate unexpected rows.
 function selectorArgs(args,legacy,id){
   const noGeoProfiles=[noGeo3301,noGeo3302,noGeo3303,reactDiv3304,publisher337,publisher3371,publisher3372,publisher3373,container3374];
-  const excluded=[html3414,html3413,html3412,html3411,html341,...([creative,demand].filter(runtime=>runtime.id!==id)),opt3401,opt340,unified339,cmp3382,cmp3381,cmp338,full3354,full3353,full3352,full3351,full335,managed3341,managed334,keyword333,dynamic332,
+  const excluded=[html3414Preview2,html3414,html3413,html3412,html3411,html341,...([creative,demand].filter(runtime=>runtime.id!==id)),opt3401,opt340,unified339,cmp3382,cmp3381,cmp338,full3354,full3353,full3352,full3351,full335,managed3341,managed334,keyword333,dynamic332,
     ...noGeoProfiles.filter(runtime=>runtime.id!==id)];
   if(noGeoProfiles.some(runtime=>runtime.id===id))excluded.push(viewability331);
   const historicalTestIds=[next,reference,creative,reporting,demand,readiness,revenue,revenueV2,revenueV3,stable316,patch3161,patch3162,conditional317,geo318,geo319,maps320,codes3191,combined3201,contextual321,rules322,patch3211,patch3212,accounts3221,cache323,lazy3222,combined324].map(runtime=>runtime.id);
@@ -411,7 +420,7 @@ export async function prepareSiteRuntimeSelection(args,bucket){
   const requested=checkedBuildIntentId(args.selection?.prebidBuildId),html341=isHtml341Runtime(args.selection?.runtime);
   let plan;
   if(html341){
-    const prepareHtml=isHtml3414Runtime(args.selection.runtime)?prepare3414:isHtml3413Runtime(args.selection.runtime)?prepare3413:isHtml3412Runtime(args.selection.runtime)?prepare3412:isHtml3411Runtime(args.selection.runtime)?prepare3411:prepare341;
+    const prepareHtml=isHtml3414Preview2Runtime(args.selection.runtime)?prepare3414Preview2:isHtml3414Runtime(args.selection.runtime)?prepare3414:isHtml3413Runtime(args.selection.runtime)?prepare3413:isHtml3412Runtime(args.selection.runtime)?prepare3412:isHtml3411Runtime(args.selection.runtime)?prepare3411:prepare341;
     try{plan=await prepareHtml({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);}
     catch(error){
       // A dormant authoritative choice can be unavailable after a legacy OFF
@@ -419,10 +428,11 @@ export async function prepareSiteRuntimeSelection(args,bucket){
       // successor's saved selection schema. Do not edit the frozen selectors.
       // Preserve intent, never inherit readiness from an ambient SDK.
       const current=config.builtinRuntimeSelection?.runtime,target=args.selection.runtime;
-      const returning341=isHtml3414Runtime(current)&&!isHtml3414Runtime(target)||
-        isHtml3413Runtime(current)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)||
-        isHtml3412Runtime(current)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)&&!isHtml3412Runtime(target)||
-        isHtml3411Runtime(current)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)&&!isHtml3412Runtime(target)&&!isHtml3411Runtime(target);
+      const returning341=isHtml3414Preview2Runtime(current)&&!isHtml3414Preview2Runtime(target)||
+        isHtml3414Runtime(current)&&!isHtml3414Preview2Runtime(target)&&!isHtml3414Runtime(target)||
+        isHtml3413Runtime(current)&&!isHtml3414Preview2Runtime(target)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)||
+        isHtml3412Runtime(current)&&!isHtml3414Preview2Runtime(target)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)&&!isHtml3412Runtime(target)||
+        isHtml3411Runtime(current)&&!isHtml3414Preview2Runtime(target)&&!isHtml3414Runtime(target)&&!isHtml3413Runtime(target)&&!isHtml3412Runtime(target)&&!isHtml3411Runtime(target);
       const retained=returning341?prior.present&&prior.id!==null&&requested===prior.id:
         !previous341&&memo.present&&memo.id!==null&&requested===memo.id;
       if(!(error instanceof RuntimeSelectionError)||error.code!=='prebid_selection_required'||!retained||
@@ -456,7 +466,7 @@ export async function prepareSiteRuntimeSelection(args,bucket){
 }
 export function readPinnedSiteRuntime(args,bucket){
   const config=JSON.parse(args.snapshot.config.config_json),pin=config.builtinRuntimeSelection?.runtime;
-  if(isHtml341Runtime(pin))return (isHtml3414Runtime(pin)?read3414:isHtml3413Runtime(pin)?read3413:isHtml3412Runtime(pin)?read3412:isHtml3411Runtime(pin)?read3411:read341)({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
+  if(isHtml341Runtime(pin))return (isHtml3414Preview2Runtime(pin)?read3414Preview2:isHtml3414Runtime(pin)?read3414:isHtml3413Runtime(pin)?read3413:isHtml3412Runtime(pin)?read3412:isHtml3411Runtime(pin)?read3411:read341)({...args,inputAdapter:previewInput,requirementsAdapter:prebidRequirementsForRuntime},bucket);
   // GAM-only profiles have a deliberately smaller demand/format contract.
   // Apply it before the reused historical selector's feature guidance, matching
   // Script setup and Generate for the same saved settings.
@@ -483,7 +493,7 @@ export async function buildArtifactCandidate(args){
   if(isHtml341Runtime(args.pin)){
     const descriptor=descriptorForPin(args.pin);
     assertSnapshotCompilerCompatibility(args.snapshot,descriptor);
-    return (isHtml3414Runtime(args.pin)?createArtifactBuilder3414:isHtml3413Runtime(args.pin)?createArtifactBuilder3413:isHtml3412Runtime(args.pin)?createArtifactBuilder3412:isHtml3411Runtime(args.pin)?createArtifactBuilder3411:createArtifactBuilder341)(descriptor)(args);
+    return (isHtml3414Preview2Runtime(args.pin)?createArtifactBuilder3414Preview2:isHtml3414Runtime(args.pin)?createArtifactBuilder3414:isHtml3413Runtime(args.pin)?createArtifactBuilder3413:isHtml3412Runtime(args.pin)?createArtifactBuilder3412:isHtml3411Runtime(args.pin)?createArtifactBuilder3411:createArtifactBuilder341)(descriptor)(args);
   }
   const descriptor=descriptorForPin(args.pin);
   requireSupportedCacheGenerator(JSON.parse(args.snapshot.config.config_json),descriptor,args.snapshot.bidders??[]);
@@ -499,6 +509,7 @@ export async function buildArtifactCandidate(args){
 
 /** Requirements follow the exact selected runtime and native version, never a global upgrade. */
 export function prebidRequirementsForRuntime(input,config,nativeVersion){
+  if(input.core?.generatorProfileId==='ad-runtime-3.41.4-preview.2')return html3414Preview2Requirements(input,config,nativeVersion);
   if(input.core?.generatorProfileId==='ad-runtime-3.41.4')return html3414Requirements(input,config,nativeVersion);
   if(input.core?.generatorProfileId==='ad-runtime-3.41.3')return html3413Requirements(input,config,nativeVersion);
   if(input.core?.generatorProfileId==='ad-runtime-3.41.2')return html3412Requirements(input,config,nativeVersion);

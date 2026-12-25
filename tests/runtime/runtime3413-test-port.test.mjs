@@ -15,7 +15,9 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='ob
   Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
 
 test('TEST prepends only the exact 3.41.3 release and preserves all62 complete old records and their raw suffix',async()=>{
-  const path='worker/runtime/runtime-releases.json',prior=saved(path),current=await readFile(path),rows=JSON.parse(current).filter(row=>row.id!=='ad-runtime-3.41.4');
+  const path='worker/runtime/runtime-releases.json',prior=saved(path),current=await readFile(path),registered=JSON.parse(current),rows=registered.filter(row=>!['ad-runtime-3.41.4','ad-runtime-3.41.4-preview.2'].includes(row.id));
+  const privateRows=registered.filter(row=>row.id==='ad-runtime-3.41.4-preview.2');assert.equal(privateRows.length,1);
+  assert.equal(sha(canonical(privateRows[0])),'5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b');
   assert.equal(JSON.parse(prior).length,62);assert.equal(rows.length,63);
   assert.equal(rows[0].id,'ad-runtime-3.41.3');assert.deepEqual(rows.slice(1),JSON.parse(prior));
   assert(current.subarray(-prior.length+1).equals(prior.subarray(1)));
