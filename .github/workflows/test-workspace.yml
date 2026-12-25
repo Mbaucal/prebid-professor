@@ -102,7 +102,7 @@ jobs:
       - name: Private hosted native admission and public receipt privacy boundaries
         run: |
           python -B -m unittest discover -s tests/hosted343 -p 'test_*.py'
-          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/native-qa-ingress.test.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/native-qa-ingress.test.mjs tests/runtime/main-native-qa-ingress.test.mjs
       - name: HTML 3.41.2 late bids, Automatic lifecycle, setup and native A/B contracts
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3412-*.test.mjs tests/runtime/html3412-*.test.mjs tests/runtime/ab-loader3412.test.mjs tests/runtime/site-test-page3412.test.mjs
       - name: Late CMP startup and exact 3.41.4 TEST source/history contracts
@@ -153,7 +153,9 @@ jobs:
       - name: Browser settings, stale-tab protection, Generate, Save, reopen and exact download
         run: python scripts/verify-test-workspace.py
       - name: Private native QA staging and immutable result UI with synthetic public inputs
-        run: python -B scripts/verify-native-qa-ui.py
+        run: |
+          python -B scripts/verify-native-qa-ui.py
+          python -B scripts/verify-main-native-qa-ui.py
       - name: Shared Config controls, explicit combined Preview and two verified original ZIPs
         run: python -B scripts/verify-test-config-controls.py
       - name: Revenue optimization and existing settings in saved 3.40.0 packages
@@ -199,6 +201,9 @@ jobs:
             .generated/test-workspace-active-dry-run/metafile.json
             .generated/test-workspace-active-dry-run/active-compiler-receipt.json
             .generated/test-workspace-evidence/*.json
+            .generated/main-native-qa-ui-evidence/result.json
+            .generated/main-native-qa-ui-evidence/1440/*.png
+            .generated/main-native-qa-ui-evidence/390/*.png
             .generated/native-qa-ui-evidence/result.json
             .generated/native-qa-ui-evidence/1440/*.png
             .generated/native-qa-ui-evidence/390/*.png
