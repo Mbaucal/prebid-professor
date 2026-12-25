@@ -94,5 +94,13 @@
   "1.7.9": {
     "sha256": "11c96c296ba5d18e7dd85d35ae5a9917c07ae35094e1e01504d38ebd20bdc716",
     "created": "2026-12-24"
+  },
+  "1.7.10": {
+    "sha256": "df71c63dd374c25a1cb7f61042695cf6dfcb70cd5a6e9d55bd5fa34927467d0a",
+    "created": "2026-12-25"
+  },
+  "1.7.11": {
+    "sha256": "06e10fd083db9b2533aeb077ad0d6f5b14cd36587c788032b81afc1ef9de13e6",
+    "created": "2026-12-25"
   }
 }

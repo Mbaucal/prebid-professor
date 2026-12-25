@@ -10,7 +10,7 @@ import {siteRuntimeResponse} from '../worker/site-runtime/service.mjs';
 import {listPrebidBuilds,activatePrebidBuild} from '../worker/prebid-builds.ts';
 const origin='https://html3412-platform.fixture.invalid',base='/api/publishers/audit-site',savedCatalog=runtimeCatalog.slice(),savedHistory=runtimeReleaseHistory.slice();
 const selectedVersion=process.env.TESSERA_SETUP_UI_VERSION??'3.41.2';
-if(!['3.41.2','3.41.4'].includes(selectedVersion))throw Error('Use an explicitly reviewed setup UI version.');
+if(!['3.41.2','3.41.4','3.41.4-preview.2'].includes(selectedVersion))throw Error('Use an explicitly reviewed setup UI version.');
 const descriptor=runtimeCatalog.find(row=>row.version===selectedVersion);if(!descriptor)throw Error('Prepare the exact selected HTML catalog first.');
 const f=adminAuditStore({config:{enablePrebid:false,userSync:false}}),gets=[];
 try{

@@ -62,7 +62,7 @@ test('publisher strings remain byte-exact while owned protocols are neutral; old
   const old=await composeAbBundle({...oldInput,loaderVersion:'1.2.0'}),auto=await composeAbBundle(oldInput);assert.equal(old.record.schema,'tessera-ab-test-1');assert.equal(auto.zipSha256,old.zipSha256);assert.deepEqual(auto.zip,old.zip);
   // Registration is append-only: existing release pins are unchanged.
   const historical=JSON.parse(execFileSync('git',['show','e43ff6dc2cf6d0a531ccc46fe2ca963d1c6fecb2:worker/experiments/ab-loader-registry.json'],{encoding:'utf8'}));
-  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5','1.7.6','1.7.7','1.7.8','1.7.9'].includes(key))),historical);
+  assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>!['1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.2','1.7.3','1.7.4','1.7.5','1.7.6','1.7.7','1.7.8','1.7.9','1.7.10','1.7.11'].includes(key))),historical);
   assert.deepEqual(Object.fromEntries(Object.entries(registry).filter(([key])=>key.startsWith('1.7.')&&!['1.7.6','1.7.7'].includes(key))),{
     '1.7.0':{sha256:'192929a269724e3b17b73a576111e0438998ee4bac5e7401c170a29b0f2576b7',created:'2026-12-21'},
     '1.7.1':{sha256:'a53395fb19cbb45f5b63cb13a2622d9a79d67f9031217b08d6e1b2b0a8bc6be4',created:'2026-12-21'},
@@ -72,6 +72,8 @@ test('publisher strings remain byte-exact while owned protocols are neutral; old
     '1.7.5':{sha256:'0962e5f7065277e9db1fee61ca5d54dc0a682dd06c24d30d69e4bf2e293f4964',created:'2026-12-23'},
     '1.7.8':{sha256:'07cfbd5df35afdc03acfc8fe57b1d0293a4e0e04b2e7c325f0d39cd72f5e88a8',created:'2026-12-24'},
     '1.7.9':{sha256:'11c96c296ba5d18e7dd85d35ae5a9917c07ae35094e1e01504d38ebd20bdc716',created:'2026-12-24'},
+    '1.7.10':{sha256:'df71c63dd374c25a1cb7f61042695cf6dfcb70cd5a6e9d55bd5fa34927467d0a',created:'2026-12-25'},
+    '1.7.11':{sha256:'06e10fd083db9b2533aeb077ad0d6f5b14cd36587c788032b81afc1ef9de13e6',created:'2026-12-25'},
   });
 });
 

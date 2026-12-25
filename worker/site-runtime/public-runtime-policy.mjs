@@ -1,6 +1,7 @@
 /** MAIN's offered versions. Internal compilers and immutable archive readers use
  * their complete catalog; adding an internal descriptor never publishes it here. */
 const identities=[
+  ['ad-runtime-3.41.4-preview.2','3.41.4-preview.2'],
   ['tessera-positions-preview-1','3.10.0-tessera.preview.1'],
   ['tessera-reference391-preview-2','3.9.1-tessera.preview.2'],
   ['tessera-reporting-v1','3.13.0'],['tessera-readiness-v1','3.14.0'],
@@ -11,7 +12,7 @@ const identities=[
   ...['3.30.0','3.30.1','3.30.2','3.30.3','3.30.4','3.31.0','3.32.0','3.33.0','3.34.0','3.34.1','3.35.0','3.35.1','3.35.2','3.35.3','3.35.4','3.37.0','3.37.1','3.37.2','3.37.3','3.37.4','3.39.0','3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'].map(version=>['ad-runtime-'+version,version]),
 ];
 const allowed=new Set(identities.map(([id,version])=>id+'|'+version));
-export const MAIN_RUNTIME_UNAVAILABLE='This script version is not available for new packages. Choose HTML 3.41.4 for GAM / AdX with optional Prebid, CMP recovery, layout and article tags. For React, choose an available script that supports your integration. Existing saved packages remain available.';
+export const MAIN_RUNTIME_UNAVAILABLE='This script version is not available for new packages. Choose HTML 3.41.4 Preview2 for GAM / AdX with optional Prebid, CMP recovery, layout and article tags. For React, choose an available script that supports your integration. Existing saved packages remain available.';
 export function isPublicMainRuntime(runtime){
   return allowed.has((runtime?.runtimeId??runtime?.id)+'|'+(runtime?.runtimeVersion??runtime?.version));
 }

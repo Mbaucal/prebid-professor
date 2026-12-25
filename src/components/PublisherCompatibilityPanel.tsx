@@ -54,7 +54,7 @@ function CompatibilityScope({publisherId,onChanged,endpoint}:Props){
       const next=await request(url,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({expectedRevision:payload.revision,settings})});
       if(!alive.current||generation.current!==current)return;
       setPayload(next);setForm(next.settings);setResetInvalid(false);setDirty(false);
-      setMessage('Publisher integration settings saved. Select 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3 or 3.41.4 to apply article tag formatting and fallback.');
+      setMessage('Publisher integration settings saved. Select 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3, 3.41.4 or 3.41.4 Preview2 to apply article tag formatting and fallback.');
       try{await onChanged?.();}catch{if(alive.current&&generation.current===current)setMessage('Publisher integration settings saved. Reopen the site summary to refresh it.');}
     }catch(reason){if(alive.current&&generation.current===current)setError(reason instanceof Error?reason.message:'Publisher integration settings could not be saved.');}
     finally{if(alive.current&&generation.current===current)setSaving(false);}
@@ -65,7 +65,7 @@ function CompatibilityScope({publisherId,onChanged,endpoint}:Props){
       <span className="panel-kicker">Existing publisher setup</span><h3>Publisher integration</h3>
       <p>Match existing page containers to their GAM inventory and keep the publisher's targeting values.</p>
     </div></div>
-    <p className="runtime-controls-compatibility" role="status">Article tag formatting and fallback require script 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3 or 3.41.4. Saving does not change the selected script or publish a package.</p>
+    <p className="runtime-controls-compatibility" role="status">Article tag formatting and fallback require script 3.39.0, 3.40.0, 3.40.1, 3.41.0, 3.41.1, 3.41.2, 3.41.3, 3.41.4 or 3.41.4 Preview2. Saving does not change the selected script or publish a package.</p>
     {loading?<p role="status">Loading publisher integration settings…</p>:null}
     {error?<div role="alert" className="form-error config-error">{error}</div>:null}
     {message?<div role="status" className="runtime-controls-message">{message}</div>:null}

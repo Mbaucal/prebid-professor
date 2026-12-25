@@ -81,7 +81,7 @@ async function admit(key,path,expectedSha256,sourceKind,storedDescriptor){
  const row={key,sourceKind,archive:{path,sha256:expectedSha256},runtimeVersion:manifest.runtime.runtimeVersion,prebidEnabled:config.options.enablePrebid,projection:manifest.mode.projection,descriptor,profile:savedExportProfile(config),members:inventory};
  artifacts.push(row);return row;
 }
-for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'])for(const enabled of [false,true])await original(version,enabled);
+for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2'])for(const enabled of [false,true])await original(version,enabled);
 await original('3.41.2',false,true);
 if(options['test-off']){
  for(const[role,expected]of [['off','1eb8e9c9f030caee378dc92237b62775d5eb89b58a233469a2d21cfdd415ad55'],['on','3cc36f29ebb47cea50d589d3fef6300237266b24b40998db2e29524ae90d74f4']])await admit('test58f-'+role,resolve(options['test-'+role]),expected,'candidate');

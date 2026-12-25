@@ -16,7 +16,7 @@ function fixture(version='3.41.2',enabled=true,{sourceKind='release',projection=
  const manifest={schemaVersion:1,siteId,runtime:structuredClone(runtime),kind:sourceKind==='release'?'builtin-runtime-release':'builtin-runtime-candidate',completeRelease:sourceKind==='release',...(sourceKind==='release'?{releaseId,version:releaseId}:{}),mode:{schemaVersion:1,requestedPrebid:enabled,effectivePrebid:enabled,projection,inactiveFormats:[]},prebidBuild:structuredClone(build),nativeBootstrap:structuredClone(bootstrap),files:Object.fromEntries(Object.entries(files).map(([n,b])=>[n,{sha256:hash(b),byteSize:b.length}]))};
  return {config,manifest,files,args:{config,manifest,siteId,...(sourceKind==='release'?{releaseId}:{}),sourceKind}};
 }
-for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'])for(const enabled of [false,true])test(version+' saved '+(enabled?'ON':'OFF')+' owns its handoff and keeps the saved demand mode',()=>{
+for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2'])for(const enabled of [false,true])test(version+' saved '+(enabled?'ON':'OFF')+' owns its handoff and keeps the saved demand mode',()=>{
  const f=fixture(version,enabled),before=structuredClone(f.args),profile=savedExportProfile(f.config),setup=validateSavedExportSetup(f.args);
  assert.deepEqual(profile,{cmp:true,selfOwnedSdk:true,runtimeVersion:version,prebidEnabled:enabled});assert.equal(setup.prebidEnabled,enabled);assert.deepEqual(setup.prebidBuild,f.manifest.prebidBuild);assert.deepEqual(f.args,before);
 });

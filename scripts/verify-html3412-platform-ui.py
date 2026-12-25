@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parent.parent
-parser=argparse.ArgumentParser();parser.add_argument('--browser',choices=['chromium','firefox','webkit'],default='chromium');parser.add_argument('--runtime',choices=['3.41.2','3.41.4'],default='3.41.2');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--browser',choices=['chromium','firefox','webkit'],default='chromium');parser.add_argument('--runtime',choices=['3.41.2','3.41.4','3.41.4-preview.2'],default='3.41.2');args=parser.parse_args()
 OUT=ROOT/('.generated/html'+args.runtime.replace('.','')+'-platform-ui')/args.browser;OUT.mkdir(parents=True,exist_ok=True)
 checks,errors,external=[],[],[]
 def check(name,ok=True):
@@ -43,10 +43,10 @@ with sync_playwright() as p:
    page.goto(origin+'/',wait_until='domcontentloaded');expect(page.get_by_text('Loading script setup…',exact=True)).to_be_visible();capture('loading');assert len(held)==1
    fulfill(held.pop(),send(base+'/builtin-site-settings'))
    panel=page.get_by_role('region',name='Script setup',exact=True);on=panel.get_by_role('radio',name='GAM + Prebid',exact=False);off=panel.get_by_role('radio',name='GAM / AdX only',exact=False);save=panel.get_by_role('button',name='Save script setup',exact=True)
-   expect(off).to_be_checked();expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text(args.runtime);expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text('HTML · Preview');expect(panel.get_by_role('button',name='Use stable version 3.21.2',exact=True)).to_be_visible();capture('off')
+   expect(off).to_be_checked();expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text('3.41.4' if args.runtime=='3.41.4-preview.2' else args.runtime);expect(panel.get_by_role('combobox',name='Script version',exact=True).locator('option:checked')).to_contain_text('HTML · Preview2' if args.runtime=='3.41.4-preview.2' else 'HTML · Preview');expect(panel.get_by_role('button',name='Use stable version 3.21.2',exact=True)).to_be_visible();capture('off')
    version=panel.get_by_role('combobox',name='Script version',exact=True);selected=version.input_value()
-   for historical in (['3.41.0','3.41.1','3.41.2','3.41.3'] if args.runtime=='3.41.4' else ['3.41.0','3.41.1']):
-    historical_value=version.locator('option').evaluate_all('(items,version)=>items.find(item=>item.value.startsWith(version+":")).value',historical);version.select_option(historical_value);expect(version.locator('option:checked')).to_contain_text('HTML · Preview · Limited');expect(panel.get_by_role('note').filter(has_text='3.41.4 (Preview) has')).to_be_visible();capture('limited-'+historical)
+   for historical in (['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'] if args.runtime=='3.41.4-preview.2' else ['3.41.0','3.41.1','3.41.2','3.41.3'] if args.runtime=='3.41.4' else ['3.41.0','3.41.1']):
+    historical_value=version.locator('option').evaluate_all('(items,version)=>items.find(item=>item.value.startsWith(version+":")).value',historical);version.select_option(historical_value);expect(version.locator('option:checked')).to_contain_text('HTML · Preview · Limited');expect(panel.get_by_role('note').filter(has_text='3.41.4 Preview2 (Preview) has')).to_be_visible();capture('limited-'+historical)
    version.select_option(selected)
    before=state();check(f'{width} original requested A',before['config']['builtinRuntimeSelection']['requestedPrebidBuildId']=='saved-A')
    on.check();expect(save).to_be_enabled();flags['failSave']=True;save.click();expect(panel.get_by_role('alert').filter(has_text='Synthetic save unavailable')).to_be_visible();expect(on).to_be_checked();capture('save-error')

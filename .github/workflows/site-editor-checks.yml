@@ -316,6 +316,8 @@ jobs:
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-dist-generation-parity.mjs
       - name: Reject retagged or altered 3.41.4 compiled originals without inheriting native qualification
         run: TESSERA_3414_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-handoff.test.py
+      - name: Reject retagged or altered Preview2 compiled originals and deferred factories
+        run: TESSERA_3414_PREVIEW2_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-preview2-handoff.test.py
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0

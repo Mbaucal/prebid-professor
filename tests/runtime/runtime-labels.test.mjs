@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {htmlDeliveryNote,isHtmlWithoutCountryVersion,isReactDivRuntime,runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices} from '../../src/site-workspace/runtime-labels.ts';
+import {htmlDeliveryNote,isHtmlWithoutCountryVersion,isReactDivRuntime,runtimeIntegrationSuffix,runtimeLabel,publicRuntimeHistory,publicRuntimeChoices,runtimeVersionDisplay,abReportingKey} from '../../src/site-workspace/runtime-labels.ts';
 
 test('HTML 3.30.1 appears alongside 3.30.0 with mode-specific delivery guidance only for its own pin',()=>{
  const pin=version=>Object.freeze({runtimeId:'ad-runtime-'+version,runtimeVersion:version});
@@ -108,4 +108,22 @@ test('public history groups known builds into one version and always prefers its
   assert(visible.includes(older));assert.equal(JSON.stringify(frozen),before);
  }
  const unknown=[{version:'3.16.0-other.preview.1'},{version:'3.16.0-other.preview.2'}];assert.deepEqual(publicRuntimeHistory(unknown),unknown);
+});
+
+test('only the explicit HTML Preview2 is newly selectable and remains distinct from frozen 3.41.4',()=>{
+ const pin=Object.freeze({runtimeVersion:'3.41.4-preview.2',runtimeId:'ad-runtime-3.41.4-preview.2'});
+ const preview=Object.freeze({version:pin.runtimeVersion,channel:'preview',pin});
+ const original=Object.freeze({version:'3.41.4',channel:'preview',pin:{runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'}});
+ const choices=publicRuntimeChoices([original,preview,{version:'3.41.4-preview.3',channel:'preview'}]);
+ assert.deepEqual(choices,[preview,original]);
+ assert.equal(runtimeLabel(pin.runtimeVersion)+runtimeIntegrationSuffix(pin),'3.41.4 · HTML · Preview2');
+ assert.deepEqual(publicRuntimeHistory([preview,original]),[preview,original]);
+ assert.match(htmlDeliveryNote(pin,false),/loads no Prebid file and waits for no auction/);
+ assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file/);
+ assert.equal(runtimeIntegrationSuffix({...pin,runtimeId:'ad-runtime-3.41.4'}),'');
+ assert.equal(pin.runtimeVersion,'3.41.4-preview.2');
+ assert.equal(runtimeVersionDisplay(pin.runtimeVersion),'3.41.4 Preview2');
+ assert.equal(runtimeVersionDisplay('3.41.4'),'3.41.4');
+ for(const version of ['1.7.10','1.7.11'])assert.equal(abReportingKey(version),'VersionId');
+ for(const version of ['1.7.12',null,'custom'])assert.equal(abReportingKey(version),'TestId');
 });

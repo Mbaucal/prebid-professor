@@ -5,32 +5,39 @@
 // saved pins and generated packages are unchanged. Match by version and
 // source checksum so a notice never moves to another build.
 export const runtimeNotices = Object.freeze([Object.freeze({
+  version: '3.41.4',
+  runtimeSha256: '443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8',
+  optionSuffix: ' · Limited',
+  warning: 'A position that becomes eligible during another position’s request check can lose its deferred discovery notification and remain unrequested. Keep existing packages unchanged and explicitly choose Preview2 for a new migration package.',
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with deferred container and publisher discovery notifications retained'}),
+  excludeFromRecommendation: true,
+}),Object.freeze({
   version: '3.41.3',
   runtimeSha256: '777ffc882dfc5c96c376a650ab804105879193a6f42a4d400537beda90f35bb5',
   optionSuffix: ' · Limited',
   warning: 'A first CMP that appears after GPT or a foreign Prebid library has loaded can hold all ad requests. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new migration package.',
-  alternative: Object.freeze({version: '3.41.4', offers: 'the same optional-Prebid HTML profile with authoritative late CMP startup recovery and the inherited Automatic BTF safeguards'}),
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with authoritative late CMP startup recovery and the inherited Automatic BTF safeguards'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.41.2',
   runtimeSha256: 'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef',
   optionSuffix: ' · Limited',
   warning: 'In GAM / AdX-only mode, Automatic BTF positions can remain unrequested while a container has no usable width or after it is replaced. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new package.',
-  alternative: Object.freeze({version: '3.41.4', offers: 'the same optional-Prebid HTML profile with Automatic BTF recovery for ordinary GAM / AdX-only positions'}),
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with Automatic BTF recovery for ordinary GAM / AdX-only positions'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.41.1',
   runtimeSha256: '985fef623422468eedefe4fced6a322b4555b2485678a5fac6d18f85311eabfa',
   optionSuffix: ' · Limited',
   warning: 'Automatic BTF positions can stop requesting after container replacement. With Prebid enabled, a valid bid arriving after the wrapper deadline can lose its GAM targeting. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new package.',
-  alternative: Object.freeze({version: '3.41.4', offers: 'the same optional-Prebid HTML profile with automatic BTF recovery and late-bid targeting safeguards'}),
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with automatic BTF recovery and late-bid targeting safeguards'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.41.0',
   runtimeSha256: '4b7c8b33f0f094d30add785ab614c9a55cb56d1728ed57f6c39f3025c869dc59',
   optionSuffix: ' · Limited',
   warning: 'Without a saved lazy rule, Automatic BTF positions can remain unrequested. Later container replacement and late Prebid bids also need the corrected HTML profile. Keep existing packages unchanged and explicitly choose the corrected Preview for a new package.',
-  alternative: Object.freeze({version: '3.41.4', offers: 'the same optional-Prebid HTML profile with automatic BTF initial loading, recovery and late-bid targeting safeguards'}),
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with automatic BTF initial loading, recovery and late-bid targeting safeguards'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.35.3',

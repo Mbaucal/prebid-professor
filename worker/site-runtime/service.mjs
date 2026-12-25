@@ -1,3 +1,4 @@
+import {configurationErrorMessage as html3414Preview2ConfigurationError} from '../runtime-3414-preview2/configuration-error.mjs';
 import {configurationErrorMessage as html3414ConfigurationError} from '../runtime-3414/configuration-error.mjs';
 import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
@@ -23,7 +24,7 @@ import {adaptiveTimeoutValidationMessage} from '../../shared/admin/adaptive-time
 import {normalizePlacementSignal,normalizePlacementSignals} from '../../shared/placement-signals/settings-v1.mjs';
 import {placementSignalsValidationMessage} from '../../shared/admin/placement-signals.mjs';
 import {publicMainRuntimeCatalog,publicMainRuntimeHistory,requirePublicMainRuntime,publicMainRuntimeMessage} from './public-runtime-policy.mjs';
-import {isHtml341Runtime,isHtml3413Runtime,isHtml3414Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
+import {isHtml341Runtime,isHtml3413Runtime,isHtml3414Runtime,isHtml3414Preview2Runtime} from '../../shared/runtime-html/artifact-profile.mjs';
 import {runtimeVersionPrebidBuildIntent} from './prebid-build-intent.mjs';
 import {isManagedIntegrationRuntime} from '../../shared/integration-kit/profiles.mjs';
 import {configurationErrorMessage as html3413ConfigurationError} from '../runtime-3413/configuration-error.mjs';
@@ -118,8 +119,8 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
   const enablePrebid=setupAction?body.enablePrebid:config.enablePrebid;
   if(typeof enablePrebid!=='boolean')fail('Choose GAM / AdX only or GAM + Prebid.');
   const html341=isHtml341Runtime(body.runtime);
-  const html3414=isHtml3414Runtime(body.runtime),html3413=isHtml3413Runtime(body.runtime);
-  if(html3414||html3413||body.runtime?.runtimeId==='ad-runtime-3.41.2'&&body.runtime?.runtimeVersion==='3.41.2'){
+  const html3414Preview2=isHtml3414Preview2Runtime(body.runtime),html3414=isHtml3414Runtime(body.runtime),html3413=isHtml3413Runtime(body.runtime);
+  if(html3414Preview2||html3414||html3413||body.runtime?.runtimeId==='ad-runtime-3.41.2'&&body.runtime?.runtimeVersion==='3.41.2'){
    const prior=config.builtinRuntimeSelection?.runtime;
    const legacy=runtimeCatalog.find(row=>row.id===config.generatorProfileId);
    const known=legacy?{runtimeId:legacy.id,runtimeVersion:legacy.version}:null;
@@ -130,7 +131,7 @@ export async function changeSiteRuntime(env,siteId,actor,body,{testOnly=false}={
    // dormant after that explicit choice; an unknown or forged pin cannot hide it.
    if(requiresMigration(prior)||!recognizedPrior&&requiresMigration(known))fail('HTML '+body.runtime.runtimeVersion+' requires a separate integration migration from a React or managed integration profile. Keep the saved integration version until its HTML container and loader migration has been reviewed.');
    const projected={...saved,config:{...saved.config,config_json:JSON.stringify({...config,enablePrebid})}};
-   try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail((html3414?html3414ConfigurationError:html3413?html3413ConfigurationError:html3412ConfigurationError)(e));}
+   try{assertSnapshotCompilerCompatibility(projected,descriptorForPin(body.runtime));}catch(e){fail((html3414Preview2?html3414Preview2ConfigurationError:html3414?html3414ConfigurationError:html3413?html3413ConfigurationError:html3412ConfigurationError)(e));}
   }
   // Setup readiness belongs to the target profile. A previous dual-mode null
   // SDK intent must not block an explicit legacy selection with its current file.

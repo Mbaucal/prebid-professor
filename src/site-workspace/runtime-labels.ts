@@ -4,7 +4,17 @@ import { integrationRuntimeProfile } from '../../shared/integration-kit/profiles
 export function runtimeLabel(version: unknown) {
   if (typeof version !== 'string' || !version.trim()) return 'Invalid saved version';
   const value = version.trim();
+  if (value === '3.41.4-preview.2') return '3.41.4';
   return /^(\d+\.\d+\.\d+)-(?:tessera|revenue)\.preview\.\d+$/.exec(value)?.[1] ?? value;
+}
+
+// A/B source lists do not also render the Script setup integration suffix.
+export function runtimeVersionDisplay(version: unknown) {
+  return runtimeLabel(version) + (version === '3.41.4-preview.2' ? ' Preview2' : '');
+}
+
+export function abReportingKey(loaderVersion: unknown) {
+  return ['1.2.0','1.3.0','1.4.0','1.4.1','1.5.0','1.6.0','1.6.1','1.6.2','1.6.3','1.7.0','1.7.1','1.7.10','1.7.11'].includes(String(loaderVersion)) ? 'VersionId' : 'TestId';
 }
 
 export function isHtmlWithoutCountryVersion(version: unknown) {
@@ -36,10 +46,11 @@ export function isStickyTimerRuntime(pin: unknown) {
 
 export function isDualHtmlRuntime(pin: unknown) {
   return typeof pin === 'object' && pin !== null && 'runtimeId' in pin && 'runtimeVersion' in pin
-    && ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
+    && ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2'].includes(String(pin.runtimeVersion)) && pin.runtimeId === `ad-runtime-${pin.runtimeVersion}`;
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
+  if (isDualHtmlRuntime(pin) && typeof pin === 'object' && pin && 'runtimeVersion' in pin && pin.runtimeVersion === '3.41.4-preview.2') return ' · HTML · Preview2';
   if (isDualHtmlRuntime(pin)) return ' · HTML';
   if (isStickyTimerRuntime(pin)) return compact ? ' · Revenue optimization' : ' · Revenue optimization · Sticky timer fix · GAM only';
   if (typeof pin === 'object' && pin && 'runtimeId' in pin && 'runtimeVersion' in pin && pin.runtimeId === 'ad-runtime-3.40.0' && pin.runtimeVersion === '3.40.0') return compact ? ' · Revenue optimization' : ' · Revenue optimization · GAM only';
@@ -94,7 +105,7 @@ export function htmlDeliveryNote(pin: unknown, prebid: boolean) {
 export function publicRuntimeChoices<T extends { version: string; channel?: string }>(runtimes: readonly T[]): T[] {
   const releases = new Map<string, T>();
   for (const runtime of runtimes) {
-    if (!/^\d+\.\d+\.\d+$/.test(runtime.version)) continue;
+    if (!/^\d+\.\d+\.\d+$/.test(runtime.version) && runtime.version !== '3.41.4-preview.2') continue;
     const previous = releases.get(runtime.version);
     if (!previous || (runtime.channel === 'stable' && previous.channel !== 'stable')) {
       releases.set(runtime.version, runtime);
@@ -103,7 +114,7 @@ export function publicRuntimeChoices<T extends { version: string; channel?: stri
   return [...releases.values()].sort((left, right) => {
     const a = runtimeLabel(left.version).split('.').map(Number);
     const b = runtimeLabel(right.version).split('.').map(Number);
-    return b[0] - a[0] || b[1] - a[1] || b[2] - a[2];
+    return b[0] - a[0] || b[1] - a[1] || b[2] - a[2] || Number(right.version === '3.41.4-preview.2') - Number(left.version === '3.41.4-preview.2');
   });
 }
 
@@ -113,7 +124,7 @@ export function publicRuntimeHistory<T extends { version: string }>(history: rea
   const entries: T[] = [];
   const versions = new Map<string, number>();
   for (const entry of history) {
-    const label = runtimeLabel(entry.version);
+    const label = entry.version === '3.41.4-preview.2' ? entry.version : runtimeLabel(entry.version);
     const previous = /^\d+\.\d+\.\d+$/.test(label) ? versions.get(label) : undefined;
     if (previous === undefined) {
       versions.set(label, entries.length);

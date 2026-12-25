@@ -10,6 +10,7 @@ import {assertHtml3414Preview2PackageMetadata,assertHtml3414Preview2NativeIntegr
 import {sha256} from '../../worker/runtime/prebid-artifact-check-v2.mjs';
 import {checkedPrebid341} from '../support/runtime341-native-fixture.mjs';
 import {bidCacheSite} from './bid-cache323-site.mjs';
+import {assertHtml3414Preview2ProgramContract} from '../../scripts/html3414-preview2-parity-contract.mjs';
 import {createContainerRecovery3414Preview2} from '../../worker/runtime-3414-preview2/browser-container.mjs';
 
 const selected={...parent,id:'ad-runtime-3.41.4-preview.2',version:'3.41.4-preview.2'};
@@ -59,6 +60,10 @@ test(`Preview2 owns only deferred factories and metadata: ${projection}, Automat
   const emitted=JSON.parse(decode(candidate.files['config.json']));
   assert.equal(emitted.runtime.runtimeVersion,selected.version);
   assert.equal(emitted.core.generatorProfileId,selected.id);
+  for(const name of ['ads.js','ads.min.js'])assert.equal(assertHtml3414Preview2ProgramContract(decode(candidate.files[name]),{mode:candidate.manifest.mode,config:emitted}).deferredDiscovery.length,2);
+  const malformed=decode(candidate.files['ads.js']).replace('pendingWake = true','pendingWake = false');
+  assert.notEqual(malformed,decode(candidate.files['ads.js']));
+  assert.throws(()=>assertHtml3414Preview2ProgramContract(malformed,{mode:candidate.manifest.mode,config:emitted}),/factory differs/);
   assertHtml3414Preview2PackageMetadata({runtime:candidate.manifest.runtime,manifest:candidate.manifest,config:emitted,prebidBuild:candidate.manifest.prebidBuild,sourceKind:'candidate',inventory});
   await assertHtml3414Preview2NativeIntegrity(candidate.manifest,candidate.files['prebid.js']);
   for(const name of ['sticky.css','min-height.css','publisher-integration.csv','div-export.csv','gam-reporting.json'])assert.deepEqual(candidate.files[name],inherited.files[name],name+' remains inherited');
