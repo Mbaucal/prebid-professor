@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests/hosted343'))
 sys.path.insert(0, str(ROOT / 'tests/main3414'))
 sys.path.insert(0, str(ROOT / 'tests/runtime341'))
-from main_admission import CASES, PROGRAMS, read_inputs, require, sha, source_admission
-from browser import run_case
+from main_admission import cases_for_profile, LATE_BRANDING_CASES, PROGRAMS, read_inputs, require, sha, source_admission
+from main_browser import run_case
 from early_tab_native import NativeBrowserBridge, PrivateXvfb, case_context
 
 
@@ -29,6 +29,7 @@ def main():
     data, artifacts = read_inputs(ROOT, args.inputs, args.manifest_sha)
     require(re.fullmatch(r'[1-9][0-9]{0,19}', args.run_id)
             and re.fullmatch(r'[1-9][0-9]{0,5}', args.run_attempt), 'MAIN_RUN_IDENTITY')
+    cases=cases_for_profile(data['profile'])
     version = artifacts['off']['manifest']['runtime']['runtimeVersion']
     source = source_admission(ROOT, version)
     out = args.inputs / ('native-' + args.engine)
@@ -59,12 +60,13 @@ def main():
                 for role in (r for r in ('on', 'off') if r in artifacts):
                     artifact = artifacts[role]
                     for program in PROGRAMS:
-                        for case in CASES:
+                        for case in cases:
                             owned = out / ('browser-' + str(len(result['rows'])))
                             owned.mkdir()
                             with NativeBrowserBridge(args.engine, ROOT, owned, headful=args.engine != 'webkit') as bridge:
                                 browser = getattr(pw, args.engine).connect(bridge.ready['endpoint'])
-                                context, page = case_context(browser, bridge, viewport={'width': 1899 if case == 'novosti-branding-1899' else 1366, 'height': 1000})
+                                context, page = case_context(browser, bridge, viewport={'width': 480 if case==LATE_BRANDING_CASES[1] else 1899 if case in ('novosti-branding-1899',LATE_BRANDING_CASES[0]) else 1366,
+                                                                                 'height': 1080 if case in LATE_BRANDING_CASES else 1000})
                                 row = run_case(ROOT, artifact, program, case, args.engine, browser, context, page, bridge,
                                                ROOT / 'tests/hosted343/novosti-original-layout', foreign_sdk)
                                 row['nativeBrowser'] = bridge.ready
@@ -72,7 +74,7 @@ def main():
                                 browser.close()
                             row['nativeBrowserRetirement'] = getattr(bridge, 'closed', None)
                             persist()
-        result['completed'] = len(result['rows']) == len(set(artifacts) & {'on', 'off'}) * len(PROGRAMS) * len(CASES)
+        result['completed'] = len(result['rows']) == len(set(artifacts) & {'on', 'off'}) * len(PROGRAMS) * len(cases)
         result['sourceComponentsAfter'] = source_admission(ROOT, version)
         read_inputs(ROOT, args.inputs, args.manifest_sha)
         require(result['sourceComponentsAfter'] == source and result['completed'], 'SOURCE_OR_COHORT_CHANGED')

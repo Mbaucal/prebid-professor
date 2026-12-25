@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / 'tests/hosted343'))
 sys.path.insert(0, str(ROOT / 'tests/main3414'))
 sys.path.insert(0, str(ROOT / 'tests/runtime341'))
 from main_admission import read_inputs, result_identity, source_admission
-from receipts import validate
+from main_receipts import validate
 
 
 def main():

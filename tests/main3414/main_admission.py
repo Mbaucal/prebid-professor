@@ -15,8 +15,14 @@ from pathlib import Path
 # Control ZIP pins are literal; candidate ZIP pins come from the immutable
 # server-generated set and matching compiler receipts, never arbitrary uploads.
 # A caller cannot supply a source, SDK or profile authority.
+BASE_CASES = ('baseline', 'zero-recovery', 'replacement', 'duplicates', 'cmp-recovery', 'native-tab', 'sticky-close', 'novosti-template',
+         'gpt-ready-late-cmp', 'gpt-ready-stub-handoff', 'gpt-ready-stub-blocked', 'foreign-sdk-late-cmp', 'novosti-branding-1899',
+         'tcf-reject', 'outside-scope')
+LATE_BRANDING_CASES = ('novosti-long-article-late-1899', 'novosti-long-article-late-480')
 PROFILES = {'control3414': {
     'inputPolicy': 'literal-control',
+    'cases': BASE_CASES,
+    'expectedNativeRows': 60,
     'runtimeVersion': '3.41.4',
     'runtimeSha256': '443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8',
     'componentCount': 528,
@@ -31,6 +37,8 @@ PROFILES = {'control3414': {
     },
 }, 'candidate3414Preview2': {
     'inputPolicy': 'compiled-generation-set',
+    'cases': BASE_CASES + LATE_BRANDING_CASES,
+    'expectedNativeRows': 68,
     'runtimeVersion': '3.41.4-preview.2',
     'runtimeSha256': '456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7',
     'componentCount': 541,
@@ -54,9 +62,8 @@ MANIFEST_KEYS = frozenset(('schemaVersion', 'kind', 'requestId', 'origin', 'repo
                           'snapshotRevision', 'generationSetId'))
 ENGINES = ('chromium', 'firefox', 'webkit')
 PROGRAMS = ('ads.js', 'ads.min.js')
-CASES = ('baseline', 'zero-recovery', 'replacement', 'duplicates', 'cmp-recovery', 'native-tab', 'sticky-close', 'novosti-template',
-         'gpt-ready-late-cmp', 'gpt-ready-stub-handoff', 'gpt-ready-stub-blocked', 'foreign-sdk-late-cmp', 'novosti-branding-1899',
-         'tcf-reject', 'outside-scope')
+CASES = BASE_CASES
+
 BASE = frozenset(('ads.js', 'ads.min.js', 'sticky.css', 'min-height.css', 'config.json', 'publisher-integration.csv', 'div-export.csv', 'implementation.html', 'gam-reporting.json', 'README.txt', 'manifest.json'))
 SDK = {p['sdkVersion']: p['sdkSha256'] for p in PROFILES.values()}
 HEX = re.compile(r'^[a-f0-9]{64}$')
@@ -309,5 +316,19 @@ def safe_receipt(value):
             and value['casesPassed'] <= value['casesTotal'], 'PUBLIC_RECEIPT_ORDER')
     if value['status'] == 'pass':
         require(value['commandsPassed'] == value['commandsAttempted'] == value['commandsPlanned'] > 0
-                and value['casesPassed'] == value['casesTotal'] > 0, 'PUBLIC_RECEIPT_PASS')
+                and value['casesPassed'] == value['casesTotal'] == PROFILES[value['profile']]['expectedNativeRows']
+                and value['casesUnavailable'] == 0, 'PUBLIC_RECEIPT_PASS')
     return value
+
+
+def cases_for_profile(name):
+    require(isinstance(name,str) and name in PROFILES,'NATIVE_CASE_PROFILE')
+    return PROFILES[name]['cases']
+
+
+def case_matrix(value,profile_name):
+    expected={(r,p,c) for r in ('on','off') for p in PROGRAMS for c in cases_for_profile(profile_name)}
+    rows=value.get('rows',[])
+    require(len(rows)==len(expected) and {(r.get('role'),r.get('program'),r.get('case')) for r in rows}==expected,'RESULT_MATRIX')
+    require(len(expected)==PROFILES[profile_name]['expectedNativeRows'],'EXPECTED_NATIVE_ROWS')
+    return expected

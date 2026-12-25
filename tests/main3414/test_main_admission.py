@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).parent))
-from main_admission import (BASE, EVENT, ORIGIN, PROFILES, REF, REPOSITORY, WORKFLOW,
+from main_admission import (BASE, EVENT, ORIGIN, PROFILES, REF, REPOSITORY, WORKFLOW, PROGRAMS, LATE_BRANDING_CASES, case_matrix, cases_for_profile,
                             canonical, profile_admission, read_inputs, read_original, result_identity, safe_receipt, sha)
 
 
@@ -227,6 +227,21 @@ class MainProfileTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'INPUT_EXPIRY'):
                     read_inputs(ROOT, folder, sha(raw))
 
+
+class NativeMatrixTests(unittest.TestCase):
+    def test_candidate_adds_two_late_geometry_cases_without_retagging_control(self):
+        self.assertEqual(len(cases_for_profile('control3414')),15)
+        self.assertEqual(len(cases_for_profile('candidate3414Preview2')),17)
+        self.assertEqual(set(cases_for_profile('candidate3414Preview2'))-set(cases_for_profile('control3414')),set(LATE_BRANDING_CASES))
+        for name,count in [('control3414',60),('candidate3414Preview2',68)]:
+            rows=[{'role':role,'program':program,'case':case} for role in ('on','off') for program in PROGRAMS for case in cases_for_profile(name)]
+            self.assertEqual(len(case_matrix({'rows':rows},name)),count)
+            with self.assertRaisesRegex(AssertionError,'RESULT_MATRIX'):
+                case_matrix({'rows':rows[:-1]},name)
+            with self.assertRaisesRegex(AssertionError,'RESULT_MATRIX'):
+                case_matrix({'rows':rows[:-1]+[rows[0]]},name)
+        with self.assertRaisesRegex(AssertionError,'RESULT_MATRIX'):
+            case_matrix({'rows':[{'role':r,'program':p,'case':c} for r in ('on','off') for p in PROGRAMS for c in cases_for_profile('control3414')]},'candidate3414Preview2')
 
 class PublicReceiptTests(unittest.TestCase):
     def fixture(self):
