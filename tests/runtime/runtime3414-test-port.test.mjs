@@ -14,15 +14,15 @@ const saved=path=>execFileSync('git',['show',baseline+':'+path]);
 const canonical=value=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?
   Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
 
-test('TEST prepends only the exact 3.41.4 release and preserves all63 complete old records and their raw suffix',async()=>{
+test('TEST retains exact3.41.4 below private Preview2 and preserves all63 earlier complete records and raw suffix',async()=>{
   const path='worker/runtime/runtime-releases.json',prior=saved(path),current=await readFile(path),rows=JSON.parse(current);
-  assert.equal(JSON.parse(prior).length,63);assert.equal(rows.length,64);
-  assert.equal(rows[0].id,'ad-runtime-3.41.4');assert.deepEqual(rows.slice(1),JSON.parse(prior));
+  assert.equal(JSON.parse(prior).length,63);assert.equal(rows.length,65);
+  assert.equal(rows[0].id,'ad-runtime-3.41.4-preview.2');assert.equal(rows[1].id,'ad-runtime-3.41.4');assert.deepEqual(rows.slice(2),JSON.parse(prior));
   assert(current.subarray(-prior.length+1).equals(prior.subarray(1)));
-  assert.equal(sha(canonical(rows[0])),'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120');
+  assert.equal(sha(canonical(rows[1])),'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120');
 });
 
-test('TEST registers only one new offered descriptor beside its existing creative/demand and frozen choices',async()=>{
+test('TEST retains its offered3.41.4 descriptor and adds one private generator beside existing creative/demand choices',async()=>{
   const path='worker/test-workspace/runtime-catalog.mjs';
   function choices(source){
     const declarations=parse(source,{ecmaVersion:'latest',sourceType:'module'}).body.flatMap(node=>node.declaration?.declarations??[]);

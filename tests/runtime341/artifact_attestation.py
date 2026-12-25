@@ -28,6 +28,9 @@ LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
 # Exact complete successor row; never native qualification for that successor.
 LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
 LATER_3414_ROW_SHA256 = 'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120'
+PRIVATE_TEST_CATALOG_COMMIT = '4f7590cd3ade23454f1b7c5d19bcc8666d7238e3'
+PRIVATE_TEST_CATALOG_SHA256 = '31dd3a7a93554e32b56a9bb27f46d749f8fdad048e98226a26cf68fe6f4c4334'
+PRIVATE_PREVIEW2_ROW_SHA256 = '5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -271,6 +274,20 @@ def attest_source(source, base):
 
 def attest_registry_history(root, registry, previous):
     """Preserve history beside only the exact reviewed later catalog snapshots."""
+    # The TEST registry has two real historical creative/demand records absent
+    # from MAIN. Admit only its complete published64 plus this one exact row;
+    # this does not qualify Preview2 execution or broaden any old source pin.
+    private_rows = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4-preview.2']
+    if private_rows:
+        check(len(private_rows) == 1 and sha256(json.dumps(private_rows[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == PRIVATE_PREVIEW2_ROW_SHA256,
+              'Unreviewed private Preview2 row')
+        published = parsed(git(root, 'show', PRIVATE_TEST_CATALOG_COMMIT + ':worker/runtime/runtime-releases.json'), 'Published TEST64 registry')
+        check(len(published) == 64 and sha256(json.dumps(published, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == PRIVATE_TEST_CATALOG_SHA256,
+              'Published TEST64 registry differs')
+        parent = parsed(git(root, 'show', BASELINE_COMMIT + ':worker/runtime/runtime-releases.json'), 'Qualified parent registry')
+        check(same(previous, parent), 'Use the exact qualified parent history')
+        check(same(registry, [private_rows[0], *published]), 'Published TEST64 records or order changed')
+        return
     historical = [row for row in registry if row.get('id') != RUNTIME_ID]
     if same(historical, previous):
         return

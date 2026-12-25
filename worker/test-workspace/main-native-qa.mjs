@@ -10,7 +10,7 @@ import { readState as readTestState, readPrivate as readTestPrivate } from './na
 import { readState, changeState, qaRequest, qaInput, putPrivate, readPrivate } from './main-native-qa-store.mjs';
 import { MAIN_ORIGIN,MAIN_REPOSITORY,MAIN_BRANCH,MAIN_WORKFLOW,MAIN_WORKFLOW_PATH,MAIN_PROFILES,MAIN_ATTEMPT,
   MAX_ZIP,MAX_MEMBER,MAX_EXPANDED,MAX_PROOF,MAX_INPUTS,MAX_REQUESTS,ENGINES,ROLES,QA_TTL,
-  HASH,COMMIT,RUN,UUID,check,exact,same,active,revision,mainInputIds,mainClaim,mainResult,mainProfile,admitMainInput,normalizedMainConfig } from './main-native-qa-contract.mjs';
+  HASH,COMMIT,RUN,UUID,check,exact,same,active,revision,mainInputIds,mainClaim,mainResult,mainProfile,admitMainInput,normalizedMainConfig,mainGenerationInputs,assertMainCompilerSnapshot } from './main-native-qa-contract.mjs';
 
 const encode = value=>new TextEncoder().encode(JSON.stringify(value));
 const decode = bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
@@ -43,8 +43,9 @@ export async function findMainGeneration(env,actor,zipSha256,time=Date.now()) {
   for(const row of rows.results){
     let value;try{value=JSON.parse(row.details_json);}catch{continue;}
     if(!value||typeof value!=='object'||!Array.isArray(value.inputs))continue;
-    const config=value.inputs?.find(input=>input.kind==='configuration-snapshot');
     const runtime=value.inputs?.find(input=>input.kind==='runtime-source');
+    const allowed=Object.values(MAIN_PROFILES).find(item=>item.sha256===runtime?.sha256);
+    const provenance=mainGenerationInputs(value.inputs,allowed);
     const created=Date.parse(row.created_at);
     if(row.actor===actor&&row.publisher_id===TEST_SITE&&row.entity_id==='candidate-'+zipSha256
       && UUID.test(row.id)&&value.schemaVersion===1&&value.attemptId===row.id
@@ -53,11 +54,9 @@ export async function findMainGeneration(env,actor,zipSha256,time=Date.now()) {
       && value.producerClaim==='current-attempt-only'&&value.selectedExecutor?.schemaVersion===1
       && value.selectedExecutor.name==='terser-compatible-security'&&value.actualExecutor&&typeof value.actualExecutor==='object'
       && ['terser-compatible-security','safe-whitespace-v1'].includes(value.actualExecutor.name)
-      && Array.isArray(value.inputs)&&value.inputs.length===2&&HASH.test(config?.sha256)
-      && Object.values(MAIN_PROFILES).some(item=>item.sha256===runtime?.sha256)
+      && provenance
       && Number.isFinite(created)&&created<=time+30000&&time-created<=7*24*60*60*1000){
-      return {receiptId:row.id,artifactId:row.entity_id,recordedAt:row.created_at,configRevision:config.sha256,
-        runtimeSha256:runtime.sha256,operation:value.operation};
+      return {receiptId:row.id,artifactId:row.entity_id,recordedAt:row.created_at,...provenance,operation:value.operation};
     }
   }
   check(false,'This exact ZIP has no matching recent compiler receipt for this TEST account. Prepare the original ZIP again.',409);
@@ -78,6 +77,7 @@ export async function inspectMainOriginal(bytes,generation,profileName) {
   check(manifest.runtime?.runtimeId===allowedProfile.runtimeId&&manifest.runtime.runtimeVersion===allowedProfile.version
     &&manifest.runtime.runtimeSha256===allowedProfile.sha256,'Choose originals from this reviewed MAIN profile.');
   check(manifest.runtime.runtimeSha256===generation.runtimeSha256,'Original ZIP and compiler source differ.');
+  assertMainCompilerSnapshot(manifest,generation,allowedProfile);
   const registered=descriptorForPin(manifest.runtime);
   check(registered.id===manifest.runtime.runtimeId&&registered.codeSha256===allowedProfile.sha256,'The TEST runtime pin changed.',409);
   const files=unzipSync(bytes);

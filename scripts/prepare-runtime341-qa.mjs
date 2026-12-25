@@ -19,6 +19,9 @@ const LATER_3412_CATALOG='c4feba09ade3f656b69a290ad0ccbf182390e903';
 // Exact complete new row only; this does not qualify the successor runtime.
 const LATER_3413_ROW_SHA256='c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc';
 const LATER_3414_ROW_SHA256='a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120';
+const PRIVATE_TEST_CATALOG='4f7590cd3ade23454f1b7c5d19bcc8666d7238e3';
+const PRIVATE_TEST_CATALOG_SHA256='31dd3a7a93554e32b56a9bb27f46d749f8fdad048e98226a26cf68fe6f4c4334';
+const PRIVATE_PREVIEW2_ROW_SHA256='5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -161,6 +164,22 @@ async function ordinaryFile(path){const stat=await lstat(path);assert(stat.isFil
 // A later catalog entry is not native qualification for that later runtime.
 // The caller obtains `reviewed` only from the immutable catalog commit above.
 export function assertRuntime341CatalogHistory(history,previous,reviewed=null,reviewed3412=null){
+  // Exact TEST-only coexistence keeps both historical creative/demand rows and
+  // their original ordering. This is registry admission, never Preview2 native
+  // qualification; all serving bytes still need their own source-bound proof.
+  const privateRows=history.filter(row=>row.id==='ad-runtime-3.41.4-preview.2');
+  if(privateRows.length){
+    assert.equal(privateRows.length,1,'Use one exact private Preview2 row.');
+    assert.equal(sha(canonical(privateRows[0])),PRIVATE_PREVIEW2_ROW_SHA256,'Unreviewed private Preview2 row.');
+    const published=JSON.parse(git(ROOT,'show',PRIVATE_TEST_CATALOG+':worker/runtime/runtime-releases.json'));
+    assert.equal(published.length,64);assert.equal(sha(canonical(published)),PRIVATE_TEST_CATALOG_SHA256);
+    assert.deepEqual(previous,JSON.parse(git(ROOT,'show',BASELINE+':worker/runtime/runtime-releases.json')),'Use the exact qualified parent history.');
+    if(reviewed!==null)assert.deepEqual(reviewed,JSON.parse(git(ROOT,'show',LATER_CATALOG+':worker/runtime/runtime-releases.json')));
+    if(reviewed3412!==null)assert.deepEqual(reviewed3412,JSON.parse(git(ROOT,'show',LATER_3412_CATALOG+':worker/runtime/runtime-releases.json')));
+    assert.deepEqual(history,[privateRows[0],...published],'Preserve the entire published TEST64 history and order.');
+    return;
+  }
+
   const historical=history.filter(row=>row.id!==RUNTIME_ID);
   if(canonical(historical)===canonical(previous))return;
   assert(Array.isArray(reviewed),'Use the immutable reviewed successor catalog.');

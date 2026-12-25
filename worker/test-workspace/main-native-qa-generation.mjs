@@ -4,7 +4,7 @@ import { readPreviewSnapshot } from '../runtime/builtin-preview-service.mjs';
 import { digest } from '../runtime/preview-snapshot.mjs';
 import { pinRuntime } from '../runtime/version-pin.mjs';
 import { sha256 } from '../runtime/prebid-artifact-check.mjs';
-import { runtimeCatalog, prepareSiteRuntimeSelection, readPinnedSiteRuntime, buildArtifactCandidate } from './runtime-catalog.mjs';
+import { mainNativeQaCatalog, prepareSiteRuntimeSelection, readPinnedSiteRuntime, buildArtifactCandidate } from './runtime-catalog.mjs';
 import { assertWorkspaceSiteScope } from './site-draft.mjs';
 import { takeOverForBuild } from './takeover-settings.mjs';
 import { TEST_SITE } from './boundary.mjs';
@@ -43,6 +43,7 @@ export async function generateMainOriginals(env,actor,body,{findGeneration,inspe
   const saved=await savedSnapshot(env),snapshotRevision=await digest(saved);
   assertMainGenerationSnapshot(saved,pin,body.snapshotRevision);
   check(snapshotRevision===body.snapshotRevision,'The isolated snapshot changed. Reload before generating.',409);
+  const runtimeCatalog=mainNativeQaCatalog();
   const descriptor=runtimeCatalog.find(item=>item.id===pin.runtimeId&&item.version===pin.version&&item.codeSha256===pin.sha256);
   check(descriptor,'The exact candidate generator is unavailable.',409);
   // This existing operator's compiler receipts anchor access to the private
@@ -62,25 +63,28 @@ export async function generateMainOriginals(env,actor,body,{findGeneration,inspe
   try{
     for(const [index,role] of ROLES.entries()){
       const enabled=role!=='off';
+      // Reopen the transient OFF proposal before planning ON again. This is
+      // an in-memory JSON roundtrip, not evidence of a database save/reopen.
+      if(role==='onRoundtrip')working=JSON.parse(JSON.stringify(working));
       const plan=await prepareSiteRuntimeSelection({siteId:TEST_SITE,snapshot:working,catalog:runtimeCatalog,
         expectedRevision:await digest(working),selection:{runtime:pinRuntime(descriptor,{allowPreview:true}),allowPreview:true,
           enablePrebid:enabled,prebidBuildId:saved.prebidBuilds[0].id}},env.BUILDS);
       working={...working,config:{...working.config,config_json:plan.configJson}};
-      // Reopening is an actual JSON roundtrip of the transient OFF proposal;
-      // it does not pretend that this verifies a database save/reopen workflow.
-      if(role==='onRoundtrip')working=JSON.parse(JSON.stringify(working));
       const selected=await readPinnedSiteRuntime({siteId:TEST_SITE,snapshot:working,catalog:runtimeCatalog},env.BUILDS);
       if(enabled)check(selected.prebid?.report?.build?.sha256===pin.sdkSha256&&selected.prebid.report.build.byteSize===pin.sdkByteSize,
         'The preserved private SDK changed.',409);
       const buildTimestamp=new Date(time+index*1000).toISOString().replace(/[-:]/g,'').replace('T','_').slice(0,15);
+      const compilerSnapshotSha256=await digest(selected.snapshot);
       const candidate=await buildArtifactCandidate({snapshot:selected.snapshot,pin:selected.pin,prebid:selected.prebid,
         takeOver:takeOverForBuild(working),buildTimestamp,countryTarget:'test'});
+      check(candidate.manifest?.configHash===compilerSnapshotSha256,'The candidate manifest differs from the exact compiler snapshot.',409);
       const bytes=zipSync(Object.fromEntries(Object.entries(candidate.files).map(([name,content])=>[name,[content,{level:0,mtime:new Date('1980-01-01T00:00:00Z')}]])),{level:0});
       check(await digest(await savedSnapshot(env))===snapshotRevision,'The isolated snapshot changed during generation. Existing settings were retained.',409);
       const zipSha256=await sha256(bytes);
       await appendCompilerGenerationReceipt(env.DB,{siteId:TEST_SITE,actor,artifactId:'candidate-'+zipSha256,contentSha256:zipSha256,
         hashKind:'zip-sha256',disposition:'generated',operation:'minify-builtin-candidate-download',
-        inputs:[{kind:'configuration-snapshot',sha256:snapshotRevision},{kind:'runtime-source',sha256:pin.sha256}]});
+        inputs:[{kind:'configuration-snapshot',sha256:snapshotRevision},{kind:'runtime-source',sha256:pin.sha256},
+          {kind:'compiler-snapshot',sha256:compilerSnapshotSha256}]});
       const generation=await findGeneration(env,actor,zipSha256,Date.now()),metadata=await inspectOriginal(bytes,generation,body.profile);
       const row={id:crypto.randomUUID(),actor,profile:body.profile,generatedSetId:id,generatedRole:role,snapshotRevision,
         zipSha256,zipByteSize:bytes.length,...metadata,createdAt:new Date(time).toISOString(),expiresAt};

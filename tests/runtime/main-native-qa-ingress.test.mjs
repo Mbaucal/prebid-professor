@@ -5,7 +5,7 @@ import { mainNativeQaStore,NATIVE_QA_SECRET } from '../support/main-native-qa-st
 import worker from '../../worker/test-workspace/index.mjs';
 import { TEST_EMAIL,TEST_PASSWORD } from '../support/test-workspace-store.mjs';
 import { initializeTestSchema } from '../../worker/test-workspace/schema.mjs';
-import { mainProfile,admitMainInput,mainInputIds,mainClaim,mainResult,normalizedMainConfig,MAIN_PROFILES,MAIN_ORIGIN,MAIN_BRANCH,MAIN_WORKFLOW_PATH,QA_TTL } from '../../worker/test-workspace/main-native-qa-contract.mjs';
+import { mainProfile,admitMainInput,mainInputIds,mainClaim,mainResult,normalizedMainConfig,mainGenerationInputs,assertMainCompilerSnapshot,MAIN_PROFILES,MAIN_ORIGIN,MAIN_BRANCH,MAIN_WORKFLOW_PATH,QA_TTL } from '../../worker/test-workspace/main-native-qa-contract.mjs';
 import { mainQaState,createMainQaRequest,stageMainOriginal,findMainGeneration,mainNativeQaRunnerResponse } from '../../worker/test-workspace/main-native-qa.mjs';
 import { readState,changeState,putPrivate } from '../../worker/test-workspace/main-native-qa-store.mjs';
 import { generateMainOriginals,assertMainGenerationSnapshot } from '../../worker/test-workspace/main-native-qa-generation.mjs';
@@ -83,6 +83,7 @@ test('proof intents and scalar results are immutable and bound to one run attemp
     const request=new Request(MAIN_ORIGIN+'/test-api/main-native-qa/runner/'+row.id+'/proof/'+engine,{method:'POST',headers:{authorization:'Bearer '+NATIVE_QA_SECRET,'x-tessera-run-id':runId,'x-tessera-run-attempt':runAttempt,'content-type':'application/zip','x-tessera-proof-sha256':proof.sha256},body:bytes});
     assert.equal((await mainNativeQaRunnerResponse(request,f.env,{}, {time})).status,200);
     const value=result(row,engine,proof);assert.equal(mainResult(value,engine).receipt.casesTotal,60);
+    assert.throws(()=>mainResult({...value,receipt:{...value.receipt,casesTotal:68,casesPassed:68}},engine),/Incomplete/);
     assert.throws(()=>mainResult({...value,receipt:{...value.receipt,rawConfig:'private'}},engine));
     assert.throws(()=>mainResult({...value,receipt:{...value.receipt,casesTotal:59,casesPassed:59}},engine),/Incomplete/);
     await assert.rejects(runner(f,row,'results/'+engine,{...value,runAttempt:'2',receipt:{...value.receipt,runAttempt:'2'}}),/another compatibility/);
@@ -116,3 +117,21 @@ test('MAIN operator routes retain TEST-only session and same-origin boundaries',
   assert.equal((await worker.fetch(new Request('https://prebid-professor.mbaucal.workers.dev/test-api/main-native-qa/state',{headers:{cookie}}),f.env)).status,404);
   assert.equal(f.qaPuts.length,0);assert.equal(f.log.puts.length,0);
 }finally{f.close();}});
+
+test('new candidate receipts distinguish the fixed saved revision from exact compiler inputs',()=>{
+  const source='456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7',base='b'.repeat(64),effectiveOn='c'.repeat(64),effectiveOff='d'.repeat(64);
+  const candidate={generation:true,sha256:source,snapshotRevision:base};
+  const inputs=[{kind:'configuration-snapshot',sha256:base},{kind:'runtime-source',sha256:source},{kind:'compiler-snapshot',sha256:effectiveOn}];
+  assert.deepEqual(mainGenerationInputs(inputs,candidate),{configRevision:base,runtimeSha256:source,compilerSnapshotSha256:effectiveOn});
+  assert.doesNotThrow(()=>assertMainCompilerSnapshot({configHash:effectiveOn},{configRevision:base,compilerSnapshotSha256:effectiveOn},candidate));
+  assert.throws(()=>assertMainCompilerSnapshot({configHash:effectiveOff},{configRevision:base,compilerSnapshotSha256:effectiveOn},candidate),/effective compiler snapshot/);
+  assert.throws(()=>assertMainCompilerSnapshot({configHash:effectiveOn},{configRevision:effectiveOff,compilerSnapshotSha256:effectiveOn},candidate),/effective compiler snapshot/);
+  for(const invalid of [inputs.slice(0,2),[...inputs,{kind:'unknown',sha256:base}],inputs.map(row=>row.kind==='compiler-snapshot'?{...row,sha256:'bad'}:row),
+    inputs.map(row=>row.kind==='compiler-snapshot'?{kind:'configuration-snapshot',sha256:effectiveOn}:row),inputs.map(row=>row.kind==='configuration-snapshot'?{...row,sha256:effectiveOff}:row)]){
+    assert.equal(mainGenerationInputs(invalid,candidate),null);
+  }
+  const control=MAIN_PROFILES.control3414,old=[{kind:'configuration-snapshot',sha256:base},{kind:'runtime-source',sha256:control.sha256}];
+  assert.deepEqual(mainGenerationInputs(old,control),{configRevision:base,runtimeSha256:control.sha256});
+  assert.equal(mainGenerationInputs([...old,{kind:'compiler-snapshot',sha256:effectiveOn}],control),null);
+  assert.throws(()=>assertMainCompilerSnapshot({configHash:base},{compilerSnapshotSha256:base},control),/effective compiler snapshot/);
+});

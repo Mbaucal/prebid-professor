@@ -1,4 +1,4 @@
-import { check, exact, HASH, COMMIT, RUN, UUID, MAX_PROOF } from './native-qa-contract.mjs';
+import { check, exact, same, HASH, COMMIT, RUN, UUID, MAX_PROOF } from './native-qa-contract.mjs';
 export { check, exact, same, active, revision, HASH, COMMIT, RUN, UUID, MAX_ZIP, MAX_MEMBER,
   MAX_EXPANDED, MAX_PROOF, MAX_INPUTS, MAX_REQUESTS, QA_TTL, ENGINES, ROLES } from './native-qa-contract.mjs';
 
@@ -12,8 +12,11 @@ export const MAIN_WORKFLOW_PATH='.github/workflows/'+MAIN_WORKFLOW;
 export const MAIN_ATTEMPT=/^[1-9][0-9]{0,5}$/;
 // A registry entry is insufficient: every executable cohort needs an explicit
 // reviewed source, private SDK and unchanged original byte triplet here.
+export const MAIN_CONTROL_CASES=Object.freeze(['baseline','zero-recovery','replacement','duplicates','cmp-recovery','native-tab','sticky-close','novosti-template',
+  'gpt-ready-late-cmp','gpt-ready-stub-handoff','gpt-ready-stub-blocked','foreign-sdk-late-cmp','novosti-branding-1899','tcf-reject','outside-scope']);
+export const MAIN_CANDIDATE_CASES=Object.freeze([...MAIN_CONTROL_CASES,'novosti-long-article-late-1899','novosti-long-article-late-480']);
 export const MAIN_PROFILES=Object.freeze({
-  control3414:Object.freeze({runtimeId:'ad-runtime-3.41.4',version:'3.41.4',
+  control3414:Object.freeze({nativeCases:60,nativeCaseIds:MAIN_CONTROL_CASES,runtimeId:'ad-runtime-3.41.4',version:'3.41.4',
     sha256:'443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8',
     sdkSha256:'c2718b3a8b89636d552ec734723335b2aea50c2e63197d46bcfc8c5d12008098',
     sdkByteSize:430649,sdkVersion:'11.11.0',
@@ -26,7 +29,9 @@ export const MAIN_PROFILES=Object.freeze({
 });
 export function mainProfile(name){
   const allowed=typeof name==='string'&&Object.hasOwn(MAIN_PROFILES,name)?MAIN_PROFILES[name]:null;
-  check(allowed,'Choose an explicitly reviewed MAIN original cohort.');return allowed;
+  check(allowed,'Choose an explicitly reviewed MAIN original cohort.');
+  const cases=allowed.generation===true?MAIN_CANDIDATE_CASES:MAIN_CONTROL_CASES;
+  check(same(allowed.nativeCaseIds,cases)&&allowed.nativeCases===cases.length*4,'The MAIN native case profile needs review.');return allowed;
 }
 export function mainInputIds(value){
   check(exact(value,['on','off','onRoundtrip'])&&Object.values(value).every(id=>typeof id==='string'&&UUID.test(id))
@@ -66,7 +71,7 @@ export function mainResult(body,engine){
     &&r.commandsPlanned===2&&r.commandsAttempted<=r.commandsPlanned&&r.commandsPassed<=r.commandsAttempted
     &&r.casesPassed<=r.casesTotal,'MAIN evidence must contain only the approved counters, identity and hashes.');
   check(body.status!=='pass'||(r.commandsAttempted===r.commandsPlanned&&r.commandsPassed===r.commandsPlanned
-    &&r.casesTotal===60&&r.casesPassed===r.casesTotal),'Incomplete MAIN execution cannot be recorded as passed.');
+    &&r.casesTotal===allowed.nativeCases&&r.casesPassed===r.casesTotal),'Incomplete MAIN execution cannot be recorded as passed.');
   return {runId:body.runId,runAttempt:body.runAttempt,commit:body.commit,status:body.status,
     proof:{sha256:body.proof.sha256,byteSize:body.proof.byteSize},receipt:Object.fromEntries(keys.map(k=>[k,r[k]]))};
 }
@@ -76,4 +81,24 @@ export function normalizedMainConfig(config){
   if(value.core){delete value.core.generatorProfileId;delete value.core.buildVersion;}
   if(value.options)delete value.options.buildTimestamp;
   return value;
+}
+
+// Both inputs are code-owned: a trusted audit row and the explicit profile.
+// The base saved revision and actual compiler snapshot are different evidence.
+export function mainGenerationInputs(inputs,allowed){
+  if(!Array.isArray(inputs)||!allowed)return null;
+  const kinds=allowed.generation===true?['configuration-snapshot','runtime-source','compiler-snapshot']:['configuration-snapshot','runtime-source'];
+  if(inputs.length!==kinds.length||!inputs.every(input=>exact(input,['kind','sha256'])&&kinds.includes(input.kind)&&HASH.test(input.sha256))
+    ||new Set(inputs.map(input=>input.kind)).size!==kinds.length)return null;
+  const values=Object.fromEntries(inputs.map(input=>[input.kind,input.sha256]));
+  if(values['runtime-source']!==allowed.sha256)return null;
+  if(allowed.generation===true&&(values['configuration-snapshot']!==allowed.snapshotRevision||!HASH.test(allowed.snapshotRevision)))return null;
+  return {configRevision:values['configuration-snapshot'],runtimeSha256:values['runtime-source'],
+    ...(allowed.generation===true?{compilerSnapshotSha256:values['compiler-snapshot']}:{})};
+}
+
+export function assertMainCompilerSnapshot(manifest,generation,allowed){
+  check(allowed.generation===true?HASH.test(generation.compilerSnapshotSha256)
+    &&generation.compilerSnapshotSha256===manifest.configHash&&generation.configRevision===allowed.snapshotRevision:
+    !Object.hasOwn(generation,'compilerSnapshotSha256'),'Original ZIP and effective compiler snapshot differ.');
 }
