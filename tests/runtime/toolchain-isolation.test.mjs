@@ -33,6 +33,7 @@ test('the seven historical records and receipt stay immutable beneath the regist
  const receipt=await readReceipt(root,'test'),baseline=await readFile(resolve(root,'tools/test-runtime-history.json'));
  const current=JSON.parse(await readFile(resolve(root,'worker/runtime/runtime-releases.json'))),old=JSON.parse(baseline);
  const added=[
+  ["ad-runtime-3.41.4-preview.2", "3.41.4-preview.2"],
   ["ad-runtime-3.41.4", "3.41.4"],
   ["ad-runtime-3.41.3", "3.41.3"],
   ["ad-runtime-3.41.2", "3.41.2"],
