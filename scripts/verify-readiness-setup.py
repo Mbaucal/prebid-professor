@@ -10,6 +10,18 @@ root=Path(__file__).resolve().parent.parent
 out=root/'.generated/readiness-setup-evidence';out.mkdir(parents=True,exist_ok=True)
 origin='https://main-revenue.fixture.invalid';endpoint='/api/publishers/main-site/builtin-site-settings'
 current='3.21.2';checks=[]
+
+def runtime_option_version(option):
+ # Preview2 and its predecessor intentionally share the short 3.41.4 label.
+ # The rendered option value retains the exact version/source pin.
+ version,separator,source=option['value'].partition(':')
+ assert separator and version and re.fullmatch(r'[a-f0-9]{64}',source),'Invalid rendered runtime pin: '+repr(option)
+ return version
+
+def runtime_option(options,version):
+ matches=[item for item in options if item['value'] and 'Saved earlier build' not in item['label'] and runtime_option_version(item)==version]
+ assert len(matches)==1,'Expected one exact selectable runtime '+version+': '+repr(matches)
+ return matches[0]
 with sync_playwright() as playwright:
  launch={'headless':True,'args':['--no-sandbox','--disable-dev-shm-usage']}
  executable=os.environ.get('CHROMIUM_EXECUTABLE_PATH') or os.environ.get('CHROMIUM_PATH')
@@ -69,26 +81,30 @@ with sync_playwright() as playwright:
     def picker():
      expect(panel.locator('select')).to_have_count(1);expect(selector).to_be_visible()
      labels=selector.locator('option').all_text_contents()
-     fresh=[label.split(' · ')[0] for label in labels if 'Saved earlier build' not in label]
-     assert fresh==['3.41.4','3.41.3','3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
-     assert '3.41.4 · HTML · Preview' in labels,labels
+     options=selector.locator('option').evaluate_all('(items)=>items.map(item=>({label:item.textContent,value:item.value}))')
+     fresh=[runtime_option_version(item) for item in options if item['value'] and 'Saved earlier build' not in item['label']]
+     assert fresh==['3.41.4-preview.2','3.41.4','3.41.3','3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
+     assert '3.41.4 · HTML · Preview2' in labels,labels
+     assert '3.41.4 · HTML · Preview · Limited' in labels,labels
      assert '3.41.3 · HTML · Preview · Limited' in labels,labels
      assert '3.41.2 · HTML · Preview · Limited' in labels,labels
      cmp_labels=[label for label in labels if re.match(r'^3\.38\.[012] ·',label)]
      assert cmp_labels==[], 'Internal CMP dependency profiles must not be offered for new MAIN packages: '+repr(cmp_labels)
      assert '3.39.0 · Branding, tags & CMP · GAM only · Preview' in labels,labels
      metadata=data();assert metadata['currentRuntime']['version']==current,'New Previews cannot replace the stable default'
-     for version,prebid,managed,publisher in [('3.41.4',True,False,True),('3.41.3',True,False,True),('3.41.2',True,False,True),('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
+     for version,prebid,managed,publisher in [('3.41.4-preview.2',True,False,True),('3.41.4',True,False,True),('3.41.3',True,False,True),('3.41.2',True,False,True),('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
       offered=next(item for item in metadata['runtimes'] if item['version']==version);pin=offered['pin'];caps=pin['capabilities']
       assert offered['channel']=='preview' and pin['runtimeId']=='ad-runtime-'+version and pin['runtimeVersion']==version
       assert 'consent-lifecycle' in caps and 'consent-readiness' in caps
       assert ('prebid-deals' in caps)==prebid and ('outstream-pilot' in caps)==prebid and ('bid-cache' in caps)==prebid
       assert ('managed-display' in caps)==managed and ('publisher-compatibility' in caps)==publisher
+     assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.2')['pin']['runtimeSha256']=='456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7'
+     assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4')['pin']['runtimeSha256']=='443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8'
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')
     def choose(version):
      expect(selector).to_be_visible()
      options=selector.locator('option').evaluate_all('(items)=>items.map(item=>({label:item.textContent,value:item.value}))')
-     option=next(item for item in options if item['label'].split(' · ')[0]==version and 'Saved earlier build' not in item['label'])
+     option=runtime_option(options,version)
      selector.select_option(option['value'])
     try:
      page.goto(origin+'/',wait_until='domcontentloaded')
