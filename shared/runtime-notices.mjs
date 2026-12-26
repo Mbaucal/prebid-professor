@@ -22,7 +22,7 @@ export const runtimeNotices = Object.freeze([Object.freeze({
   version: '3.41.2',
   runtimeSha256: 'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef',
   optionSuffix: ' · Limited',
-  warning: 'In GAM / AdX-only mode, Automatic BTF positions can remain unrequested while a container has no usable width or after it is replaced. If the CMP API first appears after GPT has loaded, 3.41.2 holds every ad request; a measured page sent none in 73 seconds. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new package.',
+  warning: 'In GAM / AdX-only mode, Automatic BTF positions can remain unrequested while a container has no usable width or after it is replaced. If the CMP API first appears after GPT has loaded, 3.41.2 holds every ad request; in an emulated test page it sent none in 73 seconds. Keep existing packages unchanged and explicitly choose the corrected HTML Preview for a new package.',
   alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with Automatic BTF recovery for ordinary GAM / AdX-only positions'}),
   excludeFromRecommendation: true,
 }),Object.freeze({

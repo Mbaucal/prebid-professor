@@ -262,7 +262,7 @@ test('late first-CMP notice binds only Source777 and points to explicit3414 with
 test('3.41 HTML notices name the late-CMP hold and the Automatic BTF refresh stop, and name Preview2 once',()=>{
  const [n2,n3,n4]=['3.41.2','3.41.3','3.41.4'].map(version=>runtimeNotice(pinOf(version)));
  const refresh='An Automatic BTF refresh that is waiting to be sent when the tab is hidden or the position collapses can stop for the rest of the page view; 3.41.4 Preview2 fixes this.';
- assert(n2.warning.includes('If the CMP API first appears after GPT has loaded, 3.41.2 holds every ad request; a measured page sent none in 73 seconds.'),n2.warning);
+ assert(n2.warning.includes('If the CMP API first appears after GPT has loaded, 3.41.2 holds every ad request; in an emulated test page it sent none in 73 seconds.'),n2.warning);
  assert(!n2.warning.includes(refresh));
  for(const notice of [n3,n4])assert.equal(notice.warning.split(refresh).length,2,notice.warning);
  for(const notice of [n2,n3,n4]){
