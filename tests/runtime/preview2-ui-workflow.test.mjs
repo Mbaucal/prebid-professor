@@ -10,7 +10,7 @@ test('Preview2 keeps all three native UI engines and every earlier setup run',()
     assert(job.includes('python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}'+version+'\n'));
   assert(job.includes('.generated/html3414-preview2-platform-ui/${{ matrix.engine }}/**'));
   assert(job.includes('python scripts/verify-export-html341x.py --browser ${{ matrix.engine }}'));
-  for(const name of ['runtime3414-preview2-deferred-recovery','runtime3414-preview2-compiler','runtime3414-preview2-first-batch','runtime3414-preview2-automatic-refresh','runtime3414-preview2-registration','runtime3414-preview2-catalog','html3414-preview2-platform','ab-loader3414-preview2','ab-page-count-html3414-preview2'])
+  for(const name of ['runtime3414-preview2-deferred-recovery','runtime3414-preview2-compiler','runtime3414-preview2-first-batch','runtime3414-preview2-automatic-refresh','runtime3414-preview2-readme','runtime3414-preview2-registration','runtime3414-preview2-catalog','html3414-preview2-platform','ab-loader3414-preview2','ab-page-count-html3414-preview2'])
     assert(workflow.includes('tests/runtime/'+name+'.test.mjs'),name);
   for(const name of ['runtime3414-registration','html3414-platform','ab-loader3414','ab-page-count-html3414'])assert(workflow.includes('tests/runtime/'+name+'.test.mjs'),name);
 });
