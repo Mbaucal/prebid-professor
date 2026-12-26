@@ -539,6 +539,7 @@ export const sourceFiles=[
   "worker/runtime-3414-preview2/browser-publisher-legacy.mjs",
   "worker/runtime-3414-preview2/compiler.mjs",
   "worker/runtime-3414-preview2/browser-publisher.mjs",
+  "worker/runtime-3414-preview2/browser-gam-lazy.mjs",
   "worker/runtime-3414-preview2/configuration-error.mjs",
   "worker/runtime-3414-preview2/native-bootstrap.mjs",
   "worker/runtime-3414-preview2/prebid-requirements.mjs",

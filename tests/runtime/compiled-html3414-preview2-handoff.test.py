@@ -136,8 +136,8 @@ class CurrentCompiledHandoff(unittest.TestCase):
         reference = self.fixture['source']['components']
         path = Path(reference['path'])
         components = json.loads(path.read_text())
-        self.assertEqual(len(components), 541)
-        self.assertEqual(sum(row['path'] != 'reference391.mjs' for row in components), 540)
+        self.assertEqual(len(components), 542)
+        self.assertEqual(sum(row['path'] != 'reference391.mjs' for row in components), 541)
         path.write_text(json.dumps(components[:-1]))
         reference['sha256'] = digest(path.read_bytes())
         with self.assertRaisesRegex(AssertionError, 'component digest'):

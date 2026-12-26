@@ -5,6 +5,7 @@ import {compilationInput3414Preview2} from './snapshot.mjs';
 import {createContainerRecovery3414Preview2} from './browser-container.mjs';
 import {createPublisherIntegration3414Preview2} from './browser-publisher-legacy.mjs';
 import {createPublisher3414Preview2} from './browser-publisher.mjs';
+import {createGamAutomaticLazy3414Preview2} from './browser-gam-lazy.mjs';
 
 const ID='ad-runtime-3.41.4-preview.2',VERSION='3.41.4-preview.2';
 function serializedFactory(factory,binding,canonicalName) {
@@ -16,6 +17,10 @@ function serializedFactory(factory,binding,canonicalName) {
     throw Error('HTML3414 Preview2 requires its canonical function source.');
   return source.slice(0,declaration.id.start)+binding+source.slice(declaration.id.end);
 }
+/** The optional Automatic BTF owner exists only in a GAM-only program without saved lazy rules covering BTF. */
+export function automaticGamOwner3414Preview2(source) {
+  return runtimeBody3412(source).some(node=>node.type==='FunctionDeclaration'&&node.id.name==='createGamAutomaticLazy3413');
+}
 /** A read-only admission scan must not consume deferred discovery delivery. */
 export function patchRuntime3414Preview2(source,projection) {
   if(!['gam-only','extended-gam','native'].includes(projection))throw Error('HTML3414 Preview2 requires its explicit projection.');
@@ -24,7 +29,12 @@ export function patchRuntime3414Preview2(source,projection) {
   if(identity?.value!=='ad-runtime-3.41.4')throw Error('HTML3414 Preview2 inherited runtime identity changed.');
   const publisher=projection==='gam-only'?'createPublisherIntegration':'createPublisher3412';
   const factories={createContainerRecovery:[createContainerRecovery3414Preview2,'createContainerRecovery3414Preview2'],[publisher]:projection==='gam-only'?[createPublisherIntegration3414Preview2,'createPublisherIntegration3414Preview2']:[createPublisher3414Preview2,'createPublisher3414Preview2']};
-  const counts={createContainerRecovery:0,[publisher]:0,metadata:0};
+  // The optional Automatic BTF owner exists only in a GAM-only program without
+  // saved lazy rules. Where it exists, Preview2 owns its handed-job readiness.
+  const automatic=automaticGamOwner3414Preview2(source);
+  if(automatic&&projection!=='gam-only')throw Error('HTML3414 Preview2 Automatic BTF owner left its GAM-only projection.');
+  if(automatic)factories.createGamAutomaticLazy3413=[createGamAutomaticLazy3414Preview2,'createGamAutomaticLazy3414Preview2'];
+  const counts={createContainerRecovery:0,[publisher]:0,metadata:0,...(automatic?{createGamAutomaticLazy3413:0}:{})};
   source=rewrite3412(source,(node,_parent,edit)=>{
     if(node.type==='FunctionDeclaration'&&Object.hasOwn(factories,node.id.name)){
       if(!body.includes(node)&&!body.some(entry=>entry.start===node.start&&entry.end===node.end))throw Error('HTML3414 Preview2 factory left its owned runtime.');

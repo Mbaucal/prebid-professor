@@ -19,7 +19,7 @@ const fileList=source=>{
 test('3.41.4 owns a literal source closure retaining every frozen 3.41.4 component',async()=>{
   const parent=fileList(await readFile(new URL('../../scripts/prepare-runtime3414.mjs',import.meta.url),'utf8'));
   const source=await readFile(new URL('../../'+sourceManifest,import.meta.url),'utf8'),current=fileList(source);
-  assert.equal(parent.length,527);assert.equal(current.length,540);
+  assert.equal(parent.length,527);assert.equal(current.length,541);
   assert.deepEqual(current.slice(0,parent.length),parent);
   assert.equal(new Set(current).size,current.length);
   assert(current.includes(sourceManifest));
@@ -31,7 +31,7 @@ test('3.41.4 owns a literal source closure retaining every frozen 3.41.4 compone
 
 test('3.41.4 provenance keeps an exact bounded manifest without widening historical releases',()=>{
   const moduleHash='d'.repeat(64),body='export const value=42;';
-  const paths=Array.from({length:540},(_,index)=>'worker/new-source-'+index+'.mjs');
+  const paths=Array.from({length:541},(_,index)=>'worker/new-source-'+index+'.mjs');
   const components=[{path:'reference391.mjs',sha256:moduleHash},...paths.map(path=>({path,sha256:sha(body)}))]
     .sort((a,b)=>a.path.localeCompare(b.path,'en'));
   const release={id:'ad-runtime-3.41.4-preview.2',version:'3.41.4-preview.2',sourceCommit:'a'.repeat(40),sourceManifest,codeSha256:sha(JSON.stringify(components))};

@@ -50,7 +50,7 @@ def bind_pending_3414_preview2(handoffs, registry, output, root, head):
     descriptor, components = refs['descriptor'], refs['components']
     assert refs['release'] == release and all(descriptor[key] == release[key] for key in ('id', 'version', 'codeSha256', 'configSchemaVersion', 'channel', 'capabilities')), 'Compiled source descriptor/release differs'
     assert digest(json.dumps(components, separators=(',', ':'), ensure_ascii=False).encode()) == release['codeSha256'], 'Compiled source component digest differs'
-    assert len(components) == 541 and len({row['path'] for row in components}) == 541, 'Compiled 3.41.4 requires its exact 540 physical plus one virtual source closure'
+    assert len(components) == 542 and len({row['path'] for row in components}) == 542, 'Compiled 3.41.4 requires its exact 541 physical plus one virtual source closure'
     assert sum(row['path'] == 'reference391.mjs' for row in components) == 1, 'Compiled 3.41.4 virtual source differs'
     for component in components:
         name = component['path']

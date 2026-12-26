@@ -20,6 +20,7 @@ export const runtimeFunctions = {
   'worker/runtime-3414-preview2/browser-container.mjs': ['createContainerRecovery3414Preview2'],
   'worker/runtime-3414-preview2/browser-publisher-legacy.mjs': ['createPublisherIntegration3414Preview2'],
   'worker/runtime-3414-preview2/browser-publisher.mjs': ['createPublisher3414Preview2'],
+  'worker/runtime-3414-preview2/browser-gam-lazy.mjs': ['createGamAutomaticLazy3414Preview2'],
   'worker/runtime-3414/browser-consent-lifecycle.mjs': ['createConsentLifecycle3414'],
   'worker/runtime-3413/browser-gam-lazy.mjs': ['createGamAutomaticLazy3413'],
   'worker/runtime-3412/browser-sdk-lease.mjs': ['createSdkLease3412'],

@@ -40,9 +40,14 @@ test(`Preview2 owns only deferred factories and metadata: ${projection}, Automat
   const args={snapshot,prebid:proof?.prebid??null,buildTimestamp:'20261225_120000'};
   const inherited=await createArtifactBuilder3414(parent)({...args,pin:pinRuntime(parent,{allowPreview:true})});
   const source=decode(inherited.files['ads.js']),original=parse(source,{ecmaVersion:2015}),factories=new Map();
-  walk(original,node=>{if(node.type==='FunctionDeclaration'&&['createContainerRecovery','createPublisherIntegration','createPublisher3412'].includes(node.id.name))factories.set(node.id.name,node);});
-  assert.equal(factories.size,2);
+  walk(original,node=>{if(node.type==='FunctionDeclaration'&&['createContainerRecovery','createPublisherIntegration','createPublisher3412','createGamAutomaticLazy3413'].includes(node.id.name))factories.set(node.id.name,node);});
+  // The inherited Automatic BTF owner exists only for GAM-only programs without saved lazy rules (MBA-521 owner).
+  const owner=projection==='gam-only'&&automatic;
+  assert.equal(factories.size,owner?3:2);assert.equal(factories.has('createGamAutomaticLazy3413'),owner);
   const patched=patchRuntime3414Preview2(source,projection),tree=parse(patched,{ecmaVersion:2015});
+  assert.equal(source.split('return !job || ready(job);').length-1,owner?1:0,'the frozen 3.41.4 owner keeps its handed-job gate');
+  assert.equal(patched.split('return !job || ready(job);').length,1,'Preview2 never emits the 3.41.4 handed-job gate');
+  assert.equal(patched.split('return !job || handed(job) || ready(job);').length-1,owner?1:0,'Preview2 keeps a handed position requestable for refresh (MBA-521)');
   if(projection==='gam-only'&&automatic){
     const name=Object.getOwnPropertyDescriptor(createContainerRecovery3414Preview2,'name');
     try{
@@ -60,7 +65,10 @@ test(`Preview2 owns only deferred factories and metadata: ${projection}, Automat
   const emitted=JSON.parse(decode(candidate.files['config.json']));
   assert.equal(emitted.runtime.runtimeVersion,selected.version);
   assert.equal(emitted.core.generatorProfileId,selected.id);
-  for(const name of ['ads.js','ads.min.js'])assert.equal(assertHtml3414Preview2ProgramContract(decode(candidate.files[name]),{mode:candidate.manifest.mode,config:emitted}).deferredDiscovery.length,2);
+  for(const name of ['ads.js','ads.min.js']){
+    const contract=assertHtml3414Preview2ProgramContract(decode(candidate.files[name]),{mode:candidate.manifest.mode,config:emitted});
+    assert.equal(contract.deferredDiscovery.length,2);assert.equal(contract.automaticGamFactory?.name,owner?'createGamAutomaticLazy3413':undefined);
+  }
   const readable=decode(candidate.files['ads.js']);
   // The container wake follows only a change its own deferred checkpoint measured (V-ALO-1): no admission latch is emitted.
   assert(!readable.includes('pendingWake'),'Admission measures do not latch a container wake');
@@ -68,6 +76,11 @@ test(`Preview2 owns only deferred factories and metadata: ${projection}, Automat
   const malformed=readable.replace('if (changed || forceWake) {','if (forceWake) {');
   assert.notEqual(malformed,readable);
   assert.throws(()=>assertHtml3414Preview2ProgramContract(malformed,{mode:candidate.manifest.mode,config:emitted}),/factory differs/);
+  if(owner){
+    const inherited3414=readable.replace('return !job || handed(job) || ready(job);','return !job || ready(job);');
+    assert.notEqual(inherited3414,readable);
+    assert.throws(()=>assertHtml3414Preview2ProgramContract(inherited3414,{mode:candidate.manifest.mode,config:emitted}),/Automatic BTF factory differs/);
+  }
   assertHtml3414Preview2PackageMetadata({runtime:candidate.manifest.runtime,manifest:candidate.manifest,config:emitted,prebidBuild:candidate.manifest.prebidBuild,sourceKind:'candidate',inventory});
   await assertHtml3414Preview2NativeIntegrity(candidate.manifest,candidate.files['prebid.js']);
   for(const name of ['sticky.css','min-height.css','publisher-integration.csv','div-export.csv','gam-reporting.json'])assert.deepEqual(candidate.files[name],inherited.files[name],name+' remains inherited');
