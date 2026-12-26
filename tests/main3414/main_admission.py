@@ -40,7 +40,7 @@ PROFILES = {'control3414': {
     'cases': BASE_CASES + LATE_BRANDING_CASES,
     'expectedNativeRows': 68,
     'runtimeVersion': '3.41.4-preview.2',
-    'runtimeSha256': '456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7',
+    'runtimeSha256': '1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874',
     'componentCount': 541,
     'sourcePrepare': 'scripts/prepare-runtime3414-preview2.mjs',
     'sourceManifest': '.generated/runtime-3414-preview2-manifest.mjs',

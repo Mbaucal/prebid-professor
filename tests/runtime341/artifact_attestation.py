@@ -28,7 +28,7 @@ LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
 # Exact complete successor row; never native qualification for that successor.
 LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
 LATER_3414_ROW_SHA256 = 'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120'
-LATER_3414_PREVIEW2_ROW_SHA256 = '5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b'
+LATER_3414_PREVIEW2_ROW_SHA256 = '654171c3cd8ca94d146b463018fe4f2a43ba481cdf0b43698e683144ab6a4cc0'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',

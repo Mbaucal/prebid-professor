@@ -2,8 +2,8 @@
   {
     "id": "ad-runtime-3.41.4-preview.2",
     "version": "3.41.4-preview.2",
-    "sourceCommit": "b2faf1631e967c5499e62cb3cb873250db906d05",
-    "codeSha256": "456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7",
+    "sourceCommit": "9c94f2dc00adbb23a1c7aaff88aa23fa045dc532",
+    "codeSha256": "1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -55,12 +55,14 @@
       "native-sdk-bootstrap",
       "auction-refresh-revalidation"
     ],
-    "date": "2026-12-25",
-    "title": "Universal HTML: deferred Branding and container discovery recovery",
+    "date": "2026-12-26",
+    "title": "Universal HTML: deferred Branding discovery, whole first batch and resumed Automatic BTF refresh",
     "sourceManifest": "scripts/prepare-runtime3414-preview2.mjs",
     "changes": [
-      "Retains container recovery changes until the deferred wake, including changes measured during another position admission check.",
+      "Keeps the first consent-ready GAM batch whole: container recovery wakes discovery only after a change its own deferred checkpoint measured, so admission scans no longer split the initial positions into one request each.",
       "Retains changed publisher hosts across non-notifying scans so deferred discovery binds late Branding and ordinary positions exactly once.",
+      "In GAM / AdX-only packages with the Automatic BTF owner, a refresh that is waiting to be sent when the tab is hidden or the position collapses resumes once both are usable again instead of stopping for the rest of the page view.",
+      "The package README describes Automatic BTF loading only when the package contains it and again states the head order: CMP stub first, ads.js synchronously in the head before GPT; a CMP that appears after GPT is tolerated.",
       "Preserves geometry, visibility, size and consent authority, 40 ms batching, duplicate-ID ownership, Sticky and refresh checks in GAM / AdX-only and optional Prebid modes.",
       "Uses an explicit Preview2 selection; frozen predecessors, active scripts, saved publisher settings and previously generated packages remain unchanged."
     ]

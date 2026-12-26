@@ -14,9 +14,9 @@ const canonical=value=>JSON.stringify(value,(_key,item)=>!item||typeof item!=='o
 test('Preview2 is one exact additive row and retains every complete Source443 and earlier record',()=>{
   assert.equal(current.length,63);assert.deepEqual(current.slice(1),frozen344);
   assert.equal(current[0].id,'ad-runtime-3.41.4-preview.2');assert.equal(current[0].version,'3.41.4-preview.2');
-  assert.equal(current[0].sourceCommit,'b2faf1631e967c5499e62cb3cb873250db906d05');
-  assert.equal(current[0].codeSha256,'456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7');
-  assert.equal(createHash('sha256').update(canonical(current[0])).digest('hex'),'5f5d97ce093edb5bb34626dbf382b63460135bcaecda9c2f52ad4d7dd803024b');
+  assert.equal(current[0].sourceCommit,'9c94f2dc00adbb23a1c7aaff88aa23fa045dc532');
+  assert.equal(current[0].codeSha256,'1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874');
+  assert.equal(createHash('sha256').update(canonical(current[0])).digest('hex'),'654171c3cd8ca94d146b463018fe4f2a43ba481cdf0b43698e683144ab6a4cc0');
   assert.equal(current[1].codeSha256,'443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8');
   assertRuntime341CatalogHistory(current,baseline,prior,reviewed3412);
 });

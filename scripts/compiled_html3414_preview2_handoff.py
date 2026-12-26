@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 VERSION = '3.41.4-preview.2'
-SOURCE_SHA256 = '456b3c37ec74d917254b534143aecfafc1fe4d893f682a1d0516110d843e2ac7'
+SOURCE_SHA256 = '1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874'
 EXPECTED_KEYS = frozenset(f'html3414-preview2-{mode}-{takeover}/{route}/{VERSION}'
     for mode in ('gam', 'prebid') for takeover in ('none', 'interval-0', 'interval-5')
     for route in ('saved-package', 'candidate-bundle'))
