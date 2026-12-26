@@ -1,4 +1,4 @@
-import { runtimeLabel } from './runtime-labels';
+import { runtimeLabel, runtimeVersionDisplay } from './runtime-labels';
 import { runtimeNotices, type RuntimeNotice } from '../../shared/runtime-notices.mjs';
 
 // The notice records live in shared/runtime-notices.mjs, which the TEST
@@ -23,10 +23,12 @@ export function runtimeNoticeText(notice: RuntimeNotice, choices: readonly Choic
   const currentLabel = current ? runtimeLabel(current.version) : undefined;
   const suggested = notice.alternative;
   const alternative = suggested && choices.find(item => item.version === suggested.version || runtimeLabel(item.version) === suggested.version);
-  const alternativeLabel = alternative ? runtimeLabel(alternative.version) + (alternative.version === '3.41.4-preview.2' ? ' Preview2' : '') : undefined;
+  const alternativeLabel = alternative ? runtimeVersionDisplay(alternative.version) : undefined;
   const parts = [notice.warning];
   if (alternative && alternativeLabel && suggested) {
-    const status = alternativeLabel === currentLabel ? ', the current stable version,' : alternative.channel === 'preview' ? ' (Preview)' : '';
+    // A label that already names its preview (3.41.4 Preview2) is not marked twice.
+    const named = alternativeLabel !== runtimeLabel(alternative.version);
+    const status = alternativeLabel === currentLabel ? ', the current stable version,' : alternative.channel === 'preview' && !named ? ' (Preview)' : '';
     parts.push(`${alternativeLabel}${status} has ${suggested.offers}.`);
   }
   if (currentLabel && currentLabel !== alternativeLabel && currentLabel !== notice.version) parts.push(`${currentLabel} is the current stable version.`);
