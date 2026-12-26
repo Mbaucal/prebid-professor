@@ -15,6 +15,8 @@ import type { DatabaseEnv } from './publishers';
 import { normalizeBidderAccount, normalizeBidderAccounts } from '../shared/bidder-accounts/settings.mjs';
 import { assertCompilerStrings } from './compiler-input-compatibility.mjs';
 import { savedNoticedScriptApplies, savedScriptVersionLabels, savedSelectedScriptApplies } from './site-runtime/script-version-guidance.mjs';
+import { bidderCodeProblem } from '../shared/prebid-partners/bidder-code.mjs';
+import { bidderAccountParamWarnings, buildAdapterCodes, buildAdapterWarning } from '../shared/prebid-partners/param-checks.mjs';
 
 type BidderRow = {
   id: string;
@@ -63,16 +65,21 @@ function normalizeObject(value: unknown, field = 'params'): JsonObject {
   return value as JsonObject;
 }
 
+// Prebid codes are case-sensitive: keep the typed code and refuse one that saved accounts cannot hold,
+// instead of lower-casing it into an adapter name Prebid does not have.
 function normalizeBidderName(value: unknown): string {
-  return String(value ?? '').trim().toLowerCase();
+  return String(value ?? '').trim();
 }
 
-function validateBidderName(value: string): string[] {
+// A saved code always passes: toBidder reads it through normalizeBidderAccount, which accepts only codes
+// that bidderCodeProblem accepts, so a same-name update needs no exception here.
+function validateBidderName(value: string, baseAdapter?: unknown): string[] {
   const errors: string[] = [];
-  if (!value) {
-    errors.push('bidder is required.');
-  } else if (!/^[a-z][a-z0-9_-]{0,63}$/.test(value)) {
-    errors.push('bidder must start with a lowercase letter and use only lowercase letters, numbers, underscore or dash.');
+  const problem = bidderCodeProblem(value);
+  if (problem) errors.push(problem);
+  if (typeof baseAdapter === 'string' && baseAdapter.trim()) {
+    const adapterProblem = bidderCodeProblem(baseAdapter, 'Base adapter');
+    if (adapterProblem) errors.push(adapterProblem);
   }
   return errors;
 }
@@ -214,6 +221,42 @@ async function fetchBidder(
   return toBidder(row, await fetchOverridesForBidder(db, publisherId, row.bidder));
 }
 
+// Adapter codes of the site's active ('current') Prebid build, the build Generate uses; empty without one.
+async function activeBuildAdapterCodes(db: D1Database, publisherId: string): Promise<string[]> {
+  const row = await db
+    .prepare("SELECT modules_json FROM prebid_builds WHERE publisher_id = ? AND status = 'current' ORDER BY uploaded_at DESC, id LIMIT 1")
+    .bind(publisherId)
+    .first<{ modules_json: string }>();
+  if (!row) return [];
+  try { return buildAdapterCodes(JSON.parse(row.modules_json)); } catch { return []; }
+}
+
+// Non-blocking: params the partner's Prebid adapter rejects, and an enabled adapter the active build lacks.
+function withParamWarnings(bidder: Bidder, codes: string[]): Bidder {
+  const adapter = bidder.baseAdapter || bidder.bidder;
+  const checked = bidderAccountParamWarnings(adapter, bidder.params, bidder.overrides);
+  const missing = bidder.enabled ? buildAdapterWarning(adapter, codes) : null;
+  return {
+    ...bidder,
+    paramWarnings: [...(missing ? [missing] : []), ...checked.base],
+    overrides: bidder.overrides.map((override, index) => ({ ...override, paramWarnings: checked.overrides[index] ?? [] })),
+  };
+}
+
+async function fetchCheckedBidder(db: D1Database, publisherId: string, bidderId: string): Promise<Bidder | null> {
+  const bidder = await fetchBidder(db, publisherId, bidderId);
+  return bidder ? withParamWarnings(bidder, await activeBuildAdapterCodes(db, publisherId)) : null;
+}
+
+// An override as its account lists it, with warnings for the params a unit receives.
+async function fetchCheckedOverride(db: D1Database, publisherId: string, overrideId: string): Promise<BidderOverride | null> {
+  const override = await fetchOverride(db, publisherId, overrideId);
+  if (!override) return null;
+  const row = await db.prepare('SELECT id FROM bidders WHERE publisher_id = ? AND bidder = ? LIMIT 1').bind(publisherId, override.bidder).first<{ id: string }>();
+  const bidder = row ? await fetchCheckedBidder(db, publisherId, row.id) : null;
+  return bidder?.overrides.find((item) => item.id === overrideId) ?? override;
+}
+
 async function fetchOverride(
   db: D1Database,
   publisherId: string,
@@ -277,11 +320,15 @@ export async function listBidders(env: DatabaseEnv, publisherId: string): Promis
   // Whether the saved script applies them, so the form says so instead of denying it when no version is named.
   const selectedScriptAppliesAccounts = savedSelectedScriptApplies('bidder-accounts', saved);
 
+  const buildCodes = await activeBuildAdapterCodes(env.DB, publisherId);
+
   return json({
     ok: true,
     bidders: (bidderResult.results ?? []).map((row) =>
-      toBidder(row, overridesByBidder.get(row.bidder) ?? []),
+      withParamWarnings(toBidder(row, overridesByBidder.get(row.bidder) ?? []), buildCodes),
     ),
+    // Adapter codes of the active Prebid build, suggested in the account form.
+    buildAdapterCodes: buildCodes,
     accountScriptVersions,
     accountNoticedScriptApplies,
     selectedScriptAppliesAccounts,
@@ -304,7 +351,7 @@ export async function createBidder(
   }
 
   const bidderName = normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let params: JsonObject;
@@ -357,7 +404,7 @@ export async function createBidder(
     );
   }
 
-  return json({ ok: true, bidder: await fetchBidder(env.DB, publisherId, id) }, { status: 201 });
+  return json({ ok: true, bidder: await fetchCheckedBidder(env.DB, publisherId, id) }, { status: 201 });
 }
 
 export async function updateBidder(
@@ -378,7 +425,7 @@ export async function updateBidder(
   }
 
   const bidderName = input.bidder === undefined ? current.bidder : normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let params = current.params;
@@ -446,7 +493,7 @@ export async function updateBidder(
     );
   }
 
-  return json({ ok: true, bidder: await fetchBidder(env.DB, publisherId, bidderId) });
+  return json({ ok: true, bidder: await fetchCheckedBidder(env.DB, publisherId, bidderId) });
 }
 
 export async function duplicateBidder(
@@ -467,7 +514,7 @@ export async function duplicateBidder(
   }
 
   const bidderName = normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let account;
@@ -543,7 +590,7 @@ export async function duplicateBidder(
     );
   }
 
-  return json({ ok: true, bidder: await fetchBidder(env.DB, publisherId, id) }, { status: 201 });
+  return json({ ok: true, bidder: await fetchCheckedBidder(env.DB, publisherId, id) }, { status: 201 });
 }
 
 export async function deleteBidder(
@@ -666,7 +713,7 @@ export async function createBidderOverride(
     );
   }
 
-  return json({ ok: true, override: await fetchOverride(env.DB, publisherId, id) }, { status: 201 });
+  return json({ ok: true, override: await fetchCheckedOverride(env.DB, publisherId, id) }, { status: 201 });
 }
 
 export async function updateBidderOverride(
@@ -747,7 +794,7 @@ export async function updateBidderOverride(
     );
   }
 
-  return json({ ok: true, override: await fetchOverride(env.DB, publisherId, overrideId) });
+  return json({ ok: true, override: await fetchCheckedOverride(env.DB, publisherId, overrideId) });
 }
 
 export async function duplicateBidderOverride(
@@ -830,7 +877,7 @@ export async function duplicateBidderOverride(
     );
   }
 
-  return json({ ok: true, override: await fetchOverride(env.DB, publisherId, id) }, { status: 201 });
+  return json({ ok: true, override: await fetchCheckedOverride(env.DB, publisherId, id) }, { status: 201 });
 }
 
 export async function deleteBidderOverride(

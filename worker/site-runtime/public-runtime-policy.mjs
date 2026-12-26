@@ -29,5 +29,12 @@ const messages=new Map([
    'Saved container layout settings require script 3.37.4 or 3.39.0. Select it explicitly before generating; existing packages stay unchanged.'],
   ['Saved container layout settings require script 3.37.4. Select it explicitly before generating; existing packages stay unchanged.',
    'Saved container layout settings require script 3.37.4 or 3.39.0. Select it explicitly before generating; existing packages stay unchanged.'],
+  ['Choose and activate a Prebid build for this site before generating.',
+   'Choose and activate a Prebid build for this site before generating. A build that lists missing bidder adapters cannot be activated: on the Prebid.js page, download a new build with the current prebid-config.json, upload it and activate it.'],
 ]);
-export function publicMainRuntimeMessage(error){return messages.get(error?.message)??error?.message;}
+// Frozen artifact checks label every bidder adapter missing from their own table as a "Configured User ID".
+const UNKNOWN_ADAPTER_LABEL=/\b([A-Za-z0-9][A-Za-z0-9_]*)BidAdapter \(Configured User ID\)/g;
+export function publicMainRuntimeMessage(error){
+  const text=messages.get(error?.message)??error?.message;
+  return typeof text==='string'?text.replace(UNKNOWN_ADAPTER_LABEL,(_,code)=>`${code}BidAdapter (Bidder: ${code})`):text;
+}
