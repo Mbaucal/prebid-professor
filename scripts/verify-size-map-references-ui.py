@@ -11,7 +11,8 @@ checks=[]
 # tests/runtime/group-rule-format-scripts.test.mjs checks against generated packages for every release.
 _scripts=re.search(r"GROUP_RULE_FORMAT_SCRIPTS = Object\.freeze\(\[([^\]]*)\]\)",(root/'src/site-workspace/group-rule-scripts.ts').read_text()).group(1)
 _scripts=[v.strip().strip("'") for v in _scripts.split(',')]
-assert len(_scripts)>=2 and all(re.fullmatch(r'\d+\.\d+\.\d+',v) for v in _scripts),_scripts
+# Numeric releases plus explicit registered previews such as 3.41.4-preview.2 (see group-rule-format-scripts.test.mjs).
+assert len(_scripts)>=2 and all(re.fullmatch(r'\d+\.\d+\.\d+(?:-preview\.\d+)?',v) for v in _scripts),_scripts
 GROUP_RULE_TEXT='In scripts '+', '.join(_scripts[:-1])+' and '+_scripts[-1]+', Default, ATF and BTF conditions apply only to those formats'
 # Same name as the fixture's long page-type map of "display" (one unbreakable token).
 LONG='vesti_sport_regionalno_beograd_i_okolina_najnovije_vesti_dana_iz_grada_i_regiona_sa_fotografijama'

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scriptVersionsWith,scriptVersionText,neededCapabilities} from '../../worker/site-runtime/script-versions.mjs';
-import {savedScriptNeeds,savedScriptVersionLabels,requireSavedOptionsRuntime,requireBidderRulesScript,scriptGuidance} from '../../worker/site-runtime/script-version-guidance.mjs';
+import {savedScriptNeeds,savedScriptVersionLabels,savedNoticedScriptApplies,requireSavedOptionsRuntime,requireBidderRulesScript,scriptGuidance} from '../../worker/site-runtime/script-version-guidance.mjs';
 import {bidCacheScriptVersions,bidCacheGeneratorMessage} from '../../worker/site-runtime/prebid-cache-settings.mjs';
 import {recommendedRuntimeRelease} from '../../shared/runtime-notices.mjs';
 import {runtimeReleaseHistory} from '../../worker/runtime/runtime-release-history.mjs';
@@ -42,7 +42,10 @@ test('active compatibility is a saved capability; dormant settings preserve the 
   assert.deepEqual(neededCapabilities(savedScriptNeeds(snapshot(true))),['publisher-compatibility']);
   const dual=runtimeReleaseHistory.find(row=>row.id==='ad-runtime-3.41.2');
   assert(dual.capabilities.includes('publisher-compatibility')&&dual.capabilities.includes('bidder-rules'));
-  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),['3.41.4 (Preview)'],'the explicitly requested integration can select the shared dual-mode profile');
+  // 3.41.0-3.41.4 now carry Limited notices and the corrected 3.41.4-preview.2 is not a numeric general choice,
+  // so no version is named; the noticed dual-mode releases still apply both options and stay selectable.
+  assert.deepEqual(savedScriptVersionLabels('bidder-rules',snapshot(true)),[],'no Limited dual-mode release is named for the explicitly requested integration');
+  assert.equal(savedNoticedScriptApplies('bidder-rules',snapshot(true)),true,'the panels say that no corrected version is offered instead of that none applies');
 });
 test('older selected scripts receive the explicit 3.37.3 recovery choice without changing settings',()=>{
   const active=snapshot(true),before=structuredClone(active);
