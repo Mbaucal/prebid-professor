@@ -63,5 +63,5 @@ export function compileRuntime3414Preview2(input,bootstrapToken) {
   const value=compilationInput3414Preview2(input),previous=compileRuntime3414(value.inherited,bootstrapToken);
   const adsJs=patchRuntime3414Preview2(previous.adsJs,value.mode.projection);
   return {...previous,adsJs,adsMinJs:adsJs,patches:[...previous.patches,
-    '3.41.4-preview.2: retain deferred container and publisher discovery across non-notifying admission scans']};
+    '3.41.4-preview.2: retain publisher discovery changes across non-notifying admission scans; container recovery wakes only from its own deferred checkpoint']};
 }

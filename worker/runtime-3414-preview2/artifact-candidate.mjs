@@ -18,12 +18,14 @@ export function runtimeReadme3414Preview2(descriptor,enabled,projection,automati
   if(automatic&&projection!=='gam-only')throw Error('HTML3414 Preview2 Automatic BTF README requires its GAM-only projection.');
   let readme=exactly(runtimeReadme3414(descriptor,enabled,projection),'Universal HTML 3.41.4\n','Universal HTML 3.41.4-preview.2\n');
   readme=exactly(readme,'\nKeep one wrapper and a valid publisher CMP.',
-    '\nKeep the CMP stub first, load ads.js synchronously in the head before GPT; from 3.41.4 a CMP that appears after GPT is tolerated.\nKeep one wrapper and a valid publisher CMP.');
+    '\nKeep the approved CMP stub first, the wrapper second and native GPT afterwards, as shown in implementation.html.\nKeep one wrapper and a valid publisher CMP.');
   if(projection==='gam-only')readme=automatic?
     exactly(readme,AUTOMATIC_OWNER,AUTOMATIC_OWNER+' An Automatic BTF refresh that is waiting when the tab is hidden or the position collapses resumes once the tab and the position are usable again.'):
     exactly(exactly(readme,AUTOMATIC_LOADING,'Saved per-unit and ATF/BTF loading rules keep their configured distances.'),AUTOMATIC_OWNER,
       'This GAM-only package retains the qualified 3.40.1 serving path. Its BTF positions follow saved loading rules; Automatic BTF loading is not part of this package.');
-  return readme+'\nLayout recovery retains deferred discovery notifications for all compatible HTML publishers. Publisher geometry and consent remain authoritative.\n';
+  // Publisher integration keeps container changes that a request check finds;
+  // container recovery itself wakes discovery only from its own checkpoint.
+  return readme+'\nPublisher containers that appear or are replaced while another position is being checked are still announced to slot discovery. Publisher geometry and consent remain authoritative.\n';
 }
 /** A new package reuses the exact validated parent and rehashes its own bytes. */
 export function createArtifactBuilder3414Preview2(authoritativeDescriptor) {
@@ -49,7 +51,7 @@ export function createArtifactBuilder3414Preview2(authoritativeDescriptor) {
       decode(files['README.txt']).replaceAll('3.41.4','3.41.4-preview.2').replace(/Source SHA-256: [a-f0-9]{64}/,'Source SHA-256: '+descriptor.codeSha256):
       runtimeReadme3414Preview2(descriptor,enabled,manifest.mode.projection,automatic));
     manifest.runtime=args.pin;manifest.minifier=js.minifier;
-    manifest.patches=[...manifest.patches,'3.41.4-preview.2: deferred container and publisher discovery survives admission scans with inherited CMP, BTF, refresh and saved controls'];
+    manifest.patches=[...manifest.patches,'3.41.4-preview.2: publisher discovery survives admission scans; container recovery wakes slot discovery only after its own deferred checkpoint, with inherited CMP, BTF, refresh and saved controls'];
     manifest.files={};
     for(const[name,bytes]of Object.entries(files))if(name!=='manifest.json')manifest.files[name]={byteSize:bytes.byteLength,sha256:await sha256(bytes)};
     files['manifest.json']=encode(JSON.stringify(manifest,null,2)+'\n');
