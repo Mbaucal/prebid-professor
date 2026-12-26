@@ -179,7 +179,10 @@ class CurrentCompiledHandoff(unittest.TestCase):
     def test_deferred_discovery_cannot_be_removed_after_consistent_file_rehash(self):
         entry = self.report['entries'][0]
         def consume_wake(raw):
-            changed = raw.replace(b'pendingWake = true', b'pendingWake = false')
+            # The deferred discovery wake: a layout pass that finds a changed
+            # host must wake recovery, not only an explicit forced wake.
+            self.assertEqual(raw.count(b'if (changed || forceWake) {'), 1)
+            changed = raw.replace(b'if (changed || forceWake) {', b'if (forceWake) {')
             self.assertNotEqual(changed, raw)
             return changed
         self.replace_program(entry, 'ads.js', consume_wake)
