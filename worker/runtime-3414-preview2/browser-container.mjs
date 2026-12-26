@@ -1,6 +1,11 @@
-/** Additive recovery owner: admission measures retain a deferred wake. */
+/** Container recovery as in 3.41.4: only the deferred container checkpoint
+ * that itself measures a change wakes discovery. An admission measure never
+ * latches a wake, so a wake cannot resume the viewport listener between the
+ * initial ATF scan and the consent decision and split the first batch
+ * (V-ALO-1). Late hosts first measured by admission are still discovered
+ * once, through the Preview2 publisher integration's pending changes. */
 export function createContainerRecovery3414Preview2(win, settings, bindings, hooks) {
-    var doc = win.document, rows = [], closed = Object.create(null), nextId = 0, timer = null, observer = null, ro = null, watched = [], started = false, stopped = false, preparing = false, signature = '', forceWake = false, pendingWake = false;
+    var doc = win.document, rows = [], closed = Object.create(null), nextId = 0, timer = null, observer = null, ro = null, watched = [], started = false, stopped = false, preparing = false, signature = '', forceWake = false;
     var ids = Object.keys(bindings), enabled = settings.enabled === true, assignmentBlocked = new WeakSet();
     function style(node) {
         try {
@@ -631,12 +636,6 @@ export function createContainerRecovery3414Preview2(win, settings, bindings, hoo
         finally {
             preparing = false;
         }
-        // Admission can measure before the observer callback. Preserve that
-        // transition until its deferred owner has notified slot discovery.
-        if (changed && started) {
-            pendingWake = true;
-            schedule();
-        }
         return changed;
     }
     function prefer(list) { return list.slice().sort(function (a, b) { var ar = rows.filter(function (r) { return r.node === a; })[0], br = rows.filter(function (r) { return r.node === b; })[0]; return (ar && ar.owned ? 1 : 0) - (br && br.owned ? 1 : 0); }); }
@@ -645,12 +644,9 @@ export function createContainerRecovery3414Preview2(win, settings, bindings, hoo
         if (stopped || timer !== null)
             return;
         timer = win.setTimeout(function () {
-            // Keep the timer owned while prepare coalesces this checkpoint.
-            // A change found here must not queue a redundant timer itself.
-            prepare();
             timer = null;
-            if (pendingWake || forceWake) {
-                pendingWake = false;
+            var changed = prepare();
+            if (changed || forceWake) {
                 forceWake = false;
                 hooks.wake();
             }
@@ -702,7 +698,6 @@ export function createContainerRecovery3414Preview2(win, settings, bindings, hoo
         if (timer !== null)
             win.clearTimeout(timer);
         timer = null;
-        pendingWake = false;
         if (observer)
             observer.disconnect();
         if (ro)

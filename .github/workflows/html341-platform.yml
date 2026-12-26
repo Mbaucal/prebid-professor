@@ -83,6 +83,7 @@ jobs:
             tests/runtime/export-html341x-contract.test.mjs \
             tests/runtime/runtime3414-preview2-deferred-recovery.test.mjs \
             tests/runtime/runtime3414-preview2-compiler.test.mjs \
+            tests/runtime/runtime3414-preview2-first-batch.test.mjs \
             tests/runtime/runtime3414-preview2-registration.test.mjs \
             tests/runtime/runtime3414-preview2-catalog.test.mjs \
             tests/runtime/html3414-preview2-platform.test.mjs \

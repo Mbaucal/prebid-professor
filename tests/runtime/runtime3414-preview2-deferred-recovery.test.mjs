@@ -39,7 +39,7 @@ const css={display:'block',visibility:'visible',opacity:'1',contentVisibility:'v
   paddingLeft:'0px',paddingRight:'0px',paddingTop:'0px',paddingBottom:'0px',maxWidth:'none',maxInlineSize:'none',boxSizing:'border-box',height:'600px'};
 
 /** Actual factories with deterministic event ordering; no browser/layout timing is simulated by a debug read. */
-function harness({mode='native',parent=false,order='recovery-first',automatic=true}={}) {
+function harness({mode='native',parent=false,parentPublisher=parent,order='recovery-first',automatic=true}={}) {
   let now=0,nextTimer=0,publisher,recovery,cmpCallback;
   const timers=new Map(),observers=[],nodes=[],definitions=[],requests=[],pending=new Set();
   const counts={recoveryWake:0,publisherChange:0,automaticStop:0};
@@ -101,9 +101,9 @@ function harness({mode='native',parent=false,order='recovery-first',automatic=tr
     const context={_adContainerRecovery:recovery,_adLayoutReadiness:{stop(){}},window:win,adContainerPagehide(){},
       readPublisherKeywords:()=>({}),escapePublisherDomId:code=>'#'+code};
     if(automatic)context._adGamAutomaticLazy3413={stop(){counts.automaticStop++;}};
-    const factory=vm.runInNewContext('('+ (parent?inheritedLegacy:createPublisherIntegration3414Preview2.toString()) +')',context);
+    const factory=vm.runInNewContext('('+ (parentPublisher?inheritedLegacy:createPublisherIntegration3414Preview2.toString()) +')',context);
     publisher=factory(win,settings,byDom,'',hooks);
-  } else publisher=(parent?createPublisher3412:createPublisher3414Preview2)(win,settings,logical,'',hooks,createNativeIdentity3412(win,logical));
+  } else publisher=(parentPublisher?createPublisher3412:createPublisher3414Preview2)(win,settings,logical,'',hooks,createNativeIdentity3412(win,logical));
   recovery.start();publisher.start();define();tick(120);
   Object.assign(counts,{recoveryWake:0,publisherChange:0});
   const codeA=mode==='legacy'?ordinary.id:'A',codeB=mode==='legacy'?late.id:'B';
@@ -122,19 +122,38 @@ for(const mode of ['legacy','native'])for(const order of ['recovery-first','publ
     assert.equal(h.win.adSlots[h.codeB],undefined);
     assert.equal(h.counts.recoveryWake,0);assert.equal(h.counts.publisherChange,0);
   });
+  test(`${mode}/${order}: inherited publisher scan with the Preview2 recovery still loses the transition`,()=>{
+    // The container checkpoint alone does not deliver it: the publisher pendingChanges path is what binds the late host.
+    const h=harness({mode,parentPublisher:true,order});h.show();h.admitOrdinary();h.tick(120);
+    assert.equal(h.win.adSlots[h.codeB],undefined);
+    assert.equal(h.counts.recoveryWake,0);assert.equal(h.counts.publisherChange,0);
+  });
   test(`${mode}/${order}: pending selection survives admission and binds the late host once`,()=>{
     const h=harness({mode,order});h.show();h.admitOrdinary();h.admitOrdinary();
     assert.equal(h.win.adSlots[h.codeB],undefined,'No recursive discovery during ordinary admission');
     h.tick(39);assert.equal(h.win.adSlots[h.codeB],undefined,'Keep the 40ms batching boundary');
     h.tick(1);assert(h.win.adSlots[h.codeB]);
     assert.deepEqual(h.definitions.filter(code=>code===h.codeB),[h.codeB]);
-    assert.equal(h.counts.recoveryWake,1);assert.equal(h.counts.publisherChange,1);
+    // Admission already measured the transition, so the container checkpoint finds no change and does not wake
+    // (a wake here would resume per-slot initial starts and split the first GAM request, V-ALO-1).
+    // The publisher keeps the selection it made during admission and announces it once.
+    assert.equal(h.counts.recoveryWake,0);assert.equal(h.counts.publisherChange,1);
     assert.deepEqual(h.requests,[],'Recovery and discovery do not grant CMP permission');
     h.decide();assert.deepEqual([...h.requests].sort(),[h.codeA,h.codeB].sort());
     for(let repeat=0;repeat<4;repeat++){h.admitOrdinary();h.notify();h.handoff();h.tick(80);}
     assert.deepEqual(h.definitions.filter(code=>code===h.codeB),[h.codeB]);
     assert.equal(h.requests.filter(code=>code===h.codeB).length,1);
-    assert.equal(h.counts.recoveryWake,1);assert.equal(h.counts.publisherChange,1);
+    assert.equal(h.counts.recoveryWake,0);assert.equal(h.counts.publisherChange,1);
+  });
+  test(`${mode}/${order}: a transition first measured by the container checkpoint still wakes discovery once`,()=>{
+    // No admission scan runs before the deferred checkpoint: it measures the change itself and wakes once.
+    const h=harness({mode,order});h.show();
+    h.tick(39);assert.equal(h.win.adSlots[h.codeB],undefined,'Keep the 40ms batching boundary');
+    h.tick(1);assert(h.win.adSlots[h.codeB]);
+    assert.deepEqual(h.definitions.filter(code=>code===h.codeB),[h.codeB]);
+    assert.equal(h.counts.recoveryWake+h.counts.publisherChange>=1,true);
+    h.tick(200);assert.deepEqual(h.definitions.filter(code=>code===h.codeB),[h.codeB],'Discovered exactly once');
+    h.decide();assert.equal(h.requests.filter(code=>code===h.codeB).length,1);
   });
   test(`${mode}/${order}: hidden late host and a pending CMP remain blocked`,()=>{
     const h=harness({mode,order});h.notify();h.admitOrdinary();h.tick(120);
@@ -148,7 +167,7 @@ for(const mode of ['legacy','native'])for(const order of ['recovery-first','publ
   });
 }
 
-test('stopping recovery cancels a latched wake and further admission measures',()=>{
+test('stopping recovery cancels a scheduled wake and further admission measures',()=>{
   const h=harness();h.show();h.admitOrdinary();h.recovery.stop();h.publisher.stop();h.tick(120);
   assert.equal(h.counts.recoveryWake,0);assert.equal(h.counts.publisherChange,0);
 });
@@ -159,7 +178,11 @@ for(const automatic of [false,true])test(`legacy stop retains optional Automatic
 test('new serialized factory bodies keep ES2015 and exact inherited geometry/proof helpers',()=>{
   for(const factory of [createContainerRecovery3414Preview2,createPublisherIntegration3414Preview2,createPublisher3414Preview2])parse('('+factory.toString()+')',{ecmaVersion:2015});
   const before=declarations(createContainerRecovery.toString()),after=declarations(createContainerRecovery3414Preview2.toString());
-  for(const [name,source]of before)if(!['createContainerRecovery','prepare','schedule','stop'].includes(name))assert.equal(after.get(name),source,name+' geometry helper changed');
+  for(const [name,source]of before)if(name!=='createContainerRecovery')assert.equal(after.get(name),source,name+' inherited recovery helper changed');
+  assert.deepEqual([...after.keys()].sort(),[...before.keys()].map(name=>name==='createContainerRecovery'?'createContainerRecovery3414Preview2':name).sort());
+  // Only the factory name and the inspected version differ from the inherited recovery: no admission latch.
+  assert.equal(createContainerRecovery3414Preview2.toString().replace('createContainerRecovery3414Preview2','createContainerRecovery').replace("version: '3.41.4-preview.2'","version: '3.39.0'"),
+    createContainerRecovery.toString());
   const legacy=declarations(createPublisherIntegration3414Preview2.toString()),oldLegacy=declarations(inheritedLegacy);
   for(const [name,source]of oldLegacy)if(!['createPublisherIntegration','scan'].includes(name))assert.equal(legacy.get(name),source,name+' inherited legacy hook changed');
   const native=declarations(createPublisher3414Preview2.toString()),oldNative=declarations(createPublisher3412.toString());

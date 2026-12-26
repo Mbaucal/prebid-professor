@@ -61,8 +61,12 @@ test(`Preview2 owns only deferred factories and metadata: ${projection}, Automat
   assert.equal(emitted.runtime.runtimeVersion,selected.version);
   assert.equal(emitted.core.generatorProfileId,selected.id);
   for(const name of ['ads.js','ads.min.js'])assert.equal(assertHtml3414Preview2ProgramContract(decode(candidate.files[name]),{mode:candidate.manifest.mode,config:emitted}).deferredDiscovery.length,2);
-  const malformed=decode(candidate.files['ads.js']).replace('pendingWake = true','pendingWake = false');
-  assert.notEqual(malformed,decode(candidate.files['ads.js']));
+  const readable=decode(candidate.files['ads.js']);
+  // The container wake follows only a change its own deferred checkpoint measured (V-ALO-1): no admission latch is emitted.
+  assert(!readable.includes('pendingWake'),'Admission measures do not latch a container wake');
+  assert.equal(readable.split('if (changed || forceWake) {').length,2,'One deferred container checkpoint decides the wake');
+  const malformed=readable.replace('if (changed || forceWake) {','if (forceWake) {');
+  assert.notEqual(malformed,readable);
   assert.throws(()=>assertHtml3414Preview2ProgramContract(malformed,{mode:candidate.manifest.mode,config:emitted}),/factory differs/);
   assertHtml3414Preview2PackageMetadata({runtime:candidate.manifest.runtime,manifest:candidate.manifest,config:emitted,prebidBuild:candidate.manifest.prebidBuild,sourceKind:'candidate',inventory});
   await assertHtml3414Preview2NativeIntegrity(candidate.manifest,candidate.files['prebid.js']);
