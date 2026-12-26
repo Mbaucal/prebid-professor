@@ -98,7 +98,7 @@ with sync_playwright() as playwright:
       assert 'consent-lifecycle' in caps and 'consent-readiness' in caps
       assert ('prebid-deals' in caps)==prebid and ('outstream-pilot' in caps)==prebid and ('bid-cache' in caps)==prebid
       assert ('managed-display' in caps)==managed and ('publisher-compatibility' in caps)==publisher
-     assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.2')['pin']['runtimeSha256']=='1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874'
+     assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.2')['pin']['runtimeSha256']=='523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a'
      assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4')['pin']['runtimeSha256']=='443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8'
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')
     def choose(version):

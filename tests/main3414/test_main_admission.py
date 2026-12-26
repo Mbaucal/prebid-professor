@@ -162,7 +162,7 @@ class MainProfileTests(unittest.TestCase):
 
     def test_preview2_exact_source_is_disabled_until_fixed_snapshot_review(self):
         candidate = PROFILES['candidate3414Preview2']
-        self.assertEqual(candidate['runtimeSha256'], '1d2825cd0900ce8c172bf983a88fb81de973bedcbe0a7b4289a007f7913d3874')
+        self.assertEqual(candidate['runtimeSha256'], '523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a')
         self.assertEqual(candidate['componentCount'], 541)
         self.assertIsNone(candidate['snapshotRevision'])
         value = manifest()
