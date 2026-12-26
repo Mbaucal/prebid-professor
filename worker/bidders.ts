@@ -71,10 +71,11 @@ function normalizeBidderName(value: unknown): string {
   return String(value ?? '').trim();
 }
 
-// A saved code that is not renamed stays accepted as it is.
-function validateBidderName(value: string, baseAdapter?: unknown, saved = false): string[] {
+// A saved code always passes: toBidder reads it through normalizeBidderAccount, which accepts only codes
+// that bidderCodeProblem accepts, so a same-name update needs no exception here.
+function validateBidderName(value: string, baseAdapter?: unknown): string[] {
   const errors: string[] = [];
-  const problem = saved ? null : bidderCodeProblem(value);
+  const problem = bidderCodeProblem(value);
   if (problem) errors.push(problem);
   if (typeof baseAdapter === 'string' && baseAdapter.trim()) {
     const adapterProblem = bidderCodeProblem(baseAdapter, 'Base adapter');
@@ -424,7 +425,7 @@ export async function updateBidder(
   }
 
   const bidderName = input.bidder === undefined ? current.bidder : normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName, input.baseAdapter, bidderName === current.bidder);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let params = current.params;

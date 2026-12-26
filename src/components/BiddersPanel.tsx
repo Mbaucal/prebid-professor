@@ -352,7 +352,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
 
     // Prebid codes are case-sensitive: refuse a code saved accounts cannot hold instead of lower-casing it.
     const bidderName = bidderForm.bidder.trim();
-    const codeProblem = (bidderMode === 'edit' && bidderName === bidderSource?.bidder ? null : bidderCodeProblem(bidderName))
+    const codeProblem = bidderCodeProblem(bidderName)
       ?? (bidderForm.baseAdapter.trim() ? bidderCodeProblem(bidderForm.baseAdapter, 'Base adapter') : null);
     if (codeProblem) {
       setBidderFormError(codeProblem);
