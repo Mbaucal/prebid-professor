@@ -16,6 +16,10 @@ const RUNTIME_ID='ad-runtime-3.41.0', VERSION='3.41.0';
 const BASELINE='02cd8ff2b30057441a5e7ca7a6f005edcbd946a8';
 const LATER_CATALOG='81f616899ed015639683b95596334d5d0bdce14e';
 const LATER_3412_CATALOG='c4feba09ade3f656b69a290ad0ccbf182390e903';
+// Exact complete new row only; this does not qualify the successor runtime.
+const LATER_3413_ROW_SHA256='c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc';
+const LATER_3414_ROW_SHA256='a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120';
+const LATER_3414_PREVIEW2_ROW_SHA256='3fe346b1f4ed8854cdddc1f9bdcb3ea16a5392ac648205abbe970f474f196d7c';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
 const RETAINED_OUTER_SHA='58bc41350b2ee1904da05d8e24b5dc5c61f4d08de5e63d8c55cd177e9e17b9b6';
@@ -168,13 +172,34 @@ export function assertRuntime341CatalogHistory(history,previous,reviewed=null,re
   assert.equal(successors[0].sourceCommit,'0771ee8664eea69c2b82f29c2545f3c95a090150');
   assert.deepEqual(reviewed.filter(row=>row.id!==RUNTIME_ID&&row.id!=='ad-runtime-3.41.1'),previous,'The complete historical catalog must remain unchanged.');
   if(canonical(history)===canonical(reviewed))return;
-  assert.deepEqual(history,reviewed3412,'Historical registered releases changed or an unknown successor was introduced.');
-  const current=history.filter(row=>row.id==='ad-runtime-3.41.2');
+  let admittedHistory=history;
+  const gamRecovery=history.filter(row=>row.id==='ad-runtime-3.41.3');
+  const lateCmp=history.filter(row=>row.id==='ad-runtime-3.41.4');
+  const deferredRecovery=history.filter(row=>row.id==='ad-runtime-3.41.4-preview.2');
+  if(deferredRecovery.length){
+    assert.equal(deferredRecovery.length,1,'Use one exact reviewed 3.41.4 Preview2 catalogue row.');
+    assert.equal(sha(canonical(deferredRecovery[0])),LATER_3414_PREVIEW2_ROW_SHA256,'Unreviewed 3.41.4 Preview2 catalogue row.');
+    assert.equal(lateCmp.length,1,'The complete reviewed 3.41.4 history is mandatory.');
+  }
+  if(lateCmp.length){
+    assert.equal(lateCmp.length,1,'Use one exact reviewed 3.41.4 catalogue row.');
+    assert.equal(sha(canonical(lateCmp[0])),LATER_3414_ROW_SHA256,'Unreviewed 3.41.4 catalogue row.');
+    assert.equal(gamRecovery.length,1,'The complete reviewed 3.41.3 history is mandatory.');
+  }
+  if(gamRecovery.length){
+    assert.equal(gamRecovery.length,1,'Use one exact reviewed 3.41.3 catalogue row.');
+    assert.equal(sha(canonical(gamRecovery[0])),LATER_3413_ROW_SHA256,'Unreviewed 3.41.3 catalogue row.');
+    const prefix=[...deferredRecovery,...(lateCmp.length?[lateCmp[0]]:[]),gamRecovery[0]];
+    assert.deepEqual(history,[...prefix,...reviewed3412],'Preserve all reviewed prior records and their order.');
+    admittedHistory=history.slice(prefix.length);
+  }
+  assert.deepEqual(admittedHistory,reviewed3412,'Historical registered releases changed or an unknown successor was introduced.');
+  const current=admittedHistory.filter(row=>row.id==='ad-runtime-3.41.2');
   assert.equal(current.length,1,'Use the exact separately reviewed 3.41.2 catalog.');
   assert.equal(current[0].version,'3.41.2');
   assert.equal(current[0].codeSha256,'a37c7575f64472ab5ad9bc1cf8efd5b3610415ce42a0ade68b704024d78155ef');
   assert.equal(current[0].sourceCommit,'30c0e8bce9f7663974da62c2c9ecf1d5ceb3d697');
-  assert.deepEqual(history.filter(row=>row.id!=='ad-runtime-3.41.2'),reviewed,'The complete59 reviewed historical releases must remain unchanged.');
+  assert.deepEqual(admittedHistory.filter(row=>row.id!=='ad-runtime-3.41.2'),reviewed,'The complete59 reviewed historical releases must remain unchanged.');
 }
 
 /** No development descriptor or caller-supplied readiness flag is accepted. */

@@ -121,6 +121,14 @@ const reviewedToString = {
   'worker/experiments/ab-loader-cmp341.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/experiments/ab-loader-cmp3411.mjs': {'c.charCodeAt(0).toString()': 1},
   'worker/experiments/ab-loader-cmp3412.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3413.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3414.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3414-preview2.mjs': {'c.charCodeAt(0).toString()': 1},
+  // Preview2 serializedFactory(factory, ...) receives only the three listed Preview2 factories from its
+  // literal factories table (createContainerRecovery3414Preview2, createPublisherIntegration3414Preview2,
+  // createPublisher3414Preview2), whose installed canonical text it reads, and it refuses any source whose
+  // declaration name differs from the canonical name. The table's array elements are the scanned sites.
+  'worker/runtime-3414-preview2/compiler.mjs': {'factory.toString()': 1},
   // Browser-only lease ownership compares the native text of the two installed
   // factories. It never embeds that text into generated code. Both actual
   // serialized createSdkLease341 copies are independently canonicalized above.

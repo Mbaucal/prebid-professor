@@ -1,5 +1,5 @@
 """MBA-514 actual React Export UI. Original ZIP members, no ad-library execution."""
-import argparse, hashlib, io, json, os, subprocess, sys, threading, time, traceback, zipfile
+import argparse, base64, hashlib, io, json, os, subprocess, sys, threading, time, traceback, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -26,9 +26,11 @@ def inventory(archive):
 def admit(folder):
     raw = (folder / 'inputs.json').read_bytes(); index = json.loads(raw)
     assert index['kind'] == 'mba514-actual-main-release-export-fixtures' and index['schemaVersion'] == 1
-    expected = {v + '-' + mode for v in ['3.41.0', '3.41.1', '3.41.2'] for mode in ['off', 'on']} | {'3.41.2-off-extended'}
+    expected = {v + '-' + mode for v in ['3.41.0', '3.41.1', '3.41.2', '3.41.3', '3.41.4', '3.41.4-preview.2'] for mode in ['off', 'on']} | {'3.41.2-off-extended'}
     rows = index['artifacts']; assert len({r['key'] for r in rows}) == len(rows)
     assert {r['key'] for r in rows if r['sourceKind'] == 'release'} == expected
+    registered = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+    base_files = {'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv', 'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css', 'gam-reporting.json', 'publisher-integration.csv'}
     assets = {}; originals = {}
     for a in index['generated']:
         assert a['name'] in ['bundle.js', 'bundle.css', 'index.html']
@@ -40,6 +42,20 @@ def admit(folder):
         with zipfile.ZipFile(io.BytesIO(body)) as z:
             m = json.loads(z.read('manifest.json')); c = json.loads(z.read('config.json'))
             assert m['runtime']['runtimeVersion'] == row['runtimeVersion'] and c['options']['enablePrebid'] is row['prebidEnabled']
+            assert m['runtime'] == c['runtime'] == row['descriptor']['runtime']
+            release = next(r for r in registered if r['id'] == m['runtime']['runtimeId'] and r['version'] == row['runtimeVersion'])
+            assert m['runtime'] == {'schemaVersion': 1, 'configSchemaVersion': release['configSchemaVersion'], 'runtimeId': release['id'], 'runtimeVersion': release['version'], 'runtimeSha256': release['codeSha256'], 'capabilities': sorted(release['capabilities'])}
+            assert row['profile'] == {'cmp': True, 'selfOwnedSdk': True, 'runtimeVersion': row['runtimeVersion'], 'prebidEnabled': row['prebidEnabled']}
+            expected_files = base_files | ({'prebid.js', 'deals-plan.json'} if row['prebidEnabled'] else set())
+            assert set(members) == expected_files and set(m['files']) == expected_files - {'manifest.json'}
+            assert m['prebidBuild'] == c['prebidBuild'] == row['descriptor']['prebidBuild']
+            assert m['nativeBootstrap'] == c['nativeBootstrap']
+            if row['prebidEnabled']:
+                sdk = z.read('prebid.js'); build = m['prebidBuild']; bootstrap = m['nativeBootstrap']
+                assert build['sha256'] == bootstrap['sha256'] == sha(sdk) and build['byteSize'] == bootstrap['byteSize'] == len(sdk)
+                assert bootstrap['version'] == build['version'] and bootstrap['asset'] == 'prebid.js'
+                assert bootstrap['integrity'] == 'sha384-' + base64.b64encode(hashlib.sha384(sdk).digest()).decode()
+            else: assert m['prebidBuild'] is None and m['nativeBootstrap'] is None
             assert m['siteId'] == c['siteId'] == row['descriptor']['siteId']
             assert m['mode']['projection'] == row['projection']
             if row['sourceKind'] == 'release':
@@ -62,16 +78,18 @@ def validate_result(result, index, input_sha):
     assert result['sourceHead'] == index['sourceHead'] and result['inputsSha256'] == result['inputsSha256After'] == input_sha
     assert result['engine'] in ['chromium', 'firefox', 'webkit']
     expected = {(r['key'], w) for r in index['artifacts'] if r['sourceKind'] == 'release' for w in [1440, 390]}
-    assert len(result['rows']) == 14 and {(r['key'], r['width']) for r in result['rows']} == expected
+    assert len(result['rows']) == len(expected) == 26 and {(r['key'], r['width']) for r in result['rows']} == expected
     for row in result['rows']:
         artifact = next(r for r in index['artifacts'] if r['key'] == row['key'])
         assert row['engine'] == result['engine'] and row['status'] == 'PASS' and row['originalZipSha256'] == artifact['archive']['sha256']
         assert row['exactHandoff'] and row['exactCopiedHandoff'] and row['exactDownloadedHandoff'] and row['allOriginalZipMembersPreserved']
+        assert row['savedRuntimeVersion'] and row['savedRuntimeSha256'] == artifact['descriptor']['runtime']['runtimeSha256']
+        assert row['zipMembers'] == sorted(m['name'] for m in artifact['members'])
         assert row['savedDemandMode'] and row['savedSdkFacts'] and row['gptCmpOrderPreserved'] and row['noSeparatePrebidTag']
         assert row['pageErrors'] == row['blockedRequests'] == row['adLibraryRequests'] == [] and row['noViewportOverflow']
     required = {'loading-blocks-stale-actions', 'config-and-html-error-refresh-recovery', 'corrupt-original-member-refused-and-retry', 'stale-selected-setup-ignored', 'current-channel-bound-to-immutable-release', 'staging-channel-bound-to-immutable-release'}
     for row in result['rows']:
-        if row['key'] == '3.41.2-on': assert set(row['checks']) == required and row['staleResponseBodyObserved'] and row['staleHandoffNeverReappeared']
+        if row['key'] in ['3.41.2-on', '3.41.3-off', '3.41.3-on', '3.41.4-off', '3.41.4-on', '3.41.4-preview.2-off', '3.41.4-preview.2-on']: assert set(row['checks']) == required and row['staleResponseBodyObserved'] and row['staleHandoffNeverReappeared']
     assert result['adLibraryExecutions'] == 0
     assert_private_network(result['isolationBefore'], result['parentNetwork'], loopback_up=True)
     assert_private_network(result['isolationAfter'], result['parentNetwork'], loopback_up=True)
@@ -138,7 +156,7 @@ def main():
     def compare_zip(path, key):
         actual = Path(path).read_bytes(); expected = originals[key]
         assert inventory(actual) == inventory(expected), 'Original ZIP member set/bytes changed'
-        return {'originalZipSha256': sha(expected), 'downloadZipSha256': sha(actual), 'allOriginalZipMembersPreserved': True}
+        return {'originalZipSha256': sha(expected), 'downloadZipSha256': sha(actual), 'allOriginalZipMembersPreserved': True, 'zipMembers': sorted(inventory(actual))}
     try:
         with sync_playwright() as pw:
             launch = {'headless': True}
@@ -167,6 +185,7 @@ def main():
                             expect(full).to_be_enabled()
                             with zipfile.ZipFile(io.BytesIO(originals[key])) as z:
                                 html = z.read('implementation.html').decode(); manifest = json.loads(z.read('manifest.json'))
+                            expect(handoff).to_contain_text('Saved CMP startup instructions for script ' + artifact['runtimeVersion'])
                             expect(handoff.locator('pre')).to_have_text(html); assert handoff.locator('pre').text_content() == html
                             assert 'CurrentOnly' not in html
                             handoff.get_by_role('button', name='Copy', exact=True).click(); assert page.evaluate('__copied') == html
@@ -182,9 +201,9 @@ def main():
                             else: expect(build.locator('pre')).to_contain_text('Prebid is disabled in this saved package')
                             demand = 'GAM + Prebid' if artifact['prebidEnabled'] else 'GAM / AdX only'
                             assert demand in page.locator('.export-source-panel').inner_text()
-                            row.update(exactHandoff=True, exactCopiedHandoff=True, exactDownloadedHandoff=True, allOriginalZipMembersPreserved=True, savedDemandMode=True, savedSdkFacts=True, gptCmpOrderPreserved=True, noSeparatePrebidTag=True)
+                            row.update(savedRuntimeVersion=True, savedRuntimeSha256=manifest['runtime']['runtimeSha256'], exactHandoff=True, exactCopiedHandoff=True, exactDownloadedHandoff=True, allOriginalZipMembersPreserved=True, savedDemandMode=True, savedSdkFacts=True, gptCmpOrderPreserved=True, noSeparatePrebidTag=True)
                             checks = []
-                            if key == '3.41.2-on':
+                            if key in ['3.41.2-on', '3.41.3-off', '3.41.3-on', '3.41.4-off', '3.41.4-on', '3.41.4-preview.2-off', '3.41.4-preview.2-on']:
                                 page.evaluate('key=>__exportFixture.hold(key)', key); page.get_by_role('button', name='Refresh', exact=True).click(); wait_for(page, '__exportHold.started')
                                 expect(full).to_be_disabled(); expect(handoff.get_by_role('button', name='Copy', exact=True)).to_be_disabled(); assert handoff.locator('pre').text_content() != html
                                 page.evaluate('__exportHold.release()'); expect(full).to_be_enabled(); expect(handoff.locator('pre')).to_have_text(html); checks.append('loading-blocks-stale-actions')
@@ -195,7 +214,7 @@ def main():
                                 page.evaluate('v=>__exportFixture.corrupt(v.key,v.name)', {'key': key, 'name': 'implementation.html'}); full.click(); expect(page.locator('.config-error')).to_contain_text('Saved file checksum differs: implementation.html')
                                 with page.expect_download() as capture: full.click()
                                 retry = args.out / f'{key}-{width}-retry.zip'; capture.value.save_as(retry); compare_zip(retry, key); checks.append('corrupt-original-member-refused-and-retry')
-                                old = next(r for r in index['artifacts'] if r['key'] == '3.41.0-off'); new = next(r for r in index['artifacts'] if r['key'] == '3.41.2-off')
+                                old = next(r for r in index['artifacts'] if r['key'] == '3.41.0-off'); new = next(r for r in index['artifacts'] if r['key'] == ('3.41.2-off' if key == '3.41.2-on' else artifact['runtimeVersion'] + '-off'))
                                 page.evaluate('key=>__exportFixture.hold(key,"implementation.html")', old['key']); select.select_option(old['descriptor']['releaseId']); wait_for(page, '__exportHold.started')
                                 select.select_option(new['descriptor']['releaseId']); expect(full).to_be_enabled()
                                 with zipfile.ZipFile(io.BytesIO(originals[new['key']])) as z: new_html = z.read('implementation.html').decode()
@@ -213,15 +232,15 @@ def main():
                                 assert row['staleHandoffNeverReappeared']; expect(handoff.locator('pre')).to_have_text(new_html); page.evaluate('__staleObserver.disconnect()'); checks.append('stale-selected-setup-ignored')
                                 page.evaluate('key=>__exportFixture.promote(key)', key); page.get_by_role('button', name='Refresh', exact=True).click(); expect(full).to_be_enabled(); expect(handoff.locator('pre')).to_have_text(html)
                                 assert not page.evaluate(r'__exportFixture.calls.some(p=>/\/current\/(config.json|manifest.json|implementation.html)$/.test(p))'); checks.append('current-channel-bound-to-immutable-release')
-                                stage = next(r for r in index['artifacts'] if r['key'] == '3.41.1-off')
+                                stage = next(r for r in index['artifacts'] if r['key'] == ('3.41.1-off' if key == '3.41.2-on' else artifact['runtimeVersion'] + ('-on' if key.endswith('-off') else '-off')))
                                 page.evaluate('key=>__exportFixture.stage(key)', stage['key']); page.get_by_role('button', name='Refresh', exact=True).click()
-                                staging = page.get_by_role('radio', name='Staging'); expect(staging).to_be_enabled(); staging.check(); expect(full).to_be_enabled()
+                                staging = page.get_by_role('radiogroup', name='Export source', exact=True).locator('label').filter(has=page.get_by_text('Staging', exact=True)).get_by_role('radio'); expect(staging).to_be_enabled(); staging.check(); expect(full).to_be_enabled()
                                 with zipfile.ZipFile(io.BytesIO(originals[stage['key']])) as z: stage_html = z.read('implementation.html').decode()
                                 expect(handoff.locator('pre')).to_have_text(stage_html)
                                 with page.expect_download() as capture: full.click()
                                 stage_path = args.out / f'{key}-{width}-staging.zip'; capture.value.save_as(stage_path); compare_zip(stage_path, stage['key'])
                                 assert not page.evaluate(r'__exportFixture.calls.some(p=>/\/staging\/(config.json|manifest.json|implementation.html)$/.test(p))'); checks.append('staging-channel-bound-to-immutable-release')
-                                if width == 1440:
+                                if width == 1440 and key == '3.41.2-on':
                                     for candidate in [r for r in index['artifacts'] if r['sourceKind'] == 'candidate']:
                                         with page.expect_download() as capture: page.evaluate('key=>__exportFixture.candidate(key)', candidate['key'])
                                         path = args.out / (candidate['key'] + '.zip'); capture.value.save_as(path); result['candidateDownloads'].append({'key': candidate['key'], 'engine': args.engine, **compare_zip(path, candidate['key'])})
@@ -236,7 +255,7 @@ def main():
         result.update(inputsSha256After=sha_after, isolationAfter=network_snapshot(), status='PASS', complete=True)
         result['privateTopologyComparison'] = compare_parent_topology(before, result['isolationAfter'])
         assert witness() == result['harnessWitness']
-        validate_result(result, index, input_sha); save(); print(json.dumps({'status': 'PASS', 'engine': args.engine, 'contexts': 14, 'candidateDownloads': len(result['candidateDownloads']), 'adLibraryExecutions': 0}), flush=True)
+        validate_result(result, index, input_sha); save(); print(json.dumps({'status': 'PASS', 'engine': args.engine, 'contexts': len(result['rows']), 'candidateDownloads': len(result['candidateDownloads']), 'adLibraryExecutions': 0}), flush=True)
     except BaseException:
         result['failure'] = traceback.format_exc(); result['isolationAfter'] = network_snapshot(); save(); raise
     finally: server.shutdown(); server.server_close()

@@ -24,6 +24,7 @@ from native_browser import CONSENT, OBSERVER, advance
 from native_http import network_snapshot, assert_private_network
 from synthetic_responses import ortb_request, ortb_banner_response, decode_gam_request, filled_gam_response, bind_gam_wire
 from late_body_http import LateBodyServer
+from late_startup_precondition import settle_initial_native
 
 # Reuse the immutable neutral source/ZIP primitives, with a distinct new scope.
 _spec = importlib.util.spec_from_file_location('_late_admission_primitives', ROOT / 'tests/runtime3411/native_admission.py')
@@ -570,7 +571,22 @@ def run_case(browser, artifact, program, case, gpt, transport):
             row['transport']['localNetworkPermission']['nativeState'] = page.evaluate(
                 "async () => {try{return (await navigator.permissions.query({name:'local-network-access'})).state;}catch(error){return error.name;}}")
         if artifact['cacheEnabled']:
-            advance(page, 5000)
+            # DOMContentLoaded does not settle the async, real pinned GPT tag.
+            # Establish native startup before testing the held-body race; keep
+            # the original 5000 ms initial window and every assertion below.
+            def initial_setup():
+                value = page.evaluate('''() => {
+                    const s=__qa341.read(),r=s.runtime.readiness;
+                    return {gptReady:s.gptReady,gptObserverReady:__qa3412Late.gptReady,
+                        sdkObserverReady:__qa3412Late.sdkReady,sdkStatus:r.sdk.status,
+                        sdkRequests:r.sdk.requests,consentReady:r.consent.ready,
+                        cacheStatus:s.runtime.cache.status,auctions:s.auctions.length,
+                        calls:s.calls.length,ends:s.ends.length,gamCalls:s.gamCalls.length,
+                        errors:s.errors.length};
+                }''')
+                return {**value, 'wireRequests': len(row['wire'])}
+            row['startupSetup'] = settle_initial_native(initial_setup,
+                lambda milliseconds: advance(page, milliseconds), page.wait_for_timeout)
             initial = observe(page)
             check(len(initial['state']['auctions']) == 1 and initial['state']['runtime']['cache']['status'] == 'active', 'Cache precondition did not complete exactly one initial auction')
             submitted = {value for wire in row['wire'] for entry in wire['entries'] for value in adids(entry['targeting'])}

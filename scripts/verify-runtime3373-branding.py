@@ -23,6 +23,8 @@ life_spec=importlib.util.spec_from_file_location('life3373',ROOT/'tests/support/
 life=importlib.util.module_from_spec(life_spec)
 life_spec.loader.exec_module(life)
 from playwright.sync_api import sync_playwright
+initial_spec=importlib.util.spec_from_file_location('branding_initial3373',ROOT/'tests/support/branding-initial3373.py')
+initial_branding=importlib.util.module_from_spec(initial_spec);initial_spec.loader.exec_module(initial_branding)
 
 WIDTHS = (320,336,360,390,991,992,993,1024,1059,1060,1061,1599,1600,1899,1900,1920)
 BRANDING = ((1600,(120,600)),(1600,(160,600)),(1600,(480,1080)),
@@ -191,6 +193,8 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
     for width,size in BRANDING:
         for template in templates.rows:
             ctx=None;started=time.monotonic()
+            trace_enabled=getattr(templates,'branding_trace_enabled',False)
+            if hasattr(templates,'capture_branding_stage'):templates.branding_trace_enabled=True
             try:
                 ctx,page,attempts,errors=templates.open(browser,source,template,width,size)
                 left=measure(page,'/34670701/novosti.rs/Branding_Left');right=measure(page,'/34670701/novosti.rs/Branding_Right')
@@ -213,8 +217,32 @@ def branding_matrix(browser,source,file_name,templates,control=False,baseline=No
                         if size[0]==480:check(abs(left[key]-old['left'][key])<1,'Original480left geometry changed: '+key)
                 clean(page,attempts,errors)
                 results.append({'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':True,'left':left,'right':right,'control':control})
-            except Exception as exc:results.append({'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':False,'error':str(exc)[:2000],'control':control})
+                if hasattr(templates,'branding_trace'):results[-1]['stageTrace']=templates.branding_trace(page)
+            except Exception as exc:
+                failed={'file':file_name,'template':template,'viewport':width,'size':list(size),'passed':False,'error':str(exc)[:2000],'control':control}
+                # Preserve the failed assertion; capture its physical/request state
+                # so the next native CI failure can be diagnosed without guessing.
+                if ctx:
+                    try:
+                        if hasattr(templates,'capture_branding_stage'):
+                            templates.capture_branding_stage(page,'branding-assertion-failed')
+                            failed['stageTrace']=templates.branding_trace(page)
+                        failed['requestRows']=qa.request_rows(page)
+                        failed['physicalState']=page.evaluate("""() => ({
+                          visibility:document.visibilityState,viewport:[innerWidth,innerHeight],
+                          hosts:[...document.querySelectorAll('[id=Branding_Left],[id=Branding_Right]')].map(e=>{
+                            const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+                            return {id:e.id,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+                              display:s.display,visibility:s.visibility,iframeCount:e.querySelectorAll('iframe').length,
+                              ancestors:[...function*(n){for(let p=n.parentElement;p&&p!==document.body;p=p.parentElement)yield p;}(e)].map(p=>{
+                                const q=p.getBoundingClientRect(),t=getComputedStyle(p);return {id:p.id,className:p.className,
+                                  width:q.width,height:q.height,display:t.display,visibility:t.visibility,overflowX:t.overflowX};})};
+                          }),slots:window.__fixture?.slots?.map(s=>({id:s.id,path:s.path}))||[]
+                        })""")
+                    except Exception as diagnostic_error:failed['diagnosticError']=str(diagnostic_error)[:500]
+                results.append(failed)
             finally:
+                if hasattr(templates,'capture_branding_stage'):templates.branding_trace_enabled=trace_enabled
                 if ctx:ctx.close()
                 results[-1]['durationSeconds']=round(time.monotonic()-started,3)
                 print('branding',json.dumps(results[-1]),flush=True)
@@ -257,7 +285,10 @@ def lifecycle_cases(browser,source,file_name,templates):
     results=[]
     def case(name,fn):
         try:results.append({'file':file_name,'case':name,'passed':True,**(fn()or{})})
-        except Exception as exc:results.append({'file':file_name,'case':name,'passed':False,'error':str(exc)[:2400]})
+        except Exception as exc:
+            failed={'file':file_name,'case':name,'passed':False,'error':str(exc)[:2400]}
+            if isinstance(exc,initial_branding.BrandingInitialFailure):failed['diagnostics']=exc.branding_diagnostics
+            results.append(failed)
     path='/34670701/novosti.rs/Branding_Left'
     def narrow(page,size,offset=0):
         row=measure(page,path);check(row and[row['width'],row['height']]==list(size),'Late mapped creative missing')
@@ -323,13 +354,29 @@ def lifecycle_cases(browser,source,file_name,templates):
     case('publisher-margin-priority-restored-after-no-fill',existing_margin)
     def foreign_iframe():
         ctx,page,attempts,errors=templates.open(browser,source,'homepage',1600,[120,600])
+        setup=None;stage='initial-owned-branding'
+        capture=lambda:page.evaluate(initial_branding.STATE,{'path':path,'code':'Branding_Left'})
         try:
-            page.evaluate("()=>{const slot=__fixture.slots.find(s=>s.path==='/34670701/novosti.rs/Branding_Left'),host=document.getElementById(slot.id);host.querySelector('[data-synthetic-gpt-wrapper]').remove();const f=document.createElement('iframe');f.id='publisher-owned-frame';f.width='90';f.height='60';f.srcdoc='<!doctype html><title>Publisher frame</title>';host.appendChild(f);window.__foreignStyle=f.style.cssText;}");advance(page,700)
+            # Native layout/paint callbacks can arrive after the fixed advance.
+            # Yield only real IO/paint within the existing virtual-clock budget.
+            # Require the existing owned request and creative before mutation.
+            setup=initial_branding.settle_initial(capture,page.wait_for_timeout)
+            check(len(qa.request_rows(page,'Branding_Left'))==1,'Missing or repeated initial Branding')
+            narrow(page,(120,600))
+            stage='foreign-iframe-insertion'
+            page.evaluate("()=>{const slot=__fixture.slots.find(s=>s.path==='/34670701/novosti.rs/Branding_Left');if(!slot)throw Error('Validated initial Branding slot disappeared');const host=document.getElementById(slot.id),wrapper=host?.querySelector('[data-synthetic-gpt-wrapper]');if(!wrapper)throw Error('Validated initial Branding wrapper disappeared');wrapper.remove();const f=document.createElement('iframe');f.id='publisher-owned-frame';f.width='90';f.height='60';f.srcdoc='<!doctype html><title>Publisher frame</title>';host.appendChild(f);window.__foreignStyle=f.style.cssText;}");advance(page,700)
             check(page.evaluate("document.querySelector('.banner-left').style.getPropertyValue('margin-left')")== '','Foreign publisher iframe kept GPT-owned alignment alive')
+            stage='late-GPT-render'
             page.evaluate('p=>__qaRender(p,[120,600])',path);advance(page,700);narrow(page,(120,600))
             check(page.evaluate("()=>{const f=document.getElementById('publisher-owned-frame');return f&&f.width==='90'&&f.height==='60'&&f.style.cssText===__foreignStyle;}"),'Wrapper altered the foreign publisher iframe')
             check(len(qa.request_rows(page,'Branding_Left'))==1,'Foreign/late iframe caused another native request')
             clean(page,attempts,errors)
+            return {'initialSetup':setup}
+        except Exception as exc:
+            diagnostic={'stage':stage,'setup':setup or getattr(exc,'branding_diagnostics',None)}
+            try:diagnostic['failureState']=capture()
+            except Exception as capture_error:diagnostic['captureError']=str(capture_error)[:500]
+            raise initial_branding.BrandingInitialFailure(str(exc),diagnostic) from exc
         finally:ctx.close()
     case('foreign-iframe-does-not-own-alignment-late-GPT-does',foreign_iframe)
     def carousel():

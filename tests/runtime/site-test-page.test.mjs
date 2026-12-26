@@ -179,8 +179,9 @@ test('archive text cannot close HTML data/scripts and the page has no admin API 
 test('Worker bundling and minification preserve the complete browser program',async()=>{
   const model=packageTestModel(input(true),'site-a','saved-one');
   const expected=renderPackageTestPage(model);
+  // Match the actual Worker entry: its installer must run before compiler module initialization.
   for(const options of [{keepNames:true,minify:false},{keepNames:false,minify:true}]){
-    const bundled=await build({stdin:{contents:"export {renderPackageTestPage} from './worker/site-runtime/test-page.mjs';",resolveDir:process.cwd()},
+    const bundled=await build({stdin:{contents:"import './worker/runtime-canonical/install.mjs'; export {renderPackageTestPage} from './worker/site-runtime/test-page.mjs';",resolveDir:process.cwd()},
       bundle:true,write:false,format:'esm',platform:'node',target:'es2022',...options});
     const runtime=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'));
     assert.equal(runtime.renderPackageTestPage(model),expected,'Bundling must not rewrite the embedded browser code or introduce missing helper references.');
