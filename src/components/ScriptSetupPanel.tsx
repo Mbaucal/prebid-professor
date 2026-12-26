@@ -151,15 +151,16 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
           {versionOptions.map(item => {
             const selectedHere = samePin(item.pin, selection);
             const preview = item.channel === 'preview';
+            const preview2 = item.version === '3.41.4-preview.2';
             const shortLabel = selectedHere && (preview || runtimeNotice(item.pin) || deliveryNote);
             return <option key={pinKey(item.pin)} value={pinKey(item.pin)} disabled={item === savedOption && !savedRuntime}>
-              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
+              {runtimeLabel(item.version)}{runtimeIntegrationSuffix(item.pin, selectedHere)}{preview && !preview2 ? ' · Preview' : ''}{runtimeNoticeSuffix(item.pin)}{samePin(item.pin, current?.pin ?? null) ? ' · Current version' : item === savedOption ? savedRuntime ? ' · Saved earlier build' : ' · Saved version unavailable' : samePin(item.pin, state.selected) && !shortLabel ? ' · Saved version' : ''}
             </option>;
           })}
         </select>
       </label>
       <div className="script-version-summary">
-        <span id={summaryId}>Script version <strong>{selection ? runtimeLabel(selected?.version ?? selection.runtimeVersion) : 'Unavailable'}</strong>{runtimeIntegrationSuffix(selection)}{selected?.channel === 'preview' ? ' · Preview' : ''}{!selection ? '' : !state.selected && isCurrent ? ' · Current version for new scripts' : changedVersion ? ' · Unsaved version change' : isCurrent ? ' · Current version' : earlierBuild ? ' · Saved earlier build' : ' · Saved version'}</span>
+        <span id={summaryId}>Script version <strong>{selection ? runtimeLabel(selected?.version ?? selection.runtimeVersion) : 'Unavailable'}</strong>{runtimeIntegrationSuffix(selection)}{selected?.channel === 'preview' && selection?.runtimeVersion !== '3.41.4-preview.2' ? ' · Preview' : ''}{!selection ? '' : !state.selected && isCurrent ? ' · Current version for new scripts' : changedVersion ? ' · Unsaved version change' : isCurrent ? ' · Current version' : earlierBuild ? ' · Saved earlier build' : ' · Saved version'}</span>
         {current && !isCurrent ? <button type="button" disabled={busy || stale} onClick={() => { setSelection(current.pin); setMessage(''); }}>Use stable version {runtimeLabel(current.version)}</button> : null}
       </div>
       {current && !isCurrent ? <p className="script-prebid-note">Preview versions require an explicit choice from Script version. The stable-version button selects {runtimeLabel(current.version)}.</p> : null}
@@ -194,7 +195,7 @@ function SetupEditor({ publisherId, endpoint, onChanged, onOpenPrebid, onContinu
       </div>
       <p className="script-setup-footnote">Applies to your next generated script. Existing settings, generated packages and published versions are kept.</p>
       <details className="script-history"><summary>Version history</summary>
-        {publicRuntimeHistory(state.history).map(item => <article className="runtime-release" key={item.codeSha256}><strong>{runtimeLabel(item.version)} · {item.date}</strong><p>{item.title}</p><ul>{item.changes.map(change => <li key={change}>{change}</li>)}</ul></article>)}
+        {publicRuntimeHistory(state.history).map(item => <article className="runtime-release" key={item.codeSha256}><strong>{runtimeLabel(item.version)}{item.version === '3.41.4-preview.2' ? ' · Preview2' : ''} · {item.date}</strong><p>{item.title}</p><ul>{item.changes.map(change => <li key={change}>{change}</li>)}</ul></article>)}
       </details>
     </> : error ? <button disabled={busy} onClick={() => void reload()}>Reload script setup</button> : null}
   </section>;

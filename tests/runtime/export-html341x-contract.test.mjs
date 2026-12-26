@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {savedExportProfile,validateSavedExportSetup,verifySavedExportMember} from '../../src/export/saved-setup.mjs';
+import {html341PackageInventory,assertHtml341PackageMetadata,assertHtml341NativeIntegrity} from '../../shared/runtime-html/artifact-profile.mjs';
 const encode=text=>new TextEncoder().encode(text),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const releaseId='builtin-release-'+'1'.repeat(64),siteId='saved-export-site';
 function fixture(version='3.41.2',enabled=true,{sourceKind='release',projection=enabled?'native':'gam-only',namespace='pbjs'}={}){
@@ -15,9 +16,71 @@ function fixture(version='3.41.2',enabled=true,{sourceKind='release',projection=
  const manifest={schemaVersion:1,siteId,runtime:structuredClone(runtime),kind:sourceKind==='release'?'builtin-runtime-release':'builtin-runtime-candidate',completeRelease:sourceKind==='release',...(sourceKind==='release'?{releaseId,version:releaseId}:{}),mode:{schemaVersion:1,requestedPrebid:enabled,effectivePrebid:enabled,projection,inactiveFormats:[]},prebidBuild:structuredClone(build),nativeBootstrap:structuredClone(bootstrap),files:Object.fromEntries(Object.entries(files).map(([n,b])=>[n,{sha256:hash(b),byteSize:b.length}]))};
  return {config,manifest,files,args:{config,manifest,siteId,...(sourceKind==='release'?{releaseId}:{}),sourceKind}};
 }
-for(const version of ['3.41.0','3.41.1','3.41.2'])for(const enabled of [false,true])test(version+' saved '+(enabled?'ON':'OFF')+' owns its handoff and keeps the saved demand mode',()=>{
+for(const version of ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2'])for(const enabled of [false,true])test(version+' saved '+(enabled?'ON':'OFF')+' owns its handoff and keeps the saved demand mode',()=>{
  const f=fixture(version,enabled),before=structuredClone(f.args),profile=savedExportProfile(f.config),setup=validateSavedExportSetup(f.args);
  assert.deepEqual(profile,{cmp:true,selfOwnedSdk:true,runtimeVersion:version,prebidEnabled:enabled});assert.equal(setup.prebidEnabled,enabled);assert.deepEqual(setup.prebidBuild,f.manifest.prebidBuild);assert.deepEqual(f.args,before);
+});
+
+function complete3413(enabled,version='3.41.3'){
+ // Inert members exercise saved Export metadata and the actual current profile
+ // facade. They are not registered generator output or executable ad evidence.
+ const f=fixture(version,enabled);
+ Object.assign(f.config,{enablePrebid:enabled,publisherCompatibility:{},publisherBindings:{}});
+ f.manifest.prebidEnabled=enabled;
+ for(const name of ['ads.js','ads.min.js','div-export.csv','min-height.css','sticky.css','gam-reporting.json','publisher-integration.csv',...(enabled?['deals-plan.json']:[])])
+  f.files[name]=encode('inert saved '+name+'\n');
+ const reindex=()=>{
+  f.files['config.json']=encode(JSON.stringify(f.config));
+  f.manifest.configHash=hash(f.files['config.json']);f.manifest.snapshotHash='e'.repeat(64);
+  f.manifest.files=Object.fromEntries(Object.entries(f.files).filter(([name])=>name!=='manifest.json').map(([name,bytes])=>[name,{sha256:hash(bytes),byteSize:bytes.length}]));
+  f.files['manifest.json']=encode(JSON.stringify(f.manifest));
+  return Object.entries(f.files).map(([name,bytes])=>({name,sha256:hash(bytes),byteSize:bytes.length}));
+ };
+ const admit=()=>assertHtml341PackageMetadata({runtime:f.config.runtime,manifest:f.manifest,config:f.config,
+  prebidBuild:f.manifest.prebidBuild,sourceKind:'release',inventory:reindex()});
+ return {...f,reindex,admit};
+}
+for(const enabled of [false,true])test('3.41.3 '+(enabled?'ON':'OFF')+' Export admits its complete saved inventory through the actual profile facade',async()=>{
+ const f=complete3413(enabled),lineage=f.admit(),expected=html341PackageInventory(f.config.runtime,{prebidEnabled:enabled});
+ assert.equal(expected.length,enabled?13:11);assert.deepEqual(Object.keys(f.files).sort(),expected);
+ assert.equal(lineage.prebidEnabled,enabled);assert.equal(lineage.effectiveConfigSha256,hash(f.files['config.json']));
+ assert.equal(validateSavedExportSetup(f.args).runtimeVersion,'3.41.3');
+ await assertHtml341NativeIntegrity(f.manifest,f.files['prebid.js']);
+ for(const name of Object.keys(f.manifest.files))await verifySavedExportMember(f.manifest,name,f.files[name]);
+});
+for(const enabled of [false,true])for(const [label,mutate] of [
+ ['missing publisher mapping',f=>{delete f.files['publisher-integration.csv'];}],
+ ['extra member',f=>{f.files['unexpected.js']=encode('unexpected');}],
+ ['mixed runtime identity',f=>{f.manifest.runtime.runtimeVersion='3.41.2';}],
+ ['missing effective publisher metadata',f=>{delete f.config.publisherBindings;}],
+])test('3.41.3 '+(enabled?'ON':'OFF')+' complete saved Export rejects '+label,()=>{
+ const f=complete3413(enabled);mutate(f);assert.throws(f.admit);
+});
+test('3.41.3 complete saved ON Export rejects an omitted deals plan and changed SDK bytes',async()=>{
+ const missing=complete3413(true);delete missing.files['deals-plan.json'];assert.throws(missing.admit);
+ const f=complete3413(true);f.admit();const altered=f.files['prebid.js'].slice();altered[0]^=1;
+ await assert.rejects(assertHtml341NativeIntegrity(f.manifest,altered),/integrity differs/);
+});
+for(const enabled of [false,true])test('3.41.4 '+(enabled?'ON':'OFF')+' Export admits its complete saved inventory through the actual profile facade',async()=>{
+ const f=complete3413(enabled,'3.41.4'),lineage=f.admit(),expected=html341PackageInventory(f.config.runtime,{prebidEnabled:enabled});
+ assert.equal(expected.length,enabled?13:11);assert.deepEqual(Object.keys(f.files).sort(),expected);
+ assert.equal(lineage.prebidEnabled,enabled);assert.equal(lineage.effectiveConfigSha256,hash(f.files['config.json']));
+ assert.equal(validateSavedExportSetup(f.args).runtimeVersion,'3.41.4');
+ await assertHtml341NativeIntegrity(f.manifest,f.files['prebid.js']);
+ for(const name of Object.keys(f.manifest.files))await verifySavedExportMember(f.manifest,name,f.files[name]);
+});
+for(const enabled of [false,true])for(const [label,mutate] of [
+ ['missing publisher mapping',f=>{delete f.files['publisher-integration.csv'];}],
+ ['extra member',f=>{f.files['unexpected.js']=encode('unexpected');}],
+ ['mixed runtime identity',f=>{f.manifest.runtime.runtimeVersion='3.41.2';}],
+ ['missing effective publisher metadata',f=>{delete f.config.publisherBindings;}],
+])test('3.41.4 '+(enabled?'ON':'OFF')+' complete saved Export rejects '+label,()=>{
+ const f=complete3413(enabled,'3.41.4');mutate(f);assert.throws(f.admit);
+});
+test('3.41.4 complete saved ON Export rejects an omitted deals plan and changed SDK bytes',async()=>{
+ const missing=complete3413(true,'3.41.4');delete missing.files['deals-plan.json'];assert.throws(missing.admit);
+ const f=complete3413(true,'3.41.4');f.admit();const altered=f.files['prebid.js'].slice();altered[0]^=1;
+ await assert.rejects(assertHtml341NativeIntegrity(f.manifest,altered),/integrity differs/);
 });
 test('extended-GAM OFF keeps self-owned handoff without enabling a saved SDK',()=>{
  const f=fixture('3.41.2',false,{projection:'extended-gam'});assert.equal(validateSavedExportSetup(f.args).prebidBuild,null);assert.equal(savedExportProfile(f.config).prebidEnabled,false);

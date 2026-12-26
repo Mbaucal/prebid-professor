@@ -31,7 +31,7 @@ test('MAIN revenue reads require a session, guard mutations, preserve live state
     const res=await h.request(path);
     assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);
     const first=await res.json();
-    assert.equal(first.requiredScriptVersion,'3.40.0');assert.deepEqual(first.requiredScriptVersions,['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2']);assert.equal(first.validationIssue,null);
+    assert.equal(first.requiredScriptVersion,'3.40.0');assert.deepEqual(first.requiredScriptVersions,['3.40.0','3.40.1','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2']);assert.equal(first.validationIssue,null);
     assert.deepEqual(first.settings,empty);
     const byCode=Object.fromEntries(first.adUnits.map(row=>[row.code,row]));
     assert.equal(byCode.Article.baseLazy,true);assert.equal(byCode.Article.baseDistance,350);

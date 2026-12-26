@@ -58,6 +58,9 @@ import {novostiFixture, NOVOSTI_UNITS, NOVOSTI_MAPS} from '../tests/support/novo
 import {novostiReferenceLayoutSnapshot} from '../tests/support/novosti-layout3374.mjs';
 import {publisherParityExpectations} from '../tests/support/publisher-parity-expectations.mjs';
 import {html341PackageInventory} from '../shared/runtime-html/artifact-profile.mjs';
+import {assertHtml3413ProgramContract} from './html3413-parity-contract.mjs';
+import {assertHtml3414ProgramContract} from './html3414-parity-contract.mjs';
+import {assertHtml3414Preview2ProgramContract} from './html3414-preview2-parity-contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, process.argv[2] ?? '.generated/generation-parity');
@@ -94,7 +97,8 @@ const GENERIC_CONTAINER_VERSIONS = ['3.37.4', '3.38.0'];
 const GAM_AUTOSTART_VERSIONS = [...PUBLISHER_COMPAT_VERSIONS, '3.39.0', '3.40.0', '3.40.1'];
 // Dual-mode HTML has an explicit matrix with real approved SDK bytes below;
 // it must not inherit GAM-only exclusions or the legacy mock's ownership.
-const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1','3.41.2'];
+const DUAL_HTML_VERSIONS = ['3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2'];
+const DUAL_HTML_FAMILIES = {'3.41.0':'341','3.41.1':'3411','3.41.2':'3412','3.41.3':'3413','3.41.4':'3414','3.41.4-preview.2':'3414-preview2'};
 const GAM_MANAGED_VERSIONS = ['3.34.0', '3.34.1'];
 const MANAGED_VERSIONS = [...GAM_MANAGED_VERSIONS, '3.35.0', '3.35.1', '3.35.2', '3.35.3', '3.35.4', '3.38.1'];
 const UNITS = [['Billboard', 'ATF', 'display'], ['P1', 'BTF', 'display'], ['P2', 'BTF', 'display'], ['Overlay', 'ATF', 'modal']];
@@ -207,6 +211,11 @@ async function record(entry, bundled, direct, skip = new Set()) {
       requiredCases:['initial-filled','initial-no-fill','pending-cmp']};
     entry.dualHtmlExecution = {runtimeSha256:manifest.runtime.runtimeSha256,mode:manifest.mode,sourceKind:manifest.kind,
       originalSnapshotSha256:snapshotHash,effectiveConfigSha256:sha(bundled['config.json']),nativeBootstrap:manifest.nativeBootstrap};
+    if(['3.41.3','3.41.4','3.41.4-preview.2'].includes(entry.version)){
+      const inspect=entry.version==='3.41.4-preview.2'?assertHtml3414Preview2ProgramContract:entry.version==='3.41.4'?assertHtml3414ProgramContract:assertHtml3413ProgramContract;
+      const programs=Object.fromEntries(['ads.js','ads.min.js'].map(name=>[name,inspect(new TextDecoder().decode(bundled[name]),{mode:manifest.mode,config})]));
+      entry.dualHtmlExecution.programContract=programs;
+    }
     dualHtmlFixtures.push(fixture);
   }
   const exported = entry.dualHtmlCase ? Object.keys(bundled).sort()
@@ -559,7 +568,7 @@ try {
     const verified = await inspectViewabilityBuild(sdk.bytes, {version:sdkConfig.version, sha256:sha(sdk.bytes), modules:sdk.modules});
     assert.equal(verified.supported, true, '341 parity requires exact approved native HTML feedback bytes.');
     for (const demand of ['gam', 'prebid']) for (const [takeover, frequency] of Object.entries(TAKEOVERS)) {
-      const configName = `${version==='3.41.0'?'html341':version==='3.41.1'?'html3411':'html3412'}-${demand}-${takeover}`, site = `parity-${configName}`;
+      const configName = `html${DUAL_HTML_FAMILIES[version]}-${demand}-${takeover}`, site = `parity-${configName}`;
       await createSite(site, demand, frequency, sdk);
       const runtimes = (await json(settingsPath(site))).runtimes;
       const runtime = runtimes.find(row => row.version === version);
@@ -770,7 +779,7 @@ try {
 for (const version of DUAL_HTML_VERSIONS) {
   const artifacts=dualHtmlFixtures.filter(row=>row.key.endsWith('/'+version));
   if(!artifacts.length)continue;
-  const family=version==='3.41.0'?'341':version==='3.41.1'?'3411':'3412';
+  const family=DUAL_HTML_FAMILIES[version];
   const {descriptor, sourceComponents} = await import('../.generated/runtime-'+family+'-manifest.mjs');
   const {runtimeReleaseHistory} = await import('../worker/runtime/runtime-release-history.mjs');
   const release = runtimeReleaseHistory.find(row => row.id === descriptor.id && row.version === descriptor.version);

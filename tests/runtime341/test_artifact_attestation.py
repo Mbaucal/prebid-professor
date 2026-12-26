@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from artifact_attestation import (AttestationError, BASE_CASES, BASE_FILES, SDK_FILES,
+from artifact_attestation import (AttestationError, BASE_CASES, BASE_FILES, SDK_FILES, DESCRIPTOR_KEYS,
                                 attest_artifact, attest_fixtures, descriptor_pin,
                                 public_artifact, sha256, snapshot_serialization,
                                 attest_registry_history, git, BASELINE_COMMIT,
@@ -64,6 +64,39 @@ class HistoricalCatalogControls(unittest.TestCase):
         descriptor = {key: entry[key] for key in ['id', 'version', 'codeSha256', 'configSchemaVersion', 'channel', 'capabilities']}
         with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
             descriptor_pin(descriptor)
+
+    def test_exact_preview2_catalog_coexistence_retains_every_old_record(self):
+        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+        self.assertEqual(len(registry), 63)
+        self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.2')
+        self.assertEqual(registry[0]['sourceCommit'], '7ad7144085731c3da3783cfaebf1884d9b697e30')
+        self.assertEqual(registry[0]['codeSha256'], '523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a')
+        self.assertEqual(registry[3:], self.current)
+        attest_registry_history(ROOT, registry, self.previous)
+        attest_registry_history(ROOT, registry[1:], self.previous)
+        descriptor = {key: registry[0][key] for key in DESCRIPTOR_KEYS}
+        with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
+            descriptor_pin(descriptor)
+
+    def test_preview2_coexistence_cannot_rewrite_or_qualify_other_releases(self):
+        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+        def reject(edit):
+            candidate = copy.deepcopy(registry)
+            edit(candidate)
+            with self.assertRaises(AttestationError):
+                attest_registry_history(ROOT, candidate, self.previous)
+        for index in range(len(registry)):
+            with self.subTest(record=index):
+                reject(lambda rows: rows[index].update(sourceCommit='0' * 40))
+        for edit in [lambda rows: rows[0].update(channel='stable'),
+                     lambda rows: rows[0].update(codeSha256='0' * 64),
+                     lambda rows: rows[0].update(version='3.41.4-preview.3'),
+                     lambda rows: rows[0].update(extra='unreviewed'),
+                     lambda rows: rows.append(copy.deepcopy(rows[0])),
+                     lambda rows: rows.insert(0, {'id':'ad-runtime-3.42.0'}),
+                     lambda rows: rows.pop(1), lambda rows: rows.pop(2),
+                     lambda rows: rows.reverse()]:
+            reject(edit)
 
     def test_no_changed_missing_reordered_or_unknown_release_is_admitted(self):
         old_index = next(i for i, row in enumerate(self.approved) if row['id'] not in ('ad-runtime-3.41.0', 'ad-runtime-3.41.1'))

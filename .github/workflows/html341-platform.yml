@@ -81,6 +81,27 @@ jobs:
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
             tests/runtime/export-html341x-contract.test.mjs \
+            tests/runtime/runtime3414-preview2-deferred-recovery.test.mjs \
+            tests/runtime/runtime3414-preview2-compiler.test.mjs \
+            tests/runtime/runtime3414-preview2-first-batch.test.mjs \
+            tests/runtime/runtime3414-preview2-automatic-refresh.test.mjs \
+            tests/runtime/runtime3414-preview2-readme.test.mjs \
+            tests/runtime/runtime3414-preview2-registration.test.mjs \
+            tests/runtime/runtime3414-preview2-catalog.test.mjs \
+            tests/runtime/html3414-preview2-platform.test.mjs \
+            tests/runtime/ab-loader3414-preview2.test.mjs \
+            tests/runtime/ab-page-count-html3414-preview2.test.mjs \
+            tests/runtime/runtime-labels.test.mjs \
+            tests/runtime/preview2-ui-workflow.test.mjs \
+            tests/runtime/runtime3414-registration.test.mjs \
+            tests/runtime/runtime3414-catalog.test.mjs \
+            tests/runtime/html3414-platform.test.mjs \
+            tests/runtime/html3414-selection-returns.test.mjs \
+            tests/runtime/html3414-parity-contract.test.mjs \
+            tests/runtime/ab-loader3414.test.mjs \
+            tests/runtime/ab-page-count-html3414.test.mjs \
+            tests/runtime/revenue-review340.test.mjs \
+            tests/runtime/revenue-controls340.test.mjs \
             tests/runtime/html3412-migration-authority.test.mjs \
             tests/runtime/site-test-page3412.test.mjs \
             tests/runtime/html3412-selection-returns.test.mjs \
@@ -222,7 +243,10 @@ jobs:
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps ${{ matrix.engine }}
       - name: Verify 3.41.2 saved intent and error recovery at desktop and narrow widths
-        run: python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+        run: |
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }}
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4-preview.2
       - name: Prepare original complete releases for saved Export verification
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qa-export-html341x.mjs
       - name: Verify saved HTML and complete ZIP exports at both widths
@@ -234,7 +258,63 @@ jobs:
           name: html3412-platform-${{ matrix.engine }}-ui-evidence
           path: |
             .generated/html3412-platform-ui/${{ matrix.engine }}/**
+            .generated/html3414-platform-ui/${{ matrix.engine }}/**
+            .generated/html3414-preview2-platform-ui/${{ matrix.engine }}/**
             .generated/export-html341x/${{ matrix.engine }}/**
             .generated/export-html341x/inputs.json
           if-no-files-found: ignore
+          retention-days: 14
+
+  runtime3413-native:
+    name: HTML3413 original ZIP lifecycle · ${{ matrix.engine }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.23.3'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Install locked tools and prepare exact versioned sources
+        run: |
+          node scripts/bootstrap-toolchain.mjs
+          node scripts/isolated-toolchain.mjs prepare
+      - name: Check GAM lifecycle, saved configuration and original A/B identity
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
+            tests/runtime/runtime3413-gam-lazy.test.mjs \
+            tests/runtime/html3413-platform.test.mjs \
+            tests/runtime/ab-loader3413.test.mjs \
+            tests/runtime/ab-page-count-html3413.test.mjs
+          node scripts/prepare-runtime3413-qa.mjs
+          TESSERA_3413_NATIVE_INPUTS=.generated/runtime3413-qa/inputs.json python -B -m unittest discover -s tests/runtime3413 -p 'test_*.py'
+      - name: Install pinned native engine and ordinary dependencies
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps ${{ matrix.engine }}
+          command -v Xvfb
+          command -v unshare
+      - name: Generate original 3.41.3 ZIPs and seal offline execution
+        run: |
+          python -B scripts/run-html3413-native.py --engine ${{ matrix.engine }}
+      - name: Preserve original ZIPs, raw native rows and namespace receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime3413-original-native-${{ matrix.engine }}-${{ github.sha }}
+          path: .generated/runtime3413-qa/
+          if-no-files-found: error
           retention-days: 14

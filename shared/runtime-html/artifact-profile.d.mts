@@ -6,3 +6,9 @@ export function assertHtml341NativeIntegrity(manifest: unknown, bytes: Uint8Arra
 export function isHtml3411Runtime(runtime: unknown): boolean;
 
 export function isHtml3412Runtime(runtime: unknown): boolean;
+
+export function isHtml3413Runtime(runtime: unknown): boolean;
+
+export function isHtml3414Runtime(runtime: unknown): boolean;
+
+export function isHtml3414Preview2Runtime(runtime: unknown): boolean;
