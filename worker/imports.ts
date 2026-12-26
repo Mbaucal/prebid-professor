@@ -367,16 +367,16 @@ async function buildOverrides(db: D1Database, publisherId: string, csv: string):
 
   parsed.rows.forEach((row) => {
     const errors: string[] = [];
-    const bidder = value(row, 'bidder', 'bidderCode').trim().toLowerCase();
-    try { normalizeBidderAccount({}, {bidder}); } catch(error) { errors.push(error instanceof Error ? error.message : String(error)); }
+    // Prebid codes are case-sensitive: match a saved bidder exactly and never create a lower-cased base bidder.
+    const bidder = value(row, 'bidder', 'bidderCode').trim();
+    const codeProblem = bidderCodeProblem(bidder);
+    if (codeProblem) errors.push(codeProblem);
+    else try { normalizeBidderAccount({}, {bidder}); } catch(error) { errors.push(error instanceof Error ? error.message : String(error)); }
     const scopeType = value(row, 'scopeType', 'scope').trim().toLowerCase();
     const scopeKey = value(row, 'scopeKey', 'target', 'adUnit').trim();
     let enabled = true;
     let params: JsonObject = {};
 
-    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(bidder)) {
-      errors.push('bidder must use lowercase letters, numbers, underscore or dash.');
-    }
     if (!['slot', 'device', 'adunit'].includes(scopeType)) {
       errors.push('scopeType must be slot, device or adunit.');
     }

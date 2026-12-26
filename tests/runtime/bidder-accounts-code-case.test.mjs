@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {adminAuditStore} from '../support/admin-audit-store.mjs';
 import baseWorker from '../../worker/index.ts';
 
@@ -77,4 +78,47 @@ test('bidder CSV import names the same problem instead of lower-casing the code'
  assert.equal(rows[1].status,'error');assert.match(errors(rows[1]),/Bidder code "33across" starts with a digit/);
  assert.equal(rows[2].status,'create');assert.equal(rows[2].key,'appnexus');
  assert.ok(byRow);
+});
+
+test('bidder override CSV names the same problem instead of lower-casing the code or creating a lower-cased base bidder',async()=>{
+ const f=setup();
+ const overrides=()=>f.sqlite.prepare('SELECT bidder FROM bidder_overrides WHERE publisher_id=? ORDER BY bidder').all(site).map(row=>row.bidder);
+ const csv='bidder,scopeType,scopeKey,params\nyahooAds,device,desktop,"{""dcn"":""x"",""pos"":""y""}"\n33across,device,mobile,"{""siteId"":""z""}"\nPubMatic,device,desktop,"{""adSlot"":""s""}"\npubmatic,device,mobile,"{""adSlot"":""t""}"\n';
+ const response=await send(f,'/imports/preview','POST',{kind:'bidder-overrides',csv});
+ assert.equal(response.status,200,await response.clone().text());
+ const rows=(await response.json()).preview.rows,errors=row=>row.errors.join(' ');
+ assert.equal(rows.length,4);
+ assert.equal(rows[0].status,'error');assert.match(errors(rows[0]),/Bidder code "yahooAds" has upper-case letters.*yahooAdsBidAdapter/);
+ assert.equal(rows[1].status,'error');assert.match(errors(rows[1]),/Bidder code "33across" starts with a digit/);
+ // An existing saved bidder is matched exactly, as in the bidder CSV and the API, not through lower-casing.
+ assert.equal(rows[2].status,'error');assert.match(errors(rows[2]),/Bidder code "PubMatic" has upper-case letters/);
+ assert.equal(rows[3].status,'create');assert.equal(rows[3].key,'pubmatic|device|mobile');assert.equal(rows[3].data.createBaseBidder,false);
+ assert.ok(rows.every(row=>row.key!=='yahooads|device|desktop'&&row.data?.bidder!=='yahooads'));
+ // On its own, the camelCase row neither creates a lower-cased base bidder nor an override.
+ const applied=await send(f,'/imports/apply','POST',{kind:'bidder-overrides',csv:'bidder,scopeType,scopeKey,params\nyahooAds,device,desktop,"{""dcn"":""x"",""pos"":""y""}"\n'});
+ assert.equal(applied.status,422);
+ assert.deepEqual(codes(f),['pubmatic']);
+ assert.deepEqual(overrides(f),[]);
+ const valid=await send(f,'/imports/apply','POST',{kind:'bidder-overrides',csv:'bidder,scopeType,scopeKey,params\npubmatic,device,mobile,"{""adSlot"":""t""}"\n'});
+ assert.equal(valid.status,200,await valid.clone().text());
+ assert.deepEqual(overrides(f),['pubmatic']);
+});
+
+test('the CSV import panel describes bidder codes as they are saved, and its bidder templates import without code errors',async()=>{
+ const panel=readFileSync(new URL('../../src/components/BulkImportPanel.tsx',import.meta.url),'utf8');
+ const section=kind=>panel.match(new RegExp(`\\n  '?${kind}'?: \\{[\\s\\S]*?csv: \`([^\`]*)\`,\\s*tips: \\[([\\s\\S]*?)\\],`));
+ const bidders=section('bidders'),overrides=section('bidder-overrides');
+ assert.ok(bidders&&overrides);
+ for(const [,,tips] of [bidders,overrides]){
+  assert.doesNotMatch(tips,/normali[sz]ed to lower-?case/i);
+  assert.match(tips,/yahooAds or 33across is refused with the reason, never lower-cased/);
+ }
+ const f=setup();
+ for(const [kind,[,csv]] of [['bidders',bidders],['bidder-overrides',overrides]]){
+  const response=await send(f,'/imports/preview','POST',{kind,csv});
+  assert.equal(response.status,200,await response.clone().text());
+  const rows=(await response.json()).preview.rows;
+  assert.ok(rows.length>0);
+  assert.deepEqual(rows.flatMap(row=>row.errors.filter(error=>/Bidder code/.test(error))),[],kind);
+ }
 });
