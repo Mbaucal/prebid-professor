@@ -1,4 +1,5 @@
 import {normalizeBidderAccount, normalizeBidderAccounts} from '../shared/bidder-accounts/settings.mjs';
+import {bidderCodeProblem} from '../shared/prebid-partners/bidder-code.mjs';
 import { validateAdUnitCode } from '../shared/gam/ad-unit-code.mjs';
 import type {
   CsvImportInput,
@@ -279,13 +280,13 @@ async function buildBidders(db: D1Database, publisherId: string, csv: string): P
 
   parsed.rows.forEach((row) => {
     const errors: string[] = [];
-    const bidder = value(row, 'bidder', 'bidderCode').trim().toLowerCase();
+    // Prebid codes are case-sensitive: a new bidder keeps its typed code or is refused with the reason.
+    const bidder = value(row, 'bidder', 'bidderCode').trim();
     let enabled = true;
     let params: JsonObject = {};
 
-    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(bidder)) {
-      errors.push('bidder must use lowercase letters, numbers, underscore or dash.');
-    }
+    const codeProblem = bidderCodeProblem(bidder);
+    if (codeProblem) errors.push(codeProblem);
     if (seen.has(bidder)) errors.push(`Duplicate bidder "${bidder}" inside this CSV.`);
     if (bidder) seen.add(bidder);
 
@@ -301,7 +302,7 @@ async function buildBidders(db: D1Database, publisherId: string, csv: string): P
     }
 
     let account: ReturnType<typeof normalizeBidderAccount> | undefined;
-    try {
+    if (!codeProblem) try {
       const stored = JSON.parse(storedAccounts.get(bidder) ?? '{}') as Record<string, unknown>;
       const metadata = {...stored};
       if (accountColumns.includes('baseAdapter')) metadata.baseAdapter = value(row, 'baseAdapter').trim();

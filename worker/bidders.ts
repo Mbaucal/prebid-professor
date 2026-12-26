@@ -15,6 +15,7 @@ import type { DatabaseEnv } from './publishers';
 import { normalizeBidderAccount, normalizeBidderAccounts } from '../shared/bidder-accounts/settings.mjs';
 import { assertCompilerStrings } from './compiler-input-compatibility.mjs';
 import { savedNoticedScriptApplies, savedScriptVersionLabels, savedSelectedScriptApplies } from './site-runtime/script-version-guidance.mjs';
+import { bidderCodeProblem } from '../shared/prebid-partners/bidder-code.mjs';
 
 type BidderRow = {
   id: string;
@@ -63,16 +64,20 @@ function normalizeObject(value: unknown, field = 'params'): JsonObject {
   return value as JsonObject;
 }
 
+// Prebid codes are case-sensitive: keep the typed code and refuse one that saved accounts cannot hold,
+// instead of lower-casing it into an adapter name Prebid does not have.
 function normalizeBidderName(value: unknown): string {
-  return String(value ?? '').trim().toLowerCase();
+  return String(value ?? '').trim();
 }
 
-function validateBidderName(value: string): string[] {
+// A saved code that is not renamed stays accepted as it is.
+function validateBidderName(value: string, baseAdapter?: unknown, saved = false): string[] {
   const errors: string[] = [];
-  if (!value) {
-    errors.push('bidder is required.');
-  } else if (!/^[a-z][a-z0-9_-]{0,63}$/.test(value)) {
-    errors.push('bidder must start with a lowercase letter and use only lowercase letters, numbers, underscore or dash.');
+  const problem = saved ? null : bidderCodeProblem(value);
+  if (problem) errors.push(problem);
+  if (typeof baseAdapter === 'string' && baseAdapter.trim()) {
+    const adapterProblem = bidderCodeProblem(baseAdapter, 'Base adapter');
+    if (adapterProblem) errors.push(adapterProblem);
   }
   return errors;
 }
@@ -304,7 +309,7 @@ export async function createBidder(
   }
 
   const bidderName = normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let params: JsonObject;
@@ -378,7 +383,7 @@ export async function updateBidder(
   }
 
   const bidderName = input.bidder === undefined ? current.bidder : normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter, bidderName === current.bidder);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let params = current.params;
@@ -467,7 +472,7 @@ export async function duplicateBidder(
   }
 
   const bidderName = normalizeBidderName(input.bidder);
-  const errors = validateBidderName(bidderName);
+  const errors = validateBidderName(bidderName, input.baseAdapter);
   if (errors.length) return apiError('Bidder validation failed.', 422, errors);
 
   let account;

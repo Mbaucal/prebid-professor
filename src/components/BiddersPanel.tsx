@@ -1,4 +1,5 @@
 import { normalizeBidderAccount } from '../../shared/bidder-accounts/settings.mjs';
+import { bidderCodeProblem } from '../../shared/prebid-partners/bidder-code.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api';
 import { versionChoice } from '../site-workspace/runtime-labels';
@@ -336,9 +337,12 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
     event.preventDefault();
     setBidderFormError(null);
 
-    const bidderName = bidderForm.bidder.trim().toLowerCase();
-    if (!bidderName) {
-      setBidderFormError('Bidder code is required.');
+    // Prebid codes are case-sensitive: refuse a code saved accounts cannot hold instead of lower-casing it.
+    const bidderName = bidderForm.bidder.trim();
+    const codeProblem = (bidderMode === 'edit' && bidderName === bidderSource?.bidder ? null : bidderCodeProblem(bidderName))
+      ?? (bidderForm.baseAdapter.trim() ? bidderCodeProblem(bidderForm.baseAdapter, 'Base adapter') : null);
+    if (codeProblem) {
+      setBidderFormError(codeProblem);
       return;
     }
 
@@ -628,17 +632,17 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
                 <input
                   autoFocus
                   onChange={(event) =>
-                    setBidderForm((current) => ({ ...current, bidder: event.target.value.toLowerCase() }))
+                    setBidderForm((current) => ({ ...current, bidder: event.target.value }))
                   }
                   placeholder="openx"
                   value={bidderForm.bidder}
                 />
-                <small>Exact account code used in auctions and GAM targeting. For another Adform account, use a distinct code such as adf_agency.</small>
+                <small>Exact account code used in auctions and GAM targeting: lower-case, starting with a letter. For another Adform account, use a distinct code such as adf_agency.</small>
               </label>
 
 
               <div className="form-grid-two">
-                <label><span>Base adapter</span><input aria-label="Base adapter" value={bidderForm.baseAdapter} placeholder={bidderForm.bidder || 'adf'} onChange={event => setBidderForm(current => ({...current, baseAdapter: event.target.value.toLowerCase()}))}/><small>Original Prebid adapter code, for example adf. Leave blank to use the bidder code above. Different codes register this account as an alias.</small></label>
+                <label><span>Base adapter</span><input aria-label="Base adapter" value={bidderForm.baseAdapter} placeholder={bidderForm.bidder || 'adf'} onChange={event => setBidderForm(current => ({...current, baseAdapter: event.target.value}))}/><small>Original Prebid adapter code, for example adf. Leave blank to use the bidder code above. Different codes register this account as an alias.</small></label>
                 <label><span>Account name</span><input aria-label="Account name" maxLength={100} value={bidderForm.displayName} placeholder="Agency account" onChange={event => setBidderForm(current => ({...current, displayName: event.target.value}))}/><small>Internal label only.</small></label>
               </div>
               <label><span>Account SChain</span><select aria-label="Account SChain" value={bidderForm.schainMode} onChange={event => setBidderForm(current => ({...current, schainMode:event.target.value as BidderFormState['schainMode']}))}>
