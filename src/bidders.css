@@ -420,3 +420,19 @@
     border-bottom: 1px solid #e1e6ed;
   }
 }
+
+.bidder-param-warnings {
+  margin: 12px 0 0;
+  padding: 9px 12px 9px 26px;
+  border: 1px solid #edcf7c;
+  border-radius: 10px;
+  color: #5c4300;
+  background: #fff8df;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.bidder-param-warnings li + li {
+  margin-top: 4px;
+}
