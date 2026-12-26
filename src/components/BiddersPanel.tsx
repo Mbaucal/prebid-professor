@@ -181,12 +181,24 @@ function aliasNote(scripts: AccountScripts | null): string {
     : 'No available script version applies the new alias with your other saved options.';
 }
 
+// Non-blocking warnings from the bidders API: params the partner's Prebid adapter rejects, or a missing adapter.
+function ParamWarnings({ items, label }: { items?: string[]; label: string }) {
+  if (!items?.length) return null;
+  return (
+    <ul aria-label={label} className="bidder-param-warnings">
+      {items.map((item) => <li key={item}>{item}</li>)}
+    </ul>
+  );
+}
+
 export default function BiddersPanel({ publisherId, onChanged }: Props) {
   const currentSite = useRef(publisherId); currentSite.current = publisherId;
   const loadSequence = useRef(0);
   const [bidders, setBidders] = useState<Bidder[]>([]);
   // Script versions that apply bidder accounts with the site's other saved options, from the server; null while unknown.
   const [accountScripts, setAccountScripts] = useState<AccountScripts | null>(null);
+  // Adapter codes of the active Prebid build, suggested in the account form.
+  const [adapterCodes, setAdapterCodes] = useState<string[]>([]);
   const [adUnits, setAdUnits] = useState<AdUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +226,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
       if (sequence !== loadSequence.current || currentSite.current !== publisherId) return;
       setBidders(bidderItems.bidders);
       setAccountScripts(bidderItems.accountScripts);
+      setAdapterCodes(bidderItems.adapterCodes);
       setAdUnits(unitItems);
       setError(null);
     } catch (requestError) {
@@ -224,7 +237,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
   }, [publisherId]);
 
   useEffect(() => {
-    setBidders([]); setAccountScripts(null); setAdUnits([]); setBidderMode(null); setOverrideMode(null); setSubmitting(false);
+    setBidders([]); setAccountScripts(null); setAdapterCodes([]); setAdUnits([]); setBidderMode(null); setOverrideMode(null); setSubmitting(false);
     void load();
     return () => { loadSequence.current++; };
   }, [load]);
@@ -532,6 +545,8 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
                   </div>
                 </div>
 
+                <ParamWarnings items={bidder.paramWarnings} label={`${bidder.bidder} param warnings`} />
+
                 <div className="bidder-base-block">
                   <div className="bidder-block-title">Base params</div>
                   <IdChips params={bidder.params} />
@@ -562,6 +577,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
                         </span>
                       </div>
                       <IdChips params={override.params} />
+                      <ParamWarnings items={override.paramWarnings} label={`${override.scopeType} ${override.scopeKey} param warnings`} />
                       <details>
                         <summary>View JSON</summary>
                         <pre>{prettyJson(override.params)}</pre>
@@ -631,6 +647,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
                 <span>Bidder code</span>
                 <input
                   autoFocus
+                  list="bidder-adapter-codes"
                   onChange={(event) =>
                     setBidderForm((current) => ({ ...current, bidder: event.target.value }))
                   }
@@ -642,7 +659,8 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
 
 
               <div className="form-grid-two">
-                <label><span>Base adapter</span><input aria-label="Base adapter" value={bidderForm.baseAdapter} placeholder={bidderForm.bidder || 'adf'} onChange={event => setBidderForm(current => ({...current, baseAdapter: event.target.value}))}/><small>Original Prebid adapter code, for example adf. Leave blank to use the bidder code above. Different codes register this account as an alias.</small></label>
+                <label><span>Base adapter</span><input aria-label="Base adapter" list="bidder-adapter-codes" value={bidderForm.baseAdapter} placeholder={bidderForm.bidder || 'adf'} onChange={event => setBidderForm(current => ({...current, baseAdapter: event.target.value}))}/><small>Original Prebid adapter code, for example adf. Leave blank to use the bidder code above. Different codes register this account as an alias. {adapterCodes.length ? 'Codes in the active Prebid build are suggested.' : 'Activate a Prebid build to see its adapter codes here.'} Magnite is magnite, not rubicon.</small></label>
+                <datalist id="bidder-adapter-codes">{adapterCodes.map((code) => <option key={code} value={code} />)}</datalist>
                 <label><span>Account name</span><input aria-label="Account name" maxLength={100} value={bidderForm.displayName} placeholder="Agency account" onChange={event => setBidderForm(current => ({...current, displayName: event.target.value}))}/><small>Internal label only.</small></label>
               </div>
               <label><span>Account SChain</span><select aria-label="Account SChain" value={bidderForm.schainMode} onChange={event => setBidderForm(current => ({...current, schainMode:event.target.value as BidderFormState['schainMode']}))}>
@@ -663,7 +681,7 @@ export default function BiddersPanel({ publisherId, onChanged }: Props) {
                     spellCheck={false}
                     value={bidderForm.paramsText}
                   />
-                  <small>Use an object such as {`{"siteId":123}`}. Empty object is allowed when overrides exist.</small>
+                  <small>Use an object such as {`{"siteId":123}`}. Empty object is allowed when overrides exist. After saving, the account card warns about params that common partners' Prebid adapters reject; saving is not blocked.</small>
                 </label>
               ) : (
                 <div className="form-options">

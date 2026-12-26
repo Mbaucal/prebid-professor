@@ -400,7 +400,7 @@ export const api = {
     return payload.bidders;
   },
 
-  async loadBidders(publisherId: string): Promise<{ bidders: Bidder[]; accountScripts: AccountScripts | null }> {
+  async loadBidders(publisherId: string): Promise<{ bidders: Bidder[]; accountScripts: AccountScripts | null; adapterCodes: string[] }> {
     const payload = await requestJson<BiddersResponse>(
       `/api/publishers/${encodeURIComponent(publisherId)}/bidders`,
     );
@@ -408,7 +408,8 @@ export const api = {
     const accountScripts = Array.isArray(payload.accountScriptVersions)
       ? { versions: payload.accountScriptVersions, noticedApplies: payload.accountNoticedScriptApplies === true, selectedApplies: payload.selectedScriptAppliesAccounts === true }
       : null;
-    return { bidders: payload.bidders, accountScripts };
+    const adapterCodes = Array.isArray(payload.buildAdapterCodes) ? payload.buildAdapterCodes.filter((code) => typeof code === 'string') : [];
+    return { bidders: payload.bidders, accountScripts, adapterCodes };
   },
 
   async createBidder(publisherId: string, input: CreateBidderInput): Promise<Bidder> {

@@ -261,6 +261,8 @@ export type BidderOverride = {
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Non-blocking: what the params a unit receives with this override lack for the partner's Prebid adapter. */
+  paramWarnings?: string[];
 };
 
 export type BidderSchain = import('../../shared/bidder-accounts/settings.mjs').BidderAccountSchain;
@@ -280,6 +282,8 @@ export type Bidder = BidderAccountFields & {
   overrides: BidderOverride[];
   createdAt: string;
   updatedAt: string;
+  /** Non-blocking: base params the partner's Prebid adapter rejects, or an adapter the active Prebid build lacks. */
+  paramWarnings?: string[];
 };
 
 export type CreateBidderInput = BidderAccountFields & {
@@ -429,6 +433,8 @@ export type UnitRuleSaveResult = {
 export type BiddersResponse = {
   ok: true;
   bidders: Bidder[];
+  /** Adapter codes of the site's active Prebid build, such as "magnite"; empty without an active build. */
+  buildAdapterCodes?: string[];
   /** Script versions that apply bidder accounts with the site's other saved options, such as "3.22.2 (Preview)". */
   accountScriptVersions: string[];
   /** Whether a version with a runtime notice applies them. Such a version is never named. */
