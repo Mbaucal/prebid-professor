@@ -17,7 +17,7 @@ const site='audit-site',actor='manual-install@fixture.invalid',origin='https://m
 const pin=version=>pinRuntime(runtimeCatalog.find(row=>row.version===version),{allowPreview:true});
 const snapshot=f=>readPreviewSnapshot(f.env.DB.withSession('first-primary'),site,{includePrebid:true});
 const call=(f,method,body)=>packageResponse(new Request(origin+'/api/publishers/'+site+'/packages',{method,...(body?{headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})}),f.env,site,actor);
-async function manualInstallation(version,enablePrebid){
+async function installation(version,enablePrebid){
  const f=adminAuditStore({config:{enablePrebid:false,userSync:false}});
  try{
   const c=f.readConfig();c.builtinRuntimeSelection={schemaVersion:1,runtime:pin('3.40.1'),prebid:null};
@@ -34,20 +34,35 @@ async function manualInstallation(version,enablePrebid){
   const generated=await call(f,'POST',{action:'generate',revision:await digest(await snapshot(f)),notes:'manual installation'});
   assert.equal(generated.status,201,await generated.clone().text());
   const {release}=await generated.json();
-  const readme=new TextDecoder().decode((await readPackage(f.env,site,release.id)).files['README.txt']);
-  const start=readme.indexOf('\nManual installation\n');assert.ok(start>0,readme);
-  return readme.slice(start);
+  const {files}=await readPackage(f.env,site,release.id),text=name=>new TextDecoder().decode(files[name]);
+  const readme=text('README.txt'),start=readme.indexOf('\nManual installation\n');assert.ok(start>0,readme);
+  return {manual:readme.slice(start),implementation:text('implementation.html')};
  }finally{f.close();}
 }
 
 for(const version of ['3.41.0','3.41.1','3.41.2'])for(const enablePrebid of [false,true])
  test(`${version} Prebid ${enablePrebid?'ON':'OFF'}: Manual installation places ads.js in the head after the CMP stub and GPT after it`,async()=>{
-  const manual=await manualInstallation(version,enablePrebid);
+  const {manual}=await installation(version,enablePrebid);
   assert.match(manual,/^\nManual installation\nUpload ads\.min\.js and serve it under the public name ads\.js\. Pages publication does the same\. /);
-  assert.match(manual,/Keep the approved CMP stub first and synchronous\. Load ads\.js synchronously in the page head, right after the CMP stub; the wrapper starts its ad positions once the page has been parsed\. Load GPT \(gpt\.js\) with async after ads\.js\. Remove the old wrapper, any other gpt\.js tag and any separate prebid\.js tag\./);
+  assert.match(manual,/Keep the approved CMP stub first and synchronous\. Load ads\.js synchronously in the page head, right after the CMP stub, and load GPT \(gpt\.js\) with async after ads\.js\. /);
+  assert.match(manual,/Remove the old wrapper, any other gpt\.js tag and any separate prebid\.js tag\./);
   // These two instructions cannot both hold on pages that load GPT in the head.
   assert.doesNotMatch(manual,/at the script URL your pages already load/);
   assert.doesNotMatch(manual,/after the page's ad containers and before GPT/);
   assert.equal(manual.includes('Host the unchanged prebid.js next to ads.js; the wrapper loads its verified SDK once.'),enablePrebid);
   assert.match(manual,/ads\.js in this archive is the readable review copy of the same script; do not upload it, and load the ad script only once\./);
+ });
+
+// implementation.html comes unchanged from the released runtime and loads ads.js and then GPT after its example
+// containers. The head placement above must not read as a contradiction of that example page.
+for(const version of ['3.41.0','3.41.1','3.41.2'])for(const enablePrebid of [false,true])
+ test(`${version} Prebid ${enablePrebid?'ON':'OFF'}: Manual installation agrees with the ads.js placement in implementation.html`,async()=>{
+  const {manual,implementation}=await installation(version,enablePrebid);
+  const bodyAt=implementation.indexOf('<body>'),body=implementation.slice(bodyAt);
+  const ads=body.indexOf('<script src="./ads.js"></script>'),gpt=body.indexOf('/tag/js/gpt.js'),lastContainer=body.lastIndexOf('</div>');
+  assert.ok(bodyAt>0&&lastContainer>0&&ads>lastContainer&&gpt>ads,implementation);
+  assert.equal(implementation.slice(0,bodyAt).includes('ads.js'),false,implementation);
+  assert.match(manual,/implementation\.html is a minimal page that loads ads\.js and then GPT after its example containers; that also works, because the wrapper starts its ad positions once the page has been parsed, as long as no GPT tag comes before ads\.js\./);
+  // The README section that predates this note points to implementation.html for the order; both must agree.
+  assert.doesNotMatch(manual,/only in the (page )?head|never after the containers/);
  });
