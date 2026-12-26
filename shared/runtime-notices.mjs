@@ -9,7 +9,7 @@ export const runtimeNotices = Object.freeze([Object.freeze({
   runtimeSha256: '443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8',
   optionSuffix: ' · Limited',
   warning: 'A position that becomes eligible during another position’s request check can lose its deferred discovery notification and remain unrequested. An Automatic BTF refresh that is waiting to be sent when the tab is hidden or the position collapses can stop for the rest of the page view; 3.41.4 Preview2 fixes this. Keep existing packages unchanged and explicitly choose Preview2 for a new migration package.',
-  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with deferred container and publisher discovery notifications retained'}),
+  alternative: Object.freeze({version: '3.41.4-preview.2', offers: 'the same optional-Prebid HTML profile with publisher container changes kept for slot discovery across request checks'}),
   excludeFromRecommendation: true,
 }),Object.freeze({
   version: '3.41.3',

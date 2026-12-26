@@ -274,3 +274,11 @@ test('3.41 HTML notices name the late-CMP hold and the Automatic BTF refresh sto
  // Other preview alternatives keep their channel label.
  assert(runtimeNoticeText(runtimeNotice(pinOf('3.24.0')),runtimes,current).includes('3.25.1 (Preview) has '));
 });
+
+test('the 3.41.4 notice offers only the discovery recovery Preview2 carries',()=>{
+ // Preview2 keeps publisher container changes across request checks; its
+ // container recovery wakes discovery only from its own deferred checkpoint.
+ const notice=runtimeNotice(pinOf('3.41.4')),text=runtimeNoticeText(notice,runtimes,current);
+ assert.equal(notice.alternative.offers,'the same optional-Prebid HTML profile with publisher container changes kept for slot discovery across request checks');
+ assert.doesNotMatch(text,/deferred container|container and publisher discovery/,text);
+});
