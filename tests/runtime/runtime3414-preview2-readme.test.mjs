@@ -133,7 +133,9 @@ test('a saved Preview2 release: Installation, Manual installation and implementa
   examplePlacement(implementation);
   const start=readme.indexOf('\nManual installation\n');assert(start>0,readme);
   const own=readme.slice(0,start),manual=readme.slice(start);
-  assert.match(manual,/Keep the approved CMP stub first\./);
+  // The platform text may continue the sentence ("first and synchronous."),
+  // so match the CMP-first rule itself, not its punctuation.
+  assert.match(manual,/Keep the approved CMP stub first\b/);
   assert.doesNotMatch(own,/in the (page )?head/,'the Preview2 text must not contradict the Manual installation or the example page');
   assert.equal(count(own,ORDER),1,own);
   assert.doesNotMatch(readme,STALE_DISCOVERY);
