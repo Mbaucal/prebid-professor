@@ -421,6 +421,9 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   if([A,B].some(v=>isHtml341Runtime(v.runtime))||dualHtmlVersion(loaderVersion)){
     if(![A,B].every(v=>isHtml341Runtime(v.runtime)))refuse('cmp-pair-required','Select two saved HTML 3.41 scripts; mixed runtime versions are not supported.','startup');
+    // No reviewed A/B loader starts the Preview3 SDK context; refuse it by name.
+    if([A,B].some(v=>v.runtime.runtimeId==='ad-runtime-3.41.4-preview.3'||v.runtime.runtimeVersion==='3.41.4-preview.3'))
+      refuse('cmp-loader-unavailable','HTML 3.41.4 Preview3 has no reviewed A/B loader. Use Preview3 packages individually; saved A/B packages stay unchanged.','startup');
     if(reportingKey!==undefined&&reportingKey!=='VersionId')refuse('neutral-version-id-required','Use Version ID reporting with HTML 3.41.','identity');
     const deferred=A.runtime.runtimeVersion==='3.41.4-preview.2',lateCmp=A.runtime.runtimeVersion==='3.41.4',gamRecovery=A.runtime.runtimeVersion==='3.41.3',corrected=A.runtime.runtimeVersion==='3.41.2',repaired=A.runtime.runtimeVersion==='3.41.1';
     const expected=pageCounting===undefined?(deferred?deferredHtml.AB_LOADER_VERSION:lateCmp?lateCmpHtml.AB_LOADER_VERSION:gamRecovery?gamRecoveryHtml.AB_LOADER_VERSION:corrected?lifecycleHtml.AB_LOADER_VERSION:repaired?repairedHtml.AB_LOADER_VERSION:dualHtml.AB_LOADER_VERSION):(deferred?deferredHtmlCounted.AB_LOADER_VERSION:lateCmp?lateCmpHtmlCounted.AB_LOADER_VERSION:gamRecovery?gamRecoveryHtmlCounted.AB_LOADER_VERSION:corrected?lifecycleHtmlCounted.AB_LOADER_VERSION:repaired?repairedHtmlCounted.AB_LOADER_VERSION:dualHtmlCounted.AB_LOADER_VERSION);

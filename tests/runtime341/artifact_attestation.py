@@ -29,6 +29,7 @@ LATER_3412_CATALOG_COMMIT = 'c4feba09ade3f656b69a290ad0ccbf182390e903'
 LATER_3413_ROW_SHA256 = 'c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc'
 LATER_3414_ROW_SHA256 = 'a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120'
 LATER_3414_PREVIEW2_ROW_SHA256 = '3fe346b1f4ed8854cdddc1f9bdcb3ea16a5392ac648205abbe970f474f196d7c'
+LATER_3414_PREVIEW3_ROW_SHA256 = 'a5670ac881c409237dc29017b17d1fcc4c3e378fef4ffece7065efb5194a815a'
 BASE_FILES = frozenset([
     'README.txt', 'ads.js', 'ads.min.js', 'config.json', 'div-export.csv',
     'implementation.html', 'manifest.json', 'min-height.css', 'sticky.css',
@@ -292,6 +293,12 @@ def attest_registry_history(root, registry, previous):
     gam_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.3']
     late_cmp = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4']
     deferred_recovery = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4-preview.2']
+    sticky_refresh = [row for row in registry if row.get('id') == 'ad-runtime-3.41.4-preview.3']
+    if sticky_refresh:
+        check(len(sticky_refresh) == 1 and
+              sha256(json.dumps(sticky_refresh[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3414_PREVIEW3_ROW_SHA256,
+              'Unreviewed 3.41.4 Preview3 catalogue row')
+        check(len(deferred_recovery) == 1, 'The complete reviewed 3.41.4 Preview2 history is mandatory')
     if deferred_recovery:
         check(len(deferred_recovery) == 1 and
               sha256(json.dumps(deferred_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3414_PREVIEW2_ROW_SHA256,
@@ -306,7 +313,7 @@ def attest_registry_history(root, registry, previous):
         check(len(gam_recovery) == 1 and
               sha256(json.dumps(gam_recovery[0], sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()) == LATER_3413_ROW_SHA256,
               'Unreviewed 3.41.3 catalogue row')
-        prefix = [*deferred_recovery, *late_cmp, gam_recovery[0]]
+        prefix = [*sticky_refresh, *deferred_recovery, *late_cmp, gam_recovery[0]]
         check(same(registry, [*prefix, *current]),
               'Reviewed prior catalogue records or their order changed')
         admitted = registry[len(prefix):]

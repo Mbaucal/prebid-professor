@@ -9,8 +9,9 @@ const baseline=read('02cd8ff2b30057441a5e7ca7a6f005edcbd946a8');
 const prior=read('81f616899ed015639683b95596334d5d0bdce14e');
 const reviewed3412=read('c4feba09ade3f656b69a290ad0ccbf182390e903');
 const registered=JSON.parse(readFileSync('worker/runtime/runtime-releases.json','utf8'));
-assert.equal(registered[0].version,'3.41.4-preview.2');
-const current=registered.slice(1);
+assert.equal(registered[0].version,'3.41.4-preview.3');
+assert.equal(registered[1].version,'3.41.4-preview.2');
+const current=registered.slice(2);
 
 test('exact 3414 catalogue coexistence retains all61 historical complete records',()=>{
   assert.equal(current.length,62);

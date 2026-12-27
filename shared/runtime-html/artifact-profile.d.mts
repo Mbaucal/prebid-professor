@@ -12,3 +12,5 @@ export function isHtml3413Runtime(runtime: unknown): boolean;
 export function isHtml3414Runtime(runtime: unknown): boolean;
 
 export function isHtml3414Preview2Runtime(runtime: unknown): boolean;
+
+export function isHtml3414Preview3Runtime(runtime: unknown): boolean;

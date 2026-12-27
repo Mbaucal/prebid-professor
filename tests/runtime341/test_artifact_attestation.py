@@ -67,16 +67,38 @@ class HistoricalCatalogControls(unittest.TestCase):
 
     def test_exact_preview2_catalog_coexistence_retains_every_old_record(self):
         registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
-        self.assertEqual(len(registry), 63)
-        self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.2')
-        self.assertEqual(registry[0]['sourceCommit'], '7ad7144085731c3da3783cfaebf1884d9b697e30')
-        self.assertEqual(registry[0]['codeSha256'], '523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a')
-        self.assertEqual(registry[3:], self.current)
+        self.assertEqual(len(registry), 64)
+        self.assertEqual(registry[1]['id'], 'ad-runtime-3.41.4-preview.2')
+        self.assertEqual(registry[1]['sourceCommit'], '7ad7144085731c3da3783cfaebf1884d9b697e30')
+        self.assertEqual(registry[1]['codeSha256'], '523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a')
+        self.assertEqual(registry[4:], self.current)
         attest_registry_history(ROOT, registry, self.previous)
         attest_registry_history(ROOT, registry[1:], self.previous)
+        attest_registry_history(ROOT, registry[2:], self.previous)
+        descriptor = {key: registry[1][key] for key in DESCRIPTOR_KEYS}
+        with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
+            descriptor_pin(descriptor)
+
+    def test_exact_preview3_catalog_row_requires_the_reviewed_preview2_history(self):
+        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+        self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.3')
+        self.assertEqual(registry[0]['sourceCommit'], 'e40bbc070503c881a314b5e3c75f08d993436996')
+        self.assertEqual(registry[0]['codeSha256'], 'a8d7fd687ea947972c713f8ae086018371759e15464359cc66e0fe48b843a9f0')
         descriptor = {key: registry[0][key] for key in DESCRIPTOR_KEYS}
         with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
             descriptor_pin(descriptor)
+        def reject(edit):
+            candidate = copy.deepcopy(registry)
+            edit(candidate)
+            with self.assertRaises(AttestationError):
+                attest_registry_history(ROOT, candidate, self.previous)
+        for edit in [lambda rows: rows[0].update(title='Universal HTML 3.41.4 Preview3'),
+                     lambda rows: rows[0].update(sourceCommit='0' * 40),
+                     lambda rows: rows[0].update(capabilities=rows[0]['capabilities'][:-1]),
+                     lambda rows: rows.pop(1),
+                     lambda rows: rows.insert(1, rows.pop(0)),
+                     lambda rows: rows.append(copy.deepcopy(rows[0]))]:
+            reject(edit)
 
     def test_preview2_coexistence_cannot_rewrite_or_qualify_other_releases(self):
         registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
@@ -90,7 +112,10 @@ class HistoricalCatalogControls(unittest.TestCase):
                 reject(lambda rows: rows[index].update(sourceCommit='0' * 40))
         for edit in [lambda rows: rows[0].update(channel='stable'),
                      lambda rows: rows[0].update(codeSha256='0' * 64),
-                     lambda rows: rows[0].update(version='3.41.4-preview.3'),
+                     lambda rows: rows[0].update(version='3.41.4-preview.4'),
+                     lambda rows: rows[1].update(version='3.41.4-preview.3'),
+                     lambda rows: rows[1].update(channel='stable'),
+                     lambda rows: rows[1].update(codeSha256='0' * 64),
                      lambda rows: rows[0].update(extra='unreviewed'),
                      lambda rows: rows.append(copy.deepcopy(rows[0])),
                      lambda rows: rows.insert(0, {'id':'ad-runtime-3.42.0'}),

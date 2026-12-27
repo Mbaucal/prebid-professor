@@ -126,3 +126,11 @@ for(const count of [false,true])test(`Preview2 ${count?'counted':'plain'} actual
  assert.equal(preview.revenueReady,false);assert.equal(preview.coverage,'unknown');assert.equal(preview.winner,null);
  const changed=structuredClone(value);changed.loader.version='1.7.12';assert.throws(()=>validateAbMemoryMeasurement({...plan,loader:changed.loader},changed));
 });
+test('Preview3 arms have no reviewed A/B loader and are refused by name before any bundle',async()=>{
+ for(const on of [false,true]){
+  const a=await draft('A',{on,version:'3.41.4-preview.3'}),b=await draft('B',{on,version:'3.41.4-preview.3'});
+  await assert.rejects(composeAbBundle({...options,a,b}),error=>error.code==='cmp-loader-unavailable'&&/Preview3 has no reviewed A\/B loader/.test(error.message));
+  for(const loaderVersion of ['1.7.10','1.7.11'])await assert.rejects(composeAbBundle({...options,a,b,loaderVersion}),error=>error.code==='cmp-loader-unavailable');
+  const mixed=await draft('B',{on});await assert.rejects(composeAbBundle({...options,a,b:mixed}),error=>error.code==='cmp-loader-unavailable');
+ }
+});
