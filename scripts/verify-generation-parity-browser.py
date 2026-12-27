@@ -19,6 +19,8 @@ The country script the Worker serves (/geo/v1/client.js, byte-identical to the
 unbundled route) runs too: its country request gets a synthetic RS answer, and
 __AD_GEO.ready() must resolve to it with no uncaught error.
 """
+import argparse
+import ast
 import hashlib
 import json
 import os
@@ -30,7 +32,508 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parent.parent
-output = Path(sys.argv[1] if len(sys.argv) > 1 else root / '.generated/generation-parity')
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('output', nargs='?', type=Path, default=root / '.generated/generation-parity')
+qualification_mode = parser.add_mutually_exclusive_group()
+qualification_mode.add_argument('--qualify-full', action='store_true')
+qualification_mode.add_argument('--qualify-retained-ci', action='store_true',
+    help='Qualify all retained managed receipts; attest compiled341 originals without claiming its separate release gate')
+parser.add_argument('--cmp-338-summary', type=Path, default=root / '.generated/runtime338-cmp/qualification-summary.json')
+parser.add_argument('--native-341-summary', type=Path, default=root / '.generated/runtime341-native/qualification.json')
+parser.add_argument('--native-341-release', type=Path, default=root / '.generated/runtime341-native/release-qualification.json')
+for suffix in ['3350', '3351', '3352', '3353', '3354']:
+    tail = '' if suffix == '3350' else '-' + suffix
+    parser.add_argument('--native-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa' + tail + '/report.json'))
+    parser.add_argument('--special-' + suffix, type=Path, default=root / ('.generated/managed-special-formats' + tail + '/report.json'))
+for suffix in ['3352', '3353', '3354']:
+    parser.add_argument('--queue-' + suffix, type=Path, default=root / ('.generated/managed-monetization-qa-' + suffix + '/gpt-queue.json'))
+for suffix in ['3353', '3354']:
+    parser.add_argument('--document-' + suffix, type=Path, default=root / ('.generated/managed-document-only-' + suffix + '/report.json'))
+    parser.add_argument('--audit-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/audit.json'))
+    parser.add_argument('--status-' + suffix, type=Path, default=root / ('.generated/managed-audit-' + suffix + '/status.json'))
+args = parser.parse_args()
+output = args.output
+FULL_MANAGED_VERSIONS = {'3.35.0': '3350', '3.35.1': '3351', '3.35.2': '3352', '3.35.3': '3353', '3.35.4': '3354'}
+# CMP-specific native proof and full managed monetization qualification have
+# separate scopes; a parent runtime receipt cannot qualify a new source.
+PUBLISHER_COMPAT_VERSIONS = ('3.37.0', '3.37.1', '3.37.2', '3.37.3', '3.37.4', '3.38.0', '3.39.0', '3.40.0', '3.40.1')
+GENERIC_CONTAINER_VERSIONS = ('3.37.4', '3.38.0', '3.39.0', '3.40.0', '3.40.1')
+CLASSIC_HTML_VERSIONS = ('3.30.1', '3.30.2', '3.30.3', '3.30.4') + PUBLISHER_COMPAT_VERSIONS
+CMP_MANAGED_VERSIONS = ('3.38.1',)
+FULL_MANAGED_HANDOFF_VERSIONS = tuple(FULL_MANAGED_VERSIONS) + CMP_MANAGED_VERSIONS
+DUAL_HTML_HANDOFF_VERSIONS = ('3.41.0','3.41.1','3.41.2','3.41.3','3.41.4','3.41.4-preview.2')
+NATIVE_SHA256 = '46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88'
+NATIVE_CMP_DELAY_CASE = 'native-gpt-cmp-delay'
+
+def cmp_native_qualification(registry, versions):
+    path = args.cmp_338_summary
+    scope = 'CMP lifecycle only; full managed monetization and document-format acceptance remain pending for3.38.1.'
+    if not versions or not path.exists():
+        return {'status': 'not-available-in-this-job', 'scope': scope, 'fullMonetizationAcceptance': False}
+    summary = json.loads(path.read_text())
+    for version in versions:
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        pins = [row for row in summary['runtimeProfiles'] if row['id'] == release['id'] and row['version'] == version]
+        assert len(pins) == 1, 'Missing or duplicated CMP qualification pin: ' + version
+        pin = pins[0]
+        assert pin['codeSha256'] == release['codeSha256'], 'CMP qualification is for a different source: ' + version
+        assert pin['sourceCommit'] == release['sourceCommit'], 'CMP qualification source commit differs: ' + version
+    assert summary['checks'] and all(row['passed'] == row['total'] and row['total'] > 0 for row in summary['checks'])
+    profiles = [row for row in summary['profiles'] if row['version'] in versions]
+    assert {row['version'] for row in profiles} == set(versions), 'CMP qualification lacks a requested source profile'
+    assert len({row['name'] for row in profiles}) == len(profiles), 'Duplicate CMP qualification profile'
+    expected_profiles = {'3.38.0': {'publisher-gam-recover', 'publisher-gam-observe'},
+                         '3.38.1': {'managed-gam-recover', 'managed-gam-observe', 'managed-prebid-recover', 'managed-prebid-observe'},
+                         '3.38.2': {'static-prebid-recover', 'static-prebid-observe'}}
+    for version in versions:
+        assert {row['name'] for row in profiles if row['version'] == version} == expected_profiles[version], 'Incomplete CMP demand/mode profiles: ' + version
+    fixture_raw = (path.parent / 'manifest.json').read_bytes()
+    assert hashlib.sha256(fixture_raw).hexdigest() == summary['evidence']['fixtureManifestSha256'], 'CMP fixture manifest changed'
+    fixture = json.loads(fixture_raw)
+    for profile in profiles:
+        pin = next(row for row in summary['runtimeProfiles'] if row['version'] == profile['version'])
+        assert profile['runtime'] == pin, 'CMP program source binding differs'
+        original = next(row for row in fixture['profiles'] if row['name'] == profile['name'])
+        assert all(original[key] == profile[key] for key in ['name', 'version', 'mode', 'managed', 'prebid', 'files']), 'CMP program manifest differs'
+        assert set(profile['files']) == {'js', 'min.js'}
+        for file in profile['files'].values():
+            assert hashlib.sha256((path.parent / file['file']).read_bytes()).hexdigest() == file['sha256'], 'CMP qualification program changed'
+    executions = {}
+    for name, key, native in [('browser-results.json', 'browserReceiptSha256', False), ('native-gpt-results.json', 'nativeGptReceiptSha256', True)]:
+        raw = (path.parent / name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == summary['evidence'][key], 'CMP qualification receipt changed'
+        receipt = json.loads(raw)
+        assert receipt['passed'] is True and receipt['nativeGpt'] is native
+        rows = receipt['checks']
+        assert rows and all(row['passed'] is True and not row.get('errors') and not row.get('failure') for row in rows)
+        for profile in profiles:
+            for program in ['js', 'min.js']:
+                cases = {row['case'] for row in rows if row['profile'] == profile['name'] and row['program'] == program}
+                required = {'repeated-loading-accept', 'late-reject', 'post-native-replacement'}
+                if native:
+                    required.add('native-loading-replacement')
+                assert required.issubset(cases), 'Incomplete CMP lifecycle matrix'
+        executions[name] = len(rows)
+    return {'status': 'verified-local-cmp-only', 'scope': scope, 'fullMonetizationAcceptance': False,
+            'summary': str(path), 'summarySha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+            'runtimeProfiles': [row for row in summary['runtimeProfiles'] if row['version'] in versions], 'executions': executions}
+
+def required_cases(path):
+    for node in ast.parse(path.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == 'CASES' for target in node.targets):
+            return set(ast.literal_eval(node.value))
+    raise AssertionError('No explicit case inventory: ' + str(path))
+
+def require_case_matrix(receipt, names):
+    expected = {(name, program) for name in names for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert rows and all(row['passed'] is True for row in rows), 'Native/special case failed or absent'
+    assert len(rows) == len(expected) and {(row['case'], row['program']) for row in rows} == expected, 'Incomplete or duplicated readable/minified native matrix'
+
+def require_native_cmp_delay(receipt):
+    rows = [row for row in receipt['cases'] if row['case'] == NATIVE_CMP_DELAY_CASE]
+    assert len(rows) == 2 and {row['program'] for row in rows} == {'ads.js', 'ads.min.js'}, 'Missing readable/minified native GPT/CMP delay proof'
+    for row in rows:
+        assert row['passed'] is True
+        early, late = row['whileNativeCmpPending'], row['afterNativeCmp']
+        assert any(call['native'] is True and call['cmd'] != 'ping' and call['callbackAt'] is None for call in early['cmpCalls']), 'Native GPT did not actually wait on the delayed CMP callback'
+        assert len(early['requests']) == len(early['calls']) == 1, 'Initial native submission was repeated while GPT awaited CMP'
+        assert len(late['requests']) == len(late['calls']) == len(row['gam']) == 1, 'Native GPT/CMP delay did not retain exactly one auction, submission and wire request'
+        assert sum(event['type'] == 'slotRequested' for event in late['events']) == 1
+        assert row['firstMarkers'] == [['first']], 'The single delayed request did not retain its first-page marker'
+
+def require_native_queue(path, version, digest):
+    receipt = json.loads(path.read_text())
+    manifest_path = path.parent / 'manifest.json'
+    fixture_bytes = manifest_path.read_bytes()
+    fixture = json.loads(fixture_bytes)
+    assert receipt['kind'] == 'independent-managed-gpt-queue-qa'
+    assert receipt['passed'] is True and receipt['mode'] == 'fixed' and receipt['registered'] is True
+    assert receipt['networkPassThrough'] == 0 and receipt['productionReady'] is False
+    assert receipt['runtimeVersion'] == fixture['runtimeVersion'] == version
+    assert fixture['registered'] is True and fixture['candidateDirty'] is False
+    assert receipt['fixtureManifestSha256'] == hashlib.sha256(fixture_bytes).hexdigest()
+    assert receipt['source'] == fixture['source'] and receipt['source']['codeSha256'] == digest
+    assert receipt['registration'] == fixture['registration']
+    for key in ['descriptor', 'release']:
+        assert receipt['registration'][key]['version'] == version
+        assert receipt['registration'][key]['codeSha256'] == digest
+    assert receipt['prebidSha256'] == fixture['files']['prebid.js'] == NATIVE_SHA256
+    assert receipt['gpt'] == fixture['gpt'] == json.loads((root / 'vendor/gpt/m202611120201/manifest.json').read_text())
+    assert receipt['fixtureFiles'] == fixture['files']
+    for name, file_digest in fixture['files'].items():
+        assert hashlib.sha256((path.parent / name).read_bytes()).hexdigest() == file_digest
+    runner = root / 'scripts/verify-managed-gpt-queue-qa.py'
+    assert receipt['runnerSha256'] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    assert receipt['tcfFixtureSourceSha256'] == hashlib.sha256((root / 'scripts/verify-managed-adversarial.py').read_bytes()).hexdigest()
+    names = required_cases(runner)
+    assert len(names) == receipt['distinctScenarios'] == 8
+    assert receipt['demands'] == ['gam', 'prebid'] and receipt['programs'] == 2
+    expected = {(name, demand, program) for name in names for demand in ['gam', 'prebid'] for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert receipt['executions'] == receipt['expectedExecutions'] == len(rows) == len(expected) == 32
+    assert {(row['case'], row['demand'], row['program']) for row in rows} == expected
+    assert all(row['passed'] is True and row['networkPassThrough'] == 0 and not row['errors'] and not row.get('error') and row['checks'] and all(check['passed'] is True for check in row['checks']) for row in rows)
+    assert receipt['assertions'] == sum(len(row['checks']) for row in rows)
+    return {'receipt': str(path), 'scenarios': len(names), 'executions': len(rows), 'assertions': receipt['assertions'], 'manifestSha256': receipt['fixtureManifestSha256']}
+
+def require_document_only_native(path, version, release):
+    receipt = json.loads(path.read_text())
+    fixture_bytes = (path.parent / 'manifest.json').read_bytes()
+    fixture = json.loads(fixture_bytes)
+    digest = release['codeSha256']
+    assert version in ['3.35.3', '3.35.4']
+    assert receipt['kind'] == 'independent-managed-document-only-qa'
+    assert receipt['mode'] == 'fixed'
+    assert receipt['passed'] is True and receipt['registered'] is True
+    assert receipt['networkPassThrough'] == 0 and receipt['productionReady'] is False
+    assert receipt['version'] == fixture['version'] == version
+    assert receipt['qualification'] == fixture['qualification'] == 'registered-runtime'
+    assert fixture['suite'] == 'document-only' and fixture['mode'] == 'registered'
+    assert fixture['registered'] is True and fixture['sourceDirty'] is False
+    assert receipt['source'] == fixture['source'] and receipt['source']['codeSha256'] == digest
+    assert receipt['registeredSourceSha256'] == fixture['registeredSourceSha256'] == digest
+    assert receipt['registeredSourceCommit'] == fixture['registeredSourceCommit'] == release['sourceCommit']
+    assert receipt['sourceCommit'] == fixture['sourceCommit']
+    assert fixture['runtime']['id'] == 'ad-runtime-' + version and fixture['runtime']['version'] == version
+    assert fixture['runtime']['codeSha256'] == digest
+    assert receipt['fixtureManifestSha256'] == hashlib.sha256(fixture_bytes).hexdigest()
+    assert receipt['fixtureFiles'] == fixture['files']
+    for name, file_digest in fixture['files'].items():
+        assert hashlib.sha256((path.parent / name).read_bytes()).hexdigest() == file_digest
+    runner = root / 'scripts/verify-managed-document-only-qa.py'
+    assert receipt['runnerSha256'] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    assert receipt['specialHelperSha256'] == hashlib.sha256((root / 'scripts/verify-managed-special-formats-qa.py').read_bytes()).hexdigest()
+    assert receipt['tcfFixtureSourceSha256'] == hashlib.sha256((root / 'scripts/verify-managed-adversarial.py').read_bytes()).hexdigest()
+    packages = fixture['packages']
+    assert len(packages) == 4 and {(row['variant'], row['program']) for row in packages} == {(variant, program) for variant in ['document-gam', 'document-prebid'] for program in ['ads.js', 'ads.min.js']}
+    for variant in ['document-gam', 'document-prebid']:
+        input_data = json.loads((path.parent / (variant + '/input.json')).read_text())
+        assert input_data['managedDisplay']['units'] == [] and input_data['managedDisplay']['documentUnits']
+        assert input_data['options']['enablePrebid'] is (variant == 'document-prebid')
+    assert receipt['prebidBuild'] == fixture['prebidBuild']
+    assert receipt['prebidBuild']['sha256'] == fixture['files']['prebid.js'] == NATIVE_SHA256
+    assert receipt['gpt'] == fixture['gpt'] == json.loads((root / 'vendor/gpt/m202611120201/manifest.json').read_text())
+    lock_bytes = (root / 'package-lock.json').read_bytes()
+    react_version = json.loads(lock_bytes)['packages']['node_modules/react']['version']
+    for field, bundle in [('react', 'react-client.js'), ('reactPrebid', 'prebid-react-client.js')]:
+        metadata = receipt[field]
+        assert metadata == fixture[field] and metadata['usesAdSlot'] is False
+        assert metadata['version'] == react_version and react_version.startswith('19.')
+        assert metadata['lockfileSha256'] == hashlib.sha256(lock_bytes).hexdigest()
+        assert metadata['bundlePath'] == bundle and metadata['bundleSha256'] == fixture['files'][bundle]
+        prefix = 'prebid-host/' if field == 'reactPrebid' else ''
+        kit_names = {'integration/README.txt', 'integration/manifest.json', 'integration/shared/ad-runtime-loader.js',
+                     'integration/shared/ad-runtime-loader.d.ts', 'integration/html/index.html', 'integration/react/AdRuntime.tsx',
+                     'integration/react/Example.tsx', 'integration/react/README.txt'}
+        assert set(metadata['kitFiles']) == {prefix + name for name in kit_names}
+        assert all(fixture['files'][name] == file_digest for name, file_digest in metadata['kitFiles'].items())
+        kit = json.loads((path.parent / (prefix + 'integration/manifest.json')).read_text())
+        assert kit['schemaVersion'] == 1 and kit['protocol'] == 'managed-display-v1' and kit['format'] == 'both' and kit['positions'] == []
+        assert kit['files'] == sorted(kit_names - {'integration/manifest.json'})
+        if field == 'reactPrebid':
+            assert kit['prebid'] == {'prebidUrl': '../../prebid.js', 'prebidVersion': '11.34.0'}
+        else:
+            assert 'prebid' not in kit
+    names = required_cases(runner)
+    assert names == {'filled-takeover-gam', 'filled-takeover-prebid', 'empty-fallback', 'cmp-pending'}
+    assert receipt['distinctScenarios'] == 4 and receipt['hosts'] == ['html', 'react'] and receipt['builds'] == 2
+    expected = {(name, host, program) for name in names for host in ['html', 'react'] for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert receipt['executions'] == receipt['expectedExecutions'] == len(rows) == len(expected) == 16
+    assert {(row['case'], row['host'], row['program']) for row in rows} == expected
+    assert all(row['passed'] is True and row['networkPassThrough'] == 0 and not row['errors'] and not row.get('error') and row['checks'] and all(check['passed'] is True for check in row['checks']) for row in rows)
+    assert receipt['assertions'] == sum(len(row['checks']) for row in rows)
+    return {'receipt': str(path), 'scenarios': len(names), 'executions': len(rows), 'assertions': receipt['assertions'], 'manifestSha256': receipt['fixtureManifestSha256']}
+
+def require_managed_audit(path, version, release, status=False):
+    """Known failures are executed controls, never successful old acceptance."""
+    receipt = json.loads(path.read_text())
+    fixture_bytes = (path.parent / 'manifest.json').read_bytes()
+    fixture = json.loads(fixture_bytes)
+    digest, baseline = release['codeSha256'], version == '3.35.3'
+    runner = root / ('scripts/verify-managed-status-react-qa.py' if status else 'scripts/verify-managed-visibility-consent-qa.py')
+    kind = 'independent-managed-status-react-qa' if status else 'independent-managed-visibility-consent-qa'
+    assert version in ['3.35.3', '3.35.4']
+    assert receipt['kind'] == kind and receipt.get('version', receipt.get('runtimeVersion')) == version
+    assert receipt['registered'] is True and receipt['productionReady'] is False and receipt['networkPassThrough'] == 0
+    assert fixture['registered'] is True and fixture['candidateDirty'] is False
+    assert fixture['runtimeVersion'] == version and fixture['productionReady'] is False
+    assert receipt['source'] == fixture['source'] and receipt['source']['codeSha256'] == digest
+    components = fixture['source']['components']
+    assert components and len({row['path'] for row in components}) == len(components)
+    assert hashlib.sha256(json.dumps(components, separators=(',', ':')).encode()).hexdigest() == digest
+    assert receipt['registration'] == fixture['registration']
+    assert receipt['registration']['release'] == release
+    descriptor = receipt['registration']['descriptor']
+    assert descriptor['id'] == release['id'] == 'ad-runtime-' + version
+    assert descriptor['version'] == version and descriptor['codeSha256'] == digest
+    assert receipt['baseManifestSha256'] == hashlib.sha256(fixture_bytes).hexdigest()
+    assert receipt['fixtureFiles'] == fixture['files']
+    for name, file_digest in fixture['files'].items():
+        assert hashlib.sha256((path.parent / name).read_bytes()).hexdigest() == file_digest
+    assert fixture['files']['prebid.js'] == NATIVE_SHA256
+    assert fixture['nativeBuild']['buildSha256'] == NATIVE_SHA256
+    assert receipt['gpt'] == fixture['gpt'] == json.loads((root / 'vendor/gpt/m202611120201/manifest.json').read_text())
+    assert receipt['runnerSha256'] == hashlib.sha256(runner.read_bytes()).hexdigest()
+    if status:
+        assets_bytes = (path.parent / 'status-react/manifest.json').read_bytes()
+        assets = json.loads(assets_bytes)
+        assert receipt['assetsManifestSha256'] == hashlib.sha256(assets_bytes).hexdigest()
+        assert receipt['reactAssets'] == assets and assets['baseManifestSha256'] == receipt['baseManifestSha256']
+        assert assets['sourceSha256'] == digest and assets['registered'] is True
+        assert assets['usesActualReact'] is True and assets['strictMode'] is True
+        lock_bytes = (root / 'package-lock.json').read_bytes()
+        assert assets['lockfileSha256'] == hashlib.sha256(lock_bytes).hexdigest()
+        assert assets['react'] == json.loads(lock_bytes)['packages']['node_modules/react']['version']
+        kit = next(row for row in components if row['path'] == 'shared/integration-kit-v2/build.mjs')
+        assert assets['kitSourceSha256'] == kit['sha256']
+        assert assets['files'][assets['bundlePath']] == assets['bundleSha256']
+        for name, file_digest in assets['files'].items():
+            assert hashlib.sha256((path.parent / 'status-react' / name).read_bytes()).hexdigest() == file_digest
+        assert assets['kitFiles'] and all(assets['files'][name] == value for name, value in assets['kitFiles'].items())
+    else:
+        assert receipt['nativeBuild'] == fixture['nativeBuild']
+        assert receipt['tcfFixtureSourceSha256'] == hashlib.sha256((root / 'scripts/verify-managed-adversarial.py').read_bytes()).hexdigest()
+    names = required_cases(runner)
+    expected_count = 8 if status else 32
+    assert len(names) * 2 == expected_count, 'Keep the complete audited case inventory'
+    expected = {(name, program) for name in names for program in ['ads.js', 'ads.min.js']}
+    rows = receipt['cases']
+    assert len(rows) == receipt['executions'] == receipt['expectedExecutions'] == expected_count
+    assert {(row['case'], row['program']) for row in rows} == expected
+    assert receipt['programs'] == 2
+    assert receipt['assertions'] == sum(len(row['checks']) for row in rows) and receipt['assertions'] > 0
+    constants = {}
+    for node in ast.parse(runner.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id in ['OLD_FAILURES', 'KNOWN_FAILURES'] for target in node.targets):
+            constants = ast.literal_eval(node.value)
+    assert constants, 'Keep the independently executed historical regression controls'
+    assert receipt['mode'] == ('baseline' if baseline else 'fixed')
+    assert receipt['baselineAccepted'] is baseline and receipt['correctedAcceptance'] is (not baseline)
+    assert receipt['passed'] is (not baseline)
+    if baseline:
+        assert digest == '90c0dc17699210254fa3b779b6191263ab9361615ab5e543c6417c7d8e6754e9'
+    for row in rows:
+        assert row['checks'] and not row.get('error') and not row.get('errors') and row['networkPassThrough'] == 0
+        assert all(type(check['passed']) is bool for check in row['checks'])
+        failed = {check['label'] for check in row['checks'] if not check['passed']}
+        assert row['passed'] is (not bool(failed))
+        expected_failures = constants.get(row['case'], set()) if baseline else set()
+        assert failed == expected_failures, 'Unexpected regression or an unexecuted known control'
+        assert row['expectedOutcome'] == ('known-regression' if expected_failures else 'control-pass')
+        assert row['observedOutcome'] == ('reproduced-known-regression' if expected_failures else 'pass')
+    return {'receipt': str(path), 'version': version, 'sourceSha256': digest,
+            'executions': len(rows), 'assertions': receipt['assertions'],
+            'baselineAccepted': baseline, 'correctedAcceptance': not baseline}
+
+def qualify_dual_html_handoffs(handoffs, registry):
+    rows = [row for row in handoffs if row['runtimeVersion'] == '3.41.0']
+    if not rows:
+        return []
+    sys.path.insert(0, str(root / 'tests/runtime341'))
+    from native_qualification import qualify_runtime341, qualify_runtime341_release
+    release = next(row for row in registry if row['id'] == 'ad-runtime-3.41.0' and row['version'] == '3.41.0')
+    expected_keys = [row['dir'] for row in rows]
+    assert len(set(expected_keys)) == len(rows), 'Duplicated dual HTML parity handoff'
+    assert all(row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True for row in rows)
+    proof = qualify_runtime341(output / 'runtime341-native-fixtures.json', args.native_341_summary, expected_keys)
+    assert proof['source']['runtimeSha256'] == release['codeSha256'] and proof['fullAcceptance'] is False
+    by_key = {row['key']:row for row in proof['artifacts']}
+    for row in rows:
+        artifact, execution = by_key[row['dir']], row['dualHtmlExecution']
+        assert artifact['mode'] == execution['mode'] and artifact['sourceKind'] == execution['sourceKind']
+        assert artifact['originalSnapshotSha256'] == execution['originalSnapshotSha256']
+        assert artifact['effectiveConfigSha256'] == execution['effectiveConfigSha256']
+    # The minimum exact-original matrix cannot grant whole-version acceptance.
+    # This validator independently checks refresh/identity/cache/Sticky/policy/AB
+    # and platform persistence receipts for the same registered source.
+    complete = qualify_runtime341_release(args.native_341_release, release['codeSha256'], proof['source']['sourceHead'])
+    assert complete['fullAcceptance'] is True and complete['source'] == proof['source']
+    return [{'runtimeVersion':'3.41.0', 'runtimeSha256':release['codeSha256'],
+             'compiledDirectParity':True, 'variants':len(rows), 'nativeMinimum':proof,
+             'wholeVersion':complete, 'qualified':True, 'fullAcceptance':True}]
+
+def pending_dual_html_handoffs(handoffs, registry):
+    """A CI compilation obligation is never native or whole-release acceptance."""
+    sys.path.insert(0, str(root / 'tests/runtime341'))
+    from artifact_attestation import attest_fixtures
+    from native_qualification import public_artifact
+    from ci_parity import bind_pending_dual_html
+    fixture = attest_fixtures(output / 'runtime341-native-fixtures.json')
+    source = fixture['source']
+    assert Path(source['sourceRoot']).resolve() == root.resolve()
+    import subprocess
+    assert source['sourceHead'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    artifacts = [public_artifact(row) for row in fixture['artifacts']]
+    manifest = json.loads((output / 'manifest.json').read_text())
+    assert manifest['passed'] is True and manifest['outbound'] == 0
+    return bind_pending_dual_html(handoffs, registry, artifacts, source['runtimeSha256'], manifest['entries'])
+
+
+def pending_repaired_html_handoffs(handoffs, registry):
+    """3.41.1 compiled byte parity is explicitly pending separate native checks."""
+    rows = [row for row in handoffs if row['runtimeVersion'] == '3.41.1']
+    if not rows:
+        return []
+    release = next(row for row in registry if row['id'] == 'ad-runtime-3.41.1' and row['version'] == '3.41.1')
+    fixtures = json.loads((output / 'runtime3411-native-fixtures.json').read_text())
+    source = fixtures['source']
+    assert fixtures['kind'] == 'runtime3411-native-fixtures'
+    assert source['runtimeId'] == release['id'] and source['version'] == release['version'] and source['runtimeSha256'] == release['codeSha256']
+    assert Path(source['sourceRoot']).resolve() == root.resolve()
+    import subprocess
+    assert source['sourceHead'] == subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    for ref in [source['descriptor'], source['release'], source['components']]:
+        assert hashlib.sha256(Path(ref['path']).read_bytes()).hexdigest() == ref['sha256']
+    entries = json.loads((output / 'manifest.json').read_text())
+    assert entries['passed'] is True and entries['outbound'] == 0
+    compiled = {row['dir']:row for row in entries['entries'] if row['version'] == '3.41.1'}
+    artifacts = {row['key']:row for row in fixtures['artifacts']}
+    expected = {f'html3411-{mode}-{takeover}/{route}/3.41.1' for mode in ['gam','prebid'] for takeover in ['none','interval-0','interval-5'] for route in ['saved-package','candidate-bundle']}
+    assert len(rows) == len(compiled) == len(artifacts) == 12
+    assert {row['dir'] for row in rows} == set(compiled) == set(artifacts) == expected
+    for row in rows:
+        original, artifact = compiled[row['dir']], artifacts[row['dir']]
+        assert row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True
+        assert original['identical'] is True and original['dualHtmlCase'] is True and original['dualHtmlExecution'] == row['dualHtmlExecution']
+        folder = (output / row['dir']).resolve()
+        assert Path(artifact['filesDir']).resolve() == folder and folder.is_relative_to(output.resolve())
+        for name, pin in original['files'].items():
+            assert Path(name).name == name and hashlib.sha256((folder/name).read_bytes()).hexdigest() == pin
+        assert row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None
+    return [{'runtimeVersion':'3.41.1','runtimeSha256':release['codeSha256'],'variants':12,'compiledDirectParity':True,'qualified':False,'fullAcceptance':False,'reason':'3.41.1 native browser and current-platform persistence qualification have separate source-bound receipts.'}]
+
+
+def pending_current_html_handoffs(handoffs, registry):
+    """The legacy foreign mock only attests compiled 3.41.2 package bytes."""
+    sys.path.insert(0, str(root / 'tests/runtime3412'))
+    from compiled_handoff import bind_pending_3412
+    import subprocess
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    return bind_pending_3412(handoffs, registry, output, root, head)
+
+
+def pending_recovery_html_handoffs(handoffs, registry):
+    """3.41.3 compiled originals never inherit 3.41.2 native qualification."""
+    from compiled_html3413_handoff import bind_pending_3413
+    import subprocess
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    return bind_pending_3413(handoffs, registry, output, root, head)
+
+
+def pending_migration_html_handoffs(handoffs, registry):
+    """3.41.4 compiled originals do not inherit any predecessor's native qualification."""
+    from compiled_html3414_handoff import bind_pending_3414
+    from compiled_html3414_preview2_handoff import bind_pending_3414_preview2
+    import subprocess
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+    return bind_pending_3414(handoffs, registry, output, root, head) + bind_pending_3414_preview2(handoffs, registry, output, root, head)
+
+
+def qualify_full_handoffs(*, retained_ci=False):
+    report = json.loads((output / 'browser-results.json').read_text())
+    assert report['passed'] is True and report['legacyMockPassed'] is True
+    handoffs = report['handedOff']
+    assert handoffs and all(row['execution'] == 'not-executed-in-legacy-mock' and row['passed'] is None for row in handoffs)
+    registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
+    assert all(row['runtimeVersion'] in FULL_MANAGED_HANDOFF_VERSIONS + DUAL_HTML_HANDOFF_VERSIONS for row in handoffs), 'Unknown native handoff'
+    dual_pending = (pending_dual_html_handoffs(handoffs, registry) if retained_ci and any(row['runtimeVersion']=='3.41.0' for row in handoffs) else []) + pending_repaired_html_handoffs(handoffs, registry) + pending_current_html_handoffs(handoffs, registry) + pending_recovery_html_handoffs(handoffs, registry) + pending_migration_html_handoffs(handoffs, registry)
+    dual_receipts = [] if retained_ci else qualify_dual_html_handoffs(handoffs, registry)
+    if all(row['runtimeVersion'] in DUAL_HTML_HANDOFF_VERSIONS for row in handoffs):
+        assert not retained_ci, 'Retained CI mode requires every existing managed native matrix'
+        assert dual_receipts, 'No independently qualified dual HTML source'
+        report['fullQualification'] = {'kind':'registered-dual-html-native-source-matrices', 'passed':True, 'receipts':dual_receipts, 'pending':dual_pending}
+        report['fullyQualified'] = not dual_pending
+        report['fullyQualifiedRuntimeVersions'] = ['3.41.0']
+        (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
+        print(json.dumps(report['fullQualification'], indent=1))
+        return
+    pending = []
+    for version in CMP_MANAGED_VERSIONS:
+        rows = [row for row in handoffs if row['runtimeVersion'] == version]
+        if not rows:
+            continue
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        assert all(row['runtimeSha256'] == release['codeSha256'] and row['identicalToDirect'] is True for row in rows)
+        pending.append({'runtimeVersion': version, 'runtimeSha256': release['codeSha256'], 'variants': len(rows),
+                        'compiledDirectParity': True, 'fullAcceptance': False,
+                        'reason': 'Full managed monetization and document-format qualification is pending for this new source; parent3.35.4 receipts do not qualify it.'})
+    receipts = []
+    for version, suffix in FULL_MANAGED_VERSIONS.items():
+        rows = [row for row in handoffs if row['runtimeVersion'] == version]
+        assert rows, 'Missing compiled/direct full runtime variants: ' + version
+        release = next(row for row in registry if row['id'] == 'ad-runtime-' + version and row['version'] == version)
+        digest = release['codeSha256']
+        assert all(row['runtimeSha256'] == digest and row['identicalToDirect'] is True for row in rows)
+        native_path, special_path = getattr(args, 'native_' + suffix), getattr(args, 'special_' + suffix)
+        native, special = json.loads(native_path.read_text()), json.loads(special_path.read_text())
+        assert native['passed'] is True and native['registered'] is True and native['networkPassThrough'] == 0
+        assert native.get('runtimeVersion', native['registration']['descriptor']['version']) == version
+        assert native['registration']['descriptor']['id'] == 'ad-runtime-' + version and native['registration']['descriptor']['version'] == version
+        assert native['candidateSource']['codeSha256'] == native['registration']['descriptor']['codeSha256'] == native['registration']['release']['codeSha256'] == native['registeredAfter']['codeSha256'] == digest
+        assert native['prebidSha256'] == NATIVE_SHA256
+        native_cases = required_cases(root / 'scripts/verify-managed-monetization-qa.py')
+        assert NATIVE_CMP_DELAY_CASE in native_cases, 'The native verifier lacks the mandatory GPT/CMP delay case'
+        controls = native['regressionControls']
+        historical_sources = {'3.35.0': 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c',
+                              '3.35.1': 'efb2efc39a1c573c3e9b58e0026d827d758b2a1a441ca88b601689926109aa2c'}
+        if version in historical_sources:
+            assert digest == historical_sources[version], 'Known controls require the exact frozen historical source'
+            assert native['fullAcceptance'] is False
+            assert controls == [{'case': NATIVE_CMP_DELAY_CASE, 'runtimeVersion': version, 'sourceSha256': digest,
+                                 'executed': False, 'passed': False, 'fullAcceptance': False,
+                                 'reason': 'Known unfixed native GPT consent-delay scheduling defect. Historical ordinary baseline only; requires3.35.2 correction and native qualification.'}]
+            native_cases.remove(NATIVE_CMP_DELAY_CASE)
+        else:
+            assert version in ['3.35.2', '3.35.3', '3.35.4'] and native['fullAcceptance'] is True and controls == [], 'The corrected runtime requires complete executed native acceptance'
+        omitted = native.get('notApplicableCases', [])
+        if version == '3.35.0':
+            assert digest == 'c7497e130ef9a1b527df608b40e27ad1e5b3676e5108544d021d4c28b1421d6c'
+            assert omitted == [{'case': 'promo-operation-cleanup', 'reason': 'Exact pending-operation cleanup counter and fix are introduced in3.35.1;3.35.0 retains its historical behavior.'}]
+            native_cases.remove('promo-operation-cleanup')
+        else:
+            assert omitted == []
+        require_case_matrix(native, native_cases)
+        if version in ['3.35.2', '3.35.3', '3.35.4']:
+            require_native_cmp_delay(native)
+            queue = require_native_queue(getattr(args, 'queue_' + suffix), version, digest)
+        assert special['passed'] is True and special['registered'] is True and special['networkPassThrough'] == 0
+        assert special['qualification'] == 'registered-runtime' and special['version'] == version
+        assert special['registeredSourceSha256'] == special['source']['codeSha256'] == digest
+        special_native = 'ca8df82d599b00ad3e69c9a17087da2dfba037046bc80dc5c2baa0ab4e7760cc' if version == '3.35.0' else NATIVE_SHA256
+        assert special['prebidBuild']['sha256'] == special_native
+        require_case_matrix(special, required_cases(root / 'scripts/verify-managed-special-formats-qa.py'))
+        document = require_document_only_native(getattr(args, 'document_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
+        document_controls = []
+        if version == '3.35.2':
+            assert digest == '52f29d105a6c565b87fff341c5213734f3b67d004e0269920cd66e566bf12e6b'
+            document_controls = [{'runtimeVersion': version, 'sourceSha256': digest, 'executed': False, 'passed': False, 'fullAcceptance': False,
+                                  'reason': 'Known document-only GPT services startup defect in the frozen3.35.2 runtime. Ordinary and queued-CMP baselines remain independently executed; document-only acceptance requires3.35.3.'}]
+        audit = require_managed_audit(getattr(args, 'audit_' + suffix), version, release) if version in ['3.35.3', '3.35.4'] else None
+        status = require_managed_audit(getattr(args, 'status_' + suffix), version, release, status=True) if version in ['3.35.3', '3.35.4'] else None
+        qualified = version == '3.35.4' and native['fullAcceptance'] is True and document is not None and audit['correctedAcceptance'] and status['correctedAcceptance']
+        receipts.append({'runtimeVersion': version, 'runtimeSha256': digest, 'nativeReceipt': str(native_path), 'specialReceipt': str(special_path), 'nativeCases': len(native['cases']), 'specialCases': len(special['cases']),
+                         'queuedNativeAcceptance': queue if version in ['3.35.2', '3.35.3', '3.35.4'] else None,
+                         'documentOnlyNativeAcceptance': document, 'documentOnlyRegressionControls': document_controls,
+                         'nativeFullAcceptance': native['fullAcceptance'], 'baselineControlsVerified': bool(controls or document_controls or audit and audit['baselineAccepted']), 'regressionControls': controls,
+                         'visibilityConsentAudit': audit, 'actualReactStatusAudit': status,
+                         'qualified': qualified, 'fullAcceptance': qualified})
+    report['fullQualification'] = {'kind': 'retained-ci-native-and-special-source-matrices' if retained_ci else 'registered-native-and-special-source-matrices',
+        'passed': True, 'receipts': receipts + dual_receipts, 'pending': pending + dual_pending}
+    report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['runtimeVersion'] for row in pending})
+    report['fullyQualified'] = all(row['qualified'] for row in receipts + dual_receipts) and not (pending + dual_pending)
+    report['fullyQualifiedRuntimeVersions'] = [row['runtimeVersion'] for row in receipts + dual_receipts if row['qualified']]
+    assert report['fullyQualifiedRuntimeVersions'] == ['3.35.4'] + (['3.41.0'] if dual_receipts else [])
+    (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
+    print(json.dumps(report['fullQualification'], indent=1))
+
+if args.qualify_full:
+    qualify_full_handoffs()
+    raise SystemExit(0)
+if args.qualify_retained_ci:
+    qualify_full_handoffs(retained_ci=True)
+    raise SystemExit(0)
 manifest = json.loads((output / 'manifest.json').read_text())
 mock = (root / 'tests/runtime/mock-ad-libraries.js').read_text()
 now = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
@@ -54,11 +557,82 @@ GRANT = r'''
 '''
 STATE = '''() => ({defined: window.__defined, enableServices: window.__enable,
  requests: __testAds.observations.requests.map(request => request.id), bids: __testAds.observations.bids.length,
- accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? []})'''
+ accounts: window.__AD_BIDDER_ACCOUNTS?.snapshot().accounts ?? [],
+ publisherSlots: window.__publisherParity?.() ?? null,
+ keywordTargeting: window.__keywordParity?.() ?? null,
+ managedTargeting: window.__managedParity?.() ?? null})'''
 ACCOUNT_MOCK = '''() => {
  pbjs.version='11.34.0'; pbjs.aliasRegistry={};
  pbjs.aliasBidder=(base,alias)=>{pbjs.aliasRegistry[alias]=base;};
  pbjs.setBidderConfig=config=>{__testAds.observations.configs.push(config);};
+}'''
+# Observe the actual GPT maps only for 3.37. Defining an empty current-viewport
+# mapping is valid: it prepares a slot for a later eligible resize. Requests to
+# that slot remain forbidden. No GPT behavior is replaced by this observer.
+PUBLISHER_STATE = '''() => {
+ window.__publisherParity=()=>({width:innerWidth,height:innerHeight,slots:googletag.pubads().getSlots().map(slot=>{
+  const rows=slot.mapping;
+  const row=rows&&[...rows].sort((a,b)=>b.viewport[0]-a.viewport[0]||b.viewport[1]-a.viewport[1])
+   .find(row=>innerWidth>=row.viewport[0]&&innerHeight>=row.viewport[1]);
+  return {id:slot.getSlotElementId(),gamPath:slot.getAdUnitPath(),sizes:rows?(row?.sizes??[]):slot.sizes};
+ })});
+}'''
+# Only the new explicit scenarios need a stateful page-targeting mock. Earlier
+# scenarios retain the exact historical mock; native GPT is checked separately.
+KEYWORD_MOCK = '''() => {
+ const service=googletag.pubads(),values=Object.create(null),nativeRequests=[];
+ service.getTargeting=key=>(values[key]||[]).slice();
+ service.getTargetingKeys=()=>Object.keys(values);
+ service.setTargeting=(key,value)=>{values[key]=Array.isArray(value)?value.slice():[String(value)];return service;};
+ service.clearTargeting=key=>{delete values[key];return service;};
+ window.adsKeywords={ad_mode:'promo'};
+ service.setTargeting('hb_stale_page','must-clear');
+ const define=googletag.defineSlot;
+ googletag.defineSlot=function(){const slot=define.apply(this,arguments);slot.setTargeting('hb_stale_slot',['must-clear']);return slot;};
+ const snapshot=list=>({page:Object.fromEntries(service.getTargetingKeys().map(key=>[key,service.getTargeting(key).slice()])),
+  slots:list.map(slot=>({id:slot.getSlotElementId(),values:Object.fromEntries(slot.getTargetingKeys().map(key=>[key,slot.getTargeting(key).slice()]))}))});
+ const nativeRefresh=service.refresh;
+ service.refresh=function(list){
+  nativeRequests.push(snapshot(list||service.getSlots()));
+  return nativeRefresh.apply(this,arguments);
+ };
+ window.__keywordParity=()=>({...snapshot(service.getSlots()),nativeRequests});
+}'''
+# Only 3.34 needs the modern initial-load ownership getter. Earlier programs
+# continue to use the unchanged historical mock. The actual native SDK matrix
+# independently qualifies the shipped HTML and React installers.
+MANAGED_MOCK = '''() => {
+ const gt=googletag,service=gt.pubads(),values=Object.create(null),nativeRequests=[];
+ let disabled=false;
+ gt.apiReady=true;gt.pubadsReady=false;
+ gt.getConfig=()=>({disableInitialLoad:disabled,targeting:Object.fromEntries(Object.keys(values).map(key=>[key,values[key].slice()]))});
+ const setConfig=gt.setConfig;
+ gt.setConfig=function(config){
+  if(typeof config.disableInitialLoad==='boolean')disabled=config.disableInitialLoad;
+  if(config.targeting===null)for(const key of Object.keys(values))delete values[key];
+  else if(config.targeting)for(const [key,value] of Object.entries(config.targeting)){
+   if(value===null)delete values[key];else values[key]=Array.isArray(value)?value.slice():[String(value)];
+  }
+  return setConfig.apply(this,arguments);
+ };
+ const enable=gt.enableServices;
+ gt.enableServices=function(){gt.pubadsReady=true;return enable.apply(this,arguments);};
+ service.getTargeting=key=>(values[key]||[]).slice();
+ service.getTargetingKeys=()=>Object.keys(values);
+ service.setTargeting=(key,value)=>{values[key]=Array.isArray(value)?value.slice():[String(value)];return service;};
+ service.clearTargeting=key=>{delete values[key];return service;};
+ service.setTargeting('foreign_parity','keep');
+ const snapshot=target=>Object.fromEntries(target.getTargetingKeys().map(key=>[key,target.getTargeting(key).slice()]));
+ const native=service.refresh;
+ service.refresh=function(list){nativeRequests.push({page:snapshot(service),slots:(list||[]).map(slot=>({id:slot.getSlotElementId(),values:snapshot(slot)}))});return native.apply(this,arguments);};
+ window.__managedBeforeReady=null;window.__managedAfterCleanup=null;
+ window.__managedParity=()=>({nativeRequests,beforeReady:window.__managedBeforeReady,afterCleanup:window.__managedAfterCleanup,page:snapshot(service)});
+}'''
+MANAGED_REGISTER = '''ids => {
+ if(!window.adRuntime||adRuntime.protocol!=='managed-display-v1')throw Error('Managed display API missing');
+ const page=adRuntime.beginPage({key:'/controlled-parity',keywords:{ad_mode:'promo',category:'Parity'},signalsReady:false});
+ window.__managedPage=page;
+ window.__managedHandles=ids.map(id=>adRuntime.registerSlot(page,{id,element:document.getElementById(id)}));
 }'''
 EMPTY = {'defined': [], 'enableServices': 0, 'requests': [], 'bids': 0}
 COUNTRY = json.dumps({'version': 1, 'status': 'known', 'country': 'RS', 'source': 'cloudflare'})
@@ -72,23 +646,127 @@ def containers(html):
     return body, [(name, 'lazyAd' in classes.split()) for name, classes in found]
 
 
+def publisher_containers(entry, slots):
+    if entry['version'] not in PUBLISHER_COMPAT_VERSIONS:
+        return slots
+    expected=entry['publisherBrowser']
+    assert expected['schemaVersion']==1 and expected['width']==1440 and expected['height']==900
+    assert [slot for slot, _ in slots]==expected['domIds']
+    definitions=expected['domIds']
+    if 'novostiLayout' in expected:
+        assert entry['version'] in ('3.37.2','3.37.3'), 'Only the scoped patch has layout-hidden positions'
+        layout=expected['novostiLayout']
+        hidden=[unit['id'] for unit in expected['units'] if unit.get('logicalCode') in ('Branding_Left','Branding_Right') and expected['width']<1600]
+        assert layout['hiddenDomIds']==hidden
+        assert layout['definedDomIds']==[slot for slot in expected['domIds'] if slot not in hidden]
+        definitions=layout['definedDomIds']
+    if 'containerLayout' in expected:
+        assert entry['version'] in GENERIC_CONTAINER_VERSIONS, 'Generic eligibility metadata belongs to its explicit profile'
+        inactive=[unit['id'] for unit in expected['units'] if not unit['sizes']]
+        assert expected['containerLayout']['inactiveDomIds']==inactive
+        assert expected['containerLayout']['definedDomIds']==[slot for slot in expected['domIds'] if slot not in inactive]
+        definitions=expected['containerLayout']['definedDomIds']
+    # Preserve every definition assertion, including valid empty GPT maps.
+    # Initial requests follow saved delivery policy, not publisher classes.
+    return [(slot, slot not in expected['eager']) for slot in definitions]
+
+
 def check(entry, errors, initial, final, slots):
     problems = []
     if errors:
         problems.append('uncaught: ' + ' | '.join(sorted(set(errors))))
-    missing = [slot for slot, _ in slots if slot not in final['defined']]
+    managed = bool(entry.get('managedDisplayCase'))
+    missing = [slot for slot, lazy in slots if slot not in final['defined'] and (not managed or not lazy)]
     if missing:
         problems.append('no GPT slot for ' + ','.join(missing))
     eager = [slot for slot, lazy in slots if not lazy and slot not in initial['requests']]
     if eager or not initial['requests']:
         problems.append('no initial ad request for ' + (','.join(eager) or 'any slot'))
-    if entry['demand'] == 'prebid' and not final['bids']:
+    matched_keyword = entry.get('keywordGateCase') and entry.get('keywordGate', {}).get('enabled')
+    if entry['demand'] == 'prebid' and not matched_keyword and not final['bids']:
         problems.append('no pbjs.requestBids')
+    if entry['version'] in CLASSIC_HTML_VERSIONS:
+        # Both libraries are mocks. The wrapper passes the feed to Prebid,
+        # which is responsible for fetching it in a real integration.
+        if final.get('outbound'):
+            problems.append('unexpected direct request by classic HTML wrapper: ' + ', '.join(final['outbound']))
+        currencies = final.get('currencies', [])
+        if entry['demand'] == 'prebid':
+            feed = 'https://cdn.jsdelivr.net/gh/prebid/currency-file@1/latest.json'
+            if not currencies or any(not isinstance(c, dict) or c.get('conversionRateFile') != feed for c in currencies):
+                problems.append('missing or incorrect Prebid currency feed')
+        elif currencies or final['bids']:
+            problems.append('GAM-only HTML invoked Prebid demand or currency conversion')
+    if entry['version'] in PUBLISHER_COMPAT_VERSIONS:
+        expected=entry['publisherBrowser']
+        disabled=(set(expected['domIds'])-set(expected['enabled']))|set(expected.get('novostiLayout',{}).get('hiddenDomIds',[]))|set(expected.get('containerLayout',{}).get('inactiveDomIds',[]))
+        if disabled.intersection(final['requests']):
+            problems.append('A publisher position disabled by its size map was requested')
+        observed=final.get('publisherSlots') or {}
+        if observed.get('width') != expected['width'] or observed.get('height') != expected['height']:
+            problems.append('Publisher map observation used a different viewport')
+        actual=observed.get('slots', [])
+        by_id={slot['id']:slot for slot in actual}
+        definitions=expected.get('containerLayout',{}).get('definedDomIds',expected.get('novostiLayout',{}).get('definedDomIds',expected['domIds']))
+        if len(by_id) != len(actual) or set(by_id) != set(definitions):
+            problems.append('Publisher GPT map capture is incomplete or duplicated')
+        for unit in expected['units']:
+            if unit['id'] not in definitions:
+                continue
+            slot=by_id.get(unit['id'])
+            if not slot or slot.get('sizes') != unit['sizes'] or slot.get('gamPath') != unit['gamPath']:
+                problems.append('Publisher GPT path or current-viewport map differs: '+unit['id'])
+    if matched_keyword:
+        if final['bids']:
+            problems.append('matched rule started Prebid demand')
+        targeting=final.get('keywordTargeting') or {}
+        native_requests=targeting.get('nativeRequests', [])
+        native_ids=[slot['id'] for request in native_requests for slot in request['slots']]
+        # Lazy containers can remain defined but unrequested when native IO has
+        # not delivered its rendering callback. Validate the actual final-call
+        # snapshots, with exact ordered coverage of the mock's native requests.
+        if not native_requests or not native_ids or native_ids!=final['requests']:
+            problems.append('keyword targeting capture does not cover every native request in order')
+        targets=[values for request in native_requests for values in [request['page']]+[slot['values'] for slot in request['slots']]]
+        if not targets or any(values.get('ad_mode')!=['promo'] for values in targets):
+            problems.append('managed keyword missing from native page/slot targeting')
+        if any(any(key.startswith('hb_') for key in values) for values in targets):
+            problems.append('matched rule retained stale Prebid targeting')
     if entry.get('accountCase'):
         accounts={row['bidder']:row for row in final.get('accounts',[])}
         for code,mode in [('adf_smn','inherit'),('adf_ag','none'),('adf_other','custom'),('pubmatic','inherit')]:
             if accounts.get(code,{}).get('mode')!=mode or accounts.get(code,{}).get('status')!='configured':
                 problems.append('account did not configure: '+code)
+    if managed:
+        evidence=final.get('managedTargeting') or {}
+        before=evidence.get('beforeReady') or {}
+        if before.get('requests')!=0 or before.get('bids')!=0 or before.get('registered')!=len(slots):
+            problems.append('managed driver did not register every position while holding demand for business readiness')
+        if final['bids']:
+            problems.append('managed GAM-only program started Prebid demand')
+        native=evidence.get('nativeRequests', [])
+        ids=[slot['id'] for request in native for slot in request['slots']]
+        if not native or ids!=final['requests']:
+            problems.append('managed capture does not cover every actual mock-native request')
+        if len(ids)!=len(set(ids)) or any(slot not in dict(slots) for slot in ids):
+            problems.append('managed initial request is duplicated or not configured')
+        # GPT inherits page-level keys; slot targeting need not duplicate them.
+        # Check each exact page snapshot and the effective native slot context,
+        # where a conflicting slot value would override that inherited value.
+        targets=[values for request in native for values in [request['page']]+[{**request['page'],**slot['values']} for slot in request['slots']]]
+        if not targets or any(values.get('ad_mode')!=['promo'] or values.get('category')!=['Parity'] for values in targets):
+            problems.append('managed native request lost the exact current business context')
+        if any(any(key.startswith('hb_') for key in values) for values in targets):
+            problems.append('managed GAM-only native request contains Prebid targeting')
+        first=[slot for request in native for slot in request['slots'] if slot['values'].get('aq_page_request')==['first']]
+        if len(first)!=1:
+            problems.append('managed document marker did not identify exactly one eligible initial mock request')
+        after=evidence.get('afterCleanup') or {}
+        resources=after.get('resources') or {}
+        if any(resources.get(key)!=0 for key in ['activePages','activeSlots','activeTimers','observedElements']) or after.get('liveGpt')!=[] or after.get('requests')!=len(final['requests']):
+            problems.append('managed page disposal retained owned resources or sent a later request')
+        if evidence.get('page',{}).get('foreign_parity')!=['keep'] or 'category' in evidence.get('page',{}) or 'ad_mode' in evidence.get('page',{}):
+            problems.append('managed cleanup failed to clear only its owned page context')
     if entry['takeover'] != 'none' and TAKEOVER_SLOT not in initial['requests']:
         problems.append('TakeOver not requested on the first view')
     if entry['takeover'] == 'none' and TAKEOVER_SLOT in final['requests']:
@@ -96,7 +774,52 @@ def check(entry, errors, initial, final, slots):
     return problems
 
 
-results, failures = [], []
+
+def verify_empty_display(page, directory, body, mock, fixtures, outbound):
+    """Run the actual saved programs against a delayed CMP and only no-fill responses."""
+    for name in ['ads.js', 'ads.min.js']:
+        origin = 'https://empty-' + name.replace('.', '-') + '.generation-parity.invalid/'
+        fixtures[origin] = '<style>.wrapperAd { min-height: 250px; }</style>' + body
+        page.goto(origin)
+        start = len(outbound)
+        page.evaluate('() => { window.__testOptions = {allEmpty:true}; }')
+        page.add_script_tag(content=mock)
+        page.evaluate(GRANT)
+        page.evaluate('''() => {
+          window.restoreCmp = window.__tcfapi;
+          delete window.__tcfapi;
+          const pub = googletag.pubads();
+          window.emptyEvents = [];
+          window.collapseCalls = [];
+          pub.collapseEmptyDivs = value => { collapseCalls.push(value); return pub; };
+          const set = googletag.setConfig;
+          googletag.setConfig = config => {
+            if (config?.collapseDiv) collapseCalls.push(config.collapseDiv);
+            return set?.call(googletag, config);
+          };
+          pub.addEventListener('slotRenderEnded', event => {
+            const id = event.slot.getSlotElementId();
+            const div = document.getElementById(id);
+            if (div?.classList.contains('wrapperAd') && !div.classList.contains('lazyAd')) {
+              emptyEvents.push({id, empty:event.isEmpty, height:div.getBoundingClientRect().height});
+            }
+          });
+        }''')
+        page.add_script_tag(content=(directory / name).read_text())
+        page.clock.run_for(3500)
+        assert page.evaluate("!document.documentElement.hasAttribute('data-ad-cmp-waiting')")
+        assert page.evaluate('__testAds.observations.requests.length === 0 && __testAds.observations.bids.length === 0')
+        page.evaluate('() => { window.__tcfapi = restoreCmp; }')
+        page.clock.run_for(3000)
+        assert page.evaluate('collapseCalls') == []
+        events = page.evaluate('''() => emptyEvents.map(e => ({...e,
+          after:document.getElementById(e.id).getBoundingClientRect().height}))''')
+        assert events and all(e['empty'] and e['height'] >= 250 and e['after'] >= 250 for e in events), events
+        assert len(outbound) == start, outbound[start:]
+        print('ok', directory.name, 'delayed CMP and no-fill dimensions', name, events)
+
+
+results, failures, handed_off = [], [], []
 started = time.time()
 with sync_playwright() as pw:
     browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_PATH'), args=['--no-sandbox'])
@@ -119,7 +842,35 @@ with sync_playwright() as pw:
         directory = output / entry['dir']
         for name, digest in entry['files'].items():
             assert hashlib.sha256((directory / name).read_bytes()).hexdigest() == digest, 'Generated file changed: %s/%s' % (entry['dir'], name)
+        if entry['version'] in DUAL_HTML_HANDOFF_VERSIONS:
+            execution = entry['dualHtmlExecution']
+            assert entry.get('dualHtmlCase') is True and entry['identical'] is True
+            assert re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
+            assert execution['mode']['effectivePrebid'] is (entry['demand'] == 'prebid')
+            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'],
+                               'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': True,
+                               'programs': ['ads.js', 'ads.min.js'], 'dualHtmlExecution': execution,
+                               'execution': 'not-executed-in-legacy-mock', 'passed': None,
+                               'reason': 'Dual HTML owns its checked SDK. Execution requires exact original-artifact native qualification in Chromium, Firefox and WebKit; the legacy foreign pbjs mock cannot qualify it.'})
+            print('HANDOFF', entry['dir'], 'compiled/direct bytes only; exact native341 qualification required')
+            continue
+        if entry['version'] in FULL_MANAGED_HANDOFF_VERSIONS:
+            execution = entry['managedExecution']
+            assert execution['profile'] == 'full' and re.fullmatch('[a-f0-9]{64}', execution['runtimeSha256'])
+            reason = ('Full managed monetization and document-format qualification is pending for this new CMP profile. CMP lifecycle native evidence has its own source-bound scope; this row proves compiled/direct byte parity only.'
+                      if entry['version'] in CMP_MANAGED_VERSIONS else 'Execution is handed off to matching registered native monetization and document-format matrices; this row proves compiled/direct byte parity only.')
+            handed_off.append({'dir': entry['dir'], 'runtimeVersion': entry['version'], 'runtimeSha256': execution['runtimeSha256'], 'identicalToDirect': entry['identical'], 'programs': ['ads.js', 'ads.min.js'], 'execution': 'not-executed-in-legacy-mock', 'passed': None, 'reason': reason})
+            print('HANDOFF', entry['dir'], 'compiled/direct bytes only; native qualification pending')
+            continue
         body, slots = containers((directory / 'implementation.html').read_text())
+        slots=publisher_containers(entry, slots)
+        if entry.get('publisherCompatibilityCase'):
+            expected=entry['publisherBrowser']
+            novosti=entry['publisherCompatibility']['browser']
+            assert all(expected[key]==novosti[key] for key in ['width','domIds','enabled','eager'])
+            assert len(expected['domIds'])==28 and len(expected['enabled'])==26 and len(expected['eager'])==4
+        if entry.get('managedDisplayCase'):
+            body='<style>'+(directory/'min-height.css').read_text()+'</style>'+body
         row = {'dir': entry['dir'], 'identicalToDirect': entry['identical'], 'containers': [slot for slot, _ in slots], 'programs': {}}
         for name in ['ads.js', 'ads.min.js']:
             counter += 1
@@ -143,22 +894,48 @@ with sync_playwright() as pw:
             page.on('pageerror', listener)
             try:
                 page.goto(origin)
+                request_start = len(outbound)
                 page.add_script_tag(content=mock)
                 page.evaluate(GRANT)
+                if entry['version'] in PUBLISHER_COMPAT_VERSIONS: page.evaluate(PUBLISHER_STATE)
                 if entry.get('accountCase'): page.evaluate(ACCOUNT_MOCK)
+                if entry.get('keywordGateCase'): page.evaluate(KEYWORD_MOCK)
+                if entry.get('managedDisplayCase'): page.evaluate(MANAGED_MOCK)
                 attempt('script', lambda: page.add_script_tag(content=(directory / name).read_text()))
+                if entry.get('managedDisplayCase'):
+                    attempt('managed register', lambda: page.evaluate(MANAGED_REGISTER, [slot for slot, _ in slots]))
+                    advance(2)
+                    attempt('managed pending', lambda: page.evaluate("__managedBeforeReady={requests:__testAds.observations.requests.length,bids:__testAds.observations.bids.length,registered:__managedHandles.filter(Boolean).length}"))
+                    attempt('managed ready', lambda: page.evaluate("adRuntime.setSignals(__managedPage,{keywords:{ad_mode:'promo',category:'Parity'},signalsReady:true})"))
                 advance(6)
                 initial = attempt('state', lambda: page.evaluate(STATE), EMPTY)
                 attempt('scroll', lambda: page.evaluate('window.scrollTo(0, document.body.scrollHeight)'))
                 advance(12)
+                if entry.get('managedDisplayCase'):
+                    attempt('managed cleanup', lambda: page.evaluate("adRuntime.disposePage(__managedPage);__managedAfterCleanup={resources:adRuntime.inspect().resources,liveGpt:googletag.pubads().getSlots().map(slot=>slot.getSlotElementId()),requests:__testAds.observations.requests.length}"))
+                    advance(2)
                 final = attempt('state', lambda: page.evaluate(STATE), EMPTY)
+                if entry['version'] in CLASSIC_HTML_VERSIONS:
+                    currencies = attempt('currency', lambda: page.evaluate(
+                        '() => __testAds.observations.configs.filter(c => c.currency).map(c => c.currency)'), [])
+                    final = {**final, 'currencies': currencies, 'outbound': outbound[request_start:]}
             finally:
                 page.remove_listener('pageerror', listener)
             problems = check(entry, errors, initial, final, slots)
             row['programs'][name] = {'passed': not problems, 'problems': problems, 'defined': final['defined'],
                                      'initialRequests': initial['requests'], 'requests': final['requests'], 'bids': final['bids']}
+            if entry['version'] in CLASSIC_HTML_VERSIONS:
+                row['programs'][name].update(currencies=final['currencies'], outbound=final['outbound'])
+            if entry.get('keywordGateCase'):
+                row['programs'][name]['keywordTargeting']=final.get('keywordTargeting')
+            if entry.get('managedDisplayCase'):
+                row['programs'][name]['managedTargeting']=final.get('managedTargeting')
+            if entry['version'] in PUBLISHER_COMPAT_VERSIONS:
+                row['programs'][name]['publisherSlots']=final.get('publisherSlots')
             if problems:
                 failures.append('%s/%s: %s' % (entry['dir'], name, '; '.join(problems)))
+        if entry['version'] in ('3.30.3','3.30.4') and entry['demand'] == 'gam' and entry['takeover'] == 'none':
+            verify_empty_display(page, directory, body, mock, fixtures, outbound)
         results.append(row)
         status = 'ok    ' if all(p['passed'] for p in row['programs'].values()) else 'FAILED'
         print(status, entry['dir'], ' | '.join('%s %s' % (n, '; '.join(p['problems']) or 'slots %d requests %d' % (len(p['defined']), len(p['requests']))) for n, p in row['programs'].items()))
@@ -192,9 +969,11 @@ with sync_playwright() as pw:
     version = browser.version
     browser.close()
 
-report = {'scope': 'Chromium %s, repository GPT/Prebid mock, TCF stub with all purposes granted, external requests aborted, virtual clock' % version,
+report = {'scope': 'Legacy and GAM-only programs: Chromium %s, repository GPT/Prebid mock, granted TCF stub, external requests aborted, virtual clock. Full managed and dual HTML programs are separately handed off, not executed here.' % version,
           'compiledSha256': manifest['compiledSha256'], 'programs': sum(len(row['programs']) for row in results), 'seconds': round(time.time() - started, 1),
-          'abortedRequests': sorted(set(outbound)), 'results': results, 'failures': failures, 'passed': not failures}
+          'abortedRequests': sorted(set(outbound)), 'results': results, 'handedOff': handed_off, 'failures': failures, 'legacyMockPassed': not failures, 'fullyQualified': not failures and not handed_off, 'passed': not failures}
+registry = json.loads((root / 'worker/runtime/runtime-releases.json').read_text())
+report['cmpNativeQualification'] = cmp_native_qualification(registry, {row['version'] for row in manifest['entries'] if row['version'].startswith('3.38.')})
 (output / 'browser-results.json').write_text(json.dumps(report, indent=1) + '\n')
 print(json.dumps({'programs': report['programs'], 'failures': len(failures), 'seconds': report['seconds']}))
 if not manifest['served']:

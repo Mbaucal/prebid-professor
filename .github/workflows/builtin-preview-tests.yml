@@ -4,6 +4,13 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
+
 permissions:
   contents: read
 jobs:
@@ -11,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.3
@@ -22,6 +34,8 @@ jobs:
           node --experimental-strip-types --test tests/runtime/builtin-preview.test.mjs
       - name: Verify read-only Prebid artifact inspection and integration
         run: node --experimental-strip-types --test tests/runtime/prebid-artifact-check.test.mjs tests/runtime/prebid-artifact-check-v2.test.mjs tests/runtime/prebid-preflight-service.test.mjs tests/runtime/builtin-prebid-integration.test.mjs
+      - name: Verify MAIN Prebid partner guidance and HTML 3.41 Manual installation in Package state, Generate and README
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/public-prebid-adapter-message.test.mjs tests/runtime/html341-manual-installation.test.mjs
       - name: Archive tracked sources for reproducible offline verification
         run: |
           mkdir -p verification-artifacts

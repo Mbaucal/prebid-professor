@@ -48,3 +48,14 @@ for(const version of ['3.21.0','3.22.0'])test(version+' preserves deal serving e
  assert.equal(state.servingAvailable,true);assert.deepEqual(state.settings,config.runtimeControls.deals);
  assert.equal(f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json,serialized);
 });
+
+for(const version of ['3.38.0','3.38.1','3.38.2'])test(version+' CMP profile exposes Deals only for the selected full integration',async()=>{
+ const f=await setup(),config=JSON.parse(f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json);
+ config.builtinRuntimeSelection={runtime:{runtimeId:'ad-runtime-'+version,runtimeVersion:version,capabilities:version==='3.38.0'?['gpt-only']:['prebid-deals','bidder-accounts']}};
+ config.runtimeControls={...config.runtimeControls,deals:{schemaVersion:1,entries:[entry]}};
+ const serialized=JSON.stringify(config);f.sqlite.prepare('UPDATE publisher_configs SET config_json=?').run(serialized);
+ const state=await getDealSettings(f.env,'test-site');
+ assert.equal(state.servingAvailable,version!=='3.38.0');assert.deepEqual(state.settings,config.runtimeControls.deals);
+ assert.equal(f.sqlite.prepare('SELECT config_json FROM publisher_configs').get().config_json,serialized);
+ assert.equal(f.log.puts.length,0);
+});

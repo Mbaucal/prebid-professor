@@ -1,7 +1,11 @@
+import {appendCompilerGenerationReceipt} from '../../scripts/active-compiler-executor.mjs';
 import {abTestsResponse} from '../experiments/ab-tests-api.mjs';
 import {readPackage} from './releases.mjs';
 import {abHistoryResponse} from './ab-history.mjs';
 import {listOriginalSources,readOriginalSource,originalSourcesResponse} from './original-sources.mjs';
+import {createPageCountingProvider} from '../experiments/ab-page-count-store.mjs';
+import {pageCountPrivateResponse} from '../experiments/ab-page-count-api.mjs';
+import {PAGE_COUNT_ENDPOINT} from '../experiments/ab-page-count-contracts.mjs';
 
 const SITE=/^[a-z0-9][a-z0-9-]{0,97}$/;
 const RELEASE=/^builtin-release-[a-f0-9]{64}$/;
@@ -17,8 +21,10 @@ export async function mainAbTestsResponse(request,env,site,actor){
     if(!SITE.test(site))return json('Site not found.',404);
     if(!env.DB||!env.BUILDS)return json('A/B storage is unavailable. Retry.',503);
     const db=env.DB.withSession('first-primary');
-    if(!await db.prepare('SELECT id FROM publishers WHERE id=?').bind(site).first())return json('Site not found.',404);
-    const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers);
+    const siteRow=await db.prepare('SELECT id,domain FROM publishers WHERE id=?').bind(site).first();
+    if(!siteRow)return json('Site not found.',404);
+    const onGeneration=context=>appendCompilerGenerationReceipt(db,{siteId:site,actor,...context});
+    const originals=await originalSourcesResponse(request,env.BUILDS,site,actor,headers,{onGeneration});
     if(originals)return originals;
     const history=await abHistoryResponse(request,env,site);
     if(history)return history;
@@ -27,6 +33,8 @@ export async function mainAbTestsResponse(request,env,site,actor){
       if(!RELEASE.test(id))fail('Saved built-in release not found.',404);
       return readPackage(env,site,id,options);
     };
+    const countResponse=await pageCountPrivateResponse(request,env,{site,bucket:env.BUILDS,base:`/api/publishers/${site}/ab-tests`,actor,readVersion});
+    if(countResponse)return countResponse;
     let listing;
     const versions=()=>listing??=(async()=>{
       const published=await db.prepare("SELECT id FROM releases WHERE publisher_id=? AND status='production' LIMIT 2").bind(site).all();
@@ -50,10 +58,11 @@ export async function mainAbTestsResponse(request,env,site,actor){
       return {available,current:available.some(v=>v.id===selected&&v.state==='stored')?selected:null};
     })();
     const response=await abTestsResponse(request,{
-      bucket:env.BUILDS,site,actor:{email:actor},base:`/api/publishers/${site}/ab-tests`,headers,
+      bucket:env.BUILDS,site,actor:{email:actor},onGeneration,base:`/api/publishers/${site}/ab-tests`,headers,
       // Full verified packages, never the manifest-only listing, are given to the composer.
       readVersion:id=>readVersion(id),listVersions:async()=>(await versions()).available,
       current:async()=>(await versions()).current,defaults:{trafficBPercent:50},
+      pageCounting:createPageCountingProvider({env,site,actor,domain:siteRow.domain,endpoint:new URL(request.url).origin+PAGE_COUNT_ENDPOINT,dryRun:new URL(request.url).pathname.endsWith('/check')}),
     });
     return response??json('A/B test route not found.',404);
   }catch(error){

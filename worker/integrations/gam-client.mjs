@@ -67,7 +67,7 @@ export class GamClient {
   constructor(networkCode, token, fetcher = runtimeFetch) { this.networkCode=numericId(networkCode);this.token=token;this.fetcher=fetcher; }
   async call(service,operation,content='',{entityCount=null}={}) {
     const ns = `https://www.google.com/apis/ads/publisher/${API_VERSION}`;
-    const body = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><RequestHeader xmlns="${ns}"><networkCode>${this.networkCode}</networkCode><applicationName>Tessera API Integrations</applicationName></RequestHeader></soap:Header><soap:Body><${operation} xmlns="${ns}">${content}</${operation}></soap:Body></soap:Envelope>`;
+    const body = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><RequestHeader xmlns="${ns}"><networkCode>${this.networkCode}</networkCode><applicationName>Ad Operations</applicationName></RequestHeader></soap:Header><soap:Body><${operation} xmlns="${ns}">${content}</${operation}></soap:Body></soap:Envelope>`;
     const writing = operation.startsWith('create') || operation.startsWith('update');
     const timeoutMs = writing ? CREATE_TIMEOUT_MS : READ_TIMEOUT_MS;
     const signal = AbortSignal.timeout(timeoutMs), startedAt = Date.now();

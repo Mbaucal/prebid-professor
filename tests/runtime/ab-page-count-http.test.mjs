@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {setup,fixtures,C} from '../support/ab-page-count-fixture.mjs';
+import {pageCountIntakeResponse} from '../../worker/experiments/ab-page-count-api.mjs';
+
+test('Independent received-page HTTP intake boundaries',async t=>{
+ const check=(name,fn)=>t.test(name,fn);
+ try{
+ const f=await setup('http');
+ const request=(body=f.payload(),options={})=>new Request('https://control.example.invalid'+C.PAGE_COUNT_ENDPOINT+(options.search??''),{method:options.method??'POST',headers:{...(options.origin===null?{}:{origin:options.origin??f.origin}),'content-type':options.type??'text/plain;charset=UTF-8',...options.headers},...(options.method==='GET'||options.method==='HEAD'||options.method==='OPTIONS'?{}:{body:typeof body==='string'||body instanceof Uint8Array||body instanceof ReadableStream?body:JSON.stringify(body),...(body instanceof ReadableStream?{duplex:'half'}:{})})});
+ const send=(req)=>pageCountIntakeResponse(req,f.env,{now:f.now});
+ await check('Public text/plain JSON receipt requires no login and returns durable exact ACK',async()=>{const r=await send(request());assert.equal(r.status,200);const b=await r.json();assert.deepEqual(b,{accepted:true,collectionId:f.config.id,pageId:'01'.padStart(32,'0'),sequence:0});});
+ await check('Successful CORS is exact origin, no credentials and no-store',async()=>{const r=await send(request());assert.equal(r.headers.get('access-control-allow-origin'),f.origin);assert.equal(r.headers.get('access-control-allow-credentials'),null);assert.match(r.headers.get('cache-control'),/no-store/);assert.match(r.headers.get('vary'),/Origin/);assert.equal(r.headers.get('x-content-type-options'),'nosniff');});
+ await check('Explicit application/json is accepted too',async()=>{assert.equal((await send(request(f.payload(),{type:'application/json'}))).status,200);});
+ await check('Unknown query and public GET/HEAD cannot collect or fall through',async()=>{assert.equal((await send(request(f.payload(),{search:'?secret=1'}))).status,400);for(const method of ['GET','HEAD']){const r=await send(request(null,{method}));assert.equal(r.status,405);assert.match(r.headers.get('allow'),/POST/);}});
+ await check('Malformed UTF8/JSON, bad type and unknown fields are rejected',async()=>{assert.equal((await send(request(new Uint8Array([255,254])))).status,400);assert.equal((await send(request('{'))).status,400);assert.equal((await send(request('{}',{type:'application/octet-stream'}))).status,415);assert.equal((await send(request({...f.payload(),referrer:'sensitive'}))).status,422);});
+ await check('Actual streaming length is bounded even without a Content-Length header',async()=>{const stream=new ReadableStream({start(c){c.enqueue(new TextEncoder().encode(' '.repeat(4096)));c.enqueue(new TextEncoder().encode(' '.repeat(4097)));c.close();}});assert.equal((await send(request(stream))).status,413);});
+ await check('Too-large declared Content-Length is refused before parsing',async()=>{assert.equal((await send(request('{}',{headers:{'content-length':'8193'}}))).status,413);});
+ await check('Missing/foreign/null Origin is refused with no CORS reflection',async()=>{for(const origin of [null,'null','https://foreign.example.invalid']){const r=await send(request(f.payload(),{origin}));assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null);}});
+ await check('A known origin sees permanent wrong-capability status without any identity disclosure',async()=>{const r=await send(request({...f.payload(),capability:'0'.repeat(64)}));assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),f.origin);const text=await r.text();assert(!text.includes(f.config.capability));assert(!text.includes('page_id'));});
+ await check('Preflight approves only active origin, POST and permitted header',async()=>{const r=await send(request(null,{method:'OPTIONS',headers:{'access-control-request-method':'POST','access-control-request-headers':'content-type'}}));assert.equal(r.status,204);assert.equal(r.headers.get('access-control-allow-origin'),f.origin);assert.equal(r.headers.get('access-control-allow-methods'),'POST');for(const headers of [{'access-control-request-method':'DELETE'},{'access-control-request-method':'POST','access-control-request-headers':'authorization'}])assert.equal((await send(request(null,{method:'OPTIONS',headers}))).status,403);});
+ await check('Preflight reveals nothing for unapproved origins',async()=>{const r=await send(request(null,{method:'OPTIONS',origin:'https://foreign.example.invalid',headers:{'access-control-request-method':'POST'}}));assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null);});
+ await check('An unrelated route is left to the existing app router',async()=>{const r=await pageCountIntakeResponse(new Request('https://control.example.invalid/api/ab-page-counts/collect/extra'),f.env,{now:f.now});assert.equal(r,null);});
+ await check('Every HTTP error/retry leaves exactly the single confirmed assignment',async()=>{const d=await f.detail();assert.equal(d.totals.A.received,1);assert.equal(d.totals.B.received,0);assert.equal(d.coverage,'unknown');assert.equal(d.revenueReady,false);});
+ await check('Stopped collection blocks intake and loses active-origin preflight',async()=>{await f.stop();assert.equal((await send(request())).status,403);const r=await send(request(null,{method:'OPTIONS',headers:{'access-control-request-method':'POST'}}));assert.equal(r.status,403);assert.equal(r.headers.get('access-control-allow-origin'),null);});
+
+ }finally{for(const f of fixtures)f.close();}
+});

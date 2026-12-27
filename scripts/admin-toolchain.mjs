@@ -7,10 +7,12 @@ import {spawnSync} from 'node:child_process';
 import {parseEnv} from 'node:util';
 import {assertMainBuiltinSource} from './builtin-toolchain.mjs';
 import {verifyIsolation,sha} from './verify-toolchain-isolation.mjs';
+import {verifyActiveCompilerBuild} from './active-compiler-build.mjs';
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const ROOT_CONFIG_SHA='23baa00fd65291177e5719db106a3c5ea6eb83324c312bd4b24c7724767a3df5';
-// Actual locked Vite 8.2.0/plugin 1.54.7 build; normalize only checkout-dependent config paths.
-const GENERATED_CONFIG_SHA='b1c402c1bc57f679919dfa73d1ad4d93ff81ce0f47e630f9e0e111050549d14d';
+// Reviewed resources/crons stay fixed; direct Wrangler also verifies and aliases the active compiler.
+const ROOT_CONFIG_SHA='a992bdb861714e636a55545a44b6ac9293847b8ab41ca95d5e019647ce1701e4';
+// Actual locked Vite 8.2.4/plugin 1.54.7 build; normalize only checkout-dependent config paths.
+const GENERATED_CONFIG_SHA='299d63b14682d17d7d61177ec4918e97a5ad6b448cfe2162b1de347faebb7b68';
 const commands=['deploy','deploy-dry-run','types','db-local','db-remote'];
 export function parseAdminCommand(args){assert(args.length===1&&commands.includes(args[0]),'Use one fixed admin command; no flags, configuration, profiles or passthrough.');return args[0];}
 function canonical(value){return JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);}
@@ -39,6 +41,7 @@ export async function assertAdminBuild(root){
  const normalized={...generated,configPath:'<ROOT>/wrangler.jsonc',userConfigPath:'<ROOT>/wrangler.jsonc'};
  assert.equal(sha(canonical(normalized)),GENERATED_CONFIG_SHA,'Generated deployment config differs from the locked MAIN build');
  await fixedPath(root,'dist/prebid_professor/index.js');await noSymlinks(root,'dist/client');
+ await verifyActiveCompilerBuild(root);
  return path;
 }
 export async function runAdmin(args,{root=ROOT,env=process.env,execute=spawnSync,verify=verifyIsolation}={}){

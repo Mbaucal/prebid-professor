@@ -1,0 +1,11 @@
+.revenue340 { min-width:0; overflow-wrap:anywhere }
+.revenue340 fieldset { border:0; margin:0; padding:0; min-width:0 }
+.revenue340-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px; margin:14px 0 }
+.revenue340-grid label { min-width:0; display:grid; gap:6px; font-size:13px; font-weight:600 }
+.revenue340-grid :is(select,input) { box-sizing:border-box; width:100%; min-width:0; min-height:38px }
+.revenue340 :is(p,details) { font-size:13px; line-height:1.55; margin:10px 0 }
+.revenue340 summary { cursor:pointer; font-weight:650; padding:6px 0 }
+.revenue340-preview { padding:8px 0; border-top:1px solid #9aa8bc44; font-size:12px }
+.revenue340-check { display:inline-flex; align-items:center; gap:6px; margin:4px 12px 4px 0 }
+.revenue340 .runtime-controls-actions { display:flex; gap:8px; flex-wrap:wrap }
+.revenue340 .button { max-width:100%; white-space:normal }

@@ -42,6 +42,7 @@ import {dirname, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parse} from 'acorn';
 import {build, transformSync} from 'esbuild';
+import {verifyActiveCompiler} from '../../scripts/verify-active-compiler.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const repoPath = file => relative(root, file).replaceAll('\\', '/');
@@ -58,19 +59,29 @@ function wranglerConfigs(directory = '.') {
   return found.sort();
 }
 const configs = wranglerConfigs();
+// This exact third-party bundle replaces the node_modules compiler dependency.
+// Reproduce every source/package byte before giving it the same dependency boundary.
+await verifyActiveCompiler(root);
+const attestedCompiler = 'vendor/terser-compatible-security/index.mjs';
 const productionEntry = repoPath(resolve(root, JSON.parse(readFileSync(resolve(root, 'wrangler.jsonc'), 'utf8')).main));
 const entries = [...new Set(configs.map(config =>
   repoPath(resolve(root, dirname(config), JSON.parse(readFileSync(resolve(root, config), 'utf8')).main))))];
 const graphs = new Map();
 for (const entry of entries) {
+  const aliases = configs.filter(path => repoPath(resolve(root, dirname(path), JSON.parse(readFileSync(resolve(root,path),'utf8')).main)) === entry)
+    .map(path => Object.fromEntries(Object.entries(JSON.parse(readFileSync(resolve(root,path),'utf8')).alias ?? {})
+      .map(([name,target]) => [name,resolve(root,dirname(path),target)])));
+  for (const alias of aliases) assert.deepEqual(alias,aliases[0],`${entry} has inconsistent executable aliases across its Wrangler configurations`);
   const result = await build({absWorkingDir: root, entryPoints: [entry], bundle: true, write: false, metafile: true, format: 'esm', platform: 'neutral',
-    mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent'});
+    alias: aliases[0], mainFields: ['module', 'main'], conditions: ['workerd', 'worker', 'browser'], external: ['node:*', 'cloudflare:*'], logLevel: 'silent'});
   graphs.set(entry, new Set(Object.keys(result.metafile.inputs)));
 }
 /** Repository source files bundled into a Worker entry (dependencies excluded). */
 const workerFiles = [...new Set([...graphs.values()].flatMap(graph => [...graph]))]
   .filter(path => !path.split('/').includes('node_modules') && /\.(?:[cm]?js|jsx|tsx?)$/.test(path)).sort();
 const inWorker = new Set(workerFiles);
+// All other vendor/application modules retain the strict source serialization scan.
+const applicationWorkerFiles = workerFiles.filter(path => path !== attestedCompiler);
 
 const nativeText = Function.prototype.toString;
 // Recorded before any Worker module loads: a bundled module that serializes a
@@ -102,10 +113,37 @@ const installerOf = new Map(Object.entries(groups).flatMap(([installer, listed])
  * by hand: file -> use (a call ends in "()") -> count. Counts are exact, so a new
  * use fails until someone checks its receiver here. */
 const reviewedToString = {
+  // CMP-first loader escapes five string characters. charCodeAt returns a numeric UTF-16 code unit.
+  'worker/experiments/ab-loader-cmp.mjs': {'c.charCodeAt(0).toString()': 1},
+  // The separate 3.40.1 renderer uses the same numeric UTF-16 escape, not function source.
+  'worker/experiments/ab-loader-cmp3401.mjs': {'c.charCodeAt(0).toString()': 1},
+  // The 3.41 renderer escapes the same numeric UTF-16 code unit, not function source.
+  'worker/experiments/ab-loader-cmp341.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3411.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3412.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3413.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3414.mjs': {'c.charCodeAt(0).toString()': 1},
+  'worker/experiments/ab-loader-cmp3414-preview2.mjs': {'c.charCodeAt(0).toString()': 1},
+  // Preview2 serializedFactory(factory, ...) receives only the three listed Preview2 factories from its
+  // literal factories table (createContainerRecovery3414Preview2, createPublisherIntegration3414Preview2,
+  // createPublisher3414Preview2), whose installed canonical text it reads, and it refuses any source whose
+  // declaration name differs from the canonical name. The table's array elements are the scanned sites.
+  'worker/runtime-3414-preview2/compiler.mjs': {'factory.toString()': 1},
+  // Browser-only lease ownership compares the native text of the two installed
+  // factories. It never embeds that text into generated code. Both actual
+  // serialized createSdkLease341 copies are independently canonicalized above.
+  // The other toString formats a numeric SHA digest byte as hexadecimal.
+  'worker/runtime-341/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
+  'worker/runtime-3411/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
+  'worker/runtime-3412/browser-sdk-lease.mjs': {'Function.prototype.toString': 1, 'sha[i].toString()': 1},
   // The minified arm bytes (Buffer) that compact() returns.
   'scripts/configurable-ab-package.mjs': {'b.toString()': 1},
   // escapeCssId: n = value.charCodeAt(i), a number.
   'shared/gam/ad-unit-code.mjs': {'n.toString()': 1},
+  // escapePublisherDomId: n = value.charCodeAt(i), formatting a numeric CSS escape.
+  'worker/runtime-3371/snapshot.mjs': {'n.toString()': 1},
+  // CSS attribute escaping: charCodeAt returns a number; this formats its hexadecimal code point.
+  'worker/runtime-3341/styles.mjs': {'char.charCodeAt(0).toString()': 1},
   // Vendored XML parser: code point numbers, path matcher objects and the XML input
   // (string or bytes; xmlData.toString without a call is a presence test). The
   // string is an entry of its list of property names it refuses to set.
@@ -440,10 +478,16 @@ function serializationSites(files, {strict}) {
   return {sites, refused, unproven};
 }
 
+test('the exact verified compiler dependency stays in the actual Worker graph without legacy Terser', () => {
+  assert(graphs.get(productionEntry).has(attestedCompiler));
+  assert(![...graphs.get(productionEntry)].some(path => /(?:^|\/)node_modules\/terser(?:\/|$)/.test(path)));
+  assert.deepEqual(workerFiles.filter(path => !applicationWorkerFiles.includes(path)), [attestedCompiler]);
+});
+
 test('every function serialized by a Worker-bundled file is listed for a canonical-text installer', () => {
   // The scan follows the bundles, not a directory list.
   for (const prefix of ['worker/', 'shared/', 'scripts/', 'vendor/', '.generated/']) assert(workerFiles.some(path => path.startsWith(prefix)), `no ${prefix} file in the Worker graph`);
-  const {sites, refused, unproven} = serializationSites(workerFiles, {strict: true});
+  const {sites, refused, unproven} = serializationSites(applicationWorkerFiles, {strict: true});
   const problems = [...refused];
   for (const {file, how, fn} of sites) {
     if (!fn.name) problems.push(`${file} ${how} ${fn.local}: not exported from ${fn.path}, so no installer can reach it; export it and list it in worker/runtime-canonical/functions.mjs`);
@@ -470,19 +514,46 @@ test('every function serialized by a Worker-bundled file is listed for a canonic
   assert(sites.some(site => site.file.startsWith('worker/runtime-3211/storage-compiler.mjs:')), '3.21.1 storage compiler site not found');
 });
 
+/** Rolldown emits //#region path in earlier builds and // path in 1.2.19.
+ * Keep unknown source paths: filtering by graph membership here would hide
+ * exactly the missing-graph coverage this test is meant to detect. */
+function rolldownRepositoryModules(chunks) {
+  return new Set(chunks.flatMap(text => [...text.matchAll(/^\/\/(?:#region (.+)| ([^\s]+\.(?:[cm]?[jt]sx?)))\r?$/gm)]
+    .map(match => (match[1] ?? match[2]).replace(/\r$/, '')))
+    .filter(id => !id.startsWith('\\0') && !id.split('/').includes('node_modules')));
+}
+function assertRolldownGraph(modules, graph, entry) {
+  assert(modules.size > 100 && modules.has('worker/runtime-canonical/install.mjs'), 'dist/prebid_professor has no Rolldown repository module markers');
+  assert.deepEqual([...modules].filter(id => !graph.has(id)), [], `Rolldown bundled modules that the esbuild graph of ${entry} lacks`);
+}
+test('Rolldown module marker formats retain unknown modules and enforce installer and coverage controls', () => {
+  const paths = [...Array.from({length: 101}, (_, i) => `shared/module-${i}.mjs`), 'worker/runtime-canonical/install.mjs'];
+  const graph = new Set(paths);
+  for (const prefix of ['//#region ', '// ']) {
+    const source = paths.map(path => prefix + path).join('\r\n');
+    const modules = rolldownRepositoryModules([source, prefix + 'node_modules/dependency/index.js', prefix + '\\0rolldown/runtime.js', '// ordinary explanation']);
+    assert.deepEqual([...modules], paths);
+    assert.doesNotThrow(() => assertRolldownGraph(modules, graph, 'synthetic-entry'));
+    const unknown = rolldownRepositoryModules([source, prefix + 'worker/not-in-the-scanned-graph.mjs']);
+    assert(unknown.has('worker/not-in-the-scanned-graph.mjs'));
+    assert.throws(() => assertRolldownGraph(unknown, graph, 'synthetic-entry'), /esbuild graph/);
+    assert.throws(() => assertRolldownGraph(new Set([...paths.slice(0, 99), paths.at(-1)]), graph, 'synthetic-entry'), /module markers/);
+    assert.throws(() => assertRolldownGraph(new Set(paths.slice(0, -1)), graph, 'synthetic-entry'), /module markers/);
+  }
+  assert.deepEqual([...rolldownRepositoryModules(['//#region worker/one.mjs\n// worker/two.ts\n// worker/one.mjs'])], ['worker/one.mjs', 'worker/two.ts']);
+});
+
 test('the scanned graph holds every repository module Rolldown bundled into the production Worker', () => {
   // dist/prebid_professor is what deploy uploads (no_bundle). Rolldown marks each
-  // bundled module with a //#region comment; every Vite output chunk is read.
+  // bundled module with a region or plain path comment; every Vite output chunk is read.
   const dist = resolve(root, 'dist/prebid_professor');
   if (!existsSync(resolve(dist, 'index.js'))) {
     assert(!process.env.CI, 'Run scripts/isolated-toolchain.mjs build before this test in CI');
     return;
   }
   const chunks = sourceFiles('dist/prebid_professor').filter(path => /\.m?js$/.test(path) && !path.includes('/.vite/'));
-  const regions = new Set(chunks.flatMap(path => [...readFileSync(resolve(root, path), 'utf8').matchAll(/^\/\/#region (.+)$/gm)].map(match => match[1]))
-    .filter(id => !id.startsWith('\\0') && !id.split('/').includes('node_modules')));
-  assert(regions.size > 100 && regions.has('worker/runtime-canonical/install.mjs'), 'dist/prebid_professor has no Rolldown module regions');
-  assert.deepEqual([...regions].filter(id => !graphs.get(productionEntry).has(id)), [], `Rolldown bundled modules that the esbuild graph of ${productionEntry} lacks`);
+  const modules = rolldownRepositoryModules(chunks.map(path => readFileSync(resolve(root, path), 'utf8')));
+  assertRolldownGraph(modules, graphs.get(productionEntry), productionEntry);
 });
 
 // ---------------------------------------------------------------- Worker entries
@@ -491,7 +562,7 @@ const pathFilter = glob => new RegExp('^' + glob.split('**').map(part => part.sp
 
 test('each Worker entry imports first the installer for every serialized function it bundles', () => {
   assert(entries.includes(productionEntry) && entries.includes('worker/test-workspace/index.mjs'), `Worker entries: ${entries.join(', ')}`);
-  const {sites} = serializationSites(workerFiles, {strict: false});
+  const {sites} = serializationSites(applicationWorkerFiles, {strict: false});
   for (const [entry, graph] of graphs) {
     const bundled = sites.filter(({file}) => graph.has(file.replace(/:\d+$/, '')));
     // A Worker that serializes nothing (the ops/test-worker bootstrap shell) needs no installer.
@@ -540,21 +611,30 @@ test('installed text is the unbundled source and no Worker code serializes an un
   const {pinRuntime} = await import('../../worker/runtime/version-pin.mjs');
   const {positionFixture} = await import('../support/position-runtime-fixture.mjs');
   const {configure} = await import('./artifact-fixture.mjs');
-  const refused = [];
+  const refused = [];let combinedOrdinary=false;
   for (const descriptor of catalog.runtimeCatalog) {
     for (const frequency of [5, null]) {
+      if(['ad-runtime-3.30.4','ad-runtime-3.34.0','ad-runtime-3.34.1','ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id)&&frequency!==null){
+        if(['ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(descriptor.id)){
+          const unsupported=configure(positionFixture(false),config=>{config.runtimeControls.adPositions.Overlay.frequencyMinutes=frequency;}),before=structuredClone(unsupported);
+          await assert.rejects(catalog.buildArtifactCandidate({snapshot:unsupported,pin:pinRuntime(descriptor,{allowPreview:true}),buildTimestamp:'20261114_000000',prebid:null}),/supports Banner, Branding and Sticky\. Disable TakeOver and Outstream/);
+          assert.deepEqual(unsupported,before,'rejecting TakeOver must not change the saved combined-profile fixture');
+        }
+        continue; // GAM-only display rejects TakeOver; its ordinary program is exercised below.
+      }
       const snapshot = configure(positionFixture(false), config => {
         if (frequency === null) config.runtimeControls.adPositions = {};
         else config.runtimeControls.adPositions.Overlay.frequencyMinutes = frequency;
       });
       if (frequency === null) snapshot.units = snapshot.units.filter(unit => unit.code !== 'Overlay');
-      try { await catalog.buildArtifactCandidate({snapshot, pin: pinRuntime(descriptor, {allowPreview: true}), buildTimestamp: '20261114_000000', prebid: null}); }
+      try { await catalog.buildArtifactCandidate({snapshot, pin: pinRuntime(descriptor, {allowPreview: true}), buildTimestamp: '20261114_000000', prebid: null});if(descriptor.id==='ad-runtime-3.39.0'&&frequency===null)combinedOrdinary=true; }
       catch (error) { refused.push(`${descriptor.version} TakeOver ${frequency ?? 'off'}: ${error.message}`); }
     }
   }
-  // Only the 3.9.1 reference takes neither fixture. Every other runtime must
-  // build both, so its TakeOver helpers really are serialized above.
+  // Only the 3.9.1 reference takes neither fixture. TakeOver-capable runtimes
+  // build both; GAM-only profiles still serialize their ordinary program.
   assert.deepEqual(refused.filter(line => !line.startsWith('3.9.1-')), []);
+  assert.equal(combinedOrdinary,true,'the ordinary 3.39 program must retain its canonical-source exercise');
   const {countryClientSource} = await import('../../shared/geo-country.mjs');
   countryClientSource('https://example.invalid/geo');
   // The route the production Worker serves it from, with anything it appends.

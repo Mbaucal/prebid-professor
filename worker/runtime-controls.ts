@@ -1,9 +1,18 @@
 import { apiError, getActor, json } from './http';
 import type { DatabaseEnv } from './publishers';
+import { normalizeBidViewability, readSavedBidViewability } from '../shared/bid-viewability/settings.mjs';
+import { bidViewabilityAvailability, dynamicFloorsAvailability } from './site-runtime/full-managed-availability.mjs';
+import { normalizeDynamicFloors, readSavedDynamicFloors } from '../shared/dynamic-floors/settings.mjs';
+import { normalizeKeywordGate, readSavedKeywordGate } from '../shared/keyword-gate/settings.mjs';
+import { keywordGateAvailability } from '../shared/keyword-gate/availability.mjs';
+import { isHtml341Intent } from './site-runtime/html341-controls-availability.mjs';
 
 type JsonRecord = Record<string, unknown>;
 
 type RuntimeControls = {
+  bidViewability: { enabled: boolean; firePixels: boolean };
+  dynamicFloors: { enabled: boolean; endpoint: string };
+  keywordGate: { enabled: boolean; key: string; values: string[]; pauseRefresh: boolean };
   sticky: {
     bottomAdUnitId: string | null;
     topAdUnitId: string | null;
@@ -92,6 +101,9 @@ function controlsFromConfig(config: JsonRecord, adUnitCodes: string[]): RuntimeC
   const defaultBottom = adUnitCodes.includes('Sticky') ? 'Sticky' : null;
 
   return {
+    bidViewability: readSavedBidViewability(runtime.bidViewability).settings,
+    dynamicFloors: readSavedDynamicFloors(runtime.dynamicFloors).settings,
+    keywordGate: readSavedKeywordGate(runtime.keywordGate).settings,
     sticky: {
       bottomAdUnitId: Object.hasOwn(sticky,'bottomAdUnitId') ? nullableString(sticky.bottomAdUnitId) : defaultBottom,
       topAdUnitId: nullableString(sticky.topAdUnitId),
@@ -158,10 +170,25 @@ async function loadReferenceData(db: D1Database, siteId: string) {
   };
 }
 
-function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeControls | Response {
+function validateControls(body: JsonRecord, adUnitCodes: Set<string>, {deferPrebidPrerequisites = false} = {}): RuntimeControls | Response {
   const stickyInput = isRecord(body.sticky) ? body.sticky : {};
   const floorsInput = isRecord(body.floors) ? body.floors : {};
   const outputInput = isRecord(body.output) ? body.output : {};
+  let bidViewability: RuntimeControls['bidViewability'];
+  let dynamicFloors: RuntimeControls['dynamicFloors'];
+  let keywordGate: RuntimeControls['keywordGate'];
+  try { bidViewability = normalizeBidViewability(body.bidViewability); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Bid viewability settings are invalid.', 422);
+  }
+  try { dynamicFloors = normalizeDynamicFloors(body.dynamicFloors); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Dynamic floor settings are invalid.', 422);
+  }
+  try { keywordGate = normalizeKeywordGate(body.keywordGate); }
+  catch (error) {
+    return apiError(error instanceof Error ? error.message : 'Key-value Prebid settings are invalid.', 422);
+  }
 
   const bottomAdUnitId = nullableString(stickyInput.bottomAdUnitId);
   const topAdUnitId = nullableString(stickyInput.topAdUnitId);
@@ -179,6 +206,12 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   if (!/^[A-Z]{3}$/.test(currency)) {
     return apiError('Floor currency must be a three-letter ISO currency code.', 422);
   }
+  if (!deferPrebidPrerequisites && dynamicFloors.enabled && floorsInput.enabled !== true) {
+    return apiError('Enable manual floors before enabling a dynamic floor model.', 422);
+  }
+  if (!deferPrebidPrerequisites && dynamicFloors.enabled && !['EUR', 'USD'].includes(currency)) {
+    return apiError('Dynamic floor models require manual floors in EUR or USD.', 422);
+  }
 
   const hardFloor = Number(floorsInput.hardFloor ?? 0);
   if (!Number.isFinite(hardFloor) || hardFloor < 0 || hardFloor > 1000) {
@@ -191,6 +224,9 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   if (rules instanceof Response) return rules;
 
   return {
+    bidViewability,
+    dynamicFloors,
+    keywordGate,
     sticky: {
       bottomAdUnitId,
       topAdUnitId,
@@ -210,13 +246,18 @@ function validateControls(body: JsonRecord, adUnitCodes: Set<string>): RuntimeCo
   };
 }
 
-async function buildPayload(db: D1Database, siteId: string, config: JsonRecord) {
+async function buildPayload(db: D1Database, siteId: string, config: JsonRecord, builds?: R2Bucket) {
   const references = await loadReferenceData(db, siteId);
   return {
     ok: true,
     bottomManagedByPositions: Boolean(config.builtinRuntimeSelection),
     unsupportedStickyControls: Boolean(config.builtinRuntimeSelection),
     controls: controlsFromConfig(config, references.adUnits.map((unit) => unit.code)),
+    bidViewabilityAvailability: await bidViewabilityAvailability({DB: db, BUILDS: builds}, siteId, config),
+    dynamicFloorsAvailability: await dynamicFloorsAvailability({DB: db, BUILDS: builds}, siteId, config),
+    dynamicFloorsValidationIssue: readSavedDynamicFloors(isRecord(config.runtimeControls) ? config.runtimeControls.dynamicFloors : undefined).validationIssue,
+    keywordGateAvailability: await keywordGateAvailability({DB: db, BUILDS: builds}, siteId, config),
+    keywordGateValidationIssue: readSavedKeywordGate(isRecord(config.runtimeControls) ? config.runtimeControls.keywordGate : undefined).validationIssue,
     ...references,
     floorRuleSchema: {
       delimiter: '|',
@@ -235,7 +276,7 @@ export async function getRuntimeControls(env: DatabaseEnv, siteId: string): Prom
   if (!(await siteExists(env.DB, siteId))) return apiError('Site not found.', 404);
   const row = await readConfig(env.DB, siteId);
   if (!row) return apiError('Publisher config was not found.', 404);
-  return json(await buildPayload(env.DB, siteId, parseConfig(row.config_json)));
+  return json(await buildPayload(env.DB, siteId, parseConfig(row.config_json), env.BUILDS));
 }
 
 export async function updateRuntimeControls(
@@ -259,11 +300,19 @@ export async function updateRuntimeControls(
   const config = parseConfig(row.config_json);
   const references = await loadReferenceData(env.DB, siteId);
   const previous = controlsFromConfig(config, references.adUnits.map((unit) => unit.code));
+  const requestedViewability = Object.hasOwn(body, 'bidViewability');
+  const requestedDynamicFloors = Object.hasOwn(body, 'dynamicFloors');
+  const requestedKeywordGate = Object.hasOwn(body, 'keywordGate');
   // Versioned sites use the ad-unit editor as the sole owner of bottom Sticky.
-  const input = config.builtinRuntimeSelection ? { ...body, sticky: {
-    ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
-  } } : body;
-  const controls = validateControls(input, new Set(references.adUnits.map((unit) => unit.code)));
+  const input = { ...body, bidViewability: requestedViewability ? body.bidViewability : undefined,
+    dynamicFloors: requestedDynamicFloors ? body.dynamicFloors : undefined,
+    keywordGate: requestedKeywordGate ? body.keywordGate : undefined,
+    ...(config.builtinRuntimeSelection ? {sticky: {
+      ...(isRecord(body.sticky) ? body.sticky : {}), bottomAdUnitId: previous.sticky.bottomAdUnitId,
+    }} : {}),
+  };
+  const editablePrebidIntent = isHtml341Intent(config);
+  const controls = validateControls(input, new Set(references.adUnits.map((unit) => unit.code)), {deferPrebidPrerequisites: editablePrebidIntent});
   if (controls instanceof Response) return controls;
   if (config.builtinRuntimeSelection && (
     (controls.sticky.topAdUnitId && controls.sticky.topAdUnitId !== previous.sticky.topAdUnitId)
@@ -272,8 +321,51 @@ export async function updateRuntimeControls(
     return apiError('The selected built-in script does not support Top sticky or close-button portal. Use Bottom Sticky under Ad units → Display & loading. Existing saved values are kept; remove an unsupported setting explicitly before Generate.', 422);
   }
 
+  const savedRuntimeControls = isRecord(config.runtimeControls) ? config.runtimeControls : {};
+  const savedViewability = readSavedBidViewability(savedRuntimeControls.bidViewability);
+  const activatesFeedback = requestedViewability && controls.bidViewability.enabled && (
+    !previous.bidViewability.enabled || (controls.bidViewability.firePixels && !previous.bidViewability.firePixels)
+    || savedViewability.validationIssue !== null
+  );
+  const legacyControls = {sticky: controls.sticky, floors: controls.floors, output: controls.output};
+  // Older callers cannot erase flags they did not read. A saved incompatible ON
+  // stays visible for explicit recovery; older profiles retain activation proof.
+  const nextRuntimeControls = {...savedRuntimeControls, ...legacyControls,
+    ...(requestedViewability ? {bidViewability: controls.bidViewability} : {}),
+    ...(requestedDynamicFloors ? {dynamicFloors: controls.dynamicFloors} : {}),
+    ...(requestedKeywordGate ? {keywordGate: controls.keywordGate} : {}),
+  };
+  if (activatesFeedback && !editablePrebidIntent) {
+    const available = await bidViewabilityAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
+    if (!available.eligible) return apiError(available.reason || 'Bid viewability feedback is unavailable for this script and build.', 422);
+  }
+  const savedDynamicFloors = readSavedDynamicFloors(savedRuntimeControls.dynamicFloors);
+  const activatesDynamicFloors = requestedDynamicFloors && controls.dynamicFloors.enabled && (
+    !previous.dynamicFloors.enabled || controls.dynamicFloors.endpoint !== previous.dynamicFloors.endpoint
+    || savedDynamicFloors.validationIssue !== null
+  );
+  if (activatesDynamicFloors && !editablePrebidIntent) {
+    const available = await dynamicFloorsAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls}, {savedConfig: config});
+    if (!available.eligible) return apiError(available.reason || 'Dynamic floor models are unavailable for this script and build.', 422);
+  }
+  const savedKeywordGate = readSavedKeywordGate(savedRuntimeControls.keywordGate);
+  const activatesKeywordGate = requestedKeywordGate && controls.keywordGate.enabled && (
+    !previous.keywordGate.enabled || controls.keywordGate.key !== previous.keywordGate.key
+    || JSON.stringify(controls.keywordGate.values) !== JSON.stringify(previous.keywordGate.values)
+    || controls.keywordGate.pauseRefresh !== previous.keywordGate.pauseRefresh
+    || savedKeywordGate.validationIssue !== null
+  );
+  if (activatesKeywordGate && !editablePrebidIntent) {
+    const available = await keywordGateAvailability(env, siteId, {...config, runtimeControls: nextRuntimeControls});
+    if (!available.eligible) return apiError(available.reason || 'The key-value Prebid rule is unavailable for this script.', 422);
+  }
   // Preserve versioned position/TakeOver options owned by the ad-unit editor.
-  config.runtimeControls = { ...(isRecord(config.runtimeControls)?config.runtimeControls:{}), ...controls };
+  config.runtimeControls = nextRuntimeControls;
+  const auditControls = {...controls,
+    bidViewability: requestedViewability ? controls.bidViewability : previous.bidViewability,
+    dynamicFloors: requestedDynamicFloors ? controls.dynamicFloors : previous.dynamicFloors,
+    keywordGate: requestedKeywordGate ? controls.keywordGate : previous.keywordGate,
+  };
   const actor = getActor(request);
   const now = new Date().toISOString();
 
@@ -291,7 +383,7 @@ export async function updateRuntimeControls(
           actor,
           siteId,
           siteId,
-          JSON.stringify({ previous, next: controls }),
+          JSON.stringify({ previous, next: auditControls }),
           now,
         ),
     ]);
@@ -304,5 +396,5 @@ export async function updateRuntimeControls(
     );
   }
 
-  return json(await buildPayload(env.DB, siteId, config));
+  return json(await buildPayload(env.DB, siteId, config, env.BUILDS));
 }

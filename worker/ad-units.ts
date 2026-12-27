@@ -1,4 +1,5 @@
 import { validateAdUnitCode } from '../shared/gam/ad-unit-code.mjs';
+import { normalizePlacementSignal } from '../shared/placement-signals/settings-v1.mjs';
 import type {
   AdUnit,
   AdUnitType,
@@ -60,7 +61,13 @@ async function positionGuard(db:D1Database,siteId:string,code:string){
   const positions=config.runtimeControls?.adPositions??{};
   const advanced=config.advancedUnitRules??{};
   const dealScope=config.runtimeControls?.deals?.entries?.some((entry:{positions?:unknown[]})=>entry.positions?.includes(code));
-  return { configJson: row?.config_json ?? null, revenueReferenced: Boolean((outstream&&outstream.format!=='banner')||dealScope), configured: Boolean(Object.hasOwn(positions,code)&&positions[code])
+  const placementUnits=config.runtimeControls?.placementSignals?.units??{};
+  let placementConfigured=false;
+  if(Object.hasOwn(placementUnits,code)){
+    try{const signal=normalizePlacementSignal(placementUnits[code]);placementConfigured=signal.pos!==0||Object.keys(signal.devices).length>0||Object.hasOwn(signal,'gpid');}
+    catch{placementConfigured=true;}
+  }
+  return { configJson: row?.config_json ?? null, placementConfigured, revenueReferenced: Boolean((outstream&&outstream.format!=='banner')||dealScope), configured: Boolean(Object.hasOwn(positions,code)&&positions[code])
     || config.runtimeControls?.sticky?.bottomAdUnitId === code
     || (Object.hasOwn(advanced,code)&&advanced[code]?.lazy != null) };
 }
@@ -403,6 +410,7 @@ export async function updateAdUnit(
     const mediaIssue = unsupportedBuiltinMedia(guard.configJson, mediaType, enabled, type);
     if (mediaIssue) return mediaIssue;
   }
+  if(code!==current.code&&guard.placementConfigured)return apiError('Clear placement signals under Display and loading before renaming this position.',409);
   if((code!==current.code||type==='DRAFT'||mediaType!=='banner'||!enabled)&&guard.revenueReferenced)return apiError('Remove this position from Deals and set its format to Banner before renaming, disabling or changing its media/group.',409);
   if((code!==current.code||type==='DRAFT'||mediaType!=='banner'||!enabled)&&guard.configured)return apiError('Set this position to Standard and group loading before renaming, disabling or changing its media/group.',409);
   const actor = getActor(request);
@@ -687,6 +695,7 @@ export async function deleteAdUnit(
   const current = await fetchAdUnit(env.DB, publisherId, adUnitId);
   if (!current) return apiError('Ad unit not found.', 404);
   const guard = await positionGuard(env.DB,publisherId,current.code);
+  if(guard.placementConfigured)return apiError('Clear placement signals under Display and loading before deleting this position.',409);
   if(guard.revenueReferenced)return apiError('Remove this position from Deals and set its format to Banner before deleting it.',409);
   if(guard.configured)return apiError('Set this position to Standard and group loading before deleting it.',409);
 

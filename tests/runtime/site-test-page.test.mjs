@@ -6,6 +6,8 @@ import { workspaceStore, ORIGIN, TEST_EMAIL, TEST_PASSWORD } from '../support/te
 import { packageTestModel, renderPackageTestPage, packageTestPageResponse, testPageHeaders } from '../../worker/site-runtime/test-page.mjs';
 import { testPageClient, readTestPageConsent } from '../../worker/site-runtime/test-page-client.mjs';
 import { build } from 'esbuild';
+import {descriptor as cmpPublisher,fullDescriptor as cmpManaged,staticDescriptor as cmpStatic} from '../../.generated/runtime-338-manifest.mjs';
+import {pinRuntime} from '../../worker/runtime/version-pin.mjs';
 const fixtures = [];
 test.afterEach(() => { while(fixtures.length) fixtures.pop().close(); });
 const text = new TextEncoder();
@@ -30,11 +32,94 @@ test('saved configuration supplies all standard/sticky DIVs and excludes the run
   assert.match(html,/\[data-slot-card\] \.wrapperAd\{outline/);
   const legacy=input();delete legacy['sticky.css'];assert.equal(packageTestModel(legacy,'site-a','old').assets.stickyCss,null);
 });
+function publisherPathsInput() {
+  const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+  config.core.gamPath=' 34670701/novosti.rs ';
+  config.core.explicitUnits=[
+    {id:'Billboard',type:'ATF',sizes:[[300,250]],sizeMapName:'Text'},
+    {id:'Adhesion',type:'ATF',sizeMapName:'Sticky'},
+    {id:'Citulje_P1',type:'BTF',sizes:[[300,250]],sizeMapName:'Text'},
+  ];
+  config.options.sticky.bottomAdUnitId='Adhesion';
+  config.publisherBindings={
+    Adhesion:{code:'Sticky',domId:'Adhesion',gamCode:'Sticky',gamPath:'/34670701/novosti.rs/Sticky',position:'Adhesion'},
+    Citulje_P1:{code:'Citulje_P1',domId:'Citulje_P1',gamCode:'P1',gamPath:'/34670701/citulje.novosti.rs/P1',position:'citulje'},
+  };
+  files['config.json']=text.encode(JSON.stringify(config));
+  return files;
+}
+test('archived publisher bindings keep physical DIV IDs separate from exact GAM paths',()=>{
+  const files=publisherPathsInput(),before=files['config.json'].slice();
+  const model=packageTestModel(files,'site-a','saved-publisher-bindings');
+  assert.equal(model.adUnitPath,'/34670701/novosti.rs/');
+  assert.deepEqual(model.units.map(unit=>[unit.id,unit.expectedGamPath]),[
+    ['Billboard','/34670701/novosti.rs/Billboard'],
+    ['Adhesion','/34670701/novosti.rs/Sticky'],
+    ['Citulje_P1','/34670701/citulje.novosti.rs/P1'],
+  ]);
+  assert.equal(model.units[1].sticky,true);
+  assert.deepEqual(files['config.json'],before,'Reading archived mappings must not rewrite the saved configuration');
+  const html=renderPackageTestPage(model),embedded=JSON.parse(html.match(/data-test-model>(.*?)<\/script>/s)[1]);
+  assert.deepEqual(embedded.units,model.units);assert.match(html,/id="Adhesion" class="wrapperAd"/);assert.doesNotMatch(html,/id="Sticky" class="wrapperAd"/);
+  assert.deepEqual(Buffer.from(embedded.assets.ads,'base64'),Buffer.from(files['ads.min.js']));
+});
+test('legacy packages and individually unbound units use the normalized root plus physical ID',()=>{
+  for(const root of ['/123/site-a/','123/site-a',' /123/site-a ']){
+    const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));config.core.gamPath=root;
+    files['config.json']=text.encode(JSON.stringify(config));
+    const model=packageTestModel(files,'site-a','legacy');
+    assert.deepEqual(model.units.map(unit=>unit.expectedGamPath),model.units.map(unit=>'/123/site-a/'+unit.id));
+  }
+  const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+  delete config.publisherBindings.Adhesion;files['config.json']=text.encode(JSON.stringify(config));
+  const units=packageTestModel(files,'site-a','partial-bindings').units;
+  assert.equal(units.find(unit=>unit.id==='Adhesion').expectedGamPath,'/34670701/novosti.rs/Adhesion');
+  assert.equal(units.find(unit=>unit.id==='Citulje_P1').expectedGamPath,'/34670701/citulje.novosti.rs/P1');
+});
+test('a malformed saved binding is rejected instead of silently accepting a fallback path',()=>{
+  for(const binding of [null,false,'/34670701/novosti.rs/Sticky',[],{},
+    {domId:'Sticky',gamPath:'/34670701/novosti.rs/Sticky'},
+    {domId:'Adhesion'}, {domId:'Adhesion',gamPath:''},
+    {domId:'Adhesion',gamPath:'34670701/novosti.rs/Sticky'},
+    {domId:'Adhesion',gamPath:123},
+  ]){
+    const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+    config.publisherBindings.Adhesion=binding;files['config.json']=text.encode(JSON.stringify(config));
+    assert.throws(()=>packageTestModel(files,'site-a','invalid-binding'),/publisher GAM mapping is invalid/i,JSON.stringify(binding));
+  }
+});
+test('a present malformed publisher bindings container fails closed',()=>{
+  for(const bindings of [null,[],false,'archived-path']){
+    const files=publisherPathsInput(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
+    config.publisherBindings=bindings;files['config.json']=text.encode(JSON.stringify(config));
+    assert.throws(()=>packageTestModel(files,'site-a','invalid-container'),/Package publisher GAM mapping is invalid\./,JSON.stringify(bindings));
+  }
+});
 test('original Prebid bytes are included only when the archived package requires them',() => {
   const files=input(true),model=packageTestModel(files,'site-a','saved-one');
   assert.equal(model.prebidVersion,'11.34.0');assert.deepEqual(Buffer.from(model.assets.prebid,'base64'),Buffer.from(files['prebid.js']));
   delete files['prebid.js'];assert.throws(()=>packageTestModel(files,'site-a','saved-one'),/dependency/);
   assert.throws(()=>packageTestModel(input(),'another-site','saved-one'),/match this site/);
+});
+test('only exact registered CMP profiles select wrapper-first test startup',()=>{
+ for(const descriptor of [cmpPublisher,cmpManaged,cmpStatic]){
+  const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));config.runtime=pinRuntime(descriptor,{allowPreview:true});files['config.json']=text.encode(JSON.stringify(config));
+  const model=packageTestModel(files,'site-a','cmp-startup');assert.equal(model.cmpLifecycleStartup,true);assert.equal(model.runtimeVersion,descriptor.version);
+  for(const runtime of [{...config.runtime,runtimeSha256:'e'.repeat(64)},{...config.runtime,runtimeId:'other'},{...config.runtime,runtimeVersion:'3.35.4'}]){
+   const changed={...files,'config.json':text.encode(JSON.stringify({...config,runtime}))};
+   assert.throws(()=>packageTestModel(changed,'site-a','cmp-stale'),error=>error.status===409);
+  }
+ }
+ assert.equal(Object.hasOwn(packageTestModel(input(),'site-a','historical'),'cmpLifecycleStartup'),false,'Historical model and startup stay unchanged');
+});
+test('manual CMP choice is off before Start and is marked only on the isolated HTML document',() => {
+  const html=renderPackageTestPage(packageTestModel(input(true),'site-a','saved-one'));
+  assert.equal((html.match(/<main data-manual-gam-test-page>/g)||[]).length,1);
+  assert.match(html,/<input type="checkbox" data-manual-consent autocomplete="off">/);
+  assert.doesNotMatch(html,/<input[^>]*data-manual-consent[^>]*(?:checked|disabled)/);
+  assert(html.indexOf('Skip CMP check for this test')<html.indexOf('data-action="start"'));
+  assert.match(html,/<p[^>]*data-manual-consent-warning[^>]*hidden><\/p>/);
+  assert.match(html,/This can send real ad requests/);
 });
 test('consent report is a small allowlist, independent of loaded libraries and registered slots',() => {
   const available={started:true,ads:'ready'};
@@ -63,6 +148,15 @@ test('missing, malformed and throwing consent diagnostics remain unknown',() => 
     assert.deepEqual(readTestPageConsent(runtime,available),{status:'unavailable',phase:null,ready:null,epoch:null});
   }
 });
+test('CMP API replacement diagnostics remain held and expose no arbitrary consent fields',()=>{
+ for(const phase of ['cmp-api-changed','reload-required','cmp-no-response','startup-verifying']){
+  const state={ready:false,phase,epoch:2,tcString:'private-tc',vendor:{consents:{1:true}},identity:'private-identity'};
+  const runtime={snapshot:()=>({consent:state,consentLifecycle:{api:'private-api'}})};
+  assert.deepEqual(readTestPageConsent(runtime,{started:true,ads:'ready'}),{status:'available',ready:false,phase,epoch:2});
+  state.ready=true;assert.equal(readTestPageConsent(runtime,{started:true,ads:'ready'}).status,'unavailable','A replacement status cannot claim ready');
+  state.ready=false;state.phase=phase+'-unknown';assert.equal(readTestPageConsent(runtime,{started:true,ads:'ready'}).status,'unavailable','Unknown phases stay unavailable');
+ }
+});
 test('lazy labels honor saved ATF/BTF and per-position overrides',() => {
   const files=input(),config=JSON.parse(new TextDecoder().decode(files['config.json']));
   config.lazyRules={__DEFAULT__:{enabled:true,fetchMarginPx:500,renderMarginPx:0},InText_1:{enabled:false}};
@@ -85,8 +179,9 @@ test('archive text cannot close HTML data/scripts and the page has no admin API 
 test('Worker bundling and minification preserve the complete browser program',async()=>{
   const model=packageTestModel(input(true),'site-a','saved-one');
   const expected=renderPackageTestPage(model);
+  // Match the actual Worker entry: its installer must run before compiler module initialization.
   for(const options of [{keepNames:true,minify:false},{keepNames:false,minify:true}]){
-    const bundled=await build({stdin:{contents:"export {renderPackageTestPage} from './worker/site-runtime/test-page.mjs';",resolveDir:process.cwd()},
+    const bundled=await build({stdin:{contents:"import './worker/runtime-canonical/install.mjs'; export {renderPackageTestPage} from './worker/site-runtime/test-page.mjs';",resolveDir:process.cwd()},
       bundle:true,write:false,format:'esm',platform:'node',target:'es2022',...options});
     const runtime=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'));
     assert.equal(runtime.renderPackageTestPage(model),expected,'Bundling must not rewrite the embedded browser code or introduce missing helper references.');
@@ -120,6 +215,14 @@ test('authenticated TEST page reads exact archived bytes without modifying setti
   assert.equal((await worker.fetch(req(path),f.env)).status,401);
   assert.equal((await worker.fetch(req(path+'?source=https://example.invalid',cookie),f.env)).status,400);
   assert.equal((await worker.fetch(req(path+'?googfc=1&googfc=1',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=unknown',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=react&view=react',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?delivery=gam',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?view=react&delivery=external',cookie),f.env)).status,400);
+  assert.equal((await worker.fetch(req(path+'?constructor=1',cookie),f.env)).status,400);
+  for (const option of ['skipCmp','manualConsent','testConsent']) assert.equal((await worker.fetch(req(path+'?'+option+'=1',cookie),f.env)).status,400,'CMP test mode is never enabled by URL.');
+  assert.equal((await worker.fetch(req(path+'?view=html',cookie),f.env)).status,200);
+  assert.equal((await worker.fetch(req(path+'?view=react',cookie),f.env)).status,409,'Historical packages keep HTML; no current React adapter is substituted');
   assert.equal((await worker.fetch(req(path,cookie,{action:'run'}),f.env)).status,405);
   const foreign=new Request(ORIGIN+path,{method:'POST',headers:{cookie,origin:'null','content-type':'application/json'},body:'{}'});
   assert.equal((await worker.fetch(foreign,f.env)).status,403);

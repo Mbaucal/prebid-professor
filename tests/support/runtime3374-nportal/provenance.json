@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "sourceArchive": "Nportal-AdX-3.37.3-QA-01.zip",
+  "archiveSha256": "38b0a339e3d9f1d9e9cf059deb26be2f401ce670aea411f52337e201776211c5",
+  "unmodifiedInventoryFiles": {
+    "source.json": "5a0387b504783e347cf8ca9041f35341c2c38f8b6584f37a10809798acb9a419",
+    "qa-reference.json": "9e2829d7b2aac8e2cc09d5ab0d17d35b84ef6aefc2e62525401288db468f6d26",
+    "publisher-compatibility.json": "dc8deea4de0d6f26c2f56c5bf1af3e27f8dfdb2705345bbac637c50f8c52762e"
+  },
+  "note": "Qualification snapshot reconstructed from supplied inventory/settings; actual hosted configuration must be checked independently."
+}

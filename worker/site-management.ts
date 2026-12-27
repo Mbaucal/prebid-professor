@@ -33,20 +33,22 @@ async function accountExists(db: D1Database, id: string): Promise<boolean> {
   return Boolean(row);
 }
 
-async function readConfig(db: D1Database, siteId: string): Promise<Record<string, unknown>> {
+type ConfigRow = { id: string; config_json: string; updated_at: string };
+async function readConfig(db: D1Database, siteId: string): Promise<{ value: Record<string, unknown>; row: ConfigRow | null }> {
   const row = await db
-    .prepare('SELECT config_json FROM publisher_configs WHERE publisher_id = ? LIMIT 1')
+    .prepare('SELECT id, config_json, updated_at FROM publisher_configs WHERE publisher_id = ? LIMIT 1')
     .bind(siteId)
-    .first<{ config_json: string }>();
+    .first<ConfigRow>();
 
-  if (!row?.config_json) return {};
+  if (!row?.config_json) return { value: {}, row };
   try {
     const parsed = JSON.parse(row.config_json) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    const value = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
+    return { value, row };
   } catch {
-    return {};
+    return { value: {}, row };
   }
 }
 
@@ -95,7 +97,8 @@ export async function updateSite(
 
   const actor = getActor(request);
   const now = new Date().toISOString();
-  const config = await readConfig(env.DB, siteId);
+  const saved = await readConfig(env.DB, siteId);
+  const config = saved.value;
   config.publisherId = siteId;
   config.siteId = siteId;
   config.publisherAccountId = publisherAccountId;
@@ -103,49 +106,27 @@ export async function updateSite(
   config.gamPath = gamPath;
 
   try {
-    await env.DB.batch([
-      env.DB
-        .prepare(
-          `UPDATE publishers
-           SET publisher_account_id = ?, name = ?, domain = ?, gam_path = ?, status = ?,
-               ads_txt_url = ?, updated_at = ?
-           WHERE id = ?`,
-        )
-        .bind(
-          publisherAccountId,
-          name,
-          domain,
-          gamPath,
-          status,
-          adsTxtUrl,
-          now,
-          siteId,
-        ),
-      env.DB
-        .prepare(
-          `UPDATE publisher_configs
-           SET config_json = ?, updated_at = ?
-           WHERE publisher_id = ?`,
-        )
-        .bind(JSON.stringify(config), now, siteId),
-      env.DB
-        .prepare(
-          `UPDATE publisher_accounts
-           SET updated_at = ?
-           WHERE id IN (?, ?)`,
-        )
-        .bind(now, current.publisherAccountId ?? publisherAccountId, publisherAccountId),
+    const auditId = crypto.randomUUID();
+    // This metadata edit also rewrites config_json. Admit the whole batch only
+    // while the exact site and config snapshot still exists, including absence.
+    const gate = 'EXISTS (SELECT 1 FROM audit_log WHERE id = ?)';
+    const result = await env.DB.batch([
       env.DB
         .prepare(
           `INSERT INTO audit_log (
              id, actor, action, publisher_id, entity_type, entity_id, details_json, created_at
-           ) VALUES (?, ?, 'site.updated', ?, 'site', ?, ?, ?)`,
+           ) SELECT ?, ?, 'site.updated', ?, 'site', ?, ?, ?
+           WHERE EXISTS (SELECT 1 FROM publishers WHERE id = ?
+             AND publisher_account_id IS ? AND name = ? AND domain = ? AND gam_path = ?
+             AND status = ? AND ads_txt_url IS ? AND updated_at = ? AND created_at = ?
+             AND current_release_id IS ? AND current_version = ? AND last_published_at IS ?)
+             AND (SELECT id FROM publisher_configs WHERE publisher_id = ? LIMIT 1) IS ?
+             AND (SELECT config_json FROM publisher_configs WHERE publisher_id = ? LIMIT 1) IS ?
+             AND (SELECT updated_at FROM publisher_configs WHERE publisher_id = ? LIMIT 1) IS ?
+             AND EXISTS (SELECT 1 FROM publisher_accounts WHERE id = ?)`,
         )
         .bind(
-          crypto.randomUUID(),
-          actor,
-          siteId,
-          siteId,
+          auditId, actor, siteId, siteId,
           JSON.stringify({
             previousPublisherAccountId: current.publisherAccountId,
             publisherAccountId,
@@ -156,9 +137,48 @@ export async function updateSite(
             name,
             status,
           }),
-          now,
+          now, siteId, current.publisherAccountId, current.name, current.domain, current.gamPath,
+          current.status, current.adsTxtUrl, current.updatedAt, current.createdAt,
+          current.currentReleaseId, current.currentVersion, current.lastPublishedAt,
+          siteId, saved.row?.id ?? null, siteId, saved.row?.config_json ?? null,
+          siteId, saved.row?.updated_at ?? null, publisherAccountId,
         ),
+      env.DB
+        .prepare(
+          `UPDATE publishers
+           SET publisher_account_id = ?, name = ?, domain = ?, gam_path = ?, status = ?,
+               ads_txt_url = ?, updated_at = ?
+           WHERE id = ? AND ${gate}`,
+        )
+        .bind(
+          publisherAccountId,
+          name,
+          domain,
+          gamPath,
+          status,
+          adsTxtUrl,
+          now,
+          siteId,
+          auditId,
+        ),
+      env.DB
+        .prepare(
+          `UPDATE publisher_configs
+           SET config_json = ?, updated_at = ?
+           WHERE publisher_id = ? AND ${gate}`,
+        )
+        .bind(JSON.stringify(config), now, siteId, auditId),
+      env.DB
+        .prepare(
+          `UPDATE publisher_accounts
+           SET updated_at = ?
+           WHERE id IN (?, ?) AND ${gate}`,
+        )
+        .bind(now, current.publisherAccountId ?? publisherAccountId, publisherAccountId, auditId),
     ]);
+    if (result[0]?.meta?.changes !== 1) {
+      return apiError('Site settings changed in another tab. Reload before saving.', 409);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const conflict = /unique|constraint/i.test(message);

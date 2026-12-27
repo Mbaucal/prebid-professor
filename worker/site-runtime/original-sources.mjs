@@ -2,7 +2,8 @@ import archive from '../experiments/original-source-bytes.json' with {type:'json
 import {sha256} from '../runtime/prebid-artifact-check.mjs';
 import {ORIGINAL_PAIR,ORIGINAL_SOURCES,originalId,originalSource,originalRuntimeLabel} from '../experiments/original-source-catalog.mjs';
 
-// Auth/origin/site checks run in the MAIN router before this adapter. No D1 writes or deployment.
+// Auth/origin/site checks run in the MAIN router before this adapter.
+// Optional private attempt callbacks never alter preserved original artifacts.
 const kind='original-script-source-1',encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status});};
 const key=(site,id)=>`original-script-sources/v1/${site}/${id}`;
@@ -68,9 +69,9 @@ async function archivedOriginal(source){
   if(bytes.length!==source.bytes||await sha256(bytes)!==source.sha256)invalid();
   return bytes;
 }
-export async function saveOriginalSources(bucket,site,actor){
+export async function saveOriginalSources(bucket,site,actor,{onGeneration}={}){
   const sources=ORIGINAL_SOURCES.filter(s=>s.site===site);if(!sources.length)fail(404,'No reviewed original scripts are available for this site.');
-  const missing=[];
+  const missing=[],dispositions=new Map();
   for(const source of sources){try{await readOriginalSource(bucket,site,originalId(source));}catch(error){if(error.status!==404)throw error;missing.push(source);}}
   // Verify both archived originals before any write. Partial storage failures are safe to retry.
   const files=await Promise.all(missing.map(archivedOriginal));
@@ -79,13 +80,17 @@ export async function saveOriginalSources(bucket,site,actor){
     await immutablePut(bucket,root+'/ads.js',files[i]);
     // The first committed metadata wins in a concurrent save; its original audit data is preserved.
     const manifest=encode.encode(JSON.stringify({kind,id,siteId:site,source,createdAt:new Date().toISOString(),createdBy:actor}));
-    await bucket.put(root+'/manifest.json',manifest,{onlyIf:new Headers({'If-None-Match':'*'}),sha256:await sha256(manifest),
+    const committed=await bucket.put(root+'/manifest.json',manifest,{onlyIf:new Headers({'If-None-Match':'*'}),sha256:await sha256(manifest),
       httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'},customMetadata:{kind,sha256:await sha256(manifest)}});
     await readOriginalSource(bucket,site,id);
+    dispositions.set(id,committed===null?'reused':'created');
   }
+  if(onGeneration)for(const source of sources)await onGeneration({artifactId:originalId(source),contentSha256:source.sha256,
+    hashKind:'original-source-sha256',disposition:dispositions.get(originalId(source))??'reused',
+    operation:'preserve-reviewed-original-source',actualExecutor:null,inputs:[{kind:'reviewed-original-source',sha256:source.sha256}]});
   return {pair:ORIGINAL_PAIR,versions:await listOriginalSources(bucket,site)};
 }
-export async function originalSourcesResponse(request,bucket,site,actor,headers){
+export async function originalSourcesResponse(request,bucket,site,actor,headers,options={}){
   if(new URL(request.url).pathname!==`/api/publishers/${site}/ab-tests/original-sources`)return null;
   const respond=(body,status=200,extra={})=>Response.json(body,{status,headers:{...headers,...extra}});
   if(request.method!=='POST')return respond({error:'Method not allowed.'},405,{allow:'POST'});
@@ -94,7 +99,7 @@ export async function originalSourcesResponse(request,bucket,site,actor,headers)
     // workerd represents an empty POST as a readable stream too; inspect bytes, not body presence.
     const reader=request.body?.getReader();
     if(reader)try{for(;;){const {done,value}=await reader.read();if(done)break;if(value.byteLength){await reader.cancel();return respond({error:'This action accepts no body or query parameters.'},400);}}}finally{reader.releaseLock();}
-    return respond(await saveOriginalSources(bucket,site,actor));
+    return respond(await saveOriginalSources(bucket,site,actor,options));
   }
   catch(error){return respond({error:[404,409].includes(error.status)?error.message:'The original scripts could not be saved completely. Retry to finish the same save.'},[404,409].includes(error.status)?error.status:503);}
 }

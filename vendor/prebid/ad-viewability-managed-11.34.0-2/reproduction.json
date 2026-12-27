@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "sha256": "46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88",
+  "byteSize": 396392,
+  "sameCheckedInstallation": true,
+  "auditModuleExcluded": true,
+  "scope": "Second actual pinned production build after parked request/render/view handling fixes; exact executable reproduction only."
+}

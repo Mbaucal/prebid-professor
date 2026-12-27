@@ -3,6 +3,7 @@
   "name": "prebid-professor-test",
   "account_id": "b5e5e6f70b811e8f97af71df1af46308",
   "main": "./worker.mjs",
+  "alias": { "terser": "../../vendor/terser-compatible-security/index.mjs" },
   "compatibility_date": "2026-07-15",
   "keep_names": false,
   "workers_dev": true,

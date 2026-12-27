@@ -180,6 +180,8 @@ test('report purposes require their diagnostic grain and preserve comparable sta
   for(const input of [report({purpose:'refresh'}),report({purpose:'startup'}),report({purpose:'inventory',metrics:['impressions','revenue']}),report({purpose:'prebid',metricFamily:'ad-server',scope:{orderIds:['7001'],lineItemIds:['8001']},dimensions:['aq_bid_origin']})])await refused(f.create(input));
   const refresh=report({purpose:'refresh',dimensions:['refresh_bucket','refresh_count','refresh_policy'],metrics:['impressions','revenue']}),rf=await fixture(refresh);
   const accepted=await rf.preview([row({refresh_bucket:'r1_3',refresh_count:'2',refresh_policy:'fresh_auction'})]);assert.equal(accepted.totals.A.impressions,10);noWinner(accepted);
+  const renewed=await rf.preview([row({refresh_bucket:'initial',refresh_count:'0',refresh_policy:'user_action'})]);
+  assert.equal(renewed.totals.A.impressions,10);noWinner(renewed);
   for(const patch of [{refresh_bucket:'r1_3',refresh_count:'-1',refresh_policy:'fresh_auction'},{refresh_bucket:'later',refresh_count:'2',refresh_policy:'fresh_auction'},{refresh_bucket:'r1_3',refresh_count:'2',refresh_policy:'cache'}])await refused(rf.preview([row(patch)]));
   const startup=report({purpose:'startup',dimensions:['aq_first_request','aq_consent_wait'],metrics:['impressions','revenue']}),sf=await fixture(startup);
   const timeout=await sf.preview([row({aq_first_request:'3000_plus',aq_consent_wait:'timeout'})]);assert.equal(timeout.totals.A.impressions,10);noWinner(timeout);

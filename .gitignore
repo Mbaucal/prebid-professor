@@ -8,3 +8,6 @@ dist/
 .DS_Store
 *.log
 .generated/
+# Python QA output is derived, including historical acceptance scripts.
+__pycache__/
+*.py[cod]

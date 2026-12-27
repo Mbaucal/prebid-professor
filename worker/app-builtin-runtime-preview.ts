@@ -1,5 +1,6 @@
 // First: functions embedded in generated code must serialize to their source text.
 import './runtime-canonical/install-app.mjs';
+import {activeCompilerExecutor,appendCompilerGenerationReceipt} from '../scripts/active-compiler-executor.mjs';
 import {contextualBuildKitResponse} from './site-runtime/contextual-signals-build-kit.mjs';
 import {requireContextualRuntime} from '../shared/contextual-signals/settings.mjs';
 import {requireBidderRulesRuntime} from '../shared/bidder-rules/settings.mjs';
@@ -27,6 +28,8 @@ import { abEditorResponse } from './site-runtime/ab-editor.mjs';
 import {requireSupportedCacheGenerator} from './site-runtime/prebid-cache-settings.mjs';
 import { scriptLibraryResponse } from './site-runtime/script-library.mjs';
 import { mainAbTestsResponse } from './site-runtime/ab-tests.mjs';
+import { pageCountIntakeResponse } from './experiments/ab-page-count-api.mjs';
+import {packageFileName} from '../shared/integration-kit/path.mjs';
 interface Env extends AuthEnv, ReleaseEnv { ASSETS: Fetcher; GAM_CREDENTIALS_KEY?: string }
 const downstream = baseApp as {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>;
@@ -34,6 +37,8 @@ const downstream = baseApp as {
 };
 export default {
   async fetch(request, env, ctx): Promise<Response> {
+    const pageCount = await pageCountIntakeResponse(request, env);
+    if (pageCount) return pageCount;
     const country = countryResponse(request);
     if (country) return country;
     try { const cdn = await builtInCdn(request,env); if(cdn)return cdn; }
@@ -75,14 +80,18 @@ export default {
       return gamResponse(request,env,actor.email);
     }
 
-    const packageMatch=url.pathname.match(/^\/api\/publishers\/([a-z0-9][a-z0-9-]{0,97})\/builtin-releases(?:\/(builtin-release-[a-f0-9]{64})\/(index|test-page|files\/([a-zA-Z][a-zA-Z0-9.-]*)))?$/);
+    const packageMatch=url.pathname.match(/^\/api\/publishers\/([a-z0-9][a-z0-9-]{0,97})\/builtin-releases(?:\/(builtin-release-[a-f0-9]{64})\/(index|test-page|files\/(.+)))?$/);
     if(packageMatch){
       const actor=await getAuthenticatedUser(request,env);
       const fail=(error:string,status:number)=>new Response(JSON.stringify({error}),{status,headers:{'content-type':'application/json','cache-control':'private, no-store'}});
       if(!actor)return fail('Authentication required.',401);
       if(!isSameOriginMutation(request)||(request.method==='POST'&&request.headers.get('origin')!==url.origin))return fail('Same-origin request required.',403);
       if(packageMatch[3]==='test-page')return packageTestPageResponse(request,env,packageMatch[1],packageMatch[2]);
-      if(packageMatch[2])return packageAssetResponse(request,env,packageMatch[1],packageMatch[2],packageMatch[4]??null);
+      if(packageMatch[2]){
+        const name=packageMatch[4]===undefined?null:packageFileName(packageMatch[4]);
+        if(packageMatch[4]!==undefined&&name===null)return fail('File not found.',404);
+        return packageAssetResponse(request,env,packageMatch[1],packageMatch[2],name);
+      }
       return packageResponse(request,env,packageMatch[1],actor.email);
     }
     // Channel changes must use the verified package workflow. The shared delete
@@ -127,7 +136,8 @@ export default {
     if (!match) return downstream.fetch(request, env, ctx);
     const headers = { 'content-type': 'application/json', 'cache-control': 'private, no-store' };
     const fail = (error: string, status: number) => new Response(JSON.stringify({ error }), { status, headers });
-    if (!await getAuthenticatedUser(request, env)) return fail('Authentication required.', 401);
+    const actor=await getAuthenticatedUser(request, env);
+    if (!actor) return fail('Authentication required.', 401);
     const prebidCheck = match[2] === 'builtin-runtime-prebid-check';
     const bundle = match[2] === 'builtin-runtime-bundle';
     if (bundle ? request.method !== 'POST' : prebidCheck ? request.method !== 'GET' : !['GET', 'POST'].includes(request.method)) return fail('Method not allowed.', 405);
@@ -138,7 +148,17 @@ export default {
     if(revenueConfig){try{requireRevenueRuntime(JSON.parse(revenueConfig.config_json),null);requireContextualRuntime(JSON.parse(revenueConfig.config_json),null);requireBidderRulesScript(JSON.parse(revenueConfig.config_json),null);requireBidderRulesRuntime(JSON.parse(revenueConfig.config_json),null);}catch(e){return fail((e as Error).message,409);}}
     if (bundle) {
       if(revenueConfig){try{requireSupportedCacheGenerator(JSON.parse(revenueConfig.config_json));}catch(e){return fail((e as Error).message,409);}}
-      return handleArtifactBundle(request, env, siteId);
+      const reviewedRequest=activeCompilerExecutor()?request.clone():null;
+      const response=await handleArtifactBundle(request, env, siteId);
+      if(reviewedRequest&&response.ok){
+        const bytes=await response.clone().arrayBuffer();
+        const contentSha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),value=>value.toString(16).padStart(2,'0')).join('');
+        const review=await reviewedRequest.json() as {reviewHash:string};
+        await appendCompilerGenerationReceipt(env.DB,{siteId,actor:actor.email,artifactId:`candidate-${contentSha256}`,
+          contentSha256,hashKind:'zip-sha256',disposition:'generated',operation:'minify-legacy-builtin-candidate-download',
+          inputs:[{kind:'reviewed-configuration',sha256:review.reviewHash},{kind:'runtime-source',sha256:runtimeDescriptor.codeSha256}]});
+      }
+      return response;
     }
     if (prebidCheck) return handlePrebidPreflight(request, env, siteId, {
       readSnapshot: readPreviewSnapshot, normalizeInput: previewInput, digest, runtime: runtimeDescriptor,

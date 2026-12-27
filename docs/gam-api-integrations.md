@@ -68,15 +68,31 @@ network confirmation, execution and recovery flow. Preview/review only read GAM;
 they never create or update keys. A network's existing unfinished job must be
 recovered or explicitly closed before starting a separate job.
 
-The versioned plan snapshot contains twelve keys and 283 known values:
+The ordinary ad-plan/default reporting snapshot contains fourteen keys and 283
+known seed values. These totals describe that profile, not every explicit subset
+or every historical saved job:
 
 | Keys | New-key type | Known values |
 | --- | --- | --- |
 | `refresh_bucket`, `refresh_policy`, `aq_timed_out` | PREDEFINED | Existing frozen reporting contract |
 | `aq_bid_origin`, `aq_first_request`, `aq_consent_wait` | PREDEFINED | All 17 request-reporting values |
 | `geo_country`, `Variant` | PREDEFINED | 250 accepted country codes; A and B |
+| `TestId`, `VersionId` | PREDEFINED | Exact saved Version ID values supplied explicitly; no seed values |
 | `refresh_count`, `aq_bid_count`, `aq_bidder_count` | FREEFORM | Initial value 0 |
 | `refresh_interval` | FREEFORM | initial and unscheduled |
+
+The selectable standalone catalog additionally offers `aq_page_request` with
+`first` and `other`, for fifteen keys and 285 known seed values in that complete
+catalog. It is unchecked by default and does not extend ordinary ad plans.
+Explicit numeric or Version ID values change a plan's materialized value count.
+The [reporting catalog](../shared/gam/reporting-catalog.mjs) is the source of truth;
+saved plans retain their original catalog snapshots.
+
+`aq_page_request` is an optional GAM label for a marked initial display request,
+not a separate page-count collector or complete site pageviews. Its report
+availability and unknown coverage limits are described in
+[marked initial requests](gam-initial-request327.md). Creating this key does not
+add the label to an older runtime or establish a revenue denominator.
 
 New reporting keys use `reportableType=ON`; their values use `matchType=EXACT`.
 An existing ON or CUSTOM_DIMENSION key is reused. In ordinary ad plans, an
@@ -146,8 +162,9 @@ Numeric keys accept explicit additions using the existing bounds. A key with
 no selected values prepares only the key; the preview shows zero values for it.
 
 The authenticated, read-only `GET /api/integrations/gam/key-values/catalog`
-returns the twelve-key preset without contacting Google or requiring an existing
-network connection. The existing preview endpoint accepts an exact selection:
+returns the current fifteen-key selectable catalog, including the unchecked
+`aq_page_request`, without contacting Google or requiring an existing network
+connection. The existing preview endpoint accepts an exact selection:
 
 ```json
 {
@@ -163,8 +180,9 @@ network connection. The existing preview endpoint accepts an exact selection:
 ```
 
 Omitting a key's `values` list chooses all known values for that key; an empty
-list prepares only the key. Omitting `reportingSelection` preserves the complete
-preset and existing `reportingValues` behavior. Explicit selections require known
+list prepares only the key. Omitting `reportingSelection` preserves the default
+fourteen-key profile and existing `reportingValues` behavior; it does not select
+the optional initial-request marker. Explicit selections require known
 unique keys and valid values; empty selection is rejected. Closed domains accept
 their preset values only. The server canonicalizes names and order before saving
 the immutable plan. Unselected keys are not created or made reportable. Selection

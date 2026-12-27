@@ -1,0 +1,2191 @@
+{
+  "schemaVersion": 1,
+  "siteId": "bizportal-rs",
+  "runtime": {
+    "schemaVersion": 1,
+    "runtimeId": "ad-runtime-3.37.4",
+    "runtimeVersion": "3.37.4",
+    "runtimeSha256": "bd45a6333b311e4b873d650ee359d230e48c75d7bfd938aa2e59776f141e5cf8",
+    "configSchemaVersion": 1,
+    "capabilities": [
+      "advanced-refresh",
+      "conditional-size-maps",
+      "config-preview",
+      "consent-readiness",
+      "container-recovery",
+      "gam-code-compatibility",
+      "gam-page-request-marker",
+      "gam-request-reporting",
+      "gam-request-timing",
+      "gpt-only",
+      "layout-policies",
+      "neutral-publisher-output",
+      "per-unit-lazy",
+      "publisher-compatibility",
+      "refresh-wall-clock-gap",
+      "viewport-height-size-maps"
+    ]
+  },
+  "core": {
+    "engine": "legacy-advanced-refresh-v1",
+    "buildVersion": "20261219_182016",
+    "siteId": "bizportal-rs",
+    "generatorProfileId": "ad-runtime-3.37.4",
+    "gamPath": "/21952471017/Bizportal.rs/",
+    "bidders": [],
+    "bidderSlotParams": {},
+    "bidderDeviceParams": {},
+    "bidderAdUnitParams": {},
+    "adUnitRules": {
+      "Branding_Left": {
+        "refresh": {
+          "enabled": false,
+          "minSeconds": 30,
+          "minViewPct": 70,
+          "requirePreviousViewable": false,
+          "checkEveryMs": 1000,
+          "exitViewPct": 69,
+          "accumulateViewTime": false,
+          "minGapSeconds": 30,
+          "maxRefreshes": 20,
+          "schedule": {
+            "mode": "fixed",
+            "fixedSeconds": 30,
+            "firstSeconds": 30,
+            "nextSeconds": 30,
+            "growthPercent": 20,
+            "maxSeconds": 120,
+            "sequenceSeconds": [
+              20,
+              30
+            ],
+            "repeatLast": true
+          }
+        }
+      },
+      "Branding_Right": {
+        "refresh": {
+          "enabled": false,
+          "minSeconds": 30,
+          "minViewPct": 70,
+          "requirePreviousViewable": false,
+          "checkEveryMs": 1000,
+          "exitViewPct": 69,
+          "accumulateViewTime": false,
+          "minGapSeconds": 30,
+          "maxRefreshes": 20,
+          "schedule": {
+            "mode": "fixed",
+            "fixedSeconds": 30,
+            "firstSeconds": 30,
+            "nextSeconds": 30,
+            "growthPercent": 20,
+            "maxSeconds": 120,
+            "sequenceSeconds": [
+              20,
+              30
+            ],
+            "repeatLast": true
+          }
+        }
+      },
+      "__BTF__": {},
+      "__DEFAULT__": {
+        "timeout": 1500,
+        "refresh": {
+          "enabled": true,
+          "minSeconds": 30,
+          "minViewPct": 70,
+          "requirePreviousViewable": false,
+          "checkEveryMs": 1000,
+          "exitViewPct": 69,
+          "accumulateViewTime": false,
+          "minGapSeconds": 30,
+          "maxRefreshes": 20,
+          "schedule": {
+            "mode": "fixed",
+            "fixedSeconds": 30,
+            "firstSeconds": 30,
+            "nextSeconds": 30,
+            "growthPercent": 20,
+            "maxSeconds": 120,
+            "sequenceSeconds": [
+              20,
+              30
+            ],
+            "repeatLast": true
+          }
+        },
+        "cmpTimeout": 8000
+      }
+    },
+    "explicitUnits": [
+      {
+        "id": "Adhesion",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            468,
+            60
+          ],
+          [
+            728,
+            90
+          ],
+          [
+            750,
+            100
+          ],
+          [
+            970,
+            90
+          ],
+          [
+            980,
+            90
+          ],
+          [
+            1000,
+            100
+          ],
+          [
+            750,
+            200
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "Sticky",
+        "prebidSizeConfigName": "Sticky",
+        "properties": []
+      },
+      {
+        "id": "Billboard",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            468,
+            60
+          ],
+          [
+            728,
+            90
+          ],
+          [
+            970,
+            66
+          ],
+          [
+            950,
+            90
+          ],
+          [
+            970,
+            90
+          ],
+          [
+            980,
+            90
+          ],
+          [
+            1000,
+            100
+          ],
+          [
+            750,
+            100
+          ],
+          [
+            750,
+            200
+          ],
+          [
+            980,
+            120
+          ],
+          [
+            930,
+            180
+          ],
+          [
+            970,
+            250
+          ],
+          [
+            970,
+            150
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "Billboard",
+        "prebidSizeConfigName": "Billboard",
+        "properties": []
+      },
+      {
+        "id": "Branding_Left",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            2,
+            1
+          ],
+          [
+            120,
+            600
+          ],
+          [
+            160,
+            600
+          ],
+          [
+            300,
+            600
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "Branding",
+        "prebidSizeConfigName": "Branding",
+        "properties": []
+      },
+      {
+        "id": "Branding_Right",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            2,
+            1
+          ],
+          [
+            120,
+            600
+          ],
+          [
+            160,
+            600
+          ],
+          [
+            300,
+            600
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "Branding",
+        "prebidSizeConfigName": "Branding",
+        "properties": []
+      },
+      {
+        "id": "P1",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ],
+          [
+            120,
+            600
+          ],
+          [
+            160,
+            600
+          ],
+          [
+            300,
+            600
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P1_P3",
+        "prebidSizeConfigName": "P1_P3",
+        "properties": []
+      },
+      {
+        "id": "P2",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ],
+          [
+            120,
+            600
+          ],
+          [
+            160,
+            600
+          ],
+          [
+            300,
+            600
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P1_P3",
+        "prebidSizeConfigName": "P1_P3",
+        "properties": []
+      },
+      {
+        "id": "P3",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ],
+          [
+            120,
+            600
+          ],
+          [
+            160,
+            600
+          ],
+          [
+            300,
+            600
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P1_P3",
+        "prebidSizeConfigName": "P1_P3",
+        "properties": []
+      },
+      {
+        "id": "P4",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P4_P6",
+        "prebidSizeConfigName": "P4_P6",
+        "properties": []
+      },
+      {
+        "id": "P5",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P4_P6",
+        "prebidSizeConfigName": "P4_P6",
+        "properties": []
+      },
+      {
+        "id": "P6",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            336,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "P4_P6",
+        "prebidSizeConfigName": "P4_P6",
+        "properties": []
+      },
+      {
+        "id": "InText_1",
+        "type": "ATF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_2",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_3",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_4",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_5",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_6",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_7",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_8",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_9",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      },
+      {
+        "id": "InText_10",
+        "type": "BTF",
+        "formats": [
+          "banner"
+        ],
+        "sizes": [
+          [
+            300,
+            50
+          ],
+          [
+            300,
+            75
+          ],
+          [
+            320,
+            80
+          ],
+          [
+            320,
+            50
+          ],
+          [
+            300,
+            100
+          ],
+          [
+            320,
+            100
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            250,
+            250
+          ],
+          [
+            300,
+            250
+          ],
+          [
+            320,
+            250
+          ],
+          [
+            320,
+            240
+          ],
+          [
+            336,
+            280
+          ],
+          "fluid",
+          [
+            468,
+            60
+          ],
+          [
+            580,
+            280
+          ]
+        ],
+        "video": null,
+        "native": null,
+        "sizeMapName": "InText",
+        "prebidSizeConfigName": "InText",
+        "properties": []
+      }
+    ],
+    "sizeMapsRaw": {
+      "Billboard": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": [
+            [
+              300,
+              50
+            ],
+            [
+              300,
+              75
+            ],
+            [
+              320,
+              80
+            ],
+            [
+              320,
+              50
+            ],
+            [
+              300,
+              100
+            ],
+            [
+              320,
+              100
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            469,
+            0
+          ],
+          "sizes": [
+            [
+              468,
+              60
+            ],
+            [
+              300,
+              50
+            ],
+            [
+              320,
+              50
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1024,
+            0
+          ],
+          "sizes": [
+            [
+              728,
+              90
+            ],
+            [
+              970,
+              66
+            ],
+            [
+              950,
+              90
+            ],
+            [
+              970,
+              90
+            ],
+            [
+              980,
+              90
+            ],
+            [
+              1000,
+              100
+            ],
+            [
+              750,
+              100
+            ],
+            [
+              750,
+              200
+            ],
+            [
+              980,
+              120
+            ],
+            [
+              930,
+              180
+            ],
+            [
+              970,
+              250
+            ],
+            [
+              970,
+              150
+            ]
+          ]
+        }
+      ],
+      "Branding": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": []
+        },
+        {
+          "viewport": [
+            1600,
+            0
+          ],
+          "sizes": [
+            [
+              2,
+              1
+            ],
+            [
+              120,
+              600
+            ],
+            [
+              160,
+              600
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1900,
+            0
+          ],
+          "sizes": [
+            [
+              2,
+              1
+            ],
+            [
+              300,
+              600
+            ]
+          ]
+        }
+      ],
+      "InText": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": [
+            [
+              300,
+              50
+            ],
+            [
+              300,
+              75
+            ],
+            [
+              320,
+              80
+            ],
+            [
+              320,
+              50
+            ],
+            [
+              300,
+              100
+            ],
+            [
+              320,
+              100
+            ],
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              320,
+              250
+            ],
+            [
+              320,
+              240
+            ],
+            [
+              336,
+              280
+            ],
+            "fluid"
+          ]
+        },
+        {
+          "viewport": [
+            469,
+            0
+          ],
+          "sizes": [
+            [
+              300,
+              50
+            ],
+            [
+              320,
+              50
+            ],
+            [
+              468,
+              60
+            ],
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              320,
+              250
+            ],
+            [
+              320,
+              240
+            ],
+            [
+              336,
+              280
+            ],
+            "fluid"
+          ]
+        },
+        {
+          "viewport": [
+            1024,
+            0
+          ],
+          "sizes": [
+            [
+              580,
+              280
+            ],
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              320,
+              250
+            ],
+            [
+              320,
+              240
+            ],
+            [
+              336,
+              280
+            ],
+            "fluid"
+          ]
+        }
+      ],
+      "P1_P3": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": [
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              336,
+              280
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            469,
+            0
+          ],
+          "sizes": [
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1024,
+            0
+          ],
+          "sizes": [
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              120,
+              600
+            ],
+            [
+              160,
+              600
+            ],
+            [
+              300,
+              600
+            ]
+          ]
+        }
+      ],
+      "P4_P6": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": [
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ],
+            [
+              336,
+              280
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            469,
+            0
+          ],
+          "sizes": [
+            [
+              200,
+              200
+            ],
+            [
+              250,
+              250
+            ],
+            [
+              300,
+              250
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1024,
+            0
+          ],
+          "sizes": []
+        }
+      ],
+      "Sticky": [
+        {
+          "viewport": [
+            0,
+            0
+          ],
+          "sizes": [
+            [
+              300,
+              50
+            ],
+            [
+              320,
+              50
+            ],
+            [
+              300,
+              100
+            ],
+            [
+              320,
+              100
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            469,
+            0
+          ],
+          "sizes": [
+            [
+              468,
+              60
+            ],
+            [
+              300,
+              50
+            ],
+            [
+              320,
+              50
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1024,
+            0
+          ],
+          "sizes": [
+            [
+              728,
+              90
+            ],
+            [
+              750,
+              100
+            ]
+          ]
+        },
+        {
+          "viewport": [
+            1600,
+            0
+          ],
+          "sizes": [
+            [
+              728,
+              90
+            ],
+            [
+              970,
+              90
+            ],
+            [
+              980,
+              90
+            ],
+            [
+              1000,
+              100
+            ],
+            [
+              750,
+              100
+            ],
+            [
+              750,
+              200
+            ]
+          ]
+        }
+      ]
+    },
+    "prebidSizeConfigsRaw": {},
+    "userSync": {
+      "syncEnabled": false,
+      "aliasSyncEnabled": false,
+      "syncsPerBidder": 0,
+      "syncDelay": 0,
+      "auctionDelay": 0,
+      "filterSettings": {
+        "all": {
+          "bidders": "*",
+          "filter": "include"
+        }
+      },
+      "userIds": []
+    },
+    "defaultTimeout": 1500,
+    "atfTimeout": 1500,
+    "btfTimeout": 1500,
+    "stickyTimeout": 1500,
+    "globalRefresh": {
+      "enabled": true,
+      "minSeconds": 30,
+      "minViewPct": 70,
+      "requirePreviousViewable": false,
+      "checkEveryMs": 1000,
+      "exitViewPct": 69,
+      "accumulateViewTime": false,
+      "minGapSeconds": 30,
+      "maxRefreshes": 20,
+      "schedule": {
+        "mode": "fixed",
+        "fixedSeconds": 30,
+        "firstSeconds": 30,
+        "nextSeconds": 30,
+        "growthPercent": 20,
+        "maxSeconds": 120,
+        "sequenceSeconds": [
+          20,
+          30
+        ],
+        "repeatLast": true
+      }
+    },
+    "maxCmpTimeout": 8000
+  },
+  "options": {
+    "buildTimestamp": "20261219_182016",
+    "adContainerSelector": ".wrapperAd",
+    "enablePrebid": false,
+    "debug": false,
+    "sticky": {
+      "bottomAdUnitId": "Adhesion",
+      "topAdUnitId": "",
+      "refreshSeconds": 30
+    },
+    "floors": {
+      "enabled": true,
+      "hardFloor": 0.04,
+      "currency": "EUR",
+      "bidderFloors": {},
+      "rules": {}
+    },
+    "takeOver": {
+      "enabled": false,
+      "codelessAdUnitPath": "/21952471017/Bizportal.rs/Interstitial"
+    },
+    "currencyConversion": {
+      "enabled": false,
+      "url": ""
+    }
+  },
+  "lazyRules": {
+    "__BTF__": {
+      "enabled": true,
+      "fetchMarginPx": 350,
+      "renderMarginPx": 350
+    }
+  },
+  "overlay": null,
+  "deals": null,
+  "outstream": {
+    "units": {},
+    "disabledRefreshCodes": [],
+    "cacheUrl": null
+  },
+  "conditionalUnits": {},
+  "conditionalRuleExclusions": [],
+  "interstitialRules": {
+    "rules": [],
+    "usesGeo": false
+  },
+  "sizeMapNormalization": {
+    "emptyBaselineAdded": []
+  },
+  "viewportMapNames": [
+    "Billboard",
+    "Branding",
+    "InText",
+    "P1_P3",
+    "P4_P6",
+    "Sticky"
+  ],
+  "conditionalCss": "/* Responsive reserved height from fixed Sizes; not a creative height limit. Sticky and TakeOver are excluded. */\n#Billboard{min-height:0;}\n#Billboard{min-height:100px;}\n@media(min-width:469px){#Billboard{min-height:60px;}}\n@media(min-width:1024px){#Billboard{min-height:250px;}}\n#Billboard[data-ad-size-map=\"0\"]{min-height:0;}\n#Billboard[data-ad-size-map=\"0\"]{min-height:100px;}\n@media(min-width:469px){#Billboard[data-ad-size-map=\"0\"]{min-height:60px;}}\n@media(min-width:1024px){#Billboard[data-ad-size-map=\"0\"]{min-height:250px;}}\n#Billboard[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#Branding_Left{min-height:0;}\n#Branding_Left{min-height:0px;}\n@media(min-width:1600px){#Branding_Left{min-height:600px;}}\n@media(min-width:1900px){#Branding_Left{min-height:600px;}}\n#Branding_Left[data-ad-size-map=\"1\"]{min-height:0;}\n#Branding_Left[data-ad-size-map=\"1\"]{min-height:0px;}\n@media(min-width:1600px){#Branding_Left[data-ad-size-map=\"1\"]{min-height:600px;}}\n@media(min-width:1900px){#Branding_Left[data-ad-size-map=\"1\"]{min-height:600px;}}\n#Branding_Left[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#Branding_Right{min-height:0;}\n#Branding_Right{min-height:0px;}\n@media(min-width:1600px){#Branding_Right{min-height:600px;}}\n@media(min-width:1900px){#Branding_Right{min-height:600px;}}\n#Branding_Right[data-ad-size-map=\"1\"]{min-height:0;}\n#Branding_Right[data-ad-size-map=\"1\"]{min-height:0px;}\n@media(min-width:1600px){#Branding_Right[data-ad-size-map=\"1\"]{min-height:600px;}}\n@media(min-width:1900px){#Branding_Right[data-ad-size-map=\"1\"]{min-height:600px;}}\n#Branding_Right[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P1{min-height:0;}\n#P1{min-height:280px;}\n@media(min-width:469px){#P1{min-height:250px;}}\n@media(min-width:1024px){#P1{min-height:600px;}}\n#P1[data-ad-size-map=\"3\"]{min-height:0;}\n#P1[data-ad-size-map=\"3\"]{min-height:280px;}\n@media(min-width:469px){#P1[data-ad-size-map=\"3\"]{min-height:250px;}}\n@media(min-width:1024px){#P1[data-ad-size-map=\"3\"]{min-height:600px;}}\n#P1[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P2{min-height:0;}\n#P2{min-height:280px;}\n@media(min-width:469px){#P2{min-height:250px;}}\n@media(min-width:1024px){#P2{min-height:600px;}}\n#P2[data-ad-size-map=\"3\"]{min-height:0;}\n#P2[data-ad-size-map=\"3\"]{min-height:280px;}\n@media(min-width:469px){#P2[data-ad-size-map=\"3\"]{min-height:250px;}}\n@media(min-width:1024px){#P2[data-ad-size-map=\"3\"]{min-height:600px;}}\n#P2[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P3{min-height:0;}\n#P3{min-height:280px;}\n@media(min-width:469px){#P3{min-height:250px;}}\n@media(min-width:1024px){#P3{min-height:600px;}}\n#P3[data-ad-size-map=\"3\"]{min-height:0;}\n#P3[data-ad-size-map=\"3\"]{min-height:280px;}\n@media(min-width:469px){#P3[data-ad-size-map=\"3\"]{min-height:250px;}}\n@media(min-width:1024px){#P3[data-ad-size-map=\"3\"]{min-height:600px;}}\n#P3[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P4{min-height:0;}\n#P4{min-height:280px;}\n@media(min-width:469px){#P4{min-height:250px;}}\n@media(min-width:1024px){#P4{min-height:0px;}}\n#P4[data-ad-size-map=\"4\"]{min-height:0;}\n#P4[data-ad-size-map=\"4\"]{min-height:280px;}\n@media(min-width:469px){#P4[data-ad-size-map=\"4\"]{min-height:250px;}}\n@media(min-width:1024px){#P4[data-ad-size-map=\"4\"]{min-height:0px;}}\n#P4[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P5{min-height:0;}\n#P5{min-height:280px;}\n@media(min-width:469px){#P5{min-height:250px;}}\n@media(min-width:1024px){#P5{min-height:0px;}}\n#P5[data-ad-size-map=\"4\"]{min-height:0;}\n#P5[data-ad-size-map=\"4\"]{min-height:280px;}\n@media(min-width:469px){#P5[data-ad-size-map=\"4\"]{min-height:250px;}}\n@media(min-width:1024px){#P5[data-ad-size-map=\"4\"]{min-height:0px;}}\n#P5[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#P6{min-height:0;}\n#P6{min-height:280px;}\n@media(min-width:469px){#P6{min-height:250px;}}\n@media(min-width:1024px){#P6{min-height:0px;}}\n#P6[data-ad-size-map=\"4\"]{min-height:0;}\n#P6[data-ad-size-map=\"4\"]{min-height:280px;}\n@media(min-width:469px){#P6[data-ad-size-map=\"4\"]{min-height:250px;}}\n@media(min-width:1024px){#P6[data-ad-size-map=\"4\"]{min-height:0px;}}\n#P6[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_1{min-height:0;}\n#InText_1{min-height:280px;}\n@media(min-width:469px){#InText_1{min-height:280px;}}\n@media(min-width:1024px){#InText_1{min-height:280px;}}\n#InText_1[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_1[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_1[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_1[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_1[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_2{min-height:0;}\n#InText_2{min-height:280px;}\n@media(min-width:469px){#InText_2{min-height:280px;}}\n@media(min-width:1024px){#InText_2{min-height:280px;}}\n#InText_2[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_2[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_2[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_2[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_2[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_3{min-height:0;}\n#InText_3{min-height:280px;}\n@media(min-width:469px){#InText_3{min-height:280px;}}\n@media(min-width:1024px){#InText_3{min-height:280px;}}\n#InText_3[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_3[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_3[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_3[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_3[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_4{min-height:0;}\n#InText_4{min-height:280px;}\n@media(min-width:469px){#InText_4{min-height:280px;}}\n@media(min-width:1024px){#InText_4{min-height:280px;}}\n#InText_4[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_4[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_4[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_4[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_4[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_5{min-height:0;}\n#InText_5{min-height:280px;}\n@media(min-width:469px){#InText_5{min-height:280px;}}\n@media(min-width:1024px){#InText_5{min-height:280px;}}\n#InText_5[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_5[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_5[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_5[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_5[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_6{min-height:0;}\n#InText_6{min-height:280px;}\n@media(min-width:469px){#InText_6{min-height:280px;}}\n@media(min-width:1024px){#InText_6{min-height:280px;}}\n#InText_6[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_6[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_6[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_6[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_6[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_7{min-height:0;}\n#InText_7{min-height:280px;}\n@media(min-width:469px){#InText_7{min-height:280px;}}\n@media(min-width:1024px){#InText_7{min-height:280px;}}\n#InText_7[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_7[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_7[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_7[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_7[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_8{min-height:0;}\n#InText_8{min-height:280px;}\n@media(min-width:469px){#InText_8{min-height:280px;}}\n@media(min-width:1024px){#InText_8{min-height:280px;}}\n#InText_8[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_8[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_8[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_8[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_8[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_9{min-height:0;}\n#InText_9{min-height:280px;}\n@media(min-width:469px){#InText_9{min-height:280px;}}\n@media(min-width:1024px){#InText_9{min-height:280px;}}\n#InText_9[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_9[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_9[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_9[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_9[data-ad-rule-map=\"disabled\"]{min-height:0;}\n#InText_10{min-height:0;}\n#InText_10{min-height:280px;}\n@media(min-width:469px){#InText_10{min-height:280px;}}\n@media(min-width:1024px){#InText_10{min-height:280px;}}\n#InText_10[data-ad-size-map=\"2\"]{min-height:0;}\n#InText_10[data-ad-size-map=\"2\"]{min-height:280px;}\n@media(min-width:469px){#InText_10[data-ad-size-map=\"2\"]{min-height:280px;}}\n@media(min-width:1024px){#InText_10[data-ad-size-map=\"2\"]{min-height:280px;}}\n#InText_10[data-ad-rule-map=\"disabled\"]{min-height:0;}\n",
+  "contextualSignals": {
+    "schemaVersion": 1,
+    "enabled": false,
+    "sourceKey": "category",
+    "gam": {
+      "enabled": false
+    },
+    "bidders": [],
+    "mappings": [],
+    "providerName": "bizportal.rs",
+    "prebidVersion": null
+  },
+  "bidderRules": {
+    "schemaVersion": 1,
+    "enabled": false,
+    "rules": []
+  },
+  "bidderAccounts": [],
+  "bidCache": null,
+  "bidCacheExclusions": [],
+  "adaptiveAuctionTimeout": {
+    "enabled": false,
+    "minMs": 800,
+    "maxMs": 4000,
+    "mobileAdjustmentMs": 200,
+    "slowConnectionAdjustmentMs": 500,
+    "videoAdjustmentMs": 300,
+    "additionalPositionMs": 100,
+    "maxPositionAdjustmentMs": 500
+  },
+  "placementSignals": {
+    "schemaVersion": 1,
+    "positions": [],
+    "placements": [
+      {
+        "code": "Adhesion",
+        "physicalId": "Adhesion",
+        "path": "/21952471017/Bizportal.rs/Sticky",
+        "suffix": false
+      },
+      {
+        "code": "Billboard",
+        "physicalId": "Billboard",
+        "path": "/21952471017/Bizportal.rs/Billboard",
+        "suffix": false
+      },
+      {
+        "code": "Branding_Left",
+        "physicalId": "Branding_Left",
+        "path": "/21952471017/Bizportal.rs/Branding_Left",
+        "suffix": false
+      },
+      {
+        "code": "Branding_Right",
+        "physicalId": "Branding_Right",
+        "path": "/21952471017/Bizportal.rs/Branding_Right",
+        "suffix": false
+      },
+      {
+        "code": "P1",
+        "physicalId": "P1",
+        "path": "/21952471017/Bizportal.rs/P1",
+        "suffix": false
+      },
+      {
+        "code": "P2",
+        "physicalId": "P2",
+        "path": "/21952471017/Bizportal.rs/P2",
+        "suffix": false
+      },
+      {
+        "code": "P3",
+        "physicalId": "P3",
+        "path": "/21952471017/Bizportal.rs/P3",
+        "suffix": false
+      },
+      {
+        "code": "P4",
+        "physicalId": "P4",
+        "path": "/21952471017/Bizportal.rs/P4",
+        "suffix": false
+      },
+      {
+        "code": "P5",
+        "physicalId": "P5",
+        "path": "/21952471017/Bizportal.rs/P5",
+        "suffix": false
+      },
+      {
+        "code": "P6",
+        "physicalId": "P6",
+        "path": "/21952471017/Bizportal.rs/P6",
+        "suffix": false
+      },
+      {
+        "code": "InText_1",
+        "physicalId": "InText_1",
+        "path": "/21952471017/Bizportal.rs/InText_1",
+        "suffix": false
+      },
+      {
+        "code": "InText_2",
+        "physicalId": "InText_2",
+        "path": "/21952471017/Bizportal.rs/InText_2",
+        "suffix": false
+      },
+      {
+        "code": "InText_3",
+        "physicalId": "InText_3",
+        "path": "/21952471017/Bizportal.rs/InText_3",
+        "suffix": false
+      },
+      {
+        "code": "InText_4",
+        "physicalId": "InText_4",
+        "path": "/21952471017/Bizportal.rs/InText_4",
+        "suffix": false
+      },
+      {
+        "code": "InText_5",
+        "physicalId": "InText_5",
+        "path": "/21952471017/Bizportal.rs/InText_5",
+        "suffix": false
+      },
+      {
+        "code": "InText_6",
+        "physicalId": "InText_6",
+        "path": "/21952471017/Bizportal.rs/InText_6",
+        "suffix": false
+      },
+      {
+        "code": "InText_7",
+        "physicalId": "InText_7",
+        "path": "/21952471017/Bizportal.rs/InText_7",
+        "suffix": false
+      },
+      {
+        "code": "InText_8",
+        "physicalId": "InText_8",
+        "path": "/21952471017/Bizportal.rs/InText_8",
+        "suffix": false
+      },
+      {
+        "code": "InText_9",
+        "physicalId": "InText_9",
+        "path": "/21952471017/Bizportal.rs/InText_9",
+        "suffix": false
+      },
+      {
+        "code": "InText_10",
+        "physicalId": "InText_10",
+        "path": "/21952471017/Bizportal.rs/InText_10",
+        "suffix": false
+      }
+    ]
+  },
+  "publisherCompatibility": {
+    "schemaVersion": 1,
+    "enabled": true,
+    "keywordSource": "global-binding",
+    "duplicateDomIds": "visible-only",
+    "sendPosition": true,
+    "legacyRefreshBucket": true,
+    "units": {
+      "Sticky": {
+        "domId": "Adhesion",
+        "gamCode": "Sticky",
+        "position": "Adhesion"
+      }
+    }
+  },
+  "publisherBindings": {
+    "Adhesion": {
+      "code": "Sticky",
+      "domId": "Adhesion",
+      "gamPath": "/21952471017/Bizportal.rs/Sticky",
+      "position": "Adhesion"
+    },
+    "Billboard": {
+      "code": "Billboard",
+      "domId": "Billboard",
+      "gamPath": "/21952471017/Bizportal.rs/Billboard",
+      "position": "Billboard"
+    },
+    "Branding_Left": {
+      "code": "Branding_Left",
+      "domId": "Branding_Left",
+      "gamPath": "/21952471017/Bizportal.rs/Branding_Left",
+      "position": "Branding_Left"
+    },
+    "Branding_Right": {
+      "code": "Branding_Right",
+      "domId": "Branding_Right",
+      "gamPath": "/21952471017/Bizportal.rs/Branding_Right",
+      "position": "Branding_Right"
+    },
+    "P1": {
+      "code": "P1",
+      "domId": "P1",
+      "gamPath": "/21952471017/Bizportal.rs/P1",
+      "position": "P1"
+    },
+    "P2": {
+      "code": "P2",
+      "domId": "P2",
+      "gamPath": "/21952471017/Bizportal.rs/P2",
+      "position": "P2"
+    },
+    "P3": {
+      "code": "P3",
+      "domId": "P3",
+      "gamPath": "/21952471017/Bizportal.rs/P3",
+      "position": "P3"
+    },
+    "P4": {
+      "code": "P4",
+      "domId": "P4",
+      "gamPath": "/21952471017/Bizportal.rs/P4",
+      "position": "P4"
+    },
+    "P5": {
+      "code": "P5",
+      "domId": "P5",
+      "gamPath": "/21952471017/Bizportal.rs/P5",
+      "position": "P5"
+    },
+    "P6": {
+      "code": "P6",
+      "domId": "P6",
+      "gamPath": "/21952471017/Bizportal.rs/P6",
+      "position": "P6"
+    },
+    "InText_1": {
+      "code": "InText_1",
+      "domId": "InText_1",
+      "gamPath": "/21952471017/Bizportal.rs/InText_1",
+      "position": "InText_1"
+    },
+    "InText_2": {
+      "code": "InText_2",
+      "domId": "InText_2",
+      "gamPath": "/21952471017/Bizportal.rs/InText_2",
+      "position": "InText_2"
+    },
+    "InText_3": {
+      "code": "InText_3",
+      "domId": "InText_3",
+      "gamPath": "/21952471017/Bizportal.rs/InText_3",
+      "position": "InText_3"
+    },
+    "InText_4": {
+      "code": "InText_4",
+      "domId": "InText_4",
+      "gamPath": "/21952471017/Bizportal.rs/InText_4",
+      "position": "InText_4"
+    },
+    "InText_5": {
+      "code": "InText_5",
+      "domId": "InText_5",
+      "gamPath": "/21952471017/Bizportal.rs/InText_5",
+      "position": "InText_5"
+    },
+    "InText_6": {
+      "code": "InText_6",
+      "domId": "InText_6",
+      "gamPath": "/21952471017/Bizportal.rs/InText_6",
+      "position": "InText_6"
+    },
+    "InText_7": {
+      "code": "InText_7",
+      "domId": "InText_7",
+      "gamPath": "/21952471017/Bizportal.rs/InText_7",
+      "position": "InText_7"
+    },
+    "InText_8": {
+      "code": "InText_8",
+      "domId": "InText_8",
+      "gamPath": "/21952471017/Bizportal.rs/InText_8",
+      "position": "InText_8"
+    },
+    "InText_9": {
+      "code": "InText_9",
+      "domId": "InText_9",
+      "gamPath": "/21952471017/Bizportal.rs/InText_9",
+      "position": "InText_9"
+    },
+    "InText_10": {
+      "code": "InText_10",
+      "domId": "InText_10",
+      "gamPath": "/21952471017/Bizportal.rs/InText_10",
+      "position": "InText_10"
+    }
+  },
+  "containerRecovery": {
+    "enabled": true
+  },
+  "layoutPolicies": {},
+  "output": {
+    "cleanComments": true
+  },
+  "prebidBuild": null,
+  "site": {
+    "id": "bizportal-rs"
+  },
+  "version": "builtin-release-81601a12acddbeadf1f619a8d87eb12c1d5d53806f4ffc8d52d250180cc5213e",
+  "enablePrebid": false,
+  "demandMode": "gam-adx-only"
+}

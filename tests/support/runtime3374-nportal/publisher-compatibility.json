@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "keywordSource": "global-binding",
+  "duplicateDomIds": "visible-only",
+  "sendPosition": true,
+  "legacyRefreshBucket": false,
+  "units": {
+    "Sticky": {
+      "domId": "Adhesion",
+      "gamCode": "Sticky",
+      "position": "Adhesion"
+    },
+    "In_Text_1": {
+      "position": "InText_1"
+    },
+    "In_Text_2": {
+      "position": "InText_2"
+    },
+    "In_Text_3": {
+      "position": "InText_3"
+    }
+  }
+}

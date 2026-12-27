@@ -126,7 +126,7 @@ function headerValue(value: string): string {
 
 function mimeMessage(fromEmail: string, message: NormalizedGmailMessage): string {
   const filename = message.attachmentName.replace(/["\r\n]/g, '-');
-  const boundary = `tessera_${crypto.randomUUID()}`;
+  const boundary = `adops_${crypto.randomUUID()}`;
   const fromHeader = message.senderName
     ? `${headerValue(message.senderName)} <${fromEmail}>`
     : fromEmail;

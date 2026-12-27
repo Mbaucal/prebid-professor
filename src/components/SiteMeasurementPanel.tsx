@@ -12,7 +12,7 @@ export default function SiteMeasurementPanel({publisherId,siteName,siteDomain,ga
     <h2 id="site-measurement-title">Measurement</h2>
     <p>Find previous tests, save script versions, prepare a new A/B ZIP and review its GAM report here. Saving a version or test does not deploy it.</p>
     <GamCsvImportPanel key={publisherId} siteId={publisherId} siteName={siteName || siteDomain} siteDomain={siteDomain} gamPath={gamPath}/>
-    <AbTestsPanel key={publisherId} publisherId={publisherId} siteName={siteName} endpoint={endpoint} workspace
+    <AbTestsPanel key={publisherId} publisherId={publisherId} siteName={siteName} siteDomain={siteDomain} endpoint={endpoint} workspace
       preferredExperimentId={preferredExperimentId} history={<HistoricalAbTestsPanel key={publisherId} endpoint={endpoint}/>}/>
   </section>;
 }

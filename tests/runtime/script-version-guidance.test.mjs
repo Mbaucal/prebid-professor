@@ -30,9 +30,12 @@ const numeric=version=>/^\d+\.\d+\.\d+$/.test(version);
 const parts=version=>version.split('.').map(Number);
 const byVersion=(a,b)=>{const x=parts(a.version),y=parts(b.version);return x[0]-y[0]||x[1]-y[1]||x[2]-y[2];};
 const label=release=>release.version+(release.channel==='preview'?' (Preview)':'');
-function expectedVersions(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices){
+// Independent MAIN expectation: the three internal CMP dependency profiles are
+// not offered. Explicit historical/TEST histories below retain their own scope.
+const MAIN_HISTORY=runtimeReleaseHistory.filter(release=>!['ad-runtime-3.38.0','ad-runtime-3.38.1','ad-runtime-3.38.2'].includes(release.id));
+function expectedVersions(capabilities,history=MAIN_HISTORY,notices=runtimeNotices){
   const has=(release,list)=>list.every(capability=>release.capabilities.includes(capability));
-  const offered=history.filter(r=>numeric(r.version)&&has(r,capabilities)&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
+  const offered=history.filter(r=>numeric(r.version)&&!['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(r.id)&&has(r,capabilities)&&(!r.capabilities.includes('bidder-rules')||r.capabilities.includes('country-rules'))&&(!r.capabilities.includes('publisher-compatibility')||capabilities.includes('publisher-compatibility'))&&!notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion);
   if(!offered.length)return [];
   const fewest=Math.min(...offered.map(r=>r.capabilities.length));
   return [...new Set([offered.filter(r=>r.capabilities.length===fewest).at(-1),offered.at(-1)])].map(label);
@@ -42,7 +45,7 @@ const choice=labels=>labels.length<2?labels[0]??'':`${labels.slice(0,-1).join(',
 // Script setup, so the text says that no corrected version is offered, not that none applies them. MAIN always names a
 // version today (3.26.0 applies every option), so these texts are checked with earlier registries and added notices.
 const NAMES={'bidder-accounts':'bidder accounts','bidder-rules':'bidder rules','bid-cache':'bid caching','adaptive-auction-timeout':'adaptive timeout'};
-const noticedApplies=(capabilities,history=runtimeReleaseHistory,notices=runtimeNotices)=>history.some(r=>numeric(r.version)
+const noticedApplies=(capabilities,history=MAIN_HISTORY,notices=runtimeNotices)=>history.some(r=>numeric(r.version)
   &&capabilities.every(capability=>r.capabilities.includes(capability))&&notices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256));
 function noVersionText(capabilities,history,notices){
   const names=capabilities.map(capability=>NAMES[capability]),many=names.length>1;
@@ -74,8 +77,25 @@ function refusal(snapshot,descriptor){
 }
 const namedVersions=(message,selected)=>[...new Set(message.match(/\b\d+\.\d+\.\d+\b/g)??[])].filter(version=>version!==selected);
 
+test('HTML without country lookup remains an explicit choice and preserves all previous recommendations',async()=>{
+  const {scriptVersionLabels,pinnedReleaseApplies}=await import('../../worker/site-runtime/script-versions.mjs');
+  const explicit=runtimeCatalog.filter(r=>['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(r.id));
+  assert.equal(explicit.length,3);
+  const previous=MAIN_HISTORY.filter(r=>!explicit.some(html=>html.id===r.id));
+  const flags=Object.keys(NAMES);
+  for(let mask=1;mask<2**flags.length;mask++){
+    const needs=flags.filter((_,index)=>mask&(1<<index));
+    assert.deepEqual(scriptVersionLabels(needs),expectedVersions(needs,previous),needs.join('+'));
+  }
+  for(const html of explicit){
+    assert.equal(pinnedReleaseApplies(pinRuntime(html,{allowPreview:true}),flags),true);
+    assert.equal(refusal(CASES['accounts+timeout'].make(),html),null);
+    assert.match(refusal(CASES['rules+timeout'].make(),html),/no GEO lookup/);
+  }
+});
+
 test('the guidance names the smallest step and the newest release, never more than two',()=>{
-  const newest=needs=>label(runtimeReleaseHistory.filter(r=>numeric(r.version)&&needs.every(c=>r.capabilities.includes(c))&&!runtimeNotices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion).at(-1));
+  const newest=needs=>label(MAIN_HISTORY.filter(r=>numeric(r.version)&&needs.every(c=>r.capabilities.includes(c))&&(!r.capabilities.includes('publisher-compatibility')||needs.includes('publisher-compatibility'))&&(!r.capabilities.includes('bidder-rules')||r.capabilities.includes('country-rules'))&&!runtimeNotices.some(n=>n.version===r.version&&n.runtimeSha256===r.codeSha256)).sort(byVersion).at(-1));
   for(const needs of [['bidder-rules'],['bidder-accounts'],['bidder-accounts','bidder-rules']])assert.deepEqual(expectedVersions(needs),['3.22.2 (Preview)',newest(needs)]);
   for(const needs of [['bid-cache'],['bidder-rules','bid-cache'],['bidder-accounts','bid-cache'],['bidder-accounts','bidder-rules','bid-cache']])assert.deepEqual(expectedVersions(needs),['3.25.1 (Preview)',newest(needs)]);
   // With the releases up to 3.26.0 (MAIN) and up to 3.24.0 (TEST).
@@ -89,6 +109,15 @@ test('a script without bidder rules or accounts names only versions that apply e
   let checked=0,other=0,cached=0;
   for(const [name,{make,needs}] of Object.entries(CASES))for(const descriptor of selectable){
     const snapshot=make(),message=refusal(snapshot,descriptor);
+    if(['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(descriptor.id)&&needs.includes('bidder-rules')){
+      // These fixtures all include country restrictions. Keep device and position rules intact.
+      assert.match(message,/no GEO lookup/,name);
+      const local=configure(make(),config=>{
+        for(const rule of config.runtimeControls.bidderRules.rules)rule.countries={mode:'all',values:[],unknown:'allow'};
+      });
+      assert.equal(refusal(local,descriptor),null,name);
+      continue;
+    }
     if(needs.every(capability=>descriptor.capabilities.includes(capability))){assert.equal(message,null,`${name} on ${descriptor.version}`);continue;}
     assert.ok(message,`${name} on ${descriptor.version} is refused`);
     if(message===bidCacheGeneratorMessage(JSON.parse(snapshot.config.config_json),snapshot.bidders)){
@@ -225,6 +254,27 @@ test('Script setup on 3.21.2 with bid caching does not offer turning bidder rule
   assert.ok(bidCacheGeneratorMessage(f.readConfig(),[]).includes(`Select ${choice(expectedVersions(['bid-cache']))} in Script setup and save;`));
 });
 
+for(const version of ['3.37.0','3.37.1','3.37.2','3.37.3','3.37.4'])test(`Publisher integration ${version} keeps its GAM-only refusal consistent without changing saved state`,async()=>{
+  const f=savedSite({rules:true,cache:true,version}),before=f.readConfig();
+  const releases=f.sqlite.prepare('SELECT COUNT(*) AS n FROM releases').get().n;
+  const audits=f.sqlite.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n;
+  const objects=new Map([...f.objects].map(([key,bytes])=>[key,bytes.slice()])),puts=f.log.puts.length;
+  const expected=`${version==='3.37.4'?'Container recovery':'Publisher integration'} ${version} requires GAM / AdX only. Disable Prebid explicitly.`;
+  const state=await siteRuntimeSettings(f.env,'audit-site');
+  assert.equal(state.validationIssue,expected);
+  const selected=state.runtimes.find(r=>r.version===version);
+  const refused=await post(f,{action:'setup',revision:state.revision,runtime:selected.pin,allowPreview:true,enablePrebid:true});
+  assert.equal(refused.status,422);assert.equal((await refused.json()).error,expected);
+  const packages=await packageState(f.env,'audit-site');
+  assert.equal(packages.ready,false);assert.equal(packages.error,expected);assert.notEqual(packages.nextStep,'demand');
+  assert.deepEqual(packages.runtime,state.selected);
+  await assert.rejects(generatePackage(f.env,'audit-site','admin@example.invalid',{notes:'',revision:packages.revision}),error=>error.message===expected);
+  assert.deepEqual(f.readConfig(),before);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM releases').get().n,releases);
+  assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n,audits);
+  assert.equal(f.log.puts.length,puts);assert.deepEqual(f.objects,objects);
+});
+
 test('with bid caching saved, Releases show the refusal Script setup and Generate show first',async()=>{
   // Generate refuses an adaptive timeout before bidder accounts and bidder rules, and both before bid caching.
   const f=savedSite({rules:true,cache:true,timeout:true,version:'3.21.2'});
@@ -252,6 +302,36 @@ test('with bid caching saved, Releases show the refusal Script setup and Generat
   await assert.rejects(generatePackage(unknown.env,'audit-site','admin@example.invalid',{notes:'',revision}),error=>error.message===configurationErrorMessage(Error('unknown')));
   const kept=await packageState(unknown.env,'audit-site');
   assert.equal(kept.error,bidCacheGeneratorMessage(unknown.readConfig(),[]));assert.equal(kept.nextStep,'demand');
+});
+
+test('MAIN advice names public capable choices while exact archived dependency pins remain valid',async()=>{
+  const {scriptVersionsWith,scriptVersionLabels,noticedScriptVersionApplies,pinnedReleaseApplies}=await import('../../worker/site-runtime/script-versions.mjs');
+  const {isPublicMainRuntime}=await import('../../worker/site-runtime/public-runtime-policy.mjs');
+  const hidden=runtimeCatalog.find(release=>release.id==='ad-runtime-3.38.2');
+  assert(hidden?.capabilities.includes('bid-cache'));
+  const choices=scriptVersionsWith(['bid-cache']);
+  assert.deepEqual(scriptVersionLabels(['bid-cache']),['3.25.1 (Preview)','3.35.4 (Preview)']);
+  assert(choices.every(release=>isPublicMainRuntime(release)&&release.capabilities.includes('bid-cache')));
+  assert(!choices.some(release=>release.id.startsWith('ad-runtime-3.38.')||release.id==='ad-runtime-3.39.0'));
+  // Notices use the same offered scope; hidden dependencies cannot imply another selectable MAIN choice.
+  const notice=[{version:hidden.version,runtimeSha256:hidden.codeSha256}];
+  assert.equal(noticedScriptVersionApplies(['bid-cache'],undefined,notice),false);
+  assert.equal(noticedScriptVersionApplies(['bid-cache'],runtimeReleaseHistory,notice),true);
+  // Archive/pin applicability keeps the raw exact identity check, independent of new selection policy.
+  const pin=pinRuntime(hidden,{allowPreview:true});
+  assert.equal(pinnedReleaseApplies(pin,['bid-cache']),true);
+  assert.equal(pinnedReleaseApplies({...pin,runtimeSha256:'0'.repeat(64)},['bid-cache']),false);
+  assert.equal(pinnedReleaseApplies(pinRuntime(runtimeCatalog.find(r=>r.id==='ad-runtime-3.39.0'),{allowPreview:true}),['bid-cache']),false);
+});
+
+test('explicit TEST history remains authoritative through saved-option guidance',async()=>{
+  const {savedScriptVersionLabels,savedNoticedScriptApplies}=await import('../../worker/site-runtime/script-version-guidance.mjs');
+  const snapshot=CASES['accounts+cache'].make();
+  assert.deepEqual(savedScriptVersionLabels('bidder-accounts',snapshot,TEST_3240),[]);
+  assert.equal(savedNoticedScriptApplies('bidder-accounts',snapshot,TEST_3240),true);
+  assert.deepEqual(savedScriptVersionLabels('bidder-accounts',snapshot,[]),[]);
+  assert.equal(savedNoticedScriptApplies('bidder-accounts',snapshot,[]),false);
+  assert.deepEqual(savedScriptVersionLabels('bidder-accounts',snapshot),expectedVersions(['bidder-accounts','bid-cache']));
 });
 
 test('versions come from release capabilities: the smallest step and the newest, notices, ties, one release and none',async()=>{
@@ -289,7 +369,7 @@ test('versions come from release capabilities: the smallest step and the newest,
   // Synthetic releases: a suffixed build is never offered, an older release may be the smallest step, and the names
   // stay two however many releases qualify.
   const r=(version,channel,capabilities,codeSha256=version)=>({id:'tessera-'+version,version,channel,capabilities,codeSha256});
-  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],runtimeNotices[0].runtimeSha256)];
+  const history=[r('4.3.0','stable',['a','b','c']),r('4.2.0-tessera.preview.1','preview',['a']),r('4.2.0','preview',['a','b']),r('4.1.1','stable',['a','b']),r('4.1.0','stable',['a','b']),r('4.0.0','stable',['a','x']),r('3.22.0','stable',['a'],runtimeNotices.find(notice=>notice.version==='3.22.0').runtimeSha256)];
   assert.equal(scriptVersionText(['a'],history),'4.2.0 (Preview) or 4.3.0');
   assert.equal(scriptVersionText(['x'],history),'4.0.0');
   assert.equal(scriptVersionText(['a','b','c','d'],history),'');
@@ -331,7 +411,7 @@ test('with no named version the guidance says whether a version with a runtime n
   const none=scriptGuidance({accounts:[],rules:true,cache:true},r3212,upTo('3.23.0'));
   assert.equal(none,'Script 3.21.2 cannot apply enabled bidder rules. No available script version applies bidder rules and bid caching together. Your saved settings and previous packages are unchanged.');
   // One option: no 'together', and the pronoun follows the number.
-  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:runtimeNotices[0].runtimeSha256}];
+  const accounts322=[{id:'tessera-3.22.0',version:'3.22.0',channel:'stable',capabilities:['bidder-accounts'],codeSha256:runtimeNotices.find(notice=>notice.version==='3.22.0').runtimeSha256}];
   const one=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},accounts322);
   assert.equal(one,'Script 4.0.2 cannot apply bidder accounts (a1). No corrected script version is offered that applies bidder accounts. Versions with a runtime notice in Script setup still apply it. Your saved settings and previous packages are unchanged.');
   const oneNone=scriptGuidance({accounts:['a1'],rules:false,cache:false},{version:'4.0.2',capabilities:[]},[]);

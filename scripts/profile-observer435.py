@@ -190,12 +190,15 @@ def compare(rows):
 
 
 def main():
+    global VERSION
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--version', choices=['11.11.0', '11.34.0'], default='11.34.0')
     parser.add_argument('--control', type=Path, required=True)
     parser.add_argument('--fixed', type=Path, required=True)
     parser.add_argument('--harness-root', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
+    VERSION = args.version
     out = args.out.resolve()
     assert not out.exists() or not any(out.iterdir()), 'Use an empty receipt directory'
     out.mkdir(parents=True, exist_ok=True)
@@ -222,7 +225,7 @@ def main():
     assert manifests['control']['versions'][VERSION]['modules'] == manifests['fixed']['versions'][VERSION]['modules']
     for package in ['long-on', 'long-off', 'static-on', 'static-off', 'cap20-on', 'cap20-off']:
         assert sha(fixtures['control'] / VERSION / package / 'ads.min.js') == sha(fixtures['fixed'] / VERSION / package / 'ads.min.js'), 'Frozen ads.js changed'
-    report = {'kind': 'observer435-control-fixed-native-pair', 'startedAtUTC': datetime.now(timezone.utc).isoformat(),
+    report = {'kind': 'observer435-control-fixed-native-pair', 'nativeVersion': VERSION, 'startedAtUTC': datetime.now(timezone.utc).isoformat(),
               'hostLoadAtStart': list(os.getloadavg()), 'inputSha256': pins, 'passed': False, 'cases': []}
     try:
         from playwright.sync_api import sync_playwright

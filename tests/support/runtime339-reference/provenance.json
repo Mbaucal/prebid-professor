@@ -1,0 +1,591 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Immutable historical local QA reference inputs. Copied harnesses and old reports do not establish a current native runtime result.",
+  "sources": {
+    "bizOriginalZip": {
+      "path": "/mnt/data/Bizportal-AdX-3.37.4.zip",
+      "sizeBytes": 493419,
+      "sha256": "117e769c5e2c50d6d3969a3614f2d1e0e5058d7bf225f9192be04e4cb0e50525",
+      "observedLocalBytes": true,
+      "entries": 11,
+      "members": {
+        "ads.js": {
+          "sizeBytes": 254136,
+          "sha256": "ab18393186ddbcd0362f66ec85c5a89308e55f99f3aea68ee80b493fe6522bc1"
+        },
+        "ads.min.js": {
+          "sizeBytes": 160802,
+          "sha256": "e7a8f7346eee5b03ae390a7aedf49f06f0d6441aac6fafb291788e38f0a32022"
+        },
+        "config.json": {
+          "sizeBytes": 48887,
+          "sha256": "0d9528c90a9ecbf99ea464714663412d2e61fdd117ad8c27da9d6e5e65b8a173"
+        },
+        "manifest.json": {
+          "sizeBytes": 12670,
+          "sha256": "c51b6db9a63bb5796a8361863c8794c02be52669e594dbc0f2dbe0120338b6bc"
+        }
+      },
+      "releaseId": "builtin-release-81601a12acddbeadf1f619a8d87eb12c1d5d53806f4ffc8d52d250180cc5213e"
+    },
+    "bizQaZip": {
+      "path": "/mnt/data/Bizportal-AdX-3.37.4-QA.zip",
+      "sizeBytes": 189673,
+      "sha256": "55288374e5cbe1fb8c4eeeb1b8c6ce8a5c5a3f79cccc64cc644793c3c2510b27",
+      "observedLocalBytes": true,
+      "entries": 54,
+      "members": {
+        "biz_compat/compat/ads.js": {
+          "sizeBytes": 255095,
+          "sha256": "384b48f93cf25aab0958efac37f97dbd8610c152a6044dc34c507f28c510757c"
+        },
+        "biz_compat/compat/ads.min.js": {
+          "sizeBytes": 161419,
+          "sha256": "c161d9041b1783e3b15a36c614f29962128e638efa6b224b2b92131bf0cdab0c"
+        }
+      },
+      "countEvidence": {
+        "biz_qa/compatible/additional.json": {
+          "sizeBytes": 19422,
+          "sha256": "6cf634276202f45286a03805a45f73baa0fd12ff727476643534a5d940c599ce",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/block.json": {
+          "sizeBytes": 122324,
+          "sha256": "d4aa6c1ab146f2ca2587ec516b98d89862d66fa2d9f43e519c7673a5a24b4334",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/cmp_late.json": {
+          "sizeBytes": 1336,
+          "sha256": "0a6fa195f1b248760cfcb980e9595105ec263b8b9212da305478c846d693cfd5",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/cmp_repeat.json": {
+          "sizeBytes": 7591,
+          "sha256": "29ed8dcb45479ff74a41b52e1acaea3b597e1b9ecfef22234fd95386870f3d2e",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/flex.json": {
+          "sizeBytes": 120270,
+          "sha256": "a55d1c0e451382c82962f2740f26010af209975a2e94b00ac30a4998b6910aee",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/long_refresh.json": {
+          "sizeBytes": 2244,
+          "sha256": "73d645cabbded7e782e665bc2a909ae8abaff83648ff7f8ae9ccd084e6bd0769",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/resize.json": {
+          "sizeBytes": 6598,
+          "sha256": "816777ca2aa17c218d46e2996498c6c32393ea603f5015db331921f418a08776",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/summary.json": {
+          "sizeBytes": 966,
+          "sha256": "91d1f4d4bdd0479b8b9cab9f789b2dbf7c65bb1c6bbf1edbc05aea507cd4a8f1",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/targeting.json": {
+          "sizeBytes": 44648,
+          "sha256": "4d571792508603db05bfb64c345fead8d67e50f8e44bc521491e10312536af5b",
+          "historicalReportOnly": true
+        },
+        "biz_qa/compatible/width.json": {
+          "sizeBytes": 12932,
+          "sha256": "e07820cc6de425f3560eaaaa7a33cbfde8de4ddccefb801be5aeffa7f3d1e037",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/additional.json": {
+          "sizeBytes": 19410,
+          "sha256": "578e9e97904d50c74ab7b42c59061368590663b6d15ae4b35652cab6affc6152",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/block.json": {
+          "sizeBytes": 122316,
+          "sha256": "e75b0aa16311af9130c2c5c53ecfe322a5249e2afb904801169105befd174d65",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/cmp_late.json": {
+          "sizeBytes": 1336,
+          "sha256": "4563336a8a214b7798ffcce0170cb7dc58d4ab3b3cb632acf3aa2624906f1ff2",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/cmp_repeat.json": {
+          "sizeBytes": 7579,
+          "sha256": "221047ed7dbc0f1883ab76a0fb301db60c279f36a56e0524cd59fa4745e11825",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/flex.json": {
+          "sizeBytes": 120262,
+          "sha256": "39670311f44b1122ee15cd2a7783c990867ff956c592533e235f7f311978a037",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/long_refresh.json": {
+          "sizeBytes": 2244,
+          "sha256": "8e762bbbf16a48a623abe07805b4f072802cad72076cec23796f82c19b54ecc7",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/resize.json": {
+          "sizeBytes": 6598,
+          "sha256": "fcd4287fa816c0a5fd3405d80859a354576653d6a815514dc5cf61c93a0dc19c",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/summary.json": {
+          "sizeBytes": 961,
+          "sha256": "6496c6443bf93c74a9a697628bd7b5f62be86e43d3472e46956853b8f767bd38",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/targeting.json": {
+          "sizeBytes": 45737,
+          "sha256": "767f0bdc1e1796382fb1237acdd4817fa2c901456100caa5a120cb22fce7b38f",
+          "historicalReportOnly": true
+        },
+        "biz_qa/results/width.json": {
+          "sizeBytes": 12932,
+          "sha256": "163bc6d65c3f18c2d4595b448bdfbe3a3e1209ddcfed005aeb95b64c9ef9dbb5",
+          "historicalReportOnly": true
+        },
+        "biz_templates/compat.json": {
+          "sizeBytes": 353025,
+          "sha256": "2f9e7c37906cc427b371954ddaace6b6a0e033de0b9b9c095e78c6a72f132de5",
+          "historicalReportOnly": true
+        },
+        "biz_templates/edges.json": {
+          "sizeBytes": 21252,
+          "sha256": "903effe11af529e81ef378050585e93c9360c46a7a492ac528b511112cef48d3",
+          "historicalReportOnly": true
+        },
+        "biz_templates/native.json": {
+          "sizeBytes": 308693,
+          "sha256": "37cedb81883caf7b8110f22de1ea280330f3bf6cde894b07007cbe4bcff1f341",
+          "historicalReportOnly": true
+        },
+        "biz_compat/fixed.json": {
+          "sizeBytes": 35891,
+          "sha256": "0a88b17afddf0a7f213f7e8419728f0f74238c90217004c86401a86db0f78b01",
+          "historicalReportOnly": true
+        },
+        "biz_compat/native-fixed.json": {
+          "sizeBytes": 29723,
+          "sha256": "139344a21820e874f54a97ffcbf01131be9f590664e179267a1871a8c6820747",
+          "historicalReportOnly": true
+        },
+        "biz_compat/results.json": {
+          "sizeBytes": 497,
+          "sha256": "1e228c502b51d5568d5b86ec58bfb6f9ba5f850c2141c00a2b2a2be2f7b8bf5a",
+          "historicalReportOnly": true
+        },
+        "biz_compat/compat/build.json": {
+          "sizeBytes": 686,
+          "sha256": "6a30c518f0d28c88913a00e2eecf7f4a83578947e47849bdaf7b7d8f95d50405",
+          "historicalReportOnly": true
+        }
+      }
+    },
+    "bizQaStandaloneMinJs": {
+      "path": "/mnt/data/Bizportal-AdX-3.37.4-QA.min.js",
+      "sizeBytes": 161419,
+      "sha256": "c161d9041b1783e3b15a36c614f29962128e638efa6b224b2b92131bf0cdab0c",
+      "observedLocalBytes": true
+    },
+    "aloQaV2Zip": {
+      "path": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip",
+      "sizeBytes": 137142,
+      "sha256": "0dfd28eaba1317bb8b9082132433add7d507ba5fc908af14ccfedebfb5b5b8ab",
+      "observedLocalBytes": true,
+      "entries": 28,
+      "members": {
+        "compat/ads.min.js": {
+          "sizeBytes": 171024,
+          "sha256": "92a52723db69fa7264217d9e5b62fba43b078608c68eb5add0553746c40b39bb"
+        },
+        "compat/ads.js": {
+          "sizeBytes": 267482,
+          "sha256": "cf68aacc62223756b30978c073114546417a6a51304875fb0c458c4128a10c3b"
+        }
+      },
+      "countEvidence": {
+        "results/targeting.json": {
+          "sizeBytes": 11128,
+          "sha256": "4e6c836992c2e5a931b782ec6ec8f54e428345c0017a3a17bbaaa72d6ebd47a2",
+          "historicalReportOnly": true
+        },
+        "results/templates.json": {
+          "sizeBytes": 16286,
+          "sha256": "1acbb12cb15611ebb6da7a96c6c926cb0a26656bc991621b352d1f84a05ab5bc",
+          "historicalReportOnly": true
+        },
+        "results/block.json": {
+          "sizeBytes": 114738,
+          "sha256": "7095b76739cef6032adf017f657cbf38b1ff2f13dda222db0ca102e91fb8b753",
+          "historicalReportOnly": true
+        },
+        "results/width.json": {
+          "sizeBytes": 11380,
+          "sha256": "b7ea073e6c4508aa18cbae22e22798377bdef7bb6aa4f35785393484d7a8daeb",
+          "historicalReportOnly": true
+        },
+        "results/fixed.json": {
+          "sizeBytes": 29122,
+          "sha256": "1ccfe87ed699790058f129bf40eafa57a5fd415f72274a153fdddc9f60762317",
+          "historicalReportOnly": true
+        },
+        "results/cmp_late.json": {
+          "sizeBytes": 1336,
+          "sha256": "1c05b739f2b7ea2d76875fef732bc795516d40288901843078322689f5e730c5",
+          "historicalReportOnly": true
+        },
+        "results/edge.json": {
+          "sizeBytes": 373,
+          "sha256": "db98aa7e62a6afe85ff171f29d161fedd72da45ce1ac3706d06a1a877fc19b0b",
+          "historicalReportOnly": true
+        },
+        "results/flex.json": {
+          "sizeBytes": 112154,
+          "sha256": "d15ee0622d5a4e6beee85ff7893942ed9b9cf2981dec718f988ed26713884c46",
+          "historicalReportOnly": true
+        },
+        "results/resize.json": {
+          "sizeBytes": 5644,
+          "sha256": "3f12ec4d51a299d679411bce5cb15df08b6eb943bb3ba94c85b66c5b95370ab3",
+          "historicalReportOnly": true
+        },
+        "results/additional.json": {
+          "sizeBytes": 30452,
+          "sha256": "7246cb7cf2b08ac53cf2122c0e9b32aa1e6740f7882bdb7f4362092faf02a1a1",
+          "historicalReportOnly": true
+        },
+        "results/cmp_repeat.json": {
+          "sizeBytes": 3859,
+          "sha256": "4357051936aa3445f961ae1aaaf081ac7f76cf750480e9243f80261b534d6ee2",
+          "historicalReportOnly": true
+        }
+      }
+    },
+    "aloQaV2StandaloneMinJs": {
+      "path": "/workspace/scratch/85e7d7a615bb/library-read-p8fp1y6o/Alo-rs-AdX-3.37.4-QA-v2.min.js",
+      "sizeBytes": 171024,
+      "sha256": "92a52723db69fa7264217d9e5b62fba43b078608c68eb5add0553746c40b39bb",
+      "observedLocalBytes": true
+    },
+    "bizPublisherSuppliedWrapper": {
+      "path": "/workspace/scratch/85e7d7a615bb/upload/Pasted markdown(20261219-175651).md",
+      "sizeBytes": 45345,
+      "sha256": "543ca7155116177f36182cf7f0dc7ab6a8fecdd5fa2c436a302bdb7ff8659a91",
+      "observedLocalBytes": true
+    }
+  },
+  "files": [
+    {
+      "path": "biz/baseline/config.json",
+      "sizeBytes": 48887,
+      "sha256": "0d9528c90a9ecbf99ea464714663412d2e61fdd117ad8c27da9d6e5e65b8a173",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4.zip!/config.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/baseline/manifest.json",
+      "sizeBytes": 12670,
+      "sha256": "c51b6db9a63bb5796a8361863c8794c02be52669e594dbc0f2dbe0120338b6bc",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4.zip!/manifest.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/baseline/publisher-integration.csv",
+      "sizeBytes": 1337,
+      "sha256": "2b6ad3a463b498262baf89ea975c6aa0bfd71f937588552430c51dbd9c6d1a88",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4.zip!/publisher-integration.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/baseline/div-export.csv",
+      "sizeBytes": 1310,
+      "sha256": "3d944a1ccde161e0ebab130f519a0d03945fefa484ac8ed18acaa16d68e36663",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4.zip!/div-export.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/verify_biz.py",
+      "sizeBytes": 34380,
+      "sha256": "964074dfcf431095780a9d1a90ddb92e30f249ac1006c093cd9353f5f1c7e67b",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/verify_biz.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/cmp_late.py",
+      "sizeBytes": 2267,
+      "sha256": "a4a63375177a8a072173f3efcf8e44edb8ea6da81596f011576dd0d117d8f672",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/cmp_late.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/cmp_repeat.py",
+      "sizeBytes": 4275,
+      "sha256": "887fd012c1f63a0167c6bf05292887100f246f71dc65b693d5534cdb7c72dfa6",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/cmp_repeat.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/resize.py",
+      "sizeBytes": 2365,
+      "sha256": "0d1175da310ba8dc7c0514cf07e463885b67e0ef8440608a18b71d3068f3824a",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/resize.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/long_refresh.py",
+      "sizeBytes": 1617,
+      "sha256": "a324ad3d65dc0fe3665a00ff4f5972ea3a06b59ab4a629252b42a19e93946532",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/long_refresh.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/test_width.py",
+      "sizeBytes": 5588,
+      "sha256": "135bf46ddb5fdb4d24bbca81578b6658be2d0b1aada372742aaa6755617f945b",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/test_width.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/summarize.py",
+      "sizeBytes": 2457,
+      "sha256": "b03fd0691506ab9886c6f358845a4bf19b16244104bedaebb4065668513bf293",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/summarize.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_qa/run.sh",
+      "sizeBytes": 976,
+      "sha256": "9f32e44bc22c2a0e1059631613d076b9ffb33f312efe2445de964ddfbdb67604",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_qa/run.sh",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_templates/template.py",
+      "sizeBytes": 11428,
+      "sha256": "ae6b5e4645725d438315c594962294772ee31fba4b140f5884ecc0c4539c1af1",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_templates/template.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_compat/fixed.py",
+      "sizeBytes": 7314,
+      "sha256": "5b5cfc99666dbac9e002cfb62e351d52a1f43f7ba9e4ef65858f3ea9fe2a7511",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_compat/fixed.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_compat/build.py",
+      "sizeBytes": 7450,
+      "sha256": "c2dc5471f5d3dabcb7e742ff25381ad2154abb80c0edcb32ab93c7710111e36c",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_compat/build.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_compat/test_tags.cjs",
+      "sizeBytes": 4380,
+      "sha256": "55be3963de4a6480b975a7e1ab17f69b23c2c3ce8c0786a915fc0d2c7aa1ed68",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_compat/test_tags.cjs",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_compat/compat/build.json",
+      "sizeBytes": 686,
+      "sha256": "6a30c518f0d28c88913a00e2eecf7f4a83578947e47849bdaf7b7d8f95d50405",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_compat/compat/build.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_audit/verify_release.py",
+      "sizeBytes": 7074,
+      "sha256": "595c511a250416f31ba5ef43aa824127c04b7ffc2cd0c7b87e708e745d671796",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_audit/verify_release.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_audit/source.json",
+      "sizeBytes": 23456,
+      "sha256": "aff16cbd808a560c2e8a8a7a24e892466c7edaf5427902a15be4687da0672965",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_audit/source.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz_audit/release.json",
+      "sizeBytes": 3190,
+      "sha256": "1bf71ab0b0701ef9f694e613cba758905bcab729f17d69bd21aea0f0181addd7",
+      "source": "/workspace/scratch/85e7d7a615bb/biz_audit/release.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/biz/load_order.py",
+      "sizeBytes": 3197,
+      "sha256": "6c95ce7d53976f43c319a12a5625038263162856a723b934f4df896afada0bc4",
+      "source": "/workspace/scratch/85e7d7a615bb/biz/load_order.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/PROVERA.md",
+      "sizeBytes": 7862,
+      "sha256": "a3151f3a6688d5d33a245a250961de700147498f04c0dc5e1f0704ad84236e3d",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4-QA.zip!/PROVERA.md",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/import/Bizportal-size-maps.csv",
+      "sizeBytes": 980,
+      "sha256": "6ca6718da9319422f6ad0559de98c4a67f387b7c11475f4e59eb41293b69abf0",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4-QA.zip!/import/Bizportal-size-maps.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/import/Bizportal-ad-units.csv",
+      "sizeBytes": 872,
+      "sha256": "00e0855d399550833d3b5465f2b60704e8b7f012a40760e7cb1039f059cf01af",
+      "source": "/mnt/data/Bizportal-AdX-3.37.4-QA.zip!/import/Bizportal-ad-units.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/baseline/maps.json",
+      "sizeBytes": 1801,
+      "sha256": "b645716f52e36e83613fe917d97eca98985d3373b53663262a86aea00fb159b5",
+      "source": "/workspace/scratch/85e7d7a615bb/biz/maps.json",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/README.md",
+      "sizeBytes": 4722,
+      "sha256": "009fe032829d9e1a9d520f4ae4a7a9f3e559131dc4fb3e6908c3969599327b39",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/README.md",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/build-compat.py",
+      "sizeBytes": 3184,
+      "sha256": "6b6feadad11e593fe8ff78cd55d99061003d84f83dc9f41eeec3b9b4da088ccd",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/build-compat.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/templates.py",
+      "sizeBytes": 4636,
+      "sha256": "01b859d1cb65faa9f58477383f1e892fba815a8ef434faabaca9e53c652b08df",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/templates.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/fixed.py",
+      "sizeBytes": 2953,
+      "sha256": "6d68cae54e250a1c230d39e4198bc4d7e5f50d0f5910d372107d66646f0f5a52",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/fixed.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/verify_alo.py",
+      "sizeBytes": 30185,
+      "sha256": "962fa361c6ffa47c99df74ff94684caa420ef5afa679f7e7cc7cd41191361f79",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/verify_alo.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/run.sh",
+      "sizeBytes": 757,
+      "sha256": "8089a926e9e8a2bb10da6f1ab155efbf06d13d098fd0860f9074800d80861800",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/run.sh",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/cmp_late.py",
+      "sizeBytes": 2260,
+      "sha256": "8abda6906cc3f6ab9c2d3851f727e8e6df510434730d576221b574c5abf44f14",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/cmp_late.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/resize.py",
+      "sizeBytes": 2317,
+      "sha256": "f40b983f8f35fdf789bf11529b1572a842aa467d2ced52f889486fa1055e1171",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/resize.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/cmp_repeat.py",
+      "sizeBytes": 4247,
+      "sha256": "88e96f30eeae7f6c4c0de49ded145e6c47b0511ea5cbea804a0c0e54cf2ff548",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/cmp_repeat.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/targeting-edge.cjs",
+      "sizeBytes": 2154,
+      "sha256": "a7653c3d472290459bb9a278fea974e83e1b2638dd3dc36e7f925a597e75526d",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/targeting-edge.cjs",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/verify_nportal.py",
+      "sizeBytes": 18174,
+      "sha256": "162c6928378baac1bcbeca24729e1d09b4daa76a4ca4b855ef24e265ead52cac",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/verify_nportal.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/tests/test_width.py",
+      "sizeBytes": 5586,
+      "sha256": "3184088bab0f1bba33a4f6bc02b2ca2e791ccfae7549f3a24dfcaebaf986c1c5",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/tests/test_width.py",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/inventory/Alo-ad-units.csv",
+      "sizeBytes": 1252,
+      "sha256": "0f35f727adf6ea2259122659f44ddeb372d2b0a399950aba371e3d88674a34b9",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/inventory/Alo-ad-units.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/inventory/publisher-integration.csv",
+      "sizeBytes": 1541,
+      "sha256": "826fcb3c7013db6f9bf8d6d67514cc72d6d464afdc0771f521edd16ae2dbf16e",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/inventory/publisher-integration.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "alo/inventory/Alo-size-maps.csv",
+      "sizeBytes": 1399,
+      "sha256": "c2eafe7495a6aa5c3c14916742bb1c7e160deb6ae07d40d283c35f1d0dc18549",
+      "source": "/workspace/scratch/85e7d7a615bb/library-read-xj4l07t6/Alo-rs-AdX-3.37.4-QA-v2.zip!/inventory/Alo-size-maps.csv",
+      "kind": "copied-historical-reference"
+    },
+    {
+      "path": "biz/inventory.json",
+      "sizeBytes": 13004,
+      "sha256": "cf8a4df4d7d144d2ec5480f8a58acd17e3e9fdcd485cbf564df324e544df1f42",
+      "source": "Derived from biz/biz_qa/verify_biz.py",
+      "kind": "derived-reference-seed"
+    },
+    {
+      "path": "alo/inventory.json",
+      "sizeBytes": 14731,
+      "sha256": "6b11f057e60dd6ca4ad451d7f9a7175d0743993bd7a54ea70c329e8a82bfdb1c",
+      "source": "Derived from alo/tests/verify_alo.py",
+      "kind": "derived-reference-seed"
+    }
+  ],
+  "derivedFiles": [
+    {
+      "path": "biz/inventory.json",
+      "method": "Evaluate only whitelisted constant assignment AST nodes, in source order; do not import or execute test main.",
+      "notOriginalGeneratedConfig": true
+    },
+    {
+      "path": "alo/inventory.json",
+      "method": "Evaluate only whitelisted constant assignment AST nodes, in source order; do not import or execute test main.",
+      "notOriginalGeneratedConfig": true
+    }
+  ],
+  "missing": [
+    "Original ALO 3.37.4 Tessera ZIP and release/config.json, release/manifest.json were not found in the inspected local source locations. The QA-v2 builder contains source JS hashes but not original JS bytes.",
+    "Historical result JSON files are referenced by archive-member hashes and intentionally not copied as current results.",
+    "Large original and compatibility generated JavaScript files remain at recorded source paths and ZIP members; no generated JS is vendored here."
+  ]
+}

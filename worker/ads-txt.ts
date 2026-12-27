@@ -751,7 +751,7 @@ export async function checkAdsTxt(
   env: AdsTxtEnv,
   siteId: string,
 ): Promise<Response> {
-  const includeInternalSnapshot = _request.headers.get('x-tessera-monitoring-snapshot') === '1';
+  const includeInternalSnapshot = _request.headers.get('x-adops-monitoring-snapshot') === '1';
   if (!env.DB) return databaseMissing();
   const site = await fetchSite(env.DB, siteId);
   if (!site) return apiError('Site not found.', 404);

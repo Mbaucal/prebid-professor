@@ -9,6 +9,7 @@ import { previewInput, digest } from './preview-snapshot.mjs';
 import { prebidRequirements, inspectPrebidArtifact, prebidFailureMessage } from './prebid-artifact-check-v2.mjs';
 import { assertSnapshotCompilerCompatibility } from '../compiler-input-compatibility.mjs';
 import { configurationErrorMessage } from './configuration-error.mjs';
+import { normalizePlacementSignals } from '../../shared/placement-signals/settings-v1.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
 const SITE = /^[a-z0-9][a-z0-9-]{0,97}$/;
@@ -29,9 +30,9 @@ function exactKeys(value, keys) {
 }
 // Clone before the first await. Reject values JSON would silently discard, as
 // well as accessors/prototype keys. Public errors never reflect the input value.
-function copyJson(value) {
+function copyJson(value, placementCodes = null) {
   let count = 0;
-  function visit(item, depth) {
+  function visit(item, depth, path) {
     if (++count > 20000 || depth > 32) fail('invalid_input', 'Selection input exceeds the supported structure.');
     if (item === null || typeof item === 'boolean') return item;
     if (typeof item === 'string') {
@@ -49,15 +50,17 @@ function copyJson(value) {
     for (const key of Object.getOwnPropertyNames(item)) {
       if (array && key === 'length') continue;
       const property = Object.getOwnPropertyDescriptor(item,key);
-      if (BLOCKED.has(key) || !property.enumerable || !Object.hasOwn(property,'value') || (array && !/^(0|[1-9][0-9]*)$/.test(key))) {
+      const placementDictionary = path.length === 3 && path[0] === 'runtimeControls' && path[1] === 'placementSignals' && path[2] === 'units';
+      const placementCode = placementDictionary && placementCodes?.has(key);
+      if ((BLOCKED.has(key) && !placementCode) || !property.enumerable || !Object.hasOwn(property,'value') || (array && !/^(0|[1-9][0-9]*)$/.test(key))) {
         fail('invalid_input', 'Selection input contains an unsupported property.');
       }
-      result[key] = visit(property.value,depth+1);
+      Object.defineProperty(result,key,{value:visit(property.value,depth+1,[...path,key]),enumerable:true,writable:true,configurable:true});
     }
     if (array && Object.keys(item).length !== item.length) fail('invalid_input', 'Sparse arrays are not accepted.');
     return result;
   }
-  const result = visit(value,0);
+  const result = visit(value,0,[]);
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > MAX_JSON_BYTES) fail('invalid_input', 'Selection input is too large.');
   return result;
 }
@@ -68,7 +71,18 @@ function savedInputs(siteId, snapshot, catalog) {
     fail('site_snapshot_required','A saved snapshot including this site and its Prebid build records is required.');
   }
   let config;
-  try { config = copyJson(JSON.parse(saved.config.config_json)); }
+  try {
+    const parsed = JSON.parse(saved.config.config_json);
+    let placementCodes = null;
+    if (object(parsed?.runtimeControls) && Object.hasOwn(parsed.runtimeControls,'placementSignals')) {
+      // A strict, versioned inventory dictionary is the sole exception to the
+      // generic prototype-key rejection. Its entry fields are still checked by
+      // both the contract and the ordinary JSON traversal below.
+      normalizePlacementSignals(parsed.runtimeControls.placementSignals,saved.units);
+      placementCodes = new Set(Object.keys(parsed.runtimeControls.placementSignals.units));
+    }
+    config = copyJson(parsed,placementCodes);
+  }
   catch { fail('invalid_configuration','The saved site configuration is not valid JSON data.'); }
   if (!object(config)) fail('invalid_configuration','The saved site configuration must be an object.');
   const entries = copyJson(catalog);

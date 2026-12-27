@@ -1,3 +1,4 @@
+import { prepareCompilerGenerationReceipt } from '../scripts/active-compiler-executor.mjs';
 import { escapeCssId, escapeHtml } from '../shared/gam/ad-unit-code.mjs';
 import { isStoredBuiltinDraft, STORED_DRAFT_BLOCK } from './runtime/stored-draft-safety.mjs';
 import { artifactResponseHeaders } from './artifact-response-headers';
@@ -893,6 +894,11 @@ export async function generateRelease(request: Request, env: ReleaseEnv, siteId:
     };
     await add('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
 
+    const generationReceipt = prepareCompilerGenerationReceipt(env.DB, { siteId, actor, artifactId: releaseId,
+      contentSha256: await sha256Hex(`${JSON.stringify(manifest, null, 2)}\n`), hashKind: 'manifest-sha256',
+      disposition: 'created', operation: 'compile-legacy-template', actualExecutor: 'safe-whitespace-v1',
+      inputs: [{ kind: 'configuration-snapshot', sha256: configHash },
+        { kind: 'generator-template', sha256: snapshot.profile.templateSha256 }] });
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO releases (
         id, publisher_id, version, status, config_hash, ads_js_key, ads_min_js_key, prebid_js_key,
@@ -908,6 +914,7 @@ export async function generateRelease(request: Request, env: ReleaseEnv, siteId:
       ) VALUES (?, ?, 'release.generated', ?, 'release', ?, ?, ?)`)
         .bind(crypto.randomUUID(), actor, siteId, releaseId,
           JSON.stringify({ version, configHash, generatorProfileId: snapshot.profile.id, files: RELEASE_FILES }), createdAt),
+      ...(generationReceipt ? [generationReceipt] : []),
     ]);
 
     const row = await fetchRelease(env.DB, siteId, releaseId);

@@ -18,6 +18,15 @@ the observed JSON report. Restart after changing desktop/mobile viewport.
 Console URL options `?googfc`, `?google_console=1` and
 `?google_force_console=1` are accepted; scripts still require Start.
 
+Publisher mappings come from the saved package, including a different DIV ID
+and GAM unit or a full per-position GAM path. For example, Novosti's `Adhesion`
+DIV correctly registers `/34670701/novosti.rs/Sticky`, while `Citulje_P1` uses
+`/34670701/citulje.novosti.rs/P1`. The GPT badge compares the observed path with
+that saved mapping; its tooltip shows both expected and observed paths. Older
+packages without publisher bindings retain the site-root-plus-DIV expectation.
+A real mismatch still shows **Wrong GAM path**; duplicate and missing slots keep
+their separate statuses. This is diagnostic behavior, not an archived-script edit.
+
 **Sticky inspection** shows live computed position, offsets, visibility, size,
 `ad-loaded` state and the actual GAM response. Real Sticky DIVs are direct body
 children, outside diagnostic cards, with no placeholder paint overriding their

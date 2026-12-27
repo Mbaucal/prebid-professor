@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -15,6 +21,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
+      - name: Verify revision rejection and recovery guards
+        run: node --test tests/runtime/ci-revision.test.mjs
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -47,6 +61,12 @@ jobs:
       - name: Build dashboard and Worker
         run: npm run build
 
+      - name: Verify fixed active compiler and strict advisory guards
+        run: |
+          node scripts/verify-active-compiler.mjs
+          node --test tests/security/active-compiler-audit.mjs tests/security/active-compiler-receipts.mjs tests/security/*.test.mjs
+          TESSERA_TEST_TOOLCHAIN=isolated node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-active-compiler-generation-receipts.mjs
+
       - name: Verify default local servers on loopback
         run: node scripts/verify-default-local-servers.mjs
 
@@ -59,12 +79,15 @@ jobs:
       - name: Verify isolation rejection guards and compiled artifact parity
         run: |
           node --test tests/runtime/toolchain-isolation.test.mjs
+          node tests/security/active-compiler-parity.mjs
           node --experimental-strip-types tools/verify-compiled-parity.mjs
       - name: Package locally without deployment
         run: node scripts/isolated-toolchain.mjs dry-run
       - name: Verify default deployment package locally
         run: npm run deploy:dry-run
       - name: Report historical and active dependency scopes separately
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/audit-isolated-toolchain.mjs
       - uses: actions/upload-artifact@v4
         if: always()
@@ -73,4 +96,5 @@ jobs:
           path: |
             .generated/toolchain-evidence/
             .generated/toolchain-validation/
+            .generated/active-compiler-evidence/
           retention-days: 14

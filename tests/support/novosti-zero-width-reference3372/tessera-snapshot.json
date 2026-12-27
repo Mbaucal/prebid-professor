@@ -1,0 +1,299 @@
+{
+  "site": {
+    "id": "novosti-rs",
+    "name": "Novosti.rs",
+    "domain": "novosti.rs",
+    "gam_path": "/34670701/novosti.rs/"
+  },
+  "config": {
+    "config_json": "{\"enablePrebid\":false,\"runtimeControls\":{\"sticky\":{\"bottomAdUnitId\":\"Sticky\",\"topAdUnitId\":\"\"},\"floors\":{\"enabled\":false},\"currencyConversion\":{\"enabled\":false},\"output\":{\"cleanComments\":true},\"publisherCompatibility\":{\"schemaVersion\":1,\"enabled\":true,\"keywordSource\":\"global-binding\",\"duplicateDomIds\":\"visible-only\",\"sendPosition\":true,\"legacyRefreshBucket\":true,\"units\":{\"Sticky\":{\"domId\":\"Adhesion\",\"gamCode\":\"Sticky\",\"position\":\"Adhesion\"},\"Citulje_P1\":{\"gamPath\":\"/34670701/citulje.novosti.rs/P1\",\"position\":\"citulje\"}}}}}"
+  },
+  "units": [
+    {
+      "code": "Billboard",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard",
+      "sort_order": 0
+    },
+    {
+      "code": "Sticky",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Sticky",
+      "sort_order": 1
+    },
+    {
+      "code": "Branding_Left",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Branding",
+      "sort_order": 2
+    },
+    {
+      "code": "Branding_Right",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Branding",
+      "sort_order": 3
+    },
+    {
+      "code": "P1",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 4
+    },
+    {
+      "code": "InText_1",
+      "type": "ATF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "InText",
+      "sort_order": 5
+    },
+    {
+      "code": "Billboard2_Homepage",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 6
+    },
+    {
+      "code": "Billboard_3",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 7
+    },
+    {
+      "code": "Billboard_4",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 8
+    },
+    {
+      "code": "Billboard_5",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 9
+    },
+    {
+      "code": "Billboard_6",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 10
+    },
+    {
+      "code": "Billboard_7",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Billboard_Secondary",
+      "sort_order": 11
+    },
+    {
+      "code": "P2",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 12
+    },
+    {
+      "code": "P3",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 13
+    },
+    {
+      "code": "P4",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 14
+    },
+    {
+      "code": "P5",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P5_P6",
+      "sort_order": 15
+    },
+    {
+      "code": "P6",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P5_P6",
+      "sort_order": 16
+    },
+    {
+      "code": "P7",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 17
+    },
+    {
+      "code": "P8",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 18
+    },
+    {
+      "code": "P9",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 19
+    },
+    {
+      "code": "P10",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 20
+    },
+    {
+      "code": "P11",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 21
+    },
+    {
+      "code": "P12",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "P",
+      "sort_order": 22
+    },
+    {
+      "code": "InText_2",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "InText",
+      "sort_order": 23
+    },
+    {
+      "code": "InText_3",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "InText",
+      "sort_order": 24
+    },
+    {
+      "code": "InText_4",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "InText",
+      "sort_order": 25
+    },
+    {
+      "code": "InText_5",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "InText",
+      "sort_order": 26
+    },
+    {
+      "code": "Citulje_P1",
+      "type": "BTF",
+      "media_type": "banner",
+      "enabled": 1,
+      "size_map_key": "Citulje",
+      "sort_order": 27
+    }
+  ],
+  "bidders": [],
+  "overrides": [],
+  "maps": [
+    {
+      "name": "Sticky",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[300,50],[320,50],[300,100],[320,100]]},{\"viewport\":[469,0],\"sizes\":[[468,60],[300,50],[320,50]]},{\"viewport\":[1024,0],\"sizes\":[[728,90],[750,100]]},{\"viewport\":[1600,0],\"sizes\":[[728,90],[970,90],[980,90],[1000,100],[750,100],[750,200]]}]"
+    },
+    {
+      "name": "Billboard",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[300,50],[300,75],[320,80],[320,50],[300,100],[320,100]]},{\"viewport\":[469,0],\"sizes\":[[468,60],[300,50],[320,50]]},{\"viewport\":[1024,0],\"sizes\":[[728,90],[970,66],[950,90],[970,90],[980,90],[1000,100],[750,100],[750,200],[980,120],[930,180],[970,250],[980,240],[980,250],[990,250],[1060,250]]}]"
+    },
+    {
+      "name": "Branding",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[]},{\"viewport\":[1600,0],\"sizes\":[[480,1080],[120,600],[160,600]]},{\"viewport\":[1900,0],\"sizes\":[[480,1080],[300,600]]}]"
+    },
+    {
+      "name": "P",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[200,200],[250,250],[300,250],[336,280]]},{\"viewport\":[469,0],\"sizes\":[[200,200],[250,250],[300,250]]},{\"viewport\":[1024,0],\"sizes\":[[200,200],[250,250],[300,250],[120,600],[160,600],[300,600]]}]"
+    },
+    {
+      "name": "P5_P6",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[200,200],[250,250],[300,250],[336,280]]},{\"viewport\":[469,0],\"sizes\":[[200,200],[250,250],[300,250]]},{\"viewport\":[1024,0],\"sizes\":[[200,200],[250,250],[300,250]]}]"
+    },
+    {
+      "name": "InText",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[300,50],[300,75],[320,80],[320,50],[300,100],[320,100],[200,200],[250,250],[300,250],[320,250],[320,240],[336,280],\"fluid\"]},{\"viewport\":[469,0],\"sizes\":[[300,50],[320,50],[468,60],[200,200],[250,250],[300,250],[320,250],[320,240],[336,280],\"fluid\"]},{\"viewport\":[1024,0],\"sizes\":[[580,280],[200,200],[250,250],[300,250],[320,250],[320,240],[336,280],\"fluid\"]}]"
+    },
+    {
+      "name": "Billboard_Secondary",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[320,100],[360,120],[360,100],\"fluid\"]},{\"viewport\":[1024,0],\"sizes\":[[728,90],[900,250],\"fluid\"]}]"
+    },
+    {
+      "name": "Citulje",
+      "map_json": "[{\"viewport\":[0,0],\"sizes\":[[300,250]]}]"
+    }
+  ],
+  "rules": [
+    {
+      "rule_key": "__DEFAULT__",
+      "rule_json": "{\"refresh\":{\"enabled\":true,\"minSeconds\":30,\"minViewPct\":60,\"exitViewPct\":59,\"accumulateViewTime\":false,\"minGapSeconds\":30,\"maxRefreshes\":20,\"requirePreviousViewable\":false,\"checkEveryMs\":1000},\"cmpTimeout\":8000}"
+    },
+    {
+      "rule_key": "__ATF__",
+      "rule_json": "{\"lazy\":{\"enabled\":false,\"fetchMarginPx\":0,\"renderMarginPx\":0}}"
+    },
+    {
+      "rule_key": "__BTF__",
+      "rule_json": "{\"lazy\":{\"enabled\":true,\"fetchMarginPx\":500,\"renderMarginPx\":500}}"
+    },
+    {
+      "rule_key": "Branding_Left",
+      "rule_json": "{\"refresh\":{\"enabled\":false,\"minSeconds\":30,\"minViewPct\":60,\"exitViewPct\":59,\"accumulateViewTime\":false,\"minGapSeconds\":30,\"maxRefreshes\":20,\"requirePreviousViewable\":false,\"checkEveryMs\":1000}}"
+    },
+    {
+      "rule_key": "Branding_Right",
+      "rule_json": "{\"refresh\":{\"enabled\":false,\"minSeconds\":30,\"minViewPct\":60,\"exitViewPct\":59,\"accumulateViewTime\":false,\"minGapSeconds\":30,\"maxRefreshes\":20,\"requirePreviousViewable\":false,\"checkEveryMs\":1000}}"
+    },
+    {
+      "rule_key": "Citulje_P1",
+      "rule_json": "{\"refresh\":{\"enabled\":false,\"minSeconds\":30,\"minViewPct\":60,\"exitViewPct\":59,\"accumulateViewTime\":false,\"minGapSeconds\":30,\"maxRefreshes\":20,\"requirePreviousViewable\":false,\"checkEveryMs\":1000}}"
+    }
+  ]
+}

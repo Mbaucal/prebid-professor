@@ -1,0 +1,13 @@
+{
+  "scope": "Local Bizportal candidate. Original adsKeywords allowlist and articleTags behavior. Optional zero-width measurement only for Branding_Left and Branding_Right.",
+  "branding": true,
+  "sourceRelease": "builtin-release-81601a12acddbeadf1f619a8d87eb12c1d5d53806f4ffc8d52d250180cc5213e",
+  "sourceSHA256": {
+    "ads.js": "ab18393186ddbcd0362f66ec85c5a89308e55f99f3aea68ee80b493fe6522bc1",
+    "ads.min.js": "e7a8f7346eee5b03ae390a7aedf49f06f0d6441aac6fafb291788e38f0a32022"
+  },
+  "candidateSHA256": {
+    "ads.js": "384b48f93cf25aab0958efac37f97dbd8610c152a6044dc34c507f28c510757c",
+    "ads.min.js": "c161d9041b1783e3b15a36c614f29962128e638efa6b224b2b92131bf0cdab0c"
+  }
+}

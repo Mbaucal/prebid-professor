@@ -4,6 +4,13 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
+
 permissions:
   contents: read
 jobs:
@@ -19,6 +26,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.3
@@ -30,10 +42,12 @@ jobs:
       - name: Build MAIN and verify immutable experiment contracts
         run: |
           node scripts/isolated-toolchain.mjs build
-          node --test tests/runtime/observer435-lifecycle.test.mjs tests/runtime/observer435-artifact.test.mjs
-          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/politika-gam-csv.test.mjs tests/runtime/gam-csv-all-sites.test.mjs
+          node --test tests/runtime/observer435-*.test.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/politika-gam-csv.test.mjs tests/runtime/gam-csv-all-sites.test.mjs tests/runtime/revenue-review340.test.mjs tests/runtime/revenue-controls340.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-loader*.test.mjs tests/runtime/ab-bundle.test.mjs tests/runtime/ab-store*.test.mjs tests/runtime/ab-tests-api.test.mjs tests/runtime/ab-main-package3251.test.mjs tests/runtime/ab-tests-main.test.mjs tests/runtime/ab-history-main.test.mjs tests/runtime/ab-measurement*.test.mjs tests/runtime/ab-memory-adversarial-qa.test.mjs tests/runtime/gam-report-v2*.test.mjs tests/runtime/ab-version-id-main.test.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-page-count*.test.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab-tests-main-workerd.mjs
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-ab3401-main-workerd.mjs
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/ab-original-sources.test.mjs
       - name: Install pinned browser tools
         run: |
@@ -44,17 +58,30 @@ jobs:
       - name: Verify MAIN A/B panel and downloaded bytes on desktop and mobile
         run: |
           python scripts/verify-ab-tests-main-ui.py
+          python scripts/verify-ab3401-main-ui.py
           python scripts/verify-ab-measurement-main-ui.py
+          python scripts/verify-ab-page-count-ui.py
           python scripts/verify-measurement-navigation-ui.py
           python scripts/verify-experiments-workspace-ui.py
           python scripts/verify-measurement-layout-ui.py
           python scripts/verify-gam-report-v2-ui.py
           python scripts/verify-gam-csv-import-ui.py
+          python scripts/verify-revenue-review340-ui.py
+          python scripts/verify-revenue-review340-ui.py --runtime-version 3.41.2
+          python scripts/verify-revenue-controls340-ui.py
           python scripts/verify-original-sources-ui.py
       - name: Verify native 3.25.1 delivery, consent and failure recovery
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-loader-main-browser.mjs .generated/ab-loader-main-browser
           python scripts/verify-ab-loader-main-browser.py .generated/ab-loader-main-browser
+      - name: Verify counted packages with native Prebid and blocked measurement transport
+        run: |
+          node tests/runtime/prepare-ab-page-count-loader-browser.mjs .generated/ab-page-count-loader-browser
+          python tests/runtime/ab-page-count-loader-browser.py .generated/ab-page-count-loader-browser
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-page-count-native.mjs .generated/ab-page-count-native
+          python scripts/verify-ab-page-count-native.py .generated/ab-page-count-native
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-ab-page-count-native.mjs .generated/ab-page-count-native141 1.4.1
+          python scripts/verify-ab-page-count-native.py .generated/ab-page-count-native141
       - name: Verify slow-arm recovery with bounded real browser transport
         run: |
           node scripts/prepare-ab-loader111-transport-qa.mjs .generated/ab-loader-main-browser .generated/ab-loader111-transport-qa
@@ -77,15 +104,24 @@ jobs:
           path: |
             .generated/observer435-functional-ci/**
             .generated/ab-tests-main-ui/**
+            .generated/ab3401-main-ui/**
             .generated/ab-measurement-main-ui/**
+            .generated/ab-page-count-ui/**
             .generated/measurement-navigation-ui/**
             .generated/experiments-workspace-ui/**
             .generated/measurement-layout-ui/**
             .generated/gam-report-v2-ui/**
             .generated/gam-csv-import-ui/**
+            .generated/revenue-review340-ui/**
+            .generated/revenue-review3412-ui/**
+            .generated/revenue-controls340-ui/**
             .generated/original-sources-ui/**
             .generated/ab-tests-main-workerd/**
+            .generated/ab3401-main-workerd/**
             .generated/ab-loader-main-browser/**
+            .generated/ab-page-count-native/**
+            .generated/ab-page-count-native141/**
+            .generated/ab-page-count-loader-browser/**
             .generated/ab-loader111-transport-qa/**
             .generated/ab-loader-real-gpt/**
             .generated/ab-loader120-real-gpt/**
@@ -105,6 +141,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.3

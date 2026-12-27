@@ -20,7 +20,8 @@ const prebid=new Uint8Array(await readFile('vendor/prebid/tanjug-11.34.0/prebid.
 const prebidConfig=JSON.parse(await readFile('vendor/prebid/tanjug-11.34.0/prebid-config.json','utf8'));
 assert.equal(hash(prebid),'384daae36c4fb334e16229d7f3e4b7a2c2caf9c0344580bdca7b185c756bb10b');
 await mkdir(output,{recursive:true});
-const checks=[];
+const checks=[],generationReceipts=[];
+const expectedExecutor=JSON.parse(await readFile('vendor/terser-compatible-security/manifest.json','utf8')).executor;
 const check=(name,ok)=>{assert(ok,name);checks.push(name);};
 let mf,db,bucket,cookie='',outbound=0,expected,record,measurementPlan;
 const options={modules:guardedModules(script),compatibilityDate:'2026-07-15',compatibilityFlags:['nodejs_compat'],cf:false,
@@ -87,6 +88,29 @@ async function persistent(){
   const tables=['publishers','publisher_configs','ad_units','size_maps','unit_rules','bidders','bidder_overrides','prebid_builds','releases','audit_log','deployment_targets','external_deployments'];
   return JSON.stringify(await Promise.all(tables.map(async name=>[name,(await db.prepare(`SELECT * FROM ${name} ORDER BY id`).all()).results])));
 }
+/** An explicit composition/preservation POST may append its exact private receipt.
+ * Every pre-existing row and every other table must remain byte-for-byte equal. */
+async function acceptGenerationReceipts(before,expected){
+  const old=JSON.parse(before),after=JSON.parse(await persistent());
+  const oldAudit=old.find(([name])=>name==='audit_log')[1],audit=after.find(([name])=>name==='audit_log')[1];
+  const previous=new Set(oldAudit.map(row=>row.id)),added=audit.filter(row=>!previous.has(row.id));
+  assert.equal(added.length,expected.length,'Only the expected explicit generation attempts may append audit rows');
+  for(const item of expected){
+    const rows=added.filter(row=>row.entity_id===item.artifactId);assert.equal(rows.length,1,'One immutable receipt per generated artifact');
+    const row=rows[0],receipt=JSON.parse(row.details_json);
+    assert.equal(row.action,'compiler.generation.receipt');assert.equal(row.entity_type,'artifact');
+    assert.equal(row.publisher_id,item.siteId??site);assert.equal(row.actor,actor);assert.equal(receipt.attemptId,row.id);
+    assert.equal(receipt.schemaVersion,1);assert.equal(receipt.producerClaim,'current-attempt-only');
+    assert.equal(receipt.artifactId,item.artifactId);assert.equal(receipt.contentSha256,item.contentSha256);
+    assert.equal(receipt.hashKind,item.hashKind??'zip-sha256');assert.equal(receipt.disposition,item.disposition);
+    assert.equal(receipt.operation,item.operation??'compose-loader-preserve-saved-arms');
+    assert.deepEqual(receipt.selectedExecutor,expectedExecutor);assert.equal(receipt.actualExecutor,null,'Composition/preservation must not claim minification');
+    generationReceipts.push({artifactId:receipt.artifactId,attemptId:receipt.attemptId,disposition:receipt.disposition,operation:receipt.operation});
+  }
+  const retained=after.map(([name,rows])=>[name,name==='audit_log'?rows.filter(row=>previous.has(row.id)):rows]);
+  assert.deepEqual(retained,old,'Generation must preserve all old audit rows, publisher settings and release state');
+  return JSON.stringify(after);
+}
 async function sourceObjects(){
   const listed=await bucket.list({prefix:'publishers/'});
   return JSON.stringify(await Promise.all(listed.objects.map(async row=>[row.key,hash(new Uint8Array(await(await bucket.get(row.key)).arrayBuffer()))])));
@@ -121,7 +145,7 @@ try{
   check('Both saved arms retain the exact checked-in verified Prebid bytes',hash(A.files['prebid.js'])===hash(prebid)&&hash(B.files['prebid.js'])===hash(prebid));
   const listing=await json(base(site));
   check('Another publisher sees its own versions and verified current control',listing.supported&&listing.site===site&&listing.current===a&&listing.versions.length===2&&listing.versions.every(row=>row.runtimeVersion==='3.25.1'));
-  const dbBefore=await persistent(),sourcesBefore=await sourceObjects();
+  let dbBefore=await persistent();const sourcesBefore=await sourceObjects();
   const input={name:'Synthetic cache comparison',testId:'workerd_cache_1',a,b,trafficBPercent:50};
   for(const [name,path,options,status] of [
     ['Unauthenticated writes fail closed',base(site),{method:'POST',body:input,auth:false},401],
@@ -144,6 +168,7 @@ try{
   check('All checks and refusals preserve release channels and saved settings',await persistent()===dbBefore&&await sourceObjects()===sourcesBefore);
   expected=await composeAbBundle({site,a:A,b:B,name:input.name,testId:input.testId,trafficBPercent:input.trafficBPercent});
   const created=await json(base(site),{method:'POST',body:input},201);record=created.record;
+  dbBefore=await acceptGenerationReceipts(dbBefore,[{artifactId:record.id,contentSha256:record.bundle.zipSha256,disposition:'created'}]);
   check('Compiled Save matches the direct composer identity',created.created===true&&record.id===expected.id&&record.bundle.zipSha256===expected.zipSha256);
   const registry=JSON.parse(await readFile('worker/experiments/ab-loader-registry.json','utf8'));
   assert.match(record.loader.version,/^\d+\.\d+\.\d+$/);
@@ -155,6 +180,7 @@ try{
   check('Every downloaded A/B file matches its immutable record',Object.keys(files).length===record.bundle.files.length);
   check('Arm files are the original compact saved scripts',Buffer.from(files[record.arms.A.path]).equals(Buffer.from(A.files['ads.min.js']))&&Buffer.from(files[record.arms.B.path]).equals(Buffer.from(B.files['ads.min.js'])));
   const retry=await json(base(site),{method:'POST',body:input});
+  dbBefore=await acceptGenerationReceipts(dbBefore,[{artifactId:record.id,contentSha256:record.bundle.zipSha256,disposition:'reused'}]);
   check('Retry reuses one completed test without duplicate records',retry.created===false&&retry.record.id===record.id&&(await json(base(site))).tests.length===1);
   check('Changing inputs cannot reuse a reserved TestId',(await request(base(site),{method:'POST',body:{...input,name:'Different test'}})).status===409);
   check('A saved test cannot be read from another site',(await request(base(other)+'/'+record.id)).status===404);
@@ -209,18 +235,25 @@ try{
   const restartedPlan=await json(base(site)+'/'+record.id+'/measurement/plans/'+measurementPlan.plan.id);
   check('Actual workerd restart preserves immutable reporting plans',restartedPlan.planSha256===measurementPlan.planSha256&&JSON.stringify(restartedPlan.plan)===JSON.stringify(measurementPlan.plan));
   const retried=await json(base(site),{method:'POST',body:input});
+  dbBefore=await acceptGenerationReceipts(dbBefore,[{artifactId:record.id,contentSha256:record.bundle.zipSha256,disposition:'reused'}]);
   check('Retry after restart remains idempotent',retried.created===false&&retried.record.id===record.id&&(await json(base(site))).tests.length===1);
   check('Restart and repeated reads preserve source packages and publisher channels',await persistent()===dbBefore&&await sourceObjects()===sourcesBefore);
   // The actual compiled original-source path: static responses only, never execute either real arm.
-  await addSite('politika');const originalBefore=await persistent(),originalBase=base('politika');
+  await addSite('politika');let originalBefore=await persistent();const originalBase=base('politika');
+  const originalReceipts=disposition=>ORIGINAL_SOURCES.map(source=>({siteId:'politika',artifactId:originalId(source),
+    contentSha256:source.sha256,hashKind:'original-source-sha256',disposition,operation:'preserve-reviewed-original-source'}));
   check('Original save retains the MAIN origin gate',(await request(originalBase+'/original-sources',{method:'POST',origin:'https://foreign.invalid'})).status===403);
   const originals=await json(originalBase+'/original-sources',{method:'POST'});
+  originalBefore=await acceptGenerationReceipts(originalBefore,originalReceipts('created'));
   check('Workerd saves both verified original choices',originals.versions.length===2&&originals.versions.every(v=>v.sourceKind==='original-script'&&v.state==='stored'));
   await json(originalBase+'/original-sources',{method:'POST'});
+  originalBefore=await acceptGenerationReceipts(originalBefore,originalReceipts('reused'));
   check('Workerd original-source save and retry make no network requests',outbound===0);
   const originalInput={a:originalId(ORIGINAL_SOURCES[0]),b:originalId(ORIGINAL_SOURCES[1]),name:'Original Politika scripts',testId:'politika_original_1',trafficBPercent:50,reportingKey:'VersionId'};
   check('Compiled original pair passes with explicit scope warnings',(await json(originalBase+'/check',{method:'POST',body:originalInput})).warnings.some(w=>w.code==='original-source-scope'));
   const originalTest=await json(originalBase,{method:'POST',body:originalInput},201);
+  originalBefore=await acceptGenerationReceipts(originalBefore,[{siteId:'politika',artifactId:originalTest.record.id,
+    contentSha256:originalTest.record.bundle.zipSha256,disposition:'created'}]);
   const originalDownload=await request(originalBase+'/'+originalTest.record.id+'/download'),originalZip=new Uint8Array(await originalDownload.arrayBuffer()),originalUnzipped=unzipSync(originalZip);
   check('Compiled original test uses the new single-attempt loader',originalTest.record.loader.version==='1.3.0');
   for(const source of ORIGINAL_SOURCES)check('Downloaded original '+source.side+' bytes are unchanged',hash(originalUnzipped[originalTest.record.arms[source.side].path])===source.sha256);
@@ -231,7 +264,7 @@ try{
   assert.deepEqual(describeCalls(await guardCalls(mf,origin)),[],'Restarted MAIN serialized a function without canonical source text');
   await writeFile(output+'/bundle.zip',bytes);await writeFile(output+'/record.json',recordBytes);
   const result={scope:'Actual compiled MAIN Worker in ephemeral workerd/D1/R2; synthetic non-Tanjug 3.25.1 cache OFF/ON packages. No generated ad scripts executed, paid traffic, GAM writes, publisher activation or hosted production verification.',
-    passed:checks.length,failed:0,checks,workerSha256:hash(script),site,otherSite:other,releaseA:a,releaseB:b,
+    passed:checks.length,failed:0,checks,generationReceipts,workerSha256:hash(script),site,otherSite:other,releaseA:a,releaseB:b,
     loader:record.loader,prebidSha256:hash(prebid),zipSha256:hash(bytes),recordSha256:hash(recordBytes),outboundRequests:outbound};
   await writeFile(output+'/result.json',JSON.stringify(result,null,2)+'\n');
   console.log(JSON.stringify({passed:checks.length,failed:0,zipSha256:result.zipSha256,loader:record.loader}));

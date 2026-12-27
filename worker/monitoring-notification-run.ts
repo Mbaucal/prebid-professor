@@ -161,7 +161,7 @@ async function loadSavedDraft(db: D1Database, siteId: string): Promise<Monitorin
 async function readCheck(env: MonitoringNotificationRunEnv, siteId: string): Promise<AdsTxtCheck> {
   const response = await checkAdsTxt(
     new Request(`https://monitoring.internal/${encodeURIComponent(siteId)}`, {
-      headers: { 'x-tessera-monitoring-snapshot': '1' },
+      headers: { 'x-adops-monitoring-snapshot': '1' },
     }),
     env,
     siteId,

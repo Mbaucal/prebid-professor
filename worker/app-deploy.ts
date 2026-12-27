@@ -27,6 +27,7 @@ import { getPrebidMode, updatePrebidMode } from './prebid-mode';
 import { deleteRelease } from './release-deletion';
 import type { ReleaseEnv } from './releases';
 import { brandTesseraHtmlResponse } from './tessera-html-branding';
+import { pageCountScheduled } from './experiments/ab-page-count-cleanup.mjs';
 
 const RUNTIME_BUILD = '2026-07-29-ads-txt-combined-search-v33';
 
@@ -328,6 +329,6 @@ export default {
   },
 
   async scheduled(controller, env): Promise<void> {
-    await runMonitoringDailySchedule(env, `cloudflare-cron:${controller.cron}`);
+    await pageCountScheduled(controller,env,async()=>{await runMonitoringDailySchedule(env, `cloudflare-cron:${controller.cron}`);});
   },
 } satisfies ExportedHandler<Env>;

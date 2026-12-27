@@ -1,0 +1,21 @@
+code,type,mediaType,sizeMapKey,enabled,sortOrder,notes
+Sticky,ATF,banner,Sticky,true,1,DOM and position Adhesion.
+Billboard,ATF,banner,Billboard,true,2,
+Branding_Left,ATF,banner,Branding,true,3,From 1600 px. Refresh disabled.
+Branding_Right,ATF,banner,Branding,true,4,From 1600 px. Refresh disabled.
+P1,ATF,banner,P1_P3,true,5,
+P2,BTF,banner,P1_P3,true,6,
+P3,BTF,banner,P1_P3,true,7,
+P4,BTF,banner,P4_P6,true,8,Below 1024 px.
+P5,BTF,banner,P4_P6,true,9,Below 1024 px.
+P6,BTF,banner,P4_P6,true,10,Below 1024 px.
+InText_1,ATF,banner,InText,true,11,
+InText_2,BTF,banner,InText,true,12,
+InText_3,BTF,banner,InText,true,13,
+InText_4,BTF,banner,InText,true,14,
+InText_5,BTF,banner,InText,true,15,
+InText_6,BTF,banner,InText,true,16,
+InText_7,BTF,banner,InText,true,17,
+InText_8,BTF,banner,InText,true,18,
+InText_9,BTF,banner,InText,true,19,
+InText_10,BTF,banner,InText,true,20,

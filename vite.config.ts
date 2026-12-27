@@ -1,7 +1,2 @@
-import { cloudflare } from '@cloudflare/vite-plugin';
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
-
-export default defineConfig({
-  plugins: [react(), cloudflare()],
-});
+// Direct Vite commands use the same attested compiler and output guard as the locked wrapper.
+export {default} from './tools/vite.config';

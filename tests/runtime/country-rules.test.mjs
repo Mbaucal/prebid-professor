@@ -17,9 +17,23 @@ test('country rules normalize reserved ISO values, retain page rules and never n
  for(const value of ['ZZ','Serbia','RS,DE']){rule.conditionalMappings[0].conditions[0].value=value;s.rules[1].rule_json=JSON.stringify(rule);assert.throws(()=>previewInput(s,descriptor,stamp),/two-letter/);}
 });
 test('old versions cannot silently ignore active country/fallback rules; disabled rules remain harmless',()=>{
- const s=countryRulesFixture();for(const old of runtimeCatalog.filter(d=>!d.capabilities.includes('country-rules')))assert.throws(()=>catalogInput(s,old,stamp),/Country.*3.19.0/);
+ const s=countryRulesFixture();
+ for(const old of runtimeCatalog.filter(d=>!d.capabilities.includes('country-rules'))){
+   const reason=old.id==='ad-runtime-3.30.4'
+     ? {message:'React 3.30.4 has no GEO lookup. Remove active geo_country conditions or choose another version.'}
+     : ['ad-runtime-3.30.1','ad-runtime-3.30.2','ad-runtime-3.30.3'].includes(old.id)
+     ? {message:`HTML ${old.version} has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.`}
+     : ['ad-runtime-3.37.0','ad-runtime-3.37.1','ad-runtime-3.37.2','ad-runtime-3.37.3','ad-runtime-3.37.4','ad-runtime-3.38.0','ad-runtime-3.39.0','ad-runtime-3.40.0','ad-runtime-3.40.1'].includes(old.id)
+     ? {message:'HTML 3.30.3 has no GEO lookup. Remove active geo_country conditions and bidder country filters or select a script with country support.'}
+     : ['ad-runtime-3.34.0','ad-runtime-3.34.1'].includes(old.id)
+       ? {message:`Managed display ${old.version} does not support active conditional or country size-map rules.`}
+       : /Country.*3.19.0/;
+   assert.throws(()=>catalogInput(s,old,stamp),reason,old.id);
+ }
  const old=runtimeCatalog.find(d=>d.version==='3.18.0');s.rules=s.rules.map(r=>{const rule=JSON.parse(r.rule_json);rule.conditionalMappings?.forEach(m=>m.enabled=false);return {...r,rule_json:JSON.stringify(rule)};});
  assert.doesNotThrow(()=>catalogInput(s,old,stamp));
+ const combined=runtimeCatalog.find(d=>d.id==='ad-runtime-3.39.0');assert(combined);
+ assert.doesNotThrow(()=>catalogInput(s,combined,stamp),'3.39 keeps ordinary display rules usable when country rules are explicitly disabled');
  s.rules.push({rule_key:'__INTERSTITIAL__',rule_json:JSON.stringify({conditionalMappings:[onlySerbia()]})});assert.throws(()=>catalogInput(s,old,stamp),/3.19.0/);
 });
 test('fallback is mapping-only and does not create an ordinary Interstitial inventory unit',()=>{

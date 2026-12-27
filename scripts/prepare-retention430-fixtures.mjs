@@ -10,8 +10,8 @@ import {bidCacheSite} from '../tests/runtime/bid-cache323-site.mjs';
 
 const root=resolve(import.meta.dirname,'..'),args=process.argv.slice(2),options={};
 for(let i=0;i<args.length;i+=2){
-  assert(['--native-root','--out'].includes(args[i])&&args[i+1]&&!options[args[i]],'Use --native-root <pinned build root> [--out <empty directory>].');
-  options[args[i]]=resolve(args[i+1]);
+  assert(['--native-root','--out','--version'].includes(args[i])&&args[i+1]&&!options[args[i]],'Use --native-root <pinned build root> [--out <empty directory>] [--version 11.11.0|11.34.0].');
+  options[args[i]]=args[i]==='--version'?args[i+1]:resolve(args[i+1]);
 }
 assert(options['--native-root'],'Build both versions with scripts/build-runtime324-prebid.mjs first.');
 const out=options['--out']??resolve(root,'.generated/retention430-fixtures');
@@ -22,10 +22,11 @@ const pins={
   '11.11.0':{commit:'0f6ba177203d5f63e0a11453ed0c887fcf5efe33',lock:'8207a5e5551ec1d02125276b412e1cb18db5ff305c2babbb8c68fc361b109b7b'},
   '11.34.0':{commit:'195e0c6069928ed906bde550cb4e4183d1dc8474',lock:'077338389169c8834d5bd1dedacd92094fb3b0e05a1c54fb4de7ffaa4b7d02d9'},
 };
+assert(!options['--version']||Object.hasOwn(pins,options['--version']),'Choose an already pinned native version.');
 const manifest={schemaVersion:1,scope:'Synthetic MAIN-target 3.25.1 packages; no serving/runtime changes or publication',
   runtime:descriptor,stamp:'20261120_120000',refreshSeconds:30,syntheticCap:150,defaultCap:20,versions:{},files:{}};
 async function put(name,bytes){await mkdir(resolve(out,name,'..'),{recursive:true});await writeFile(resolve(out,name),bytes,{flag:'wx'});manifest.files[name]=sha(bytes);}
-for(const [version,pin]of Object.entries(pins)){
+for(const [version,pin]of Object.entries(pins).filter(([version])=>!options['--version']||version===options['--version'])){
   const folder=resolve(options['--native-root'],version),bytes=await readFile(resolve(folder,'prebid.js'));
   const prebid=JSON.parse(await readFile(resolve(folder,'prebid-config.json'),'utf8'));
   const build=JSON.parse(await readFile(resolve(folder,'manifest.json'),'utf8'));
@@ -62,4 +63,4 @@ for(const [version,pin]of Object.entries(pins)){
   }
 }
 await writeFile(resolve(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{flag:'wx'});
-console.log(JSON.stringify({prepared:true,runtime:descriptor.version,versions:Object.keys(pins),output:out}));
+console.log(JSON.stringify({prepared:true,runtime:descriptor.version,versions:Object.keys(manifest.versions),output:out}));

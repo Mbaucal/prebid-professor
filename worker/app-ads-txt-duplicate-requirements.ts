@@ -80,7 +80,7 @@ async function authenticatedRequest(request: Request, env: Env): Promise<Request
 
 function withBuildHeader(response: Response): Response {
   const headers = new Headers(response.headers);
-  headers.set('x-tessera-ads-txt-sources-build', DUPLICATE_REQUIREMENTS_BUILD);
+  headers.set('x-adops-ads-txt-sources-build', DUPLICATE_REQUIREMENTS_BUILD);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

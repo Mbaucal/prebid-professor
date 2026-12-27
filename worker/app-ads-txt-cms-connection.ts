@@ -76,7 +76,7 @@ async function authenticatedRequest(request: Request, env: Env): Promise<Request
 
 function withCmsConnectionHeader(response: Response): Response {
   const headers = new Headers(response.headers);
-  headers.set('x-tessera-cms-connection-build', CMS_CONNECTION_BUILD);
+  headers.set('x-adops-cms-connection-build', CMS_CONNECTION_BUILD);
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

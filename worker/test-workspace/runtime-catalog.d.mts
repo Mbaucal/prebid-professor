@@ -6,6 +6,7 @@ export function prepareSiteRuntimeSelection(args: {
   snapshot: PreviewSnapshotWithPrebid;
   catalog: readonly RuntimeDescriptor[];
   expectedRevision: string;
+  replacePrebidBuildIntent?: boolean;
   selection: { runtime: RuntimePin; allowPreview: boolean; enablePrebid: boolean; prebidBuildId: string | null };
 }, bucket?: R2Bucket): Promise<{
   siteId: string; basedOnRevision: string; configJson: string;

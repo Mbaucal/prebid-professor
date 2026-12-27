@@ -1,0 +1,1011 @@
+{
+  "scope": "Reduced DOM. No live GAM. Desktop CSS measurements reproduced, other widths simulated.",
+  "results": [
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "homepage",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "homepage",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "homepage",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142267",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142267",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142267",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142265",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142265",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.js",
+      "sha256": "f6ba2ab044386518ae3384e8ea0416f4be9023c52402ca83d02c82df1864e2d3",
+      "template": "article-142265",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "homepage",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "homepage",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "homepage",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ],
+        [
+          "P4",
+          0,
+          280
+        ],
+        [
+          "P5",
+          0,
+          280
+        ],
+        [
+          "P6",
+          0,
+          280
+        ],
+        [
+          "P7",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+        "P5",
+        "P6",
+        "P7"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142267",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142267",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142267",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142265",
+      "width": 390,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142265",
+      "width": 768,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    },
+    {
+      "file": "ads.min.js",
+      "sha256": "19dc63d0a7a5450d45f3d98ccee540e11fc15fda8501d66ac1c02379f9e4d62e",
+      "template": "article-142265",
+      "width": 1363,
+      "networkAttempts": 0,
+      "initial": [
+        "Adhesion"
+      ],
+      "lazyBeforeScroll": [
+        [
+          "In_Text_2",
+          0,
+          280
+        ],
+        [
+          "In_Text_3",
+          0,
+          280
+        ],
+        [
+          "P2",
+          0,
+          280
+        ],
+        [
+          "P3",
+          0,
+          280
+        ]
+      ],
+      "expected": [
+        "Adhesion",
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "calls": [
+        "Adhesion"
+      ],
+      "missing": [
+        "In_Text_1",
+        "In_Text_2",
+        "In_Text_3",
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "special": [],
+      "passed": false
+    }
+  ],
+  "chromium": "138.0.7204.0",
+  "passed": 0,
+  "expected": 126,
+  "received": 18
+}

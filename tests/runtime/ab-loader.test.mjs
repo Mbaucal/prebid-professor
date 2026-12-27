@@ -19,6 +19,25 @@ import * as v110 from '../../worker/experiments/ab-loader-1.1.0.mjs';
 import * as v111 from '../../worker/experiments/ab-loader-1.1.1.mjs';
 import * as v120 from '../../worker/experiments/ab-loader-1.2.0.mjs';
 import * as v130 from '../../worker/experiments/ab-loader-1.3.0.mjs';
+import * as v140 from '../../worker/experiments/ab-loader-1.4.0.mjs';
+import * as v141 from '../../worker/experiments/ab-loader-1.4.1.mjs';
+import * as v160 from '../../worker/experiments/ab-loader-1.6.0.mjs';
+import * as v161 from '../../worker/experiments/ab-loader-1.6.1.mjs';
+import * as v162 from '../../worker/experiments/ab-loader-1.6.2.mjs';
+import * as v163 from '../../worker/experiments/ab-loader-1.6.3.mjs';
+import * as v170 from '../../worker/experiments/ab-loader-1.7.0.mjs';
+import * as v171 from '../../worker/experiments/ab-loader-1.7.1.mjs';
+import * as v172 from '../../worker/experiments/ab-loader-1.7.2.mjs';
+import * as v173 from '../../worker/experiments/ab-loader-1.7.3.mjs';
+import * as v174 from '../../worker/experiments/ab-loader-1.7.4.mjs';
+import * as v175 from '../../worker/experiments/ab-loader-1.7.5.mjs';
+import * as v176 from '../../worker/experiments/ab-loader-1.7.6.mjs';
+import * as v177 from '../../worker/experiments/ab-loader-1.7.7.mjs';
+import * as v178 from '../../worker/experiments/ab-loader-1.7.8.mjs';
+import * as v179 from '../../worker/experiments/ab-loader-1.7.9.mjs';
+import * as v1710 from '../../worker/experiments/ab-loader-1.7.10.mjs';
+import * as v1711 from '../../worker/experiments/ab-loader-1.7.11.mjs';
+import * as v150 from '../../worker/experiments/ab-loader-1.5.0.mjs';
 import {AA_RELEASE, staticAALoader} from '../../worker/experiments/static-aa-v1.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -131,13 +150,22 @@ each('template never touches storage, cookies, CMP APIs, network calls or Prebid
 
 each('registry sha256 equals the template', ({L: {AB_LOADER_TEMPLATE}, version}) => {
   assert.equal(registry[version].sha256, sha256(AB_LOADER_TEMPLATE));
-  assert.deepEqual(Object.keys(registry), [...VERSIONS, v102, v110, v111, v120, v130].map(L => L.AB_LOADER_VERSION), 'Every registered version keeps its module and its tests');
+  const registered = [...VERSIONS, v102, v110, v111, v120, v130, v140, v141, v150, v160, v161, v162, v163, v170, v171, v172, v173, v174, v175, v176, v177, v178, v179, v1710, v1711];
+  assert.deepEqual(Object.keys(registry), registered.map(L => L.AB_LOADER_VERSION), 'Every registered version keeps its module and its tests');
+  for (const L of registered) assert.equal(registry[L.AB_LOADER_VERSION].sha256, sha256(L.AB_LOADER_TEMPLATE), L.AB_LOADER_VERSION);
   for (const [version, entry] of Object.entries(registry)) {
     assert.match(version, /^\d+\.\d+\.\d+$/);
     assert.deepEqual(Object.keys(entry).sort(), ['created', 'sha256']);
     assert.match(entry.sha256, /^[a-f0-9]{64}$/);
     assert.match(entry.created, /^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+// The authenticated runtime341-test-bridge cases exercise both new loaders
+// against the exact stored original arms. Pin their actual templates here too;
+// the historical VM cases above retain their original renderer contracts.
+test('HTML 3.41 plain and counted loader templates equal their registered source pins',()=>{
+  for(const loader of [v170,v171])assert.equal(sha256(loader.AB_LOADER_TEMPLATE),registry[loader.AB_LOADER_VERSION].sha256);
 });
 
 function assertInsertOnly(current, earlier, where) {

@@ -1,5 +1,10 @@
 # ReportingObserver lifetime — MBA-435
 
+For current complete site profiles and the explicit same-version 11.11.0 build
+route, see [site-specific qualification](observer435-site-qualification.md).
+The twenty-module 11.34.0 artifact and original November evidence below remain
+unchanged.
+
 The new opt-in Prebid build binds each observer to the actual rendered document
 instead of the persistent cached renderer iframe. Display and native-format
 source call sites pass `win.document`. A module-local WeakMap replaces the prior
@@ -44,7 +49,9 @@ explicit `--modules` input. The reviewed rebuild exercised that explicit route
 with the checked-in 20-module config; the manifest records its input SHA256.
 All enabled adapters, required features and consent
 modules must survive the normal site-specific upload/preflight checks. A module
-profile from an older Prebid version is refused, not silently upgraded.
+profile from another Prebid version is refused by the default 11.34.0 recipe,
+not silently upgraded. The separate explicit 11.11.0 route preserves that
+version and requires a matching full module profile.
 
 The fixed build SHA256 is
 `d58129a05e32ea325cbbb8bbf8531b4676b7df5ace5b32a3f8474beb8dff5889`.

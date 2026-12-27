@@ -212,8 +212,11 @@ test('the payload says whether the selected script version applies bid caching',
 // without a runtime notice, the smallest step (fewest capabilities, newest on a tie) and the newest, oldest first.
 const numbers = version => version.split('.').map(Number);
 const byVersion = (a, b) => { const x = numbers(a.version), y = numbers(b.version); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
-function cacheVersions(needs, history = runtimeReleaseHistory, notices = runtimeNotices) {
+const MAIN_HISTORY = runtimeReleaseHistory.filter(release => !['ad-runtime-3.38.0', 'ad-runtime-3.38.1', 'ad-runtime-3.38.2'].includes(release.id));
+function cacheVersions(needs, history = MAIN_HISTORY, notices = runtimeNotices) {
   const offered = history.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && ['bid-cache', ...needs].every(capability => release.capabilities.includes(capability))
+    && (!release.capabilities.includes('bidder-rules') || release.capabilities.includes('country-rules'))
+    && (!release.capabilities.includes('publisher-compatibility') || needs.includes('publisher-compatibility'))
     && !notices.some(notice => notice.version === release.version && notice.runtimeSha256 === release.codeSha256)).sort(byVersion);
   if (!offered.length) return [];
   const fewest = Math.min(...offered.map(release => release.capabilities.length));
@@ -221,7 +224,7 @@ function cacheVersions(needs, history = runtimeReleaseHistory, notices = runtime
 }
 const choice = labels => labels.length < 2 ? labels[0] ?? '' : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`;
 // Whether a numeric release with a runtime notice has bid caching and the other needed capabilities.
-const cacheNoticed = (needs, history = runtimeReleaseHistory, notices = runtimeNotices) => history.some(release => /^\d+\.\d+\.\d+$/.test(release.version)
+const cacheNoticed = (needs, history = MAIN_HISTORY, notices = runtimeNotices) => history.some(release => /^\d+\.\d+\.\d+$/.test(release.version)
   && ['bid-cache', ...needs].every(capability => release.capabilities.includes(capability)) && notices.some(notice => notice.version === release.version && notice.runtimeSha256 === release.codeSha256));
 const MAIN_3260 = runtimeReleaseHistory.filter(release => /^\d+\.\d+\.\d+$/.test(release.version) && byVersion(release, {version: '3.26.0'}) <= 0);
 const rulesOn = {schemaVersion: 1, enabled: true, rules: []};
@@ -391,4 +394,18 @@ test('the cache panels check the selected script before the empty list, and the 
     assert.match(panel, /bidCacheNoticedScriptApplies ?=== ?true\s*\?\s*NO_CORRECTED_CACHE_SCRIPT\s*:\s*'No available script version applies bid caching with your other saved options'/);
     assert.match(panel, /Versions with a runtime notice in Script setup still apply bid caching with your other saved options\./);
   }
+});
+
+
+test('cache advice keeps publisher integration opt-in and country qualification explicit',()=>{
+  const dual=runtimeCatalog.find(row=>row.id==='ad-runtime-3.41.0');
+  assert(dual.capabilities.includes('country-rules')&&dual.capabilities.includes('publisher-compatibility'));
+  const requested={runtimeControls:{publisherCompatibility:{schemaVersion:1,enabled:true}}};
+  assert.deepEqual(cacheVersions([],[dual],[]),[]);
+  assert.deepEqual(bidCacheScriptVersions({},[],[dual],[]),[]);
+  assert.deepEqual(cacheVersions(['publisher-compatibility'],[dual],[]),['3.41.0 (Preview)']);
+  assert.deepEqual(bidCacheScriptVersions(requested,[],[dual],[]),['3.41.0 (Preview)']);
+  const unsupported={...dual,id:'synthetic-no-country',capabilities:dual.capabilities.filter(value=>value!=='country-rules')};
+  assert.deepEqual(cacheVersions(['publisher-compatibility'],[unsupported],[]),[]);
+  assert.deepEqual(bidCacheScriptVersions(requested,[],[unsupported],[]),[]);
 });

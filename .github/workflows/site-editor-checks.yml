@@ -5,13 +5,286 @@ on:
     paths: [tools/**, package.json, package-lock.json, ops/runtime-test/**, ops/test-worker/**, wrangler.jsonc, worker/**, src/**, public/**, index.html, shared/**, vendor/**, migrations/**, tests/**, scripts/**, .github/workflows/site-editor-checks.yml]
   push:
     branches: [main, feature/isolated-runtime-workspace-v1]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full lowercase MAIN commit SHA to verify; fails if MAIN moved
+        required: true
+        type: string
+
+# Helper imports must preserve the clean source required by registered qualification.
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+
 permissions:
   contents: read
 jobs:
+  publisher-compatibility:
+    name: Publisher integration 3.37 / universal container readiness
+    runs-on: ubuntu-24.04
+    # Retain every prior matrix; three engines and the saved-package suite need a larger budget.
+    timeout-minutes: 105
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: node scripts/bootstrap-toolchain.mjs
+      - run: node scripts/isolated-toolchain.mjs prepare
+      - name: Preserve paths, lexical targeting, responsive ownership and saved settings
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime337-novosti.test.mjs tests/runtime/runtime3371-publisher-regressions.test.mjs tests/runtime/runtime3372-zero-width.test.mjs tests/runtime/runtime3373-branding.test.mjs tests/runtime/runtime3373-unconfigured-lazy.test.mjs tests/runtime/publisher-package-download3372.test.mjs tests/runtime/publisher-compatibility-settings.test.mjs tests/runtime/publisher-compatibility-guidance.test.mjs tests/runtime/publisher-compatibility-wiring.test.mjs tests/runtime/publisher-parity-expectations.test.mjs
+      - name: Verify reusable layout settings, cached diagnostics and universal readiness contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*3374*.test.mjs tests/runtime/slot-height-inspect.test.mjs
+      - name: Verify combined 3.39 publisher settings, compiler and CMP contracts
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime339-*.test.mjs tests/runtime/runtime340-*.test.mjs
+      - name: Verify publisher parity eligibility and failure controls
+        run: |
+          python tests/runtime/publisher-parity-browser.test.py
+          python tests/runtime/test_runtime339_reference_adapter.py
+      - name: Generate, save, reopen and download the exact scoped package from the compiled production Worker
+        id: publisher_packages
+        run: |
+          node scripts/isolated-toolchain.mjs build
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3372-workerd.mjs .generated/runtime3372-workerd
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3373-workerd.mjs .generated/runtime3373-workerd
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3374-workerd.mjs .generated/runtime3374-workerd
+      - name: Install pinned Chromium, Firefox and WebKit verification tools
+        id: publisher_browsers
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium firefox webkit
+      - name: Verify unchanged saved 3.37.4 packages across publisher identities and browser engines
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: python -B scripts/verify-runtime3374-zero-width.py --packages-manifest .generated/runtime3374-workerd/receipt.json --engines chromium,firefox,webkit --json .generated/runtime3374-zero-width/report.json
+      - name: Verify unchanged saved Nportal sizes, refresh overrides and late containers
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: python -B scripts/verify-runtime3374-nportal.py .generated/runtime3374-workerd/nportal --engines chromium,firefox,webkit --json .generated/runtime3374-zero-width/nportal-report.json
+      - name: Verify saved reusable Novosti policies, frozen reference behavior and actual GPT serialization
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-runtime3374-novosti.mjs --package-dir .generated/runtime3374-workerd/novosti --control-dir .generated/runtime3374-workerd/control-3373 --reference-dir .generated/runtime3374-workerd/novosti-reference --out .generated/runtime3374-novosti --prepare-only
+          python -B scripts/verify-runtime3374-novosti.py .generated/runtime3374-workerd/novosti --control-dir .generated/runtime3374-workerd/control-3373 --inputs .generated/runtime3374-novosti/inputs.json --json .generated/runtime3374-novosti/report.json
+          python -B scripts/verify-runtime3374-gpt-wire.py .generated/runtime3374-workerd/novosti --inputs .generated/runtime3374-novosti/inputs.json --include-no-fill-refit --json .generated/runtime3374-novosti/real-gpt-wire.json
+          python -B scripts/verify-runtime3374-layout-policies.py --json .generated/runtime3374-novosti/layout-policies.json
+      - name: Run exact readable and minified publisher programs with synthetic GPT and native CSS
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/verify-runtime337-novosti.mjs 3.37.0
+          node scripts/verify-runtime337-novosti.mjs 3.37.1
+          node scripts/verify-runtime337-novosti.mjs 3.37.2
+      - name: Verify empty flex hosts, responsive copies and original templates using downloaded Tessera files
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/verify-runtime3372-zero-width.mjs --package-dir .generated/runtime3372-workerd/downloaded-package --out .generated/runtime3372-zero-width --prepare-only
+          python scripts/verify-runtime3372-zero-width.py .generated/runtime3372-workerd/downloaded-package --control-dir .generated/runtime3372-workerd/control-3371 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3372-zero-width/inputs.json --json .generated/runtime3372-zero-width/report.json
+      - name: Verify Novosti branding and size admission using the new downloaded package
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/verify-runtime3373-branding.mjs --package-dir .generated/runtime3373-workerd/downloaded-package --out .generated/runtime3373-branding --prepare-only
+          python scripts/verify-runtime3373-branding.py .generated/runtime3373-workerd/downloaded-package --control-dir .generated/runtime3373-workerd/control-3372 --original-templates tests/support/novosti-original-templates3372 --inputs .generated/runtime3373-branding/inputs.json --json .generated/runtime3373-branding/report.json
+      - name: Verify downloaded Novosti request sizes and targeting with pinned native GPT
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: python scripts/verify-runtime3373-gpt-wire.py .generated/runtime3373-workerd/downloaded-package --json .generated/runtime3373-gpt-wire.json
+      - name: Verify optional lazy paths and centered containers in native Chromium
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          python -B scripts/verify-runtime3373-optional-lazy.py --json .generated/runtime3373-branding/optional-lazy.json
+      - name: Verify corrected publisher DOM escaping and late page type in native DOM
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: node scripts/verify-runtime3371-publisher-regressions.mjs
+      - name: Verify duplicate Sticky, close events and empty-retry teardown in native DOM
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/verify-runtime337-selftest.mjs
+          python scripts/verify-runtime337-selftest.py .generated/runtime337-native-selftest/index.html
+          node scripts/verify-runtime337-selftest.mjs .generated/runtime3371-native-selftest/index.html 3.37.1
+          python scripts/verify-runtime337-selftest.py .generated/runtime3371-native-selftest/index.html
+          node scripts/verify-runtime337-selftest.mjs .generated/runtime3372-native-selftest/index.html 3.37.2
+          python scripts/verify-runtime337-selftest.py .generated/runtime3372-native-selftest/index.html
+      - name: Save, error and conflict recovery in the actual desktop and narrow publisher form
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/qa-publisher-compatibility-ui.mjs
+          python scripts/verify-publisher-compatibility-ui.py
+      - name: Save, remove and recover reusable layout settings on desktop and narrow screens
+        if: ${{ !cancelled() && steps.publisher_packages.outcome == 'success' && steps.publisher_browsers.outcome == 'success' }}
+        run: |
+          node scripts/qa-container-layout-ui3374.mjs
+          python -B scripts/verify-container-layout-ui3374.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: publisher-integration-337
+          path: |
+            .generated/publisher-compatibility-ui-evidence/**
+            .generated/runtime337-native-selftest/**
+            .generated/runtime3371-native-selftest/**
+            .generated/runtime3371-publisher-evidence/**
+            .generated/runtime3372-native-selftest/**
+            .generated/runtime3372-zero-width/**
+            .generated/runtime3372-workerd/**
+            .generated/runtime3373-branding/**
+            .generated/runtime3373-workerd/**
+            .generated/runtime3373-gpt-wire.json
+            .generated/runtime3374-workerd/**
+            .generated/runtime3374-zero-width/**
+            .generated/runtime3374-novosti/**
+            .generated/runtime337-novosti-browser-report.json
+            .generated/runtime3371-novosti-browser-report.json
+            .generated/runtime3372-novosti-browser-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+  publisher-339-acceptance:
+    name: Combined 3.39 publisher acceptance · ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    # Keep every reference/native/captured-template check; Firefox exceeded 60 minutes.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: node scripts/bootstrap-toolchain.mjs
+      - run: node scripts/isolated-toolchain.mjs prepare
+      - name: Prepare exact registered 3.39 candidate programs and source hashes
+        id: programs
+        run: node scripts/prepare-runtime339-acceptance.mjs --root . --out .generated/runtime339-acceptance
+      - name: Install the pinned verification engine
+        id: browser
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Verify the versioned captured CSS guard preserves historical assertions
+        run: python -B tests/runtime/test_runtime339_legacy_css_adapter.py
+      - name: Preserve Bizportal and ALO inventory, fixed-parent and timing matrices
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-acceptance.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}
+      - name: Verify generic geometry, renamed identities and delayed CMP lifecycle
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-generic.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --include-lifecycle --json .generated/runtime339-${{ matrix.browser }}/generic.json
+      - name: Verify twenty tag inputs through pinned native GPT and serialized requests
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-wire.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/wire.json
+      - name: Verify native GPT ownership across lifecycle and centering changes
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-ownership.py .generated/runtime339-acceptance/generic --browser ${{ matrix.browser }} --json .generated/runtime339-${{ matrix.browser }}/ownership.json
+      - name: Preserve Novosti and Nportal regressions on the combined runtime
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-legacy.py .generated/runtime339-acceptance --out .generated/runtime339-${{ matrix.browser }} --browser ${{ matrix.browser }}
+      - name: Verify Novosti sizes, targeting and refit with pinned native GPT
+        if: ${{ !cancelled() && steps.programs.outcome == 'success' && steps.browser.outcome == 'success' }}
+        run: python -B scripts/verify-runtime339-legacy-wire.py .generated/runtime339-acceptance/novosti --browser ${{ matrix.browser }} --include-no-fill-refit --json .generated/runtime339-${{ matrix.browser }}/legacy-wire.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: publisher-339-${{ matrix.browser }}
+          path: |
+            .generated/runtime339-acceptance/manifest.json
+            .generated/runtime339-${{ matrix.browser }}/
+          if-no-files-found: ignore
+          retention-days: 14
+  publisher-340-acceptance:
+    name: 3.40 delivery and revenue acceptance · ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    # Keep every reference/native/captured-template check; Firefox exceeded 60 minutes.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      TESSERA_TEST_TOOLCHAIN: isolated
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.3
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: node scripts/bootstrap-toolchain.mjs
+      - run: node scripts/isolated-toolchain.mjs prepare
+
+      - name: Build registered 3.40.0, two saved ZIPs and both opt-in A/B loaders
+        run: |
+          node scripts/isolated-toolchain.mjs build
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qualify-runtime3374-workerd.mjs .generated/saved340 --revenue
+          node scripts/prepare-runtime340-acceptance.mjs
+          node scripts/prepare-loading340.mjs
+          node scripts/prepare-ab340-browser.mjs
+          node scripts/prepare-ab3401-browser.mjs
+      - name: Install the pinned verification engine
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Check downloaded archives, device distances, local debug and A/B delivery
+        run: |
+          for package in biz biz-reopen; do
+            python -B scripts/refresh-340.py ".generated/saved340/$package.zip" --browser ${{ matrix.browser }} --publisher biz --out ".generated/saved340/$package.json"
+          done
+          python -B scripts/verify-loading340.py --browser ${{ matrix.browser }} --out .generated/loading340.json
+          python -B scripts/verify-ab340-browser.py --browser ${{ matrix.browser }} --out .generated/ab340.json
+          python -B scripts/verify-ab340-browser.py --browser ${{ matrix.browser }} --runtime-version 3.40.1 --out .generated/ab3401.json
+      - name: Preserve initial demand, eligibility, layout, CMP and native GPT checks
+        run: python -B scripts/refresh-340-acceptance.py .generated/runtime340-acceptance --out .generated/qualified340-${{ matrix.browser }} --browser ${{ matrix.browser }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: publisher-340-${{ matrix.browser }}
+          path: |
+            .generated/runtime340-acceptance/manifest.json
+            .generated/qualified340-${{ matrix.browser }}/
+            .generated/ab340.json
+            .generated/ab3401.json
+            .generated/ab3401-browser/*.json
+            .generated/loading340.json
+            .generated/saved340/*.json
+          if-no-files-found: warn
+          retention-days: 14
   generation-parity:
     # Generated ads.js from the compiled production Worker must equal a direct compile and run.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # CI8 reached its 60 minute limit while the retained native audits were running.
+    # Use the same bounded budget as the acceptance jobs above and retain all checks.
+    timeout-minutes: 120
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -20,6 +293,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.3
@@ -27,18 +306,87 @@ jobs:
         with:
           python-version: '3.12'
       - run: node scripts/bootstrap-toolchain.mjs
+      - name: Reject incomplete or falsely qualified 3.41.2 compiled handoffs
+        run: python -B -m unittest discover -s tests/runtime3412 -p test_compiled_handoff.py
       - name: Build the production Worker exactly as deploy uploads it (dist, no_bundle)
         run: node scripts/isolated-toolchain.mjs build && node scripts/prepare-test-workspace.mjs
       - name: Every serialized function has canonical source text installed by its Worker entry
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/canonical-browser-text.test.mjs
       - name: Every selectable runtime from the compiled Worker on LOCAL workerd equals the direct compile
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/verify-dist-generation-parity.mjs
+      - name: Reject retagged or altered 3.41.4 compiled originals without inheriting native qualification
+        run: TESSERA_3414_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-handoff.test.py
+      - name: Reject retagged or altered Preview2 compiled originals and deferred factories
+        run: TESSERA_3414_PREVIEW2_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-preview2-handoff.test.py
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
           python -m playwright install --with-deps chromium
       - name: Run every generated ads.js and ads.min.js with GPT mock and granted consent (no network)
         run: python scripts/verify-generation-parity-browser.py
+      - name: Qualify the registered managed display pilot with native GPT and actual React StrictMode (no live demand)
+        run: |
+          node scripts/prepare-react-integration-fixtures.mjs --out .generated/managed-react
+          node scripts/prepare-managed-display-native-fixtures.mjs --out .generated/managed-native --react-fixture .generated/managed-react
+          python scripts/verify-managed-display-native.py --fixtures .generated/managed-native --out .generated/managed-native/report.json
+      - name: Independent React lifecycle audit with registered corrected sources and filled native GPT
+        run: |
+          node scripts/prepare-managed-adversarial-fixtures.mjs --version 3.34.1 --kit shared/integration-kit-v2/build.mjs --out .generated/managed-adversarial
+          python scripts/verify-managed-adversarial.py --fixtures .generated/managed-adversarial --mode fixed --out .generated/managed-adversarial/report.json
+          node scripts/prepare-integration-kit-v2-browser.mjs
+          python scripts/verify-integration-kit-v2-browser.py
+      - name: Full React native monetization, A/B and retained special formats
+        run: |
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3350 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa
+          python scripts/verify-managed-monetization-qa.py --known-old-controls --fixtures .generated/managed-monetization-qa --out .generated/managed-monetization-qa/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3350 --out .generated/managed-special-formats
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats --out .generated/managed-special-formats/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3351 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3351
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3351
+          python scripts/verify-managed-monetization-qa.py --known-old-controls --fixtures .generated/managed-monetization-qa-3351 --out .generated/managed-monetization-qa-3351/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3351 --out .generated/managed-special-formats-3351
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3351 --out .generated/managed-special-formats-3351/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3352 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3352
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3352
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3352 --out .generated/managed-monetization-qa-3352/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3352 --out .generated/managed-special-formats-3352
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3352 --out .generated/managed-special-formats-3352/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3353 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3353
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3353
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3353 --out .generated/managed-monetization-qa-3353/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3353 --out .generated/managed-special-formats-3353
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3353 --out .generated/managed-special-formats-3353/report.json
+          node scripts/prepare-managed-monetization-qa.mjs --mode registered --version 3354 --prebid vendor/prebid/ad-viewability-managed-11.34.0-2 --out .generated/managed-monetization-qa-3354
+          node scripts/prepare-managed-react-ab-qa.mjs .generated/managed-monetization-qa-3354
+          python scripts/verify-managed-monetization-qa.py --fixtures .generated/managed-monetization-qa-3354 --out .generated/managed-monetization-qa-3354/report.json
+          python scripts/verify-managed-gpt-queue-qa.py --fixtures .generated/managed-monetization-qa-3354 --out .generated/managed-monetization-qa-3354/gpt-queue.json --mode fixed --require-registered
+          node scripts/prepare-managed-special-formats-qa.mjs --mode registered --version 3354 --out .generated/managed-special-formats-3354
+          python scripts/verify-managed-special-formats-qa.py --fixtures .generated/managed-special-formats-3354 --out .generated/managed-special-formats-3354/report.json
+      - name: Document-only native GPT and actual React without display slot components
+        run: |
+          node scripts/prepare-managed-special-formats-qa.mjs --suite document-only --version 3353 --mode registered --out .generated/managed-document-only-3353
+          python scripts/verify-managed-document-only-qa.py --fixtures .generated/managed-document-only-3353 --out .generated/managed-document-only-3353/report.json
+          node scripts/prepare-managed-special-formats-qa.mjs --suite document-only --version 3354 --mode registered --out .generated/managed-document-only-3354
+          python scripts/verify-managed-document-only-qa.py --fixtures .generated/managed-document-only-3354 --out .generated/managed-document-only-3354/report.json
+      - name: Reproduce the frozen audit baseline and qualify hidden layout, CMP timing and actual React status
+        run: |
+          node scripts/prepare-managed-visibility-status-qa.mjs --mode registered --version 3353 --out .generated/managed-audit-3353
+          python scripts/verify-managed-visibility-consent-qa.py --fixtures .generated/managed-audit-3353 --out .generated/managed-audit-3353/audit.json --mode baseline
+          node scripts/prepare-managed-status-react-qa.mjs --fixtures .generated/managed-audit-3353
+          python scripts/verify-managed-status-react-qa.py --fixtures .generated/managed-audit-3353 --out .generated/managed-audit-3353/status.json --mode baseline
+          node scripts/prepare-managed-visibility-status-qa.mjs --mode registered --version 3354 --out .generated/managed-audit-3354
+          python scripts/verify-managed-visibility-consent-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/audit.json --mode fixed
+          node scripts/prepare-managed-status-react-qa.mjs --fixtures .generated/managed-audit-3354
+          python scripts/verify-managed-status-react-qa.py --fixtures .generated/managed-audit-3354 --out .generated/managed-audit-3354/status.json --mode fixed
+      - name: Bind retained native receipts and attest compiled341 handoffs without claiming its separate release gate
+        run: |
+          python tests/runtime/gpt-queue-receipt.test.py
+          python tests/runtime/managed-audit-receipt.test.py
+          python tests/runtime/retained-parity-receipt.test.py
+          python scripts/verify-generation-parity-browser.py --qualify-retained-ci
       - name: Keep only the synthetic generation report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -47,11 +395,52 @@ jobs:
           path: |
             .generated/generation-parity/manifest.json
             .generated/generation-parity/browser-results.json
+            .generated/managed-native/manifest.json
+            .generated/managed-native/report.json
+            .generated/managed-adversarial/manifest.json
+            .generated/managed-adversarial/report.json
+            .generated/integration-kit-v2-browser/browser-results.json
+            .generated/managed-monetization-qa/manifest.json
+            .generated/managed-monetization-qa/report.json
+            .generated/managed-special-formats/manifest.json
+            .generated/managed-special-formats/report.json
+            .generated/managed-monetization-qa-3351/manifest.json
+            .generated/managed-monetization-qa-3351/report.json
+            .generated/managed-special-formats-3351/manifest.json
+            .generated/managed-special-formats-3351/report.json
+            .generated/managed-monetization-qa-3352/manifest.json
+            .generated/managed-monetization-qa-3352/report.json
+            .generated/managed-monetization-qa-3352/gpt-queue.json
+            .generated/managed-special-formats-3352/manifest.json
+            .generated/managed-special-formats-3352/report.json
+            .generated/managed-monetization-qa-3353/manifest.json
+            .generated/managed-monetization-qa-3353/report.json
+            .generated/managed-monetization-qa-3353/gpt-queue.json
+            .generated/managed-special-formats-3353/manifest.json
+            .generated/managed-special-formats-3353/report.json
+            .generated/managed-document-only-3353/manifest.json
+            .generated/managed-document-only-3353/report.json
+            .generated/managed-monetization-qa-3354/manifest.json
+            .generated/managed-monetization-qa-3354/report.json
+            .generated/managed-monetization-qa-3354/gpt-queue.json
+            .generated/managed-special-formats-3354/manifest.json
+            .generated/managed-special-formats-3354/report.json
+            .generated/managed-document-only-3354/manifest.json
+            .generated/managed-document-only-3354/report.json
+            .generated/managed-audit-3353/manifest.json
+            .generated/managed-audit-3353/audit.json
+            .generated/managed-audit-3353/status.json
+            .generated/managed-audit-3353/status-react/manifest.json
+            .generated/managed-audit-3354/manifest.json
+            .generated/managed-audit-3354/audit.json
+            .generated/managed-audit-3354/status.json
+            .generated/managed-audit-3354/status-react/manifest.json
           if-no-files-found: ignore
           retention-days: 14
   editor:
     runs-on: ubuntu-24.04 # Playwright 1.55 browser dependencies are pinned to this supported OS.
-    timeout-minutes: 20
+    # Keep all historical UI flows plus the full current React context matrix.
+    timeout-minutes: 40
     env:
       TZ: UTC
       TESSERA_TEST_TOOLCHAIN: isolated
@@ -60,6 +449,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.3
@@ -70,7 +464,7 @@ jobs:
       - run: node scripts/check-test-activation.mjs && node scripts/isolated-toolchain.mjs prepare && node scripts/prepare-test-workspace.mjs
       - name: Verify login redirects and publisher HTML isolation
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/auth-redirect.test.mjs tests/runtime/login-rate-limit.test.mjs tests/runtime/test-login-security.test.mjs tests/runtime/test-workspace-schema-guards.test.mjs tests/runtime/release-html-security.test.mjs
-      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/size-map-csv-template.test.mjs tests/runtime/site-test-page.test.mjs
+      - run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/site-draft.test.mjs tests/runtime/test-site-editor-http.test.mjs tests/runtime/ad-position-runtime.test.mjs tests/runtime/site-runtime-service.test.mjs tests/runtime/site-duplication.test.mjs tests/runtime/site-package-flow.test.mjs tests/runtime/browser-package-download.test.mjs tests/runtime/size-map-csv-template.test.mjs tests/runtime/site-test-page.test.mjs tests/runtime/test-page-consent.test.mjs
       - name: Verify release deletion through the authenticated dashboard route
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/release-deletion-http.test.mjs tests/runtime/stored-draft-legacy-guards.test.mjs
       - name: Preserve audited rule edits, user sync defaults and exact Prebid files
@@ -84,15 +478,29 @@ jobs:
       - name: 3.23.0 bid caching, package QA and the policy in the whole generated ads.min.js (node:vm, synthetic bids)
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime323-package-qa.test.mjs tests/runtime/bid-cache323.test.mjs tests/runtime/bid-cache-eligibility.test.mjs
       - name: Combined admission, request reporting and immutable-source regressions
-        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime324*.test.mjs tests/runtime/bid-cache324.test.mjs tests/runtime/bid-cache3251.test.mjs tests/runtime/runtime325*.test.mjs
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime324*.test.mjs tests/runtime/bid-cache324.test.mjs tests/runtime/bid-cache3251.test.mjs tests/runtime/runtime325*.test.mjs tests/runtime/runtime327*.test.mjs
+      - name: Bounded 3.28 bid-origin evidence, diagnostic deduplication and metadata retirement
+        run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime328*.test.mjs tests/runtime/bid-cache328*.test.mjs
+      - name: Placement metadata, stable physical identity and cache context in the new 3.29 runtime
+        run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*329*.test.mjs tests/runtime/placement-signals-legacy-boundary.test.mjs
+      - name: Neutral public runtime UUIDs, loader contracts and external identifiers
+        run: node --expose-gc --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*330*.test.mjs tests/runtime/neutral*.test.mjs
+      - name: Opt-in viewability controls, dispatch, exact artifact and immutable A/B boundaries
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/viewability401*.test.mjs tests/runtime/runtime331*.test.mjs
+      - name: Dynamic floor model controls, immutable snapshots, currency-safe cache and saved A/B provenance
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime332*.test.mjs tests/runtime/dynamic399*.test.mjs tests/runtime/configuration-error-dynamic-floors.test.mjs
       - name: Adaptive timeout policy, native watchdog, MAIN and isolated TEST package boundaries
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/adaptive-auction-timeout-qa.test.mjs tests/runtime/adaptive-auction-timeout-readiness-qa.test.mjs tests/runtime/adaptive-timeout-integration.test.mjs
       - name: Verify audited 3.22.x composition, lazy auction ownership and immutable history
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/runtime3221-package-qa.test.mjs tests/runtime/script-version-guidance.test.mjs tests/runtime/group-rule-format-scripts.test.mjs tests/runtime/runtime3222-lazy.test.mjs tests/runtime/runtime-lineage.test.mjs tests/runtime/runtime-release-history.test.mjs tests/runtime/runtime-allow-list-parity.test.mjs
       - name: Verify bidder eligibility and generated request isolation
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/bidder-rules-*.test.mjs
-      - name: Verify console SChain evidence and transparent network observation
-        run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs
+      - name: Verify opt-in key-value demand and refresh controls with immutable package routing
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/keyword-gate-*.test.mjs
+      - name: Verify managed display lifecycle, integration formats and immutable MAIN and TEST package boundaries
+        run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test tests/runtime/*managed*.test.mjs tests/runtime/integration-kit*.test.mjs tests/runtime/integration-profiles.test.mjs tests/runtime/react-test-page.test.mjs tests/runtime/runtime335-compiler.test.mjs tests/runtime/runtime335-lifecycle.test.mjs tests/runtime/runtime3351-cleanup.test.mjs tests/runtime/runtime3352-submission.test.mjs tests/runtime/runtime3353-services.test.mjs tests/runtime/runtime3354-audit.test.mjs
+      - name: Verify console diagnostics and transparent read-only observation
+        run: node --test tests/runtime/schain-inspect.test.mjs tests/runtime/experiment-inspect.test.mjs tests/runtime/slot-height-inspect.test.mjs tests/runtime/position-delivery*.test.mjs
       - run: node scripts/isolated-toolchain.mjs build
       - name: Verify security boundaries in the compiled production Worker
         run: node scripts/verify-artifact-boundary.mjs && node scripts/verify-auth-boundaries.mjs
@@ -117,6 +525,52 @@ jobs:
         run: python scripts/verify-login-recovery.py && python scripts/verify-login-recovery.py --test-workspace
       - name: Adaptive timeout MAIN and isolated TEST editor save, conflict and uncertain-response recovery
         run: python scripts/verify-adaptive-timeout-ui.py
+      - name: Neutral A/B version identity, loading, refusal and retry on desktop and mobile
+        run: python scripts/verify-neutral-ab-ui.py
+      - name: Dynamic floor controls, passive diagnostics and A/B save/download recovery
+        run: python scripts/verify-dynamic399-controls.py && python scripts/verify-dynamic399-debug.py && python scripts/verify-dynamic-floors-ab-ui.py
+      - name: Optional viewability controls and passive Debug recovery on desktop and narrow screens
+        run: python scripts/verify-viewability401-controls.py && python scripts/verify-viewability401-debug.py
+      - name: Manual key-value controls, save errors and recovery on desktop and narrow screens
+        run: python scripts/verify-keyword-gate-controls-ui.py
+      - name: HTML and React Generate choices and managed preview signal controls on desktop and narrow screens
+        run: |
+          python scripts/verify-integration-kit-generator-ui.py
+          node scripts/prepare-managed-test-page-fixture.mjs
+          python scripts/verify-managed-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs
+          python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.0
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.1
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3351 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.2
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3352 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --sticky --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-sticky-3353 REACT_PREVIEW_CASES='[[390,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam REACT_PREVIEW_CASES='[[1440,false]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.3
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3353-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354 python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --sticky --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-sticky-3354 REACT_PREVIEW_CASES='[[390,false],[390,true]]' python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam REACT_PREVIEW_CASES='[[1440,false]]' python scripts/verify-react-test-page.py
+          python scripts/verify-react-test-page-audit.py --fixtures .generated/react-test-page-evidence-full-3354-gam --out .generated/react-test-page-evidence-full-3354-gam/audit-report.json
+          node scripts/prepare-react-test-page-fixture.mjs --full --gam-only --document-only --version 3.35.4
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-gam-document-only REACT_PREVIEW_CASES='[[1440,false],[390,true]]' python scripts/verify-react-test-page.py
+      - name: Manual test-page CMP override, native GAM requests and unchanged saved runtimes
+        run: |
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --manual-gam --site=second-publisher --alternate-context
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-manual-gam-second-publisher-alternate python scripts/verify-react-test-page.py
+          node scripts/prepare-react-test-page-fixture.mjs --full --version 3.35.4 --manual-gam
+          REACT_PREVIEW_EVIDENCE=.generated/react-test-page-evidence-full-3354-manual-gam python scripts/verify-react-test-page.py
       - name: Size-map and runtime-control editing, errors and recovery
         run: |
           python scripts/verify-size-map-heights-ui.py
@@ -147,16 +601,33 @@ jobs:
       - run: python scripts/verify-site-workspace.py
       - run: node --experimental-strip-types scripts/prepare-test-page-browser-fixture.mjs && python scripts/verify-site-test-page.py
       - run: python scripts/verify-release-setup.py
+      - name: Explicit 3.28 selection, save recovery and downloaded GAM-only package on desktop and mobile
+        run: python scripts/verify-runtime328-ui.py
+      - name: Placement settings, device overrides and save recovery on desktop and narrow screens
+        run: python scripts/verify-placement-signals-ui.py --out .generated/placement-signals-ui
       - run: python scripts/verify-release-deletion-ui.py
       - run: python scripts/verify-loading-summary.py
       - name: Verify copied SChain commands and Debug UI on desktop and mobile
-        run: node scripts/prepare-schain-debug-fixture.mjs && python scripts/verify-schain-debug.py
+        run: |
+          node scripts/prepare-schain-debug-fixture.mjs
+          python scripts/verify-schain-debug.py
+          python scripts/verify-slot-height-debug.py
+          python scripts/verify-position-delivery-debug.py
       - run: node --experimental-strip-types scripts/prepare-position-browser-fixtures.mjs && python scripts/verify-position-runtime.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: site-editor-evidence
           path: |
+            .generated/dynamic399-controls-evidence/**
+            .generated/integration-kit-generator-ui/**
+            .generated/managed-test-page-evidence/**
+            .generated/react-test-page-evidence*/**
+            .generated/dynamic399-debug-evidence/**
+            .generated/dynamic-floors-ab-ui/**
+            .generated/viewability401-controls-evidence/**
+            .generated/viewability401-debug-evidence/**
+            .generated/neutral-ab-ui/**
             .generated/adaptive-timeout-ui/**
             .generated/release-deletion-ui/
             .generated/storage3211-browser/
@@ -176,9 +647,13 @@ jobs:
             .generated/site-editor-evidence/
             .generated/position-evidence/
             .generated/site-workspace-evidence/
+            .generated/runtime328-ui/
+            .generated/placement-signals-ui/
             .generated/test-page-evidence/
             .generated/loading-summary-evidence/
             .generated/schain-debug-evidence/
+            .generated/slot-height-debug-evidence/
+            .generated/position-delivery-debug-evidence/
             .generated/login-branding-evidence/
             .generated/login-recovery-evidence/
             .generated/test-login-recovery-evidence/
@@ -200,6 +675,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Verify exact event and MAIN revision
+        env:
+          CI_EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/verify-ci-revision.mjs
+
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.3
@@ -229,15 +709,108 @@ jobs:
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime325-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime325-browser-${{ matrix.prebid }}"
           python scripts/verify-runtime325-browser.py ".generated/runtime325-browser-${{ matrix.prebid }}"
+      - name: Initial display marker, publisher callback reentry and canceled-attempt limit on complete programs
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime327-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime327-browser-${{ matrix.prebid }}"
+          python scripts/verify-runtime327-browser.py ".generated/runtime327-browser-${{ matrix.prebid }}"
+      - name: Bounded bid-origin reporting and stable cache diagnostics in complete 3.28 programs
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime328-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime328-browser-${{ matrix.prebid }}"
+          python scripts/verify-runtime328-browser.py ".generated/runtime328-browser-${{ matrix.prebid }}"
+      - name: OpenX placement signals, native TIDs and placement-safe cache in complete 3.29 programs
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime329-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime329-browser-${{ matrix.prebid }}"
+          python scripts/verify-runtime329-browser.py ".generated/runtime329-browser-${{ matrix.prebid }}"
+      - name: Neutral 3.30 public packages, shared native UUIDs and startup safety
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime330-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime330-browser-${{ matrix.prebid }}"
+          python scripts/verify-runtime330-browser.py ".generated/runtime330-browser-${{ matrix.prebid }}"
+          if [ "${{ matrix.prebid }}" = "11.34.0" ]; then
+            python scripts/verify-runtime330-browser.py ".generated/runtime330-browser-${{ matrix.prebid }}" --control entropy
+            node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime330-browser-fixtures.mjs --prebid vendor/prebid/tanjug-11.34.0 --out .generated/runtime330-browser-vendor-no-gpt
+            python scripts/verify-runtime330-browser.py .generated/runtime330-browser-vendor-no-gpt --control no-gpt
+          fi
+      - name: Reproduce the reviewed native display feedback build and separate audit profile
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node scripts/build-prebid-viewability401.mjs --modules shared/bid-viewability/display-profile.json --out .generated/viewability401-native-build --build-date 2026-12-09 --audit-module tests/runtime/viewability401Qa.js
+          cmp vendor/prebid/ad-viewability-11.34.0-1/prebid.js .generated/viewability401-native-build/production/prebid.js
+      - name: Independent native viewability, policy, DOM and natural empty-GPT acceptance
+        if: matrix.prebid == '11.34.0'
+        run: |
+          python tests/runtime/viewability401-native-off-browser.py --prebid vendor/prebid/ad-viewability-11.34.0-1/prebid.js --manifest vendor/prebid/ad-viewability-11.34.0-1/manifest.json --out .generated/viewability401-qa/off
+          python tests/runtime/viewability401-policy-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/policy
+          python tests/runtime/viewability401-native-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/native
+          python tests/runtime/viewability401-real-gpt-browser.py --prebid .generated/viewability401-native-build/audit/prebid.js --manifest .generated/viewability401-native-build/audit/manifest.json --out .generated/viewability401-qa/real-gpt
+          python tests/runtime/viewability401-dom-browser.py --out .generated/viewability401-qa/dom
+      - name: Reproduce managed native lifecycle feedback and audit native TCF/activity policy
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node scripts/build-prebid-viewability-managed.mjs --modules vendor/prebid/ad-viewability-managed-11.34.0-2/prebid-config.json --out .generated/viewability-managed-native-build --upstream .generated/viewability401-native-build/upstream --build-date 2026-12-11 --audit-module tests/runtime/viewability401Qa.js
+          cmp vendor/prebid/ad-viewability-managed-11.34.0-2/prebid.js .generated/viewability-managed-native-build/production/prebid.js
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFile,writeFile} from 'node:fs/promises';
+          const manifest=JSON.parse(await readFile('.generated/viewability-managed-native-build/production/manifest.json','utf8'));
+          assert.equal(manifest.buildSha256,'46503f6e911d8a3c27cbee86f886033ab78cef99521b43f7e4cfb1a09952af88');
+          await writeFile('.generated/viewability-managed-native-build/reproduction.json',JSON.stringify({passed:true,sha256:manifest.buildSha256,byteSize:manifest.byteSize,sameCheckedInstallation:true,auditModuleExcluded:true},null,2)+'\n');
+          JS
+          python tests/runtime/viewability401-policy-browser.py --prebid .generated/viewability-managed-native-build/audit/prebid.js --manifest .generated/viewability-managed-native-build/audit/manifest.json --out .generated/viewability-managed-qa/policy
+      - name: Exact generated readable and minified 3.31 programs with shipped uncounted loader
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-on --feedback on
+          python scripts/verify-runtime331-browser.py .generated/runtime331-browser-on
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime331-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime331-browser-off --feedback off
+          python scripts/verify-runtime331-browser.py .generated/runtime331-browser-off
+          python tests/runtime/viewability401-generated-browser.py --on .generated/runtime331-browser-on --off .generated/runtime331-browser-off --out .generated/viewability401-qa/generated
+      - name: Dynamic floors on both exact native pins with original adapter wire and isolated auctions
+        run: |
+          python scripts/verify-runtime332-native.py --stock-matrix --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --controller worker/runtime-332/browser-dynamic-floors.mjs --out ".generated/runtime332-native-${{ matrix.prebid }}.json"
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/runtime332-browser-${{ matrix.prebid }}" --dynamic on --feedback off
+          python scripts/verify-runtime332-native.py --stock-matrix --fixtures ".generated/runtime332-browser-${{ matrix.prebid }}" --out ".generated/runtime332-browser-${{ matrix.prebid }}/native-results.json"
+      - name: Dynamic floors with approved feedback SDK, cached FX boundary and OFF parity
+        if: matrix.prebid == '11.34.0'
+        run: |
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime332-browser-on --dynamic on --feedback on
+          node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-runtime332-browser-fixtures.mjs --prebid vendor/prebid/ad-viewability-11.34.0-1 --out .generated/runtime332-browser-off --dynamic off --feedback on
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --out .generated/runtime332-browser-on/native-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-off --out .generated/runtime332-browser-off/native-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --control missing-conversion --out .generated/runtime332-browser-on/missing-conversion-results.json
+          python scripts/verify-runtime332-native.py --fixtures .generated/runtime332-browser-on --control valid-conversion --out .generated/runtime332-browser-on/valid-conversion-results.json
+          python tests/runtime/runtime332-native-cache.py --out .generated/runtime332-native-cache.json
       - name: Local adaptive timeout, actual native timeout and matching watchdog with synthetic demand
         run: |
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/prepare-adaptive-timeout-qa.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
           python scripts/verify-adaptive-timeout-qa.py ".generated/adaptive-timeout-qa-${{ matrix.prebid }}"
+      - name: Key-value gate on exact readable and minified programs with native GPT and bidder wire
+        run: |
+          node scripts/prepare-keyword-gate-native-fixtures.mjs --prebid ".generated/runtime324-prebid/${{ matrix.prebid }}" --out ".generated/keyword-gate-native-${{ matrix.prebid }}"
+          python scripts/verify-keyword-gate-native.py --fixtures ".generated/keyword-gate-native-${{ matrix.prebid }}" --out ".generated/keyword-gate-native-${{ matrix.prebid }}/report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: bid-cache-prebid-${{ matrix.prebid }}
           path: |
+            .generated/keyword-gate-native-*/manifest.json
+            .generated/keyword-gate-native-*/report.json
+            .generated/runtime332-native-*.json
+            .generated/runtime332-browser-*/manifest.json
+            .generated/runtime332-browser-*/*results.json
+            .generated/viewability401-native-build/production/manifest.json
+            .generated/viewability401-native-build/audit/manifest.json
+            .generated/viewability401-qa/**
+            .generated/viewability-managed-native-build/production/manifest.json
+            .generated/viewability-managed-native-build/audit/manifest.json
+            .generated/viewability-managed-native-build/comparison.json
+            .generated/viewability-managed-native-build/reproduction.json
+            .generated/viewability-managed-qa/policy/**
+            .generated/runtime331-browser-on/manifest.json
+            .generated/runtime331-browser-on/*results.json
+            .generated/runtime331-browser-on/failure-traces/*.json
+            .generated/runtime331-browser-off/manifest.json
+            .generated/runtime331-browser-off/*results.json
             .generated/bidcache-prebid/${{ matrix.prebid }}/manifest.json
             .generated/bidcache323-browser-${{ matrix.prebid }}/manifest.json
             .generated/bidcache323-browser-${{ matrix.prebid }}/browser-report.json
@@ -248,6 +821,20 @@ jobs:
             vendor/gpt/m202611120201/manifest.json
             .generated/runtime325-browser-${{ matrix.prebid }}/manifest.json
             .generated/runtime325-browser-${{ matrix.prebid }}/browser-results.json
+            .generated/runtime327-browser-${{ matrix.prebid }}/manifest.json
+            .generated/runtime327-browser-${{ matrix.prebid }}/browser-results.json
+            .generated/runtime328-browser-${{ matrix.prebid }}/manifest.json
+            .generated/runtime328-browser-${{ matrix.prebid }}/browser-results.json
+            .generated/runtime329-browser-${{ matrix.prebid }}/manifest.json
+            .generated/runtime329-browser-${{ matrix.prebid }}/browser-results.json
+            .generated/runtime329-browser-${{ matrix.prebid }}/wire-results.json
+            .generated/runtime330-browser-vendor-no-gpt/manifest.json
+            .generated/runtime330-browser-vendor-no-gpt/*results.json
+            .generated/runtime330-browser-vendor-no-gpt/failure-traces/*.json
+            .generated/runtime330-browser-${{ matrix.prebid }}/manifest.json
+            .generated/runtime330-browser-${{ matrix.prebid }}/*results.json
+            .generated/runtime330-browser-${{ matrix.prebid }}/failure-traces/*.json
+            .generated/runtime329-browser-${{ matrix.prebid }}/failure-traces/*.json
             .generated/runtime3251-browser-${{ matrix.prebid }}/manifest.json
             .generated/runtime3251-browser-${{ matrix.prebid }}/browser-results.json
           if-no-files-found: ignore

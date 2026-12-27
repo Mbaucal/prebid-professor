@@ -6,17 +6,22 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {OBSERVER435_VARIANT,OBSERVER435_UPSTREAM,OBSERVER435_BEFORE,applyObserver435Patch,observer435Sha,observer435Modules,observer435BuildDate,normalizeObserver435Banner} from './observer435-patch.mjs';
+import {observer435BuildPin,observer435SiteModules,applyObserver435SitePatch,normalizeObserver435SiteBanner} from './observer435-site-pins.mjs';
 
 const root=resolve(import.meta.dirname,'..'),args=process.argv.slice(2),options={};
 for(let i=0;i<args.length;i+=2){
-  assert(['--out','--modules','--build-date'].includes(args[i])&&args[i+1]&&!Object.hasOwn(options,args[i]),'Use [--out <empty build directory>] [--modules <explicit Prebid11.34 module JSON>] [--build-date YYYY-MM-DD].');
-  options[args[i]]=args[i]==='--build-date'?args[i+1]:resolve(args[i+1]);
+  assert(['--out','--modules','--build-date','--version'].includes(args[i])&&args[i+1]&&!Object.hasOwn(options,args[i]),'Use [--version 11.11.0|11.34.0] [--out <empty build directory>] [--modules <explicit same-version module JSON>] [--build-date YYYY-MM-DD].');
+  options[args[i]]=['--build-date','--version'].includes(args[i])?args[i+1]:resolve(args[i+1]);
 }
-const output=resolve(options['--out']??resolve(root,'.generated/observer435-builds')),upstream=resolve(output,'upstream-11.34.0');
-const sha=observer435Sha,pin=OBSERVER435_UPSTREAM;
+const explicitVersion=options['--version'];
+const pin=explicitVersion?observer435BuildPin(explicitVersion):OBSERVER435_UPSTREAM;
+assert(pin.version==='11.34.0'||options['--modules'],'An explicit same-version --modules profile is required for Prebid11.11.0.');
+const before=explicitVersion?pin.before:OBSERVER435_BEFORE;
+const output=resolve(options['--out']??resolve(root,'.generated/observer435-builds')),upstream=resolve(output,`upstream-${pin.version}`);
+const sha=observer435Sha;
 const buildDate=observer435BuildDate(options['--build-date']??new Date().toISOString().slice(0,10));
 const moduleInput=await readFile(options['--modules']??resolve(root,'vendor/prebid/tanjug-11.34.0/prebid-config.json'));
-const modules=observer435Modules(JSON.parse(moduleInput),Boolean(options['--modules']));
+const modules=explicitVersion&&options['--modules']?observer435SiteModules(JSON.parse(moduleInput),pin.version):observer435Modules(JSON.parse(moduleInput),Boolean(options['--modules']));
 function run(command,argv,cwd,capture=false){
   const result=spawnSync(command,argv,{cwd,encoding:'utf8',stdio:capture?'pipe':'inherit',env:{...process.env,PUPPETEER_SKIP_DOWNLOAD:'true'}});
   assert.equal(result.status,0,`${command} ${argv.join(' ')} failed: ${result.stderr||result.error||''}`);
@@ -35,7 +40,7 @@ const untrackedModules=run('git',['ls-files','--others','--exclude-standard','--
 assert(untrackedModules.every(name=>name==='modules/contextualSignalsRtdProvider.js'),'Undeclared custom module source in upstream checkout.');
 assert.equal(sha(await readFile(resolve(upstream,'package-lock.json'))),pin.lockSha256,'Unreviewed upstream lockfile.');
 assert.equal(JSON.parse(await readFile(resolve(upstream,'package.json'),'utf8')).version,pin.version);
-for(const [name,hash]of Object.entries(OBSERVER435_BEFORE))assert.equal(sha(await readFile(resolve(upstream,name))),hash,`Unreviewed source: ${name}`);
+for(const [name,hash]of Object.entries(before))assert.equal(sha(await readFile(resolve(upstream,name))),hash,`Unreviewed source: ${name}`);
 
 const modulePath=resolve(root,'worker/runtime-321/prebid-module.mjs'),moduleFile=await readFile(modulePath);
 const {PREBID_CONTEXTUAL_MODULE_SOURCE:moduleSource}=await import(pathToFileURL(modulePath));
@@ -46,11 +51,11 @@ for(const name of modules)assert(['.js','.ts',''].some(suffix=>existsSync(resolv
 run('npm',['ci','--ignore-scripts','--no-audit','--no-fund'],upstream);
 const tools={nodeVersion:process.version,npmVersion:run('npm',['--version'],upstream,true)};
 const source={sourceRepository:'https://github.com/prebid/Prebid.js',upstreamVersion:pin.version,sourceCommit:pin.commit,
-  upstreamLockSha256:pin.lockSha256,modules,moduleSelection:{kind:options['--modules']?'explicit-module-profile':'reviewed-tanjug-derived-profile',inputSha256:sha(moduleInput)},
+  upstreamLockSha256:pin.lockSha256,modules,moduleSelection:{kind:options['--modules']?'explicit-module-profile':'reviewed-tanjug-derived-profile',inputSha256:sha(moduleInput),inputFile:'modules-input.json'},
   ...(modules.includes('contextualSignalsRtdProvider')?{canonicalContextualModule:{path:'worker/runtime-321/prebid-module.mjs',sourceFileSha256:sha(moduleFile),contentSha256:sha(moduleSource)}}:{})};
 const results={};let changes=[];
 for(const label of ['control','fixed']){
-  if(label==='fixed')changes=await applyObserver435Patch(upstream);
+  if(label==='fixed')changes=explicitVersion?await applyObserver435SitePatch(upstream,pin.version):await applyObserver435Patch(upstream);
   run('npx',['--no-install','gulp','build',`--modules=${modules.join(',')}`],upstream);
   assert.equal(sha(await readFile(resolve(upstream,'package-lock.json'))),pin.lockSha256,'Build altered lockfile.');
   if(source.canonicalContextualModule){
@@ -58,11 +63,12 @@ for(const label of ['control','fixed']){
     assert.equal(sha(await readFile(resolve(upstream,'modules/contextualSignalsRtdProvider.js'))),source.canonicalContextualModule.contentSha256);
   }
   const modified=run('git',['diff','--name-only'],upstream,true).split('\n').filter(Boolean).sort();
-  assert.deepEqual(modified,label==='fixed'?Object.keys(OBSERVER435_BEFORE).sort():[],'Unexpected upstream source changes.');
+  assert.deepEqual(modified,label==='fixed'?Object.keys(before).sort():[],'Unexpected upstream source changes.');
   const rawBytes=await readFile(resolve(upstream,'build/dist/prebid.js')),folder=resolve(output,label);
-  const normalized=normalizeObserver435Banner(rawBytes,buildDate),{bytes}=normalized;
+  const normalized=explicitVersion?normalizeObserver435SiteBanner(rawBytes,buildDate,pin.version):normalizeObserver435Banner(rawBytes,buildDate),{bytes}=normalized;
   assert(bytes.includes(Buffer.from(`"v${pin.version}"`)),'Wrong Prebid core version.');
   await mkdir(folder,{recursive:true});await writeFile(resolve(folder,'prebid.js'),bytes,{flag:'wx'});
+  await writeFile(resolve(folder,'modules-input.json'),moduleInput,{flag:'wx'});
   await writeFile(resolve(folder,'prebid-config.json'),JSON.stringify({version:pin.version,modules},null,2)+'\n',{flag:'wx'});
   const rendererSha256={};
   for(const renderer of ['display','native']){
@@ -78,7 +84,7 @@ for(const label of ['control','fixed']){
     rendererSha256,patches:label==='fixed'?changes:[],
     scope:'Separate opt-in Prebid build. No publisher activation, runtime change, SSP acceptance or revenue claim.'};
   if(label==='fixed'){
-    const patch=run('git',['diff','--',...Object.keys(OBSERVER435_BEFORE)],upstream,true)+'\n';
+    const patch=run('git',['diff','--',...Object.keys(before)],upstream,true)+'\n';
     await writeFile(resolve(folder,'observer-lifecycle.patch'),patch,{flag:'wx'});manifest.patchSha256=sha(patch);
   }
   run(process.execPath,['--check',resolve(folder,'prebid.js')],root);

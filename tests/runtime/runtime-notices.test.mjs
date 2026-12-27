@@ -28,7 +28,7 @@ const pinOf = version => runtimes.find(r => r.version === version).pin;
 test('only exact registered earlier builds carry notices; the registry is read, never changed', () => {
   const before = JSON.stringify(runtimeReleaseHistory);
   const noticed = runtimeReleaseHistory.filter(r => runtimeNotice({runtimeVersion: r.version, runtimeSha256: r.codeSha256}));
-  assert.deepEqual(noticed.map(r => r.version), ['3.25.0','3.24.0','3.23.0','3.22.0']);
+  assert.deepEqual(noticed.map(r => r.version), ['3.41.4','3.41.3','3.41.2','3.41.1','3.41.0','3.35.3','3.35.2','3.35.1','3.35.0','3.34.0','3.25.0','3.24.0','3.23.0','3.22.0']);
   const notice = runtimeNotice(pinOf('3.22.0'));
   assert.equal(notice.runtimeSha256, record.codeSha256);
   assert.equal(record.channel, 'stable', '3.22.0 stays a stable, savable choice without preview opt-in');
@@ -48,7 +48,7 @@ test('Script setup labels: 3.22.0 gets the short suffix, order and every other l
   assert.deepEqual(['3.22.1', '3.22.0', '3.21.2'].map(version => labels[index(version)]), ['3.22.1 · Preview', '3.22.0' + SUFFIX, '3.21.2']);
   assert.deepEqual(labels.filter(label => label.includes(SUFFIX)), ['3.22.0' + SUFFIX]);
   assert.equal(SUFFIX.split(' · ')[1], 'No 3.21.1+ fixes', 'Verifiers split labels on the existing separator');
-  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0','3.25.0'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
+  for (const item of choices) if (!['3.22.0','3.23.0','3.24.0','3.25.0','3.34.0','3.35.0','3.35.1','3.35.2','3.35.3','3.41.0','3.41.1','3.41.2','3.41.3','3.41.4'].includes(item.version)) assert.equal(runtimeNoticeSuffix(item.pin), '');
   assert.equal(runtimeNoticeSuffix(pinOf('3.23.0')),' · Earlier bid cache');
 });
 
@@ -58,19 +58,19 @@ test('warning names the alternative and the current version from data, not from 
   assert(!/current/i.test(notice.warning), 'The fixed text never names the current version');
   // Derived as the endpoint does, excluding only the exact known earlier cache source.
   assert(current && current.channel === 'stable' && current.version !== '3.22.0');
-  assert.equal(runtimeNoticeText(notice, choices, current), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. ${current.version} is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices, current), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. ${current.version} is the current stable version.`);
   const today = {version: '3.21.2', channel: 'stable', pin: pinOf('3.21.2')};
-  assert.equal(runtimeNoticeText(notice, choices, today), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.21.2 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices, today), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.21.2 is the current stable version.`);
   // A later stable release (for example 3.23.0) becomes current without editing the notice.
   const future = {version: '3.23.0', channel: 'stable', pin: {runtimeVersion: '3.23.0', runtimeSha256: 'a'.repeat(64)}};
-  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, future]), future), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.23.0 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, future]), future), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes. 3.23.0 is the current stable version.`);
   // Missing recommendation: no current-version sentence.
   assert.equal(runtimeNoticeText(notice, choices, null), `${WARNING} 3.22.2 (Preview) has bidder rules with these fixes.`);
   // The alternative is named only when it is offered.
-  assert.equal(runtimeNoticeText(notice, choices.filter(item => item.version !== '3.22.2'), today), `${WARNING} 3.21.2 is the current version.`);
+  assert.equal(runtimeNoticeText(notice, choices.filter(item => item.version !== '3.22.2'), today), `${WARNING} 3.21.2 is the current stable version.`);
   // If the alternative itself were the stable recommendation, it is named once.
   const promoted = {version: '3.22.2', channel: 'stable', pin: {runtimeVersion: '3.22.2', runtimeSha256: 'b'.repeat(64)}};
-  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, promoted]), promoted), `${WARNING} 3.22.2, the current version, has bidder rules with these fixes.`);
+  assert.equal(runtimeNoticeText(notice, publicRuntimeChoices([...runtimes, promoted]), promoted), `${WARNING} 3.22.2, the current stable version, has bidder rules with these fixes.`);
 });
 
 test('each notice names an alternative that is offered, has no notice and no newer patch of its line', () => {
@@ -97,7 +97,7 @@ test('the exact earlier cache source is labelled without changing its channel, p
   assert.equal(runtimeNotice({runtimeVersion:'3.23.0',runtimeSha256:'f'.repeat(64)}),undefined);
   const choices=publicRuntimeChoices(runtimes),text=runtimeNoticeText(notice,choices,current);
   assert(text.includes('3.25.1 (Preview) has bid caching, bidder accounts and rules with these safeguards and the cache history and expiry fixes.'));
-  assert(text.endsWith('3.21.2 is the current version.'));
+  assert(text.endsWith('3.21.2 is the current stable version.'));
   assert(!runtimeNoticeText(notice,choices.filter(r=>r.version!=='3.25.1'),current).includes('3.25.1'));
 });
 
@@ -213,4 +213,72 @@ test('TEST workspace Script version page labels and explains 3.22.0 without an A
   assert.equal(page.note.hidden,false);
   assert(page.note.textContent.includes('3.25.1 (Preview) has bid caching, bidder accounts and rules with these safeguards and the cache history and expiry fixes.'));
   assert.equal(page.runtime.getAttribute('aria-describedby'),'runtime-notice');
+});
+
+test('the audited original React profile points to its explicitly selected correction without changing the old pin', () => {
+  const pin=pinOf('3.34.0'), before=structuredClone(pin), notice=runtimeNotice(pin);
+  assert.equal(notice.alternative.version,'3.34.1');
+  assert.match(notice.warning,/early HTML business signals/);
+  assert.match(notice.warning,/React Activity/);
+  assert.equal(runtimeNotice({...pin,runtimeSha256:'f'.repeat(64)}),undefined);
+  assert.deepEqual(pin,before);
+});
+
+
+test('full managed notices bind the queued GPT defect to exact old sources and keep the correction explicit', () => {
+  const before=JSON.stringify(runtimeReleaseHistory);
+  for(const version of ['3.35.0','3.35.1']){
+    const pin=pinOf(version),saved=structuredClone(pin),notice=runtimeNotice(pin);
+    assert.equal(notice.runtimeSha256,pin.runtimeSha256);
+    assert.equal(notice.alternative.version,'3.35.4');
+    assert.equal(notice.excludeFromRecommendation,true);
+    assert.match(notice.warning,/GPT waits for its own CMP callback|GPT is still waiting for its own CMP callback/);
+    assert.equal(runtimeNotice({...pin,runtimeSha256:'f'.repeat(64)}),undefined);
+    assert.deepEqual(pin,saved);
+  }
+  assert.match(runtimeNotice(pinOf('3.35.0')).warning,/remain in memory/);
+  assert.match(runtimeNotice(pinOf('3.35.2')).warning,/Without an in-page display position/);
+  assert.equal(runtimeNotice(pinOf('3.35.2')).alternative.version,'3.35.4');
+  const auditNotice=runtimeNotice(pinOf('3.35.3'));
+  assert.equal(auditNotice.runtimeSha256,pinOf('3.35.3').runtimeSha256);
+  assert.match(auditNotice.warning,/CSS-hidden containers/);
+  assert.match(auditNotice.warning,/CMP-wait label/);
+  assert.match(auditNotice.warning,/status callbacks/);
+  assert.equal(auditNotice.alternative.version,'3.35.4');
+  assert.equal(auditNotice.excludeFromRecommendation,true);
+  assert.equal(runtimeNotice({...pinOf('3.35.3'),runtimeSha256:'f'.repeat(64)}),undefined);
+  assert.equal(runtimeNotice(pinOf('3.35.4')),undefined);
+  assert.equal(runtimeNotice(pinOf('3.34.0')).alternative.version,'3.34.1');
+  assert.equal(JSON.stringify(runtimeReleaseHistory),before);
+});
+
+test('late first-CMP notice binds only Source777 and points to explicit3414 without switching selection',()=>{
+ const pin=pinOf('3.41.3'),before=structuredClone(pin),notice=runtimeNotice(pin);
+ assert.equal(notice.runtimeSha256,'777ffc882dfc5c96c376a650ab804105879193a6f42a4d400537beda90f35bb5');
+ assert.equal(notice.alternative.version,'3.41.4-preview.2');assert.equal(notice.excludeFromRecommendation,true);
+ assert.equal(runtimeNotice({...pin,runtimeSha256:'0'.repeat(64)}),undefined);assert.equal(runtimeNotice(pinOf('3.41.4')).optionSuffix,' · Limited');assert.deepEqual(pin,before);
+});
+
+test('3.41 HTML notices name the late-CMP hold and the Automatic BTF refresh stop, and name Preview2 once',()=>{
+ const [n2,n3,n4]=['3.41.2','3.41.3','3.41.4'].map(version=>runtimeNotice(pinOf(version)));
+ const refresh='An Automatic BTF refresh that is waiting to be sent when the tab is hidden or the position collapses can stop for the rest of the page view; 3.41.4 Preview2 fixes this.';
+ assert(n2.warning.includes('If the CMP API first appears after GPT has loaded, 3.41.2 holds every ad request; in an emulated test page it sent none in 73 seconds.'),n2.warning);
+ assert(!n2.warning.includes(refresh));
+ for(const notice of [n3,n4])assert.equal(notice.warning.split(refresh).length,2,notice.warning);
+ for(const notice of [n2,n3,n4]){
+  assert.match(notice.warning,/ Keep existing packages unchanged and explicitly choose (the corrected HTML Preview|Preview2) for a new (migration )?package\.$/);
+  const text=runtimeNoticeText(notice,runtimes,current);
+  assert(text.includes(' 3.41.4 Preview2 has '+notice.alternative.offers+'.'),text);
+  assert(!text.includes('(Preview)'),text);
+ }
+ // Other preview alternatives keep their channel label.
+ assert(runtimeNoticeText(runtimeNotice(pinOf('3.24.0')),runtimes,current).includes('3.25.1 (Preview) has '));
+});
+
+test('the 3.41.4 notice offers only the discovery recovery Preview2 carries',()=>{
+ // Preview2 keeps publisher container changes across request checks; its
+ // container recovery wakes discovery only from its own deferred checkpoint.
+ const notice=runtimeNotice(pinOf('3.41.4')),text=runtimeNoticeText(notice,runtimes,current);
+ assert.equal(notice.alternative.offers,'the same optional-Prebid HTML profile with publisher container changes kept for slot discovery across request checks');
+ assert.doesNotMatch(text,/deferred container|container and publisher discovery/,text);
 });

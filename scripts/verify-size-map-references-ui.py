@@ -11,7 +11,8 @@ checks=[]
 # tests/runtime/group-rule-format-scripts.test.mjs checks against generated packages for every release.
 _scripts=re.search(r"GROUP_RULE_FORMAT_SCRIPTS = Object\.freeze\(\[([^\]]*)\]\)",(root/'src/site-workspace/group-rule-scripts.ts').read_text()).group(1)
 _scripts=[v.strip().strip("'") for v in _scripts.split(',')]
-assert len(_scripts)>=2 and all(re.fullmatch(r'\d+\.\d+\.\d+',v) for v in _scripts),_scripts
+# Numeric releases plus explicit registered previews such as 3.41.4-preview.2 (see group-rule-format-scripts.test.mjs).
+assert len(_scripts)>=2 and all(re.fullmatch(r'\d+\.\d+\.\d+(?:-preview\.\d+)?',v) for v in _scripts),_scripts
 GROUP_RULE_TEXT='In scripts '+', '.join(_scripts[:-1])+' and '+_scripts[-1]+', Default, ATF and BTF conditions apply only to those formats'
 # Same name as the fixture's long page-type map of "display" (one unbreakable token).
 LONG='vesti_sport_regionalno_beograd_i_okolina_najnovije_vesti_dana_iz_grada_i_regiona_sa_fotografijama'
@@ -52,6 +53,9 @@ with sync_playwright() as playwright:
    page.route('**/*',intercept)
    def screen(name):
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),'Horizontal overflow'
+    # html and body hide horizontal overflow, so the page width alone cannot show a CSV import panel cut off at the right.
+    wide=page.evaluate("[...document.querySelectorAll('.bulk-import-page .panel')].map(e=>e.getBoundingClientRect()).filter(r=>r.left<-1||r.right>innerWidth+1).map(r=>[Math.round(r.left),Math.round(r.right)])")
+    assert not wide,f'CSV import panel wider than the screen: {wide}'
     page.screenshot(path=str(out/f'{name}-{width}.png'),full_page=True)
    def confirm_in_view(dialog):
     # Both inside the dialog's visible area (not under the sticky heading), and focus on the note.
@@ -161,6 +165,9 @@ with sync_playwright() as playwright:
     error_row=page.locator('.import-preview-table tr.has-error')
     csv_source.fill(CSV_HEADER+'P8,BTF,banner,box,true,8');preview_button.click()
     expect(error_row).to_contain_text('Size map "box" does not exist on this site. Import or create it first, or use a current size map name.');expect(apply_button).to_be_disabled();screen('ad-unit-import-preview-error')
+    # A long unbreakable unit code in the preview table keeps both import panels within the screen.
+    csv_source.fill(CSV_HEADER+'Homepage_Billboard_Desktop_Top_Leaderboard_Above_The_Fold_Position_01,BTF,banner,box,true,9');preview_button.click()
+    expect(error_row).to_contain_text('Size map "box" does not exist on this site.');expect(apply_button).to_be_disabled();screen('ad-unit-import-preview-long-code')
     # Previewed with the current name, renamed in another tab before Apply: the refusal shows that row in the preview.
     csv_source.fill(CSV_HEADER+'P8,BTF,banner,crate,true,8');preview_button.click();expect(apply_button).to_be_enabled();expect(error_row).to_have_count(0)
     rename_box('bin');apply_button.click()
@@ -168,7 +175,7 @@ with sync_playwright() as playwright:
     expect(error_row).to_contain_text('Size map "crate" does not exist on this site.');expect(apply_button).to_be_disabled();assert unit_key('P8')=='bin';screen('ad-unit-import-apply-refused')
     csv_source.fill(CSV_HEADER+'P8,BTF,banner,bin,true,8');preview_button.click();expect(apply_button).to_be_enabled();apply_button.click()
     expect(page.locator('.import-message')).to_have_text('✓ Imported 1 item(s): 0 created and 1 updated.');expect(unit_card).to_contain_text('bin');assert unit_key('P8')=='bin';screen('ad-unit-import-applied');assert not errors,errors
-    checks.append({'width':width,'pass':True,'checks':['real HTTP/SQLite','load/retry','basic+advanced+disabled references','delete blocked with explanation','pending lock','failed save retains values','successful rename closes dialog','saved rule references','reload','name conflict/retry','group format scope copy names every script that applies it','page-type listing','long names wrap with badge and close button','page-type map help text','page-type rename preview list and cascade','page-type rename confirmation','note and Confirm and save in view on short screens, focus on note','breakpoint change clears confirmation','re-issued confirmation marked as updated','confirmed page-type rename','page-type delete cancel/confirm','stale listing asks again with fresh lines','Outstream video size line','F3 stale ad-unit form refused with the map named, values kept, current map saves','F3 CSV preview row error and refused apply shown in the preview, then applied','no overflow','zero page errors']})
+    checks.append({'width':width,'pass':True,'checks':['real HTTP/SQLite','load/retry','basic+advanced+disabled references','delete blocked with explanation','pending lock','failed save retains values','successful rename closes dialog','saved rule references','reload','name conflict/retry','group format scope copy names every script that applies it','page-type listing','long names wrap with badge and close button','page-type map help text','page-type rename preview list and cascade','page-type rename confirmation','note and Confirm and save in view on short screens, focus on note','breakpoint change clears confirmation','re-issued confirmation marked as updated','confirmed page-type rename','page-type delete cancel/confirm','stale listing asks again with fresh lines','Outstream video size line','F3 stale ad-unit form refused with the map named, values kept, current map saves','F3 CSV preview row error and refused apply shown in the preview, then applied','CSV import panels within the screen with a long unit code','no overflow','zero page errors']})
    finally:page.close();proc.stdin.close();proc.wait(timeout=15)
  finally:browser.close()
 (out/'results.json').write_text(json.dumps({'checks':checks},indent=2)+'\n');print(json.dumps({'checks':checks},indent=2))

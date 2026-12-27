@@ -69,14 +69,37 @@ page/slot values cannot override them. Unrelated targeting, existing
 `Variant`, refresh labels, bids, auction ordering and consent decisions are
 preserved. Missing reporting evidence omits the affected measurement.
 
+In this frozen reporting implementation, the history is limited to 64 auctions
+and 4096 identities. The cache can still retain an eligible bid after that
+reporting evidence has been pruned. A single auction exceeding the identity
+budget can also lose its own entry. In both cases `aq_bid_origin` can be absent
+for a valid primary; missing labels must not be interpreted as zero cached bids.
+See [3.25.1 diagnostic limits](bid-cache-3251.md#known-diagnostic-limits-in-the-frozen-version)
+and MBA-439. Later fixes require a newly selected runtime and new packages.
+
 ## Pilot reports
 
-Generate both new arms with 3.25.0 so the meaning and clock are identical.
+For a new comparison, generate both arms with the same reviewed runtime that
+supports the intended feature, the same Prebid build and the same saved settings
+apart from that feature. For a cache comparison, use a runtime with bid-cache
+support and change only cache OFF/ON. Comparing different runtime versions
+measures all changes between them, not caching alone. Choose the reviewed fixes
+needed for the expected history size; the frozen versions retain the limits
+above.
+
 The accepted legacy Tanjug saved-script/A/B profiles use their frozen
 3.9.1-based templates; selecting a new standalone runtime does not retrofit
-those packages. Generic named-script/A/B integration remains MBA-416.
+those packages. Current saved-version comparisons are prepared in the site's
+[Measurement workspace](ab-tests-main.md). Earlier saved packages keep their
+original source bytes and reporting identity.
 
-For demand analysis use `Variant` × `refresh_bucket` × `aq_bid_origin`,
+Use the saved package's **Version ID** and `Variant` to isolate the comparison.
+Current uncounted Version ID packages use GAM `VersionId`; earlier packages can
+use `TestId`. Read the exact key and value from the saved reporting plan instead
+of renaming an old package's labels. GAM reporting does not require the optional
+assignment collector or a collection period.
+
+For demand analysis use that identity with `Variant` × `refresh_bucket` × `aq_bid_origin`,
 with impressions, revenue and fill calculated from a matching request
 population. For startup analysis use `Variant` × `aq_first_request` ×
 `aq_consent_wait`. Retain `hb_size`, existing bid-count and auction-timeout

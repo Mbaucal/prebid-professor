@@ -54,18 +54,22 @@ type StoredBuild = {
   valid: boolean;
   downloadUrl: string;
   contentHash: string | null;
+  usedForScript?: boolean;
+  canUseForScript?: boolean;
 };
 
 type BuildsResponse = {
   ok: true;
   requiredAdapters: string[];
   builds: StoredBuild[];
+  scriptSelection?: {requestedBuildId: string | null};
 };
 
 type BuildResponse = {
   ok: true;
   build: StoredBuild | null;
   warnings?: string[];
+  readinessIssue?: string | null;
 };
 
 const PREBID_DOWNLOAD_URL = 'https://docs.prebid.org/download.html';
@@ -226,6 +230,7 @@ function triggerDownload(content: string, fileName: string, type: string) {
 export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: Props) {
   const [bidders, setBidders] = useState<Bidder[]>([]);
   const [builds, setBuilds] = useState<StoredBuild[]>([]);
+  const [explicitScriptSelection, setExplicitScriptSelection] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [versions, setVersions] = useState<string[]>([]);
@@ -254,6 +259,7 @@ export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: 
       ]);
       setBidders(bidderItems);
       setBuilds(buildPayload.builds);
+      setExplicitScriptSelection(Boolean(buildPayload.scriptSelection));
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not load Prebid workspace.');
     } finally {
@@ -425,12 +431,13 @@ export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: 
     setBusyBuildId(build.id);
     setError(null);
     try {
-      await requestJson<BuildResponse>(
+      const payload=await requestJson<BuildResponse>(
         `/api/publishers/${encodeURIComponent(publisherId)}/prebid-builds/${encodeURIComponent(build.id)}/activate`,
         { method: 'POST' },
       );
       await load();
       await onChanged?.();
+      if(payload.readinessIssue)setError(payload.readinessIssue);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'The build could not be activated.');
     } finally {
@@ -706,7 +713,9 @@ export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: 
           <div>
             <span className="panel-kicker">Step 3</span>
             <h3>R2 build history</h3>
-            <p>Current is the build that the next release generator will use.</p>
+            <p>{explicitScriptSelection
+              ? 'Script setup keeps its saved build choice. Use for this script or Set current explicitly to replace it. The choice stays saved while Prebid is off; generation checks it again when Prebid is on.'
+              : 'Current is the build that the next release generator will use.'}</p>
           </div>
           <span className={currentBuild && !multipleCurrentBuilds ? 'build-state valid' : 'build-state invalid'}>
             {multipleCurrentBuilds ? 'Multiple current files — use Set current to choose one' : currentBuild ? `Current v${currentBuild.version}` : 'No current build'}
@@ -724,6 +733,7 @@ export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: 
               <div className="stored-build-main">
                 <div className="stored-build-title">
                   <b>{build.fileName}</b>
+                  {build.usedForScript?<span className="build-state">Selected for this script</span>:null}
                   <span className={`stored-build-status ${build.status}`}>{build.status}</span>
                 </div>
                 <div className="stored-build-meta">
@@ -742,14 +752,14 @@ export default function PrebidBuildsPanel({ publisherId, siteName, onChanged }: 
               </div>
               <div className="stored-build-actions">
                 <a className="button secondary" href={build.downloadUrl}>Download</a>
-                {(build.status !== 'current' || multipleCurrentBuilds) && build.valid ? (
+                {(build.status !== 'current' || multipleCurrentBuilds || build.canUseForScript) && build.valid ? (
                   <button
                     className="button secondary"
                     disabled={busyBuildId === build.id}
                     onClick={() => void activateBuild(build)}
                     type="button"
                   >
-                    {busyBuildId === build.id ? 'Working…' : 'Set current'}
+                    {busyBuildId === build.id ? 'Working…' : build.canUseForScript ? 'Use for this script' : 'Set current'}
                   </button>
                 ) : null}
                 {build.status !== 'current' ? (

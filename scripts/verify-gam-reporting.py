@@ -1,13 +1,17 @@
 """Exercise generated wrappers in Chromium with local GPT/Prebid mocks only."""
-import json, os
+import argparse, json, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from gam_reporting_driver import DriverTrace, TRACE_HOOK, install_clock
 
 root = Path(__file__).resolve().parent.parent
 out = root / '.generated/reporting-evidence'
 mock = (root / 'tests/runtime/mock-ad-libraries.js').read_text()
 html = '<!doctype html><body><div id="Billboard" class="wrapperAd" style="height:250px"></div><div style="height:2400px"></div><div id="P1" class="wrapperAd" style="height:250px"></div><div id="Overlay" class="wrapperAd"></div></body>'
 keys = ['refresh_count', 'refresh_bucket', 'refresh_interval', 'refresh_policy', 'aq_bid_count', 'aq_bidder_count', 'aq_timed_out']
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--trace-dir', type=Path, default=out/'traces')
+args = parser.parse_args()
 hook = r'''
 window.__sent=[];window.__late=[];Math.random=()=>0.2;
 const nativeRefresh=__testAds.service.refresh;
@@ -37,37 +41,54 @@ def check(value, message):
 def exercise(browser, name, engine, extension, mode='valid', empty=False):
     page = browser.new_page(viewport={'width':1280,'height':900})
     errors, external = [], []
+    trace = DriverTrace(page,args.trace_dir,name,engine,extension,mode,empty)
+    passed = False
+    def advance(ms):
+        before = trace.record('before-run-'+str(ms))
+        page.clock.run_for(ms)
+        after = trace.record('after-run-'+str(ms))
+        check(before is not None and after is not None, 'Missing clock trace')
+        check(after['at'] == before['at'] + ms, 'Manual clock advance drifted: '+str({'before':before['at'],'after':after['at'],'ms':ms}))
+    def wait_wall(ms):
+        before = trace.record('before-wall-'+str(ms))
+        page.wait_for_timeout(ms)
+        after = trace.record('after-wall-'+str(ms))
+        check(before is not None and after is not None, 'Missing clock trace')
+        check(after['at'] == before['at'], 'Wall waiting advanced the manual clock: '+str({'before':before['at'],'after':after['at'],'ms':ms}))
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.route('**/*', lambda route: (external.append(route.request.url),route.abort()))
     try:
-        page.clock.install(time=1790164800000)
+        install_clock(page)
         page.set_content(html)
         page.evaluate('(v)=>{window.__mode=v.mode;window.__testOptions={takeoverResult:v.empty?"empty":"filled"};}', {'mode':mode,'empty':empty})
         page.add_script_tag(content=mock)
         page.add_script_tag(content=hook)
+        page.add_script_tag(content=TRACE_HOOK)
         page.add_script_tag(content=(out/(name+'-'+engine+extension)).read_text())
-        page.clock.run_for(1800)
-        page.wait_for_timeout(100)
+        advance(1800)
+        wait_wall(100)
         if page.locator('#adsx-takeover-close').is_visible(): page.locator('#adsx-takeover-close').click()
         # Lazy fetch is allowed before render, but the actual GPT request keeps its auction result.
         page.evaluate('scrollTo(0,1650)')
-        page.wait_for_timeout(100)
-        page.clock.run_for(500)
+        wait_wall(100)
+        advance(500)
         page.evaluate('scrollTo(0,2600)')
-        page.wait_for_timeout(100)
-        page.clock.run_for(1000)
+        wait_wall(100)
+        advance(1000)
         page.evaluate('scrollTo(0,0)')
-        page.wait_for_timeout(100)
-        page.clock.run_for(200)
+        wait_wall(100)
+        advance(200)
+        trace.record('before-visible')
         page.evaluate("__testAds.emit('slotVisibilityChanged',{slot:adSlots.Billboard,inViewPercentage:100})")
+        trace.record('after-visible')
         # Real dwell/refresh timers run; keep the synthetic page active.
         for _ in range(14):
             page.evaluate("document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}))")
-            page.clock.run_for(10000)
+            advance(10000)
         before_late = page.evaluate('__sent.length')
         if mode == 'fallback':
             page.evaluate('__late.forEach(fn=>fn())')
-            page.clock.run_for(500)
+            advance(500)
             check(page.evaluate('__sent.length') == before_late, 'Late callbacks duplicated a GAM request')
         data = page.evaluate('({sent:__sent,bids:__testAds.observations.bids,requests:__testAds.observations.requests})')
         check(not errors, 'Page errors: '+str(errors))
@@ -94,9 +115,13 @@ def exercise(browser, name, engine, extension, mode='valid', empty=False):
             if name.startswith('sticky'): check(seen.get('Sticky',0)>=5, 'Sticky refresh not covered')
             if empty: check(seen.get('interstitial-guard')==1,'Missing or repeated GAM guard')
         if name in ['gam','sticky-gam']: check(not data['bids'], 'GAM-only requested Prebid')
+        passed = True
         return {'requests':[{k:v for k,v in r.items() if k!='at'} for r in data['requests']], 'bids':data['bids'],
                 'targeting':[{k:v for k,v in r['targeting'].items() if k not in keys} for r in data['sent']]}
     finally:
+        trace.data['pageErrors'] = errors
+        trace.data['externalRequests'] = external
+        trace.finish(passed)
         page.close()
 
 with sync_playwright() as p:
@@ -109,7 +134,7 @@ with sync_playwright() as p:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.route('**/*',lambda route:(external.append(route.request.url),route.abort()))
         try:
-            page.clock.install(time=1790164800000);page.set_content(html)
+            install_clock(page);page.set_content(html)
             page.add_script_tag(content=mock);page.add_script_tag(content=hook)
             page.add_script_tag(content=compiled.read_text());page.clock.run_for(2500)
             page.wait_for_timeout(100)

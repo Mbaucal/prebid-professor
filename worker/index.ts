@@ -1,3 +1,4 @@
+import {getRevenueOptimization,updateRevenueOptimization,deleteRevenueOptimization} from './revenue-optimization';
 import {
   createAdUnit,
   deleteAdUnit,
@@ -36,6 +37,8 @@ import {
   type DatabaseEnv,
 } from './publishers';
 import { moveSite, updateSite } from './site-management';
+import {getPublisherCompatibility,updatePublisherCompatibility} from './publisher-compatibility';
+import {getContainerLayout,updateContainerLayout,deleteContainerLayout} from './container-layout';
 import {
   createSizeMap,
   deleteSizeMap,
@@ -124,6 +127,32 @@ export default {
     }
 
     // Legacy endpoint: these rows are now sites, kept for config routes.
+    const revenueOptimizationMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/revenue-optimization$/);
+    if (revenueOptimizationMatch) {
+      const siteId = decodeURIComponent(revenueOptimizationMatch[1]);
+      if (request.method === 'GET') return getRevenueOptimization(env, siteId);
+      if (request.method === 'PUT') return updateRevenueOptimization(request, env, siteId);
+      if (request.method === 'DELETE') return deleteRevenueOptimization(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
+    const containerLayoutMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/container-layout$/);
+    if (containerLayoutMatch) {
+      const siteId = decodeURIComponent(containerLayoutMatch[1]);
+      if (request.method === 'GET') return getContainerLayout(env, siteId);
+      if (request.method === 'PUT') return updateContainerLayout(request, env, siteId);
+      if (request.method === 'DELETE') return deleteContainerLayout(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
+    const publisherCompatibilityMatch = pathname.match(/^\/api\/(?:publishers|sites)\/([^/]+)\/publisher-compatibility$/);
+    if (publisherCompatibilityMatch) {
+      const siteId = decodeURIComponent(publisherCompatibilityMatch[1]);
+      if (request.method === 'GET') return getPublisherCompatibility(env, siteId);
+      if (request.method === 'PUT') return updatePublisherCompatibility(request, env, siteId);
+      return apiError('Method not allowed.', 405);
+    }
+
     if (pathname === '/api/publishers') {
       if (request.method === 'GET') return listPublishers(env);
       if (request.method === 'POST') return createPublisher(request, env);
