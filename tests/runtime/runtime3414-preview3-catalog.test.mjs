@@ -17,11 +17,11 @@ test('Preview3 is one exact additive row before the unchanged Preview2 catalog',
   assert.equal(current.length,64);assert.deepEqual(current.slice(1),preview2Catalog);assert.deepEqual(current.slice(2),frozen344);
   assert.equal(current[0].id,'ad-runtime-3.41.4-preview.3');assert.equal(current[0].version,'3.41.4-preview.3');
   assert.equal(current[0].channel,'preview');
-  assert.equal(current[0].sourceCommit,'e40bbc070503c881a314b5e3c75f08d993436996');
-  assert.equal(current[0].codeSha256,'a8d7fd687ea947972c713f8ae086018371759e15464359cc66e0fe48b843a9f0');
+  assert.equal(current[0].sourceCommit,'f2cf41469a16f248d5a96d66dfa05c61a7b78481');
+  assert.equal(current[0].codeSha256,'baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a');
   assert.equal(current[0].sourceManifest,'scripts/prepare-runtime3414-preview3.mjs');
   assert.deepEqual(current[0].capabilities,current[1].capabilities,'Preview3 keeps the exact Preview2 capabilities');
-  assert.equal(createHash('sha256').update(canonical(current[0])).digest('hex'),'a5670ac881c409237dc29017b17d1fcc4c3e378fef4ffece7065efb5194a815a');
+  assert.equal(createHash('sha256').update(canonical(current[0])).digest('hex'),'40796f2dfcdff53bf544a5f3274c3a3bbe1a527472c6139094cf7b8154806aef');
   assert.equal(createHash('sha256').update(canonical(current[1])).digest('hex'),'3fe346b1f4ed8854cdddc1f9bdcb3ea16a5392ac648205abbe970f474f196d7c');
   assertRuntime341CatalogHistory(current,baseline,prior,reviewed3412);
   assertRuntime341CatalogHistory(current.slice(1),baseline,prior,reviewed3412);

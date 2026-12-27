@@ -50,7 +50,7 @@ export function isDualHtmlRuntime(pin: unknown) {
 }
 
 export function runtimeIntegrationSuffix(pin: unknown, compact = false) {
-  if (isDualHtmlRuntime(pin) && typeof pin === 'object' && pin && 'runtimeVersion' in pin && pin.runtimeVersion === '3.41.4-preview.3') return compact ? ' · HTML · Preview3' : ' · HTML · Preview3 · Sticky refresh fix for Prebid ON';
+  if (isDualHtmlRuntime(pin) && typeof pin === 'object' && pin && 'runtimeVersion' in pin && pin.runtimeVersion === '3.41.4-preview.3') return compact ? ' · HTML · Preview3' : ' · HTML · Preview3 · Sticky refresh fix';
   if (isDualHtmlRuntime(pin) && typeof pin === 'object' && pin && 'runtimeVersion' in pin && pin.runtimeVersion === '3.41.4-preview.2') return ' · HTML · Preview2';
   if (isDualHtmlRuntime(pin)) return ' · HTML';
   if (isStickyTimerRuntime(pin)) return compact ? ' · Revenue optimization' : ' · Revenue optimization · Sticky timer fix · GAM only';

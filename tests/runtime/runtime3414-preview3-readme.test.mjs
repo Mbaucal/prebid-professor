@@ -37,7 +37,7 @@ test('a Preview3 README is the same-package Preview2 README with its identity an
     const inherited=await createArtifactBuilder3414Preview2(preview2)({...args,pin:pinRuntime(preview2,{allowPreview:true})});
     const candidate=await createArtifactBuilder3414Preview3(preview3)({...args,pin:pinRuntime(preview3,{allowPreview:true})});
     const readme=text(candidate,'README.txt'),previous=text(inherited,'README.txt');
-    assert.match(readme,/^Universal HTML 3\.41\.4-preview\.3\nRuntime: 3\.41\.4-preview\.3\nSource SHA-256: a8d7fd687ea947972c713f8ae086018371759e15464359cc66e0fe48b843a9f0\n/);
+    assert.match(readme,/^Universal HTML 3\.41\.4-preview\.3\nRuntime: 3\.41\.4-preview\.3\nSource SHA-256: baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a\n/);
     assert.equal(readme.split(STICKY).length-1,1);
     assert(readme.endsWith(STICKY+'\n'));
     const restored=readme.slice(0,-(STICKY.length+1)).replace('Universal HTML 3.41.4-preview.3\nRuntime: 3.41.4-preview.3\nSource SHA-256: '+preview3.codeSha256,

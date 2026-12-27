@@ -82,8 +82,8 @@ class HistoricalCatalogControls(unittest.TestCase):
     def test_exact_preview3_catalog_row_requires_the_reviewed_preview2_history(self):
         registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
         self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.3')
-        self.assertEqual(registry[0]['sourceCommit'], 'e40bbc070503c881a314b5e3c75f08d993436996')
-        self.assertEqual(registry[0]['codeSha256'], 'a8d7fd687ea947972c713f8ae086018371759e15464359cc66e0fe48b843a9f0')
+        self.assertEqual(registry[0]['sourceCommit'], 'f2cf41469a16f248d5a96d66dfa05c61a7b78481')
+        self.assertEqual(registry[0]['codeSha256'], 'baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a')
         descriptor = {key: registry[0][key] for key in DESCRIPTOR_KEYS}
         with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
             descriptor_pin(descriptor)

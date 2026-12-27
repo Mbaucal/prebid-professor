@@ -2,8 +2,8 @@
   {
     "id": "ad-runtime-3.41.4-preview.3",
     "version": "3.41.4-preview.3",
-    "sourceCommit": "e40bbc070503c881a314b5e3c75f08d993436996",
-    "codeSha256": "a8d7fd687ea947972c713f8ae086018371759e15464359cc66e0fe48b843a9f0",
+    "sourceCommit": "f2cf41469a16f248d5a96d66dfa05c61a7b78481",
+    "codeSha256": "baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a",
     "configSchemaVersion": 1,
     "channel": "preview",
     "capabilities": [
@@ -56,11 +56,11 @@
       "auction-refresh-revalidation"
     ],
     "date": "2026-12-27",
-    "title": "Universal HTML 3.41.4 Preview3: Sticky refresh fix for Prebid ON",
+    "title": "Universal HTML 3.41.4 Preview3: Sticky refresh fix",
     "sourceManifest": "scripts/prepare-runtime3414-preview3.mjs",
     "changes": [
-      "Sticky refresh continues after the Sticky fade-in: when a visibility check (observer callback, timer expiry or tab resume) pauses a position that was counting as in view, the position is checked once more after its check interval. A Sticky that GPT reported as 100% visible while it was still fading in no longer stops refreshing for the rest of the page view.",
-      "The extra check is bounded: one check per in-view to paused change, through the inherited retry that already stops for a hidden tab, a closed or replaced Sticky and a pending refresh. A Sticky that stays hidden never refreshes.",
+      "Sticky refresh continues after the Sticky fade-in, with Prebid ON and OFF: when a visibility check (observer callback, timer expiry or tab resume) pauses any position that was counting as in view, the position is checked once more after its check interval. A Sticky that GPT reported as 100% visible while it was still fading in no longer stops refreshing for the rest of the page view.",
+      "The extra check is bounded and has its own timer: one check per in-view to paused change, skipped for a hidden tab, a closed or replaced position, or a position already back in view. It never cancels, replaces or shortens a waiting retry (such as the minimum gap between refreshes) or a running refresh timer. A position that stays hidden never refreshes.",
       "Refresh rules, minimum seconds, view thresholds, limits, consent, GPT visibility events and Prebid auctions are unchanged; every other part of the program and package is the exact Preview2 output.",
       "Uses an explicit Preview3 selection; Preview2, frozen predecessors, active scripts, saved publisher settings and previously generated packages remain unchanged."
     ]

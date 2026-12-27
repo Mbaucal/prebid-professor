@@ -120,7 +120,7 @@ test('only the explicit HTML Preview2 and Preview3 are newly selectable and rema
  assert.deepEqual(choices,[preview3,preview,original]);
  assert.deepEqual(publicRuntimeChoices([preview3,original,preview]),[preview3,preview,original],'input order does not decide the 3.41.4 order');
  assert.equal(runtimeLabel(pin.runtimeVersion)+runtimeIntegrationSuffix(pin),'3.41.4 · HTML · Preview2');
- assert.equal(runtimeLabel(pin3.runtimeVersion)+runtimeIntegrationSuffix(pin3),'3.41.4 · HTML · Preview3 · Sticky refresh fix for Prebid ON');
+ assert.equal(runtimeLabel(pin3.runtimeVersion)+runtimeIntegrationSuffix(pin3),'3.41.4 · HTML · Preview3 · Sticky refresh fix');
  assert.equal(runtimeLabel(pin3.runtimeVersion)+runtimeIntegrationSuffix(pin3,true),'3.41.4 · HTML · Preview3');
  assert.equal(runtimeIntegrationSuffix({...pin3,runtimeId:'ad-runtime-3.41.4-preview.2'}),'','a mismatched Preview3 identity gets no HTML suffix');
  assert.equal(runtimeVersionDisplay(pin3.runtimeVersion),'3.41.4 Preview3');
