@@ -14,11 +14,16 @@ import {walk3412} from '../runtime-3412/publisher.mjs';
  * Preview3 keeps every inherited rule and adds one bounded re-sample: when a
  * geometry sample (observer callback, timer expiry, tab resume) turns an
  * in-view position into a paused one, the position is measured once more after
- * its check interval through the inherited retry(). retry() already stops for a
- * hidden tab, a closed or replaced Sticky and a pending refresh. The re-sample
- * itself calls sample() directly, so it cannot chain. GPT visibility events,
- * the startup scan, rendered(), sticky(), reserve(), decision() and dispatch
- * are unchanged.
+ * its check interval. The re-sample has its own timer (r.recheck); measure()
+ * never clears, replaces or shortens the inherited retry (r.retry, e.g. the gap
+ * retry of defer()) or the refresh timer (r.timer). The re-sample is one
+ * ordinary sample() call, as from an observer callback: it starts the dwell only
+ * when it measures the position in view, never a second timer or a request
+ * while one is pending, and it cannot chain. It does nothing for a hidden tab,
+ * for a retired, closed or replaced position, or when an observer or GPT sample
+ * already put the position back in view. GPT visibility events, the startup
+ * scan, rendered(), sticky(), retry(), retire(), pause(), reserve(), decision()
+ * and dispatch are unchanged.
  *
  * The texts below are literal reviewed source. They are compared as syntax
  * trees, so the readable and the minified package programs are both covered.
@@ -107,12 +112,19 @@ export const STICKY_REFRESH_PATCHED=Object.freeze({
   }`,
   // A geometry sample that pauses an in-view position is measured once more
   // after the check interval: a fade-in or late style can end without any
-  // observer or GPT event. retry() keeps the tab, Sticky close and pending
-  // guards; its own sample cannot schedule another one.
+  // observer or GPT event. The re-check has its own timer and never clears the
+  // inherited retry or refresh timer; a later pause replaces only an earlier
+  // re-check. Like any observer sample, its sample() supersedes a waiting retry
+  // only by starting the dwell, and it cannot schedule another re-check.
   measure:`function measure(r) {
     var was=r.inView;
     sample(r,geometry(r));
-    if(was && !r.inView) retry(r,Math.max(250,r.rule.checkEveryMs));
+    if(!was || r.inView) return;
+    clearTimeout(r.recheck);
+    r.recheck=setTimeout(function(){
+      r.recheck=null;
+      if(current(r) && active() && !r.inView) sample(r,geometry(r));
+    },Math.max(250,r.rule.checkEveryMs));
   }`,
   retry:STICKY_REFRESH_INHERITED.retry,
   resume:`function resume() {
@@ -160,6 +172,7 @@ function identifiers(node,name) {
 export function patchStickyRefresh3414Preview3(source) {
   const tree=parse(source,{ecmaVersion:2015}),{node,functions}=controller(tree);
   if(identifiers(node,'measure'))throw Error('HTML3414 Preview3 refresh controller already names measure.');
+  if(identifiers(node,'recheck'))throw Error('HTML3414 Preview3 refresh controller already uses recheck.');
   const edits=[];
   for(const name of OWNED){
     const fn=functions.get(name);
@@ -183,8 +196,10 @@ export function assertStickyRefresh3414Preview3(source) {
     const fn=functions.get(name);
     if(!fn||shape(fn)!==PATCHED_SHAPE[name])throw Error('HTML3414 Preview3 Sticky refresh '+name+' differs from its reviewed source.');
   }
-  // Exactly three geometry samples route through the bounded re-sample.
+  // Exactly three geometry samples route through the bounded re-sample, and
+  // only measure() touches its re-check timer.
   if(identifiers(node,'measure')!==4)throw Error('HTML3414 Preview3 Sticky refresh uses measure an unexpected number of times.');
+  if(identifiers(node,'recheck')!==3||identifiers(functions.get('measure'),'recheck')!==3)throw Error('HTML3414 Preview3 Sticky refresh re-check timer escaped measure.');
   const edits=[];
   for(const name of OWNED)edits.push({start:functions.get(name).start,end:functions.get(name).end,text:STICKY_REFRESH_INHERITED[name]});
   const measure=functions.get('measure'),retry=functions.get('retry');

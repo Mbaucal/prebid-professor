@@ -14,7 +14,7 @@ export function patchRuntime3414Preview3(source,projection) {
   if(identity?.value!==PARENT_ID)throw Error('HTML3414 Preview3 inherited runtime identity changed.');
   // The SDK context and its runtime check exist only in a native (Prebid) program.
   const native=projection==='native'?1:0;
-  const counts={metadata:0,sdkContext:0,sdkRuntime:0,version:0};
+  const counts={metadata:0,sdkContext:0,sdkRuntime:0,owned:0,version:0};
   source=rewrite3412(source,(node,_parent,edit)=>{
     if(node.type==='Literal'&&node.start===identity.start&&node.end===identity.end){edit(node,JSON.stringify(ID));counts.metadata++;return false;}
     if(node.type==='CallExpression'&&node.callee.object?.name==='Object'&&node.callee.property?.name==='getOwnPropertyDescriptor'&&node.arguments[0]?.name==='window'&&node.arguments[1]?.value==='__AD_AB_SDK_3414_PREVIEW2'){
@@ -30,12 +30,18 @@ export function patchRuntime3414Preview3(source,projection) {
       node.type==='VariableDeclarator'&&node.id.name==='snapshot'&&node.init?.type==='FunctionExpression'||
       node.type==='CallExpression'&&node.callee.property?.name==='defineProperty'&&['__AD_VIEWABILITY','__AD_FLOORS','__AD_RUNTIME_DIAGNOSTICS'].includes(node.arguments[1]?.value);
     if(owned){
+      counts.owned++;
       walk3412(node,child=>{if(child.type==='Property'&&['version','runtimeVersion'].includes(child.key.name??child.key.value)&&child.value.value===PARENT_VERSION){edit(child.value,JSON.stringify(VERSION));counts.version++;}});
       return false;
     }
   });
   if(counts.metadata!==1)throw Error('HTML3414 Preview3 expected one metadata identity ('+counts.metadata+').');
   if(counts.sdkContext!==native||counts.sdkRuntime!==native)throw Error('HTML3414 Preview3 SDK context identity changed ('+counts.sdkContext+'/'+counts.sdkRuntime+').');
+  // Each runtime-owned diagnostic the saved settings emit (the bid cache
+  // settings, the dynamic floors or bid viewability diagnostics) reports exactly
+  // one Preview2 runtime version; programs without them report none. A missing
+  // or repeated version would leave a mixed identity.
+  if(counts.version!==counts.owned)throw Error('HTML3414 Preview3 expected one runtime version per owned diagnostic ('+counts.version+'/'+counts.owned+').');
   return patchStickyRefresh3414Preview3(source);
 }
 export function compileRuntime3414Preview3(input,bootstrapToken) {
