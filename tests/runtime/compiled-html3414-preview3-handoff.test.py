@@ -193,11 +193,24 @@ class CurrentCompiledHandoff(unittest.TestCase):
         entry = self.report['entries'][0]
         def drop_recheck(raw):
             # The reviewed bounded re-check after a pausing geometry sample.
-            self.assertEqual(raw.count(b'if (was && !r.inView) retry(r, Math.max(250, r.rule.checkEveryMs));'), 1)
-            changed = raw.replace(b'if (was && !r.inView) retry(r, Math.max(250, r.rule.checkEveryMs));', b'')
+            self.assertEqual(raw.count(b'if (!was || r.inView) return;'), 1)
+            changed = raw.replace(b'if (!was || r.inView) return;', b'return;')
             self.assertNotEqual(changed, raw)
             return changed
         self.replace_program(entry, 'ads.js', drop_recheck)
+        with self.assertRaisesRegex(AssertionError, 'inspection failed'):
+            self.verify()
+
+    def test_sticky_refresh_recheck_cannot_cancel_an_inherited_retry_after_consistent_file_rehash(self):
+        entry = self.report['entries'][0]
+        def share_retry(raw):
+            # The re-check keeps its own timer; the inherited retry (gap,
+            # visibility, startup) must stay exactly as scheduled.
+            self.assertEqual(raw.count(b'clearTimeout(r.recheck);'), 1)
+            changed = raw.replace(b'clearTimeout(r.recheck);', b'clearTimeout(r.retry);')
+            self.assertNotEqual(changed, raw)
+            return changed
+        self.replace_program(entry, 'ads.js', share_retry)
         with self.assertRaisesRegex(AssertionError, 'inspection failed'):
             self.verify()
 

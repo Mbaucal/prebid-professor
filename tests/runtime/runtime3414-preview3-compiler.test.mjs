@@ -57,8 +57,12 @@ test(`Preview3 changes only its identity and the Sticky refresh re-check: ${proj
   assert.throws(()=>patchStickyRefresh3414Preview3(decode(candidate.files['ads.js'])),/already names measure|inherited refresh/);
   const readable=decode(candidate.files['ads.js']);
   for(const [from,to,pattern] of [
-    ['if (was && !r.inView) retry(r, Math.max(250, r.rule.checkEveryMs));','if (was && !r.inView) retry(r, 250);',/measure differs/],
+    ['if (!was || r.inView) return;','if (r.inView) return;',/measure differs/],
+    ['clearTimeout(r.recheck);','clearTimeout(r.retry);',/measure differs/],
+    ['if (current(r) && active() && !r.inView) sample(r, geometry(r));','if (active() && !r.inView) sample(r, geometry(r));',/measure differs/],
+    ['}, Math.max(250, r.rule.checkEveryMs));\n','}, 250);\n',/measure differs/],
     ['if (current(r) && !r.awaitingRender) measure(r);','if (current(r) && !r.awaitingRender) sample(r, geometry(r));',/observe differs/],
+    ['else if (!r.empty || !r.sticky) measure(r);','else if (!r.empty || !r.sticky) sample(r, geometry(r));',/resume differs/],
   ]){
     const malformed=readable.replace(from,to);
     assert.notEqual(malformed,readable,from);
@@ -91,4 +95,40 @@ test('readable output with comments retained carries the same reviewed Sticky re
   // properties, which only the cleaned output keeps; ads.min.js is cleaned.
   assertHtml3414Preview3ProgramContract(decode(candidate.files['ads.min.js']),{mode:candidate.manifest.mode,config:JSON.parse(decode(candidate.files['config.json']))});
   assert.throws(()=>createArtifactBuilder3414Preview3(preview2),/Register universal HTML 3\.41\.4-preview\.3/);
+});
+
+test('each runtime-owned diagnostic reports exactly one Preview3 runtime version',async()=>{
+  // Bid cache, dynamic floors and bid viewability each emit one owned diagnostic.
+  const snapshot=bidCacheSite(),config=JSON.parse(snapshot.config.config_json);
+  config.prebidBidCache={enabled:true,maxBidAgeSeconds:60};
+  config.runtimeControls.floors={enabled:true,currency:'EUR'};
+  config.runtimeControls.dynamicFloors={enabled:true,endpoint:'https://floor-model.example.invalid/model.json'};
+  config.runtimeControls.bidViewability={enabled:true,firePixels:false};
+  snapshot.config.config_json=JSON.stringify(config);
+  const proof=await checkedPrebid341(snapshot,{sdkPath:'vendor/prebid/ad-viewability-11.34.0-1/prebid.js'});
+  const args={snapshot,prebid:proof.prebid,buildTimestamp:'20261227_120000'};
+  const inherited=decode((await createArtifactBuilder3414Preview2(preview2)({...args,pin:pinRuntime(preview2,{allowPreview:true})})).files['ads.js']);
+  // The readable program breaks each owned object literal across lines.
+  const owned=version=>[
+    new RegExp('var AD_BID_CACHE = \\{\\s+version: "'+version+'"','g'),
+    new RegExp('protocol: "ad-dynamic-floors-1",\\s+runtimeVersion: "'+version+'"','g'),
+    new RegExp('protocol: "ad-viewability-runtime-1",\\s+runtimeVersion: "'+version+'"','g'),
+  ];
+  const count=(source,pattern)=>(source.match(pattern)||[]).length;
+  for(const pattern of owned('3\\.41\\.4-preview\\.2'))assert.equal(count(inherited,pattern),1,String(pattern));
+  const versions=(source,version)=>count(source,new RegExp('\\b(?:version|runtimeVersion): "'+version+'"','g'));
+  const patched=patchRuntime3414Preview3(inherited,'native');
+  for(const pattern of owned('3\\.41\\.4-preview\\.3'))assert.equal(count(patched,pattern),1,'rebound: '+pattern);
+  assert.equal(versions(patched,'3\\.41\\.4-preview\\.3'),3,'exactly the three owned diagnostics report Preview3');
+  // The inherited component inspect() versions keep their reviewed Preview2 text.
+  assert.equal(versions(patched,'3\\.41\\.4-preview\\.2'),versions(inherited,'3\\.41\\.4-preview\\.2')-3);
+  const candidate=await createArtifactBuilder3414Preview3(selected)({...args,pin:pinRuntime(selected,{allowPreview:true})});
+  for(const name of ['ads.js','ads.min.js'])
+    assertHtml3414Preview3ProgramContract(decode(candidate.files[name]),{mode:candidate.manifest.mode,config:JSON.parse(decode(candidate.files['config.json']))});
+  // A diagnostic that lost or repeated its runtime version would leave a mixed identity.
+  const [cache,floors]=owned('3\\.41\\.4-preview\\.2');
+  const lost=inherited.replace(cache,match=>match.replace('3.41.4-preview.2','3.41.4'));
+  assert.throws(()=>patchRuntime3414Preview3(lost,'native'),/one runtime version per owned diagnostic \(2\/3\)/);
+  const repeated=inherited.replace(floors,match=>match+', runtimeVersion: "3.41.4-preview.2"');
+  assert.throws(()=>patchRuntime3414Preview3(repeated,'native'),/one runtime version per owned diagnostic \(4\/3\)/);
 });
