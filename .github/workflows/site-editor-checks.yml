@@ -318,6 +318,8 @@ jobs:
         run: TESSERA_3414_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-handoff.test.py
       - name: Reject retagged or altered Preview2 compiled originals and deferred factories
         run: TESSERA_3414_PREVIEW2_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-preview2-handoff.test.py
+      - name: Reject retagged or altered Preview3 compiled originals and the Sticky refresh re-check
+        run: TESSERA_3414_PREVIEW3_PARITY_OUTPUT=.generated/generation-parity python -B tests/runtime/compiled-html3414-preview3-handoff.test.py
       - name: Install pinned Chromium verification tools
         run: |
           python -m pip install playwright==1.55.0
