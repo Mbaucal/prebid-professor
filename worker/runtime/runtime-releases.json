@@ -60,7 +60,7 @@
     "sourceManifest": "scripts/prepare-runtime3414-preview3.mjs",
     "changes": [
       "Sticky refresh continues after the Sticky fade-in, with Prebid ON and OFF: when a visibility check (observer callback, timer expiry or tab resume) pauses any position that was counting as in view, the position is checked once more after its check interval. A Sticky that GPT reported as 100% visible while it was still fading in no longer stops refreshing for the rest of the page view.",
-      "The extra check is bounded and has its own timer: one check per in-view to paused change, skipped for a hidden tab, a closed or replaced position, or a position already back in view. It never cancels, replaces or shortens a waiting retry (such as the minimum gap between refreshes) or a running refresh timer. A position that stays hidden never refreshes.",
+      "The extra check is bounded and has its own timer: one check per in-view to paused change, skipped for a hidden tab, a closed or replaced position, or a position already back in view. It never shortens the minimum gap between refreshes and never touches a running refresh timer. Like an observer callback, when it finds the position back in view it starts the normal in-view timer, which takes the place of a waiting retry. A position that stays hidden never refreshes.",
       "Refresh rules, minimum seconds, view thresholds, limits, consent, GPT visibility events and Prebid auctions are unchanged; every other part of the program and package is the exact Preview2 output.",
       "Uses an explicit Preview3 selection; Preview2, frozen predecessors, active scripts, saved publisher settings and previously generated packages remain unchanged."
     ]

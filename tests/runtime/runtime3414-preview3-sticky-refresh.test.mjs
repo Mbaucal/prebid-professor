@@ -188,10 +188,13 @@ for(const prebid of [true,false])test(`Preview3 ${prebid?'Prebid ON':'GAM / AdX 
   }
 });
 
-/* The re-check is one extra geometry sample with its own timer. It never
- * cancels, replaces or shortens an inherited pending retry (gap, visibility,
- * startup) or refresh timer, and it covers every position, not only the Sticky.
- * Each check below names the reviewed call site or condition it pins. */
+/* The re-check is one extra geometry sample with its own timer, and it covers
+ * every position, not only the Sticky. measure() itself never touches an
+ * inherited pending retry (gap, visibility, startup) or refresh timer. Like an
+ * observer callback, the sample it takes can start the dwell when it finds the
+ * position back in view, which replaces a waiting retry; the minimum gap still
+ * holds the request. Each check below names the reviewed call site or condition
+ * it pins. */
 const BILLBOARD={id:'Billboard',sticky:false,shown:true,box:IN};
 const recheck={
   // minGapSeconds 60 > minSeconds 30: the dwell ends at 30 s and the inherited
@@ -220,7 +223,7 @@ const recheck={
 };
 const compare=(source,name)=>{const [options,scenario]=recheck[name],p=page(controller(source),options);scenario(p);return p;};
 
-for(const prebid of [true,false])test(`Preview3 ${prebid?'Prebid ON':'GAM / AdX only'}: the re-check never cancels a pending gap retry`,async()=>{
+for(const prebid of [true,false])test(`Preview3 ${prebid?'Prebid ON':'GAM / AdX only'}: the re-check keeps the minimum gap and a waiting gap retry`,async()=>{
   const previous=await build('preview2',prebid),next=await build('preview3',prebid);
   for(const variant of ['readable','minified']){
     for(const [name,deferred,expected] of [['stickyGapFlicker','30016:refresh-deferred-gap',[90000]],['billboardGapFlicker','33000:refresh-deferred-gap',[92000]]]){
@@ -302,5 +305,28 @@ for(const prebid of [true,false])test(`Preview3 ${prebid?'Prebid ON':'GAM / AdX 
     assert.equal(hidden.samples,samples,variant+': nothing is measured while the tab is hidden');
     hidden.at(20000).tab(false).at(90000);
     assert.deepEqual(hidden.calls,[50000],variant+': the resumed tab starts one full dwell');
+  }
+});
+
+for(const prebid of [true,false])test(`Preview3 ${prebid?'Prebid ON':'GAM / AdX only'}: a later pause replaces the waiting re-check`,async()=>{
+  const previous=await build('preview2',prebid),next=await build('preview3',prebid);
+  for(const variant of ['readable','minified']){
+    // Two in-view to paused changes inside one check interval (re-checks due at
+    // 11 s and 11.4 s); the position is shown again at 11.2 s without any event.
+    const flow=source=>{
+      const p=page(controller(source),BILLBOARD);
+      p.render().at(3000).at(10000).box(OUT).observer().at(10200).box(IN).observer().at(10400).box(OUT).observer();
+      const samples=p.samples;p.at(11200).box(IN).at(12000);
+      return {p,rechecks:p.samples-samples};
+    };
+    const before=flow(previous[variant]),after=flow(next[variant]);
+    assert.equal(before.rechecks,0,variant+': Preview2 does not measure again');
+    // Only the re-check of the second pause runs: it measures the shown position once.
+    assert.equal(after.rechecks,1,variant+': exactly one re-check sample, at 11.4 s');
+    before.p.at(120000);after.p.at(120000);
+    assert.deepEqual(before.p.calls,[],variant+': Preview2 stays paused without a further event');
+    // One 30 s dwell from 11.4 s plus the 2 s batch window off the Sticky.
+    assert.deepEqual(after.p.calls,[43400],variant+': one refresh after the replacing re-check');
+    assert.equal(after.p.pending,0);
   }
 });
