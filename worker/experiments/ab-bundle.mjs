@@ -421,6 +421,9 @@ function selectedLoaderVersion(A,B,{loaderVersion,pageCounting,reportingKey}){
   if(Boolean(A.original)!==Boolean(B.original))return loaderVersion;
   if([A,B].some(v=>isHtml341Runtime(v.runtime))||dualHtmlVersion(loaderVersion)){
     if(![A,B].every(v=>isHtml341Runtime(v.runtime)))refuse('cmp-pair-required','Select two saved HTML 3.41 scripts; mixed runtime versions are not supported.','startup');
+    // No reviewed A/B loader starts the Preview4 SDK context; refuse it by name.
+    if([A,B].some(v=>v.runtime.runtimeId==='ad-runtime-3.41.4-preview.4'||v.runtime.runtimeVersion==='3.41.4-preview.4'))
+      refuse('cmp-loader-unavailable','HTML 3.41.4 Preview4 has no reviewed A/B loader. Use Preview4 packages individually; saved A/B packages stay unchanged.','startup');
     // No reviewed A/B loader starts the Preview3 SDK context; refuse it by name.
     if([A,B].some(v=>v.runtime.runtimeId==='ad-runtime-3.41.4-preview.3'||v.runtime.runtimeVersion==='3.41.4-preview.3'))
       refuse('cmp-loader-unavailable','HTML 3.41.4 Preview3 has no reviewed A/B loader. Use Preview3 packages individually; saved A/B packages stay unchanged.','startup');

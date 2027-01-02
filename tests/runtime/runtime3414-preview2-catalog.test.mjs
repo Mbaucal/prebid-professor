@@ -8,13 +8,13 @@ import {assertRuntime341CatalogHistory} from '../../scripts/prepare-runtime341-q
 const read=commit=>JSON.parse(execFileSync('git',['show',commit+':worker/runtime/runtime-releases.json'],{encoding:'utf8'}));
 const baseline=read('02cd8ff2b30057441a5e7ca7a6f005edcbd946a8'),prior=read('81f616899ed015639683b95596334d5d0bdce14e');
 const reviewed3412=read('c4feba09ade3f656b69a290ad0ccbf182390e903'),frozen344=read('12d96bf875c6f7c29bb903127bbb572a5547e0dd');
-// Preview3 is the one reviewed row registered before Preview2 (runtime3414-preview3-catalog.test.mjs).
+// The Preview4 and Preview3 suites pin the two later registered releases independently.
 const registry=JSON.parse(readFileSync('worker/runtime/runtime-releases.json','utf8'));
-const later=registry.slice(0,1),current=registry.slice(1);
+const later=registry.slice(0,2),current=registry.slice(2);
 const canonical=value=>JSON.stringify(value,(_key,item)=>!item||typeof item!=='object'||Array.isArray(item)?item:Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])));
 
 test('Preview2 is one exact additive row and retains every complete Source443 and earlier record',()=>{
-  assert.equal(registry.length,64);assert.equal(later[0].id,'ad-runtime-3.41.4-preview.3');
+  assert.equal(registry.length,65);assert.deepEqual(later.map(row=>row.id),['ad-runtime-3.41.4-preview.4','ad-runtime-3.41.4-preview.3']);
   assert.equal(current.length,63);assert.deepEqual(current.slice(1),frozen344);
   assert.equal(current[0].id,'ad-runtime-3.41.4-preview.2');assert.equal(current[0].version,'3.41.4-preview.2');
   assert.equal(current[0].sourceCommit,'7ad7144085731c3da3783cfaebf1884d9b697e30');

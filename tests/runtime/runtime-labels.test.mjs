@@ -110,22 +110,31 @@ test('public history groups known builds into one version and always prefers its
  const unknown=[{version:'3.16.0-other.preview.1'},{version:'3.16.0-other.preview.2'}];assert.deepEqual(publicRuntimeHistory(unknown),unknown);
 });
 
-test('only the explicit HTML Preview2 and Preview3 are newly selectable and remain distinct from frozen 3.41.4',()=>{
+test('only the explicit HTML Preview2, Preview3 and Preview4 are newly selectable and remain distinct from frozen 3.41.4',()=>{
  const pin=Object.freeze({runtimeVersion:'3.41.4-preview.2',runtimeId:'ad-runtime-3.41.4-preview.2'});
  const preview=Object.freeze({version:pin.runtimeVersion,channel:'preview',pin});
  const pin3=Object.freeze({runtimeVersion:'3.41.4-preview.3',runtimeId:'ad-runtime-3.41.4-preview.3'});
+ const pin4=Object.freeze({runtimeVersion:'3.41.4-preview.4',runtimeId:'ad-runtime-3.41.4-preview.4'});
  const preview3=Object.freeze({version:pin3.runtimeVersion,channel:'preview',pin:pin3});
+ const preview4=Object.freeze({version:pin4.runtimeVersion,channel:'preview',pin:pin4});
  const original=Object.freeze({version:'3.41.4',channel:'preview',pin:{runtimeVersion:'3.41.4',runtimeId:'ad-runtime-3.41.4'}});
- const choices=publicRuntimeChoices([original,preview,preview3,{version:'3.41.4-preview.4',channel:'preview'}]);
- assert.deepEqual(choices,[preview3,preview,original]);
- assert.deepEqual(publicRuntimeChoices([preview3,original,preview]),[preview3,preview,original],'input order does not decide the 3.41.4 order');
+ const choices=publicRuntimeChoices([original,preview,preview3,preview4,{version:'3.41.4-preview.5',channel:'preview'}]);
+ assert.deepEqual(choices,[preview4,preview3,preview,original]);
+ assert.deepEqual(publicRuntimeChoices([preview3,original,preview4,preview]),[preview4,preview3,preview,original],'input order does not decide the 3.41.4 order');
  assert.equal(runtimeLabel(pin.runtimeVersion)+runtimeIntegrationSuffix(pin),'3.41.4 · HTML · Preview2');
  assert.equal(runtimeLabel(pin3.runtimeVersion)+runtimeIntegrationSuffix(pin3),'3.41.4 · HTML · Preview3 · Sticky refresh fix');
+ assert.equal(runtimeLabel(pin4.runtimeVersion)+runtimeIntegrationSuffix(pin4),'3.41.4 · HTML · Preview4 · GPT targeting');
  assert.equal(runtimeLabel(pin3.runtimeVersion)+runtimeIntegrationSuffix(pin3,true),'3.41.4 · HTML · Preview3');
+ assert.equal(runtimeLabel(pin4.runtimeVersion)+runtimeIntegrationSuffix(pin4,true),'3.41.4 · HTML · Preview4');
  assert.equal(runtimeIntegrationSuffix({...pin3,runtimeId:'ad-runtime-3.41.4-preview.2'}),'','a mismatched Preview3 identity gets no HTML suffix');
+ assert.equal(runtimeIntegrationSuffix({...pin4,runtimeId:'ad-runtime-3.41.4-preview.3'}),'','a mismatched Preview4 identity gets no HTML suffix');
  assert.equal(runtimeVersionDisplay(pin3.runtimeVersion),'3.41.4 Preview3');
- assert.deepEqual(publicRuntimeHistory([preview3,preview,original]),[preview3,preview,original]);
+ assert.equal(runtimeVersionDisplay(pin4.runtimeVersion),'3.41.4 Preview4');
+ assert.deepEqual(publicRuntimeHistory([preview4,preview3,preview,original]),[preview4,preview3,preview,original]);
  assert.deepEqual(publicRuntimeHistory([preview,original]),[preview,original]);
+ assert.deepEqual(publicRuntimeHistory([preview3,preview,original]),[preview3,preview,original]);
+ assert.match(htmlDeliveryNote(pin4,true),/wrapper loads that verified file/);
+ assert.match(htmlDeliveryNote(pin4,false),/loads no Prebid file and waits for no auction/);
  assert.match(htmlDeliveryNote(pin,false),/loads no Prebid file and waits for no auction/);
  assert.match(htmlDeliveryNote(pin,true),/wrapper loads that verified file/);
  assert.equal(runtimeIntegrationSuffix({...pin,runtimeId:'ad-runtime-3.41.4'}),'');
