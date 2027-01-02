@@ -12,7 +12,7 @@ origin='https://main-revenue.fixture.invalid';endpoint='/api/publishers/main-sit
 current='3.21.2';checks=[]
 
 def runtime_option_version(option):
- # Preview2, Preview3 and their predecessor intentionally share the short 3.41.4 label.
+ # Preview2, Preview3, Preview4 and their predecessor intentionally share the short 3.41.4 label.
  # The rendered option value retains the exact version/source pin.
  version,separator,source=option['value'].partition(':')
  assert separator and version and re.fullmatch(r'[a-f0-9]{64}',source),'Invalid rendered runtime pin: '+repr(option)
@@ -83,8 +83,9 @@ with sync_playwright() as playwright:
      labels=selector.locator('option').all_text_contents()
      options=selector.locator('option').evaluate_all('(items)=>items.map(item=>({label:item.textContent,value:item.value}))')
      fresh=[runtime_option_version(item) for item in options if item['value'] and 'Saved earlier build' not in item['label']]
-     assert fresh==['3.41.4-preview.3','3.41.4-preview.2','3.41.4','3.41.3','3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
+     assert fresh==['3.41.4-preview.4','3.41.4-preview.3','3.41.4-preview.2','3.41.4','3.41.3','3.41.2','3.41.1','3.41.0','3.40.1','3.40.0','3.39.0','3.37.4','3.37.3','3.37.2','3.37.1','3.37.0','3.35.4','3.35.3','3.35.2','3.35.1','3.35.0','3.34.1','3.34.0','3.33.0','3.32.0','3.31.0','3.30.4','3.30.3','3.30.2','3.30.1','3.30.0','3.29.0','3.28.0','3.27.0','3.26.0','3.25.1','3.25.0','3.24.0','3.23.0','3.22.2','3.22.1','3.22.0','3.21.2','3.21.1','3.21.0','3.20.1','3.20.0','3.19.1','3.19.0','3.18.0','3.17.0','3.16.2','3.16.1','3.16.0','3.14.0','3.13.0'],labels
      assert '3.41.4 · HTML · Preview3 · Sticky refresh fix' in labels,labels
+     assert '3.41.4 · HTML · Preview4 · GPT targeting' in labels,labels
      assert '3.41.4 · HTML · Preview2' in labels,labels
      assert '3.41.4 · HTML · Preview · Limited' in labels,labels
      assert '3.41.3 · HTML · Preview · Limited' in labels,labels
@@ -93,13 +94,14 @@ with sync_playwright() as playwright:
      assert cmp_labels==[], 'Internal CMP dependency profiles must not be offered for new MAIN packages: '+repr(cmp_labels)
      assert '3.39.0 · Branding, tags & CMP · GAM only · Preview' in labels,labels
      metadata=data();assert metadata['currentRuntime']['version']==current,'New Previews cannot replace the stable default'
-     for version,prebid,managed,publisher in [('3.41.4-preview.3',True,False,True),('3.41.4-preview.2',True,False,True),('3.41.4',True,False,True),('3.41.3',True,False,True),('3.41.2',True,False,True),('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
+     for version,prebid,managed,publisher in [('3.41.4-preview.4',True,False,True),('3.41.4-preview.3',True,False,True),('3.41.4-preview.2',True,False,True),('3.41.4',True,False,True),('3.41.3',True,False,True),('3.41.2',True,False,True),('3.41.1',True,False,True),('3.41.0',True,False,True),('3.40.1',False,False,True),('3.40.0',False,False,True),('3.39.0',False,False,True)]:
       offered=next(item for item in metadata['runtimes'] if item['version']==version);pin=offered['pin'];caps=pin['capabilities']
       assert offered['channel']=='preview' and pin['runtimeId']=='ad-runtime-'+version and pin['runtimeVersion']==version
       assert 'consent-lifecycle' in caps and 'consent-readiness' in caps
       assert ('prebid-deals' in caps)==prebid and ('outstream-pilot' in caps)==prebid and ('bid-cache' in caps)==prebid
       assert ('managed-display' in caps)==managed and ('publisher-compatibility' in caps)==publisher
      assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.3')['pin']['runtimeSha256']=='baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a'
+     assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.4')['pin']['runtimeSha256']=='2e797e772b4d5f0077119a91a0fa408a534dc956353baa81079ef11340a786ba'
      assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4-preview.2')['pin']['runtimeSha256']=='523d0a0d01a49df0679157499da773780fb17d416393e77b6ba6958db149169a'
      assert next(item for item in metadata['runtimes'] if item['version']=='3.41.4')['pin']['runtimeSha256']=='443c5fe1c87ae1931cbf14d4af25b4e59d66d38558de6fe58e7782902be1f2a8'
      expect(panel).not_to_contain_text('revenue.preview');expect(panel).not_to_contain_text('tessera-revenue-preview')

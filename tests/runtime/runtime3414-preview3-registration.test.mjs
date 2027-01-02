@@ -49,7 +49,8 @@ test('Preview3 provenance keeps an exact bounded manifest without widening Previ
   assert.throws(()=>verifyRuntimeReleaseProvenance([release],(_commit,path)=>path.startsWith('scripts/')?manifest(paths):body+' '),/does not match/);
   assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,codeSha256:'0'.repeat(64)}],read(paths)),/does not match/);
   assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3414-preview2.mjs'}],read(paths)),/own exact source manifest/);
-  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3414-preview4.mjs'}],read(paths)),/Known source manifest/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3414-preview4.mjs'}],read(paths)),/own exact source manifest/);
+  assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,sourceManifest:'scripts/prepare-runtime3414-preview5.mjs'}],read(paths)),/Known source manifest/);
   // The Preview3 bound never widens Preview2: 552 files exceed its reviewed 541.
   assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'ad-runtime-3.41.4-preview.2',version:'3.41.4-preview.2',sourceManifest:'scripts/prepare-runtime3414-preview2.mjs'}],read(paths)),/bounded and unique/);
   assert.throws(()=>verifyRuntimeReleaseProvenance([{...release,id:'ad-runtime-3.41.4',version:'3.41.4',sourceManifest:'scripts/prepare-runtime3414.mjs'}],read(paths)),/bounded and unique/);

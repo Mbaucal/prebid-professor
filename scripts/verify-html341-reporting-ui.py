@@ -96,7 +96,7 @@ with sync_playwright() as pw:
     expect(facts).to_contain_text('GAM + Prebid' if mode=='on' else 'GAM / AdX only')
     check(f'{width} {mode} saved package mode beats opposite current intent',True);capture('export-recovered')
     page.get_by_role('button',name='Revenue',exact=True).click()
-    expect(page.get_by_text('With Prebid enabled, 3.41.0, 3.41.1, 3.41.2, 3.41.3, 3.41.4, 3.41.4 Preview2 and 3.41.4 Preview3 recheck eligibility',exact=False)).to_be_visible()
+    expect(page.get_by_text('With Prebid enabled, 3.41.0, 3.41.1, 3.41.2, 3.41.3, 3.41.4, 3.41.4 Preview2, 3.41.4 Preview3 and 3.41.4 Preview4 recheck eligibility',exact=False)).to_be_visible()
     page.get_by_label('Refresh batch window',exact=False).select_option('500')
     page.get_by_role('button',name='Save revenue settings',exact=True).click()
     expect(page.get_by_role('alert')).to_contain_text('Controlled revenue save unavailable')

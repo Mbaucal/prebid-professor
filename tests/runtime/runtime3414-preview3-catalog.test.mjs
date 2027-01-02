@@ -10,7 +10,9 @@ const baseline=read('02cd8ff2b30057441a5e7ca7a6f005edcbd946a8'),prior=read('81f6
 const reviewed3412=read('c4feba09ade3f656b69a290ad0ccbf182390e903'),frozen344=read('12d96bf875c6f7c29bb903127bbb572a5547e0dd');
 // The catalog that registered the re-frozen Preview2 (main before Preview3).
 const preview2Catalog=read('332c239f563b8a8711e002bac7ccf246beee27cd');
-const current=JSON.parse(readFileSync('worker/runtime/runtime-releases.json','utf8'));
+const registry=JSON.parse(readFileSync('worker/runtime/runtime-releases.json','utf8'));
+assert.equal(registry.length,65);assert.equal(registry[0].version,'3.41.4-preview.4');
+const current=registry.slice(1);
 const canonical=value=>JSON.stringify(value,(_key,item)=>!item||typeof item!=='object'||Array.isArray(item)?item:Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])));
 
 test('Preview3 is one exact additive row before the unchanged Preview2 catalog',()=>{

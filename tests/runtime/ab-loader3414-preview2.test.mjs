@@ -134,3 +134,11 @@ test('Preview3 arms have no reviewed A/B loader and are refused by name before a
   const mixed=await draft('B',{on});await assert.rejects(composeAbBundle({...options,a,b:mixed}),error=>error.code==='cmp-loader-unavailable');
  }
 });
+test('Preview4 arms have no reviewed A/B loader and are refused by name before any bundle',async()=>{
+ for(const on of [false,true]){
+  const a=await draft('A',{on,version:'3.41.4-preview.4'}),b=await draft('B',{on,version:'3.41.4-preview.4'});
+  await assert.rejects(composeAbBundle({...options,a,b}),error=>error.code==='cmp-loader-unavailable'&&/Preview4 has no reviewed A\/B loader/.test(error.message));
+  for(const loaderVersion of ['1.7.10','1.7.11'])await assert.rejects(composeAbBundle({...options,a,b,loaderVersion}),error=>error.code==='cmp-loader-unavailable');
+  const mixed=await draft('B',{on});await assert.rejects(composeAbBundle({...options,a,b:mixed}),error=>error.code==='cmp-loader-unavailable');
+ }
+});

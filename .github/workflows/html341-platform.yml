@@ -81,6 +81,12 @@ jobs:
           mkdir -p .generated/html341-platform-ci
           node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs --test \
             tests/runtime/export-html341x-contract.test.mjs \
+            tests/runtime/runtime3414-preview4-delivery.test.mjs \
+            tests/runtime/runtime3414-preview4-compiler.test.mjs \
+            tests/runtime/runtime3414-preview4-readme.test.mjs \
+            tests/runtime/runtime3414-preview4-registration.test.mjs \
+            tests/runtime/runtime3414-preview4-catalog.test.mjs \
+            tests/runtime/html3414-preview4-platform.test.mjs \
             tests/runtime/runtime3414-preview3-sticky-refresh.test.mjs \
             tests/runtime/runtime3414-preview3-compiler.test.mjs \
             tests/runtime/runtime3414-preview3-readme.test.mjs \
@@ -254,10 +260,13 @@ jobs:
           python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4
           python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4-preview.2
           python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4-preview.3
+          python scripts/verify-html3412-platform-ui.py --browser ${{ matrix.engine }} --runtime 3.41.4-preview.4
       - name: Prepare original complete releases for saved Export verification
         run: node --experimental-strip-types --experimental-loader ./tests/support/ts-extension-loader.mjs scripts/qa-export-html341x.mjs
       - name: Verify saved HTML and complete ZIP exports at both widths
         run: python scripts/verify-export-html341x.py --browser ${{ matrix.engine }}
+      - name: Exercise original Preview4 wrappers with synthetic config-only GPT and blocked SDK
+        run: python scripts/verify-html3414-preview4-delivery.py --browser ${{ matrix.engine }}
       - name: Save synthetic UI evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -268,6 +277,7 @@ jobs:
             .generated/html3414-platform-ui/${{ matrix.engine }}/**
             .generated/html3414-preview2-platform-ui/${{ matrix.engine }}/**
             .generated/html3414-preview3-platform-ui/${{ matrix.engine }}/**
+            .generated/html3414-preview4-platform-ui/${{ matrix.engine }}/**
             .generated/export-html341x/${{ matrix.engine }}/**
             .generated/export-html341x/inputs.json
           if-no-files-found: ignore

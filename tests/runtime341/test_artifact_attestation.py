@@ -65,8 +65,31 @@ class HistoricalCatalogControls(unittest.TestCase):
         with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
             descriptor_pin(descriptor)
 
-    def test_exact_preview2_catalog_coexistence_retains_every_old_record(self):
+    def test_exact_preview4_catalog_row_requires_the_reviewed_preview4_history(self):
         registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+        self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.4')
+        self.assertEqual(registry[0]['sourceCommit'], '367ecdee8fca6e35c45247ee786e19646b37c362')
+        self.assertEqual(registry[0]['codeSha256'], '2e797e772b4d5f0077119a91a0fa408a534dc956353baa81079ef11340a786ba')
+        self.assertEqual(len(registry), 65)
+        attest_registry_history(ROOT, registry, self.previous)
+        descriptor = {key: registry[0][key] for key in DESCRIPTOR_KEYS}
+        with self.assertRaisesRegex(AttestationError, 'exact registered HTML341 descriptor'):
+            descriptor_pin(descriptor)
+        def reject(edit):
+            candidate = copy.deepcopy(registry)
+            edit(candidate)
+            with self.assertRaises(AttestationError):
+                attest_registry_history(ROOT, candidate, self.previous)
+        for edit in [lambda rows: rows[0].update(title='Universal HTML 3.41.4 Preview4'),
+                     lambda rows: rows[0].update(sourceCommit='0' * 40),
+                     lambda rows: rows[0].update(capabilities=rows[0]['capabilities'][:-1]),
+                     lambda rows: rows.pop(1),
+                     lambda rows: rows.insert(1, rows.pop(0)),
+                     lambda rows: rows.append(copy.deepcopy(rows[0]))]:
+            reject(edit)
+
+    def test_exact_preview2_catalog_coexistence_retains_every_old_record(self):
+        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())[1:]
         self.assertEqual(len(registry), 64)
         self.assertEqual(registry[1]['id'], 'ad-runtime-3.41.4-preview.2')
         self.assertEqual(registry[1]['sourceCommit'], '7ad7144085731c3da3783cfaebf1884d9b697e30')
@@ -80,7 +103,7 @@ class HistoricalCatalogControls(unittest.TestCase):
             descriptor_pin(descriptor)
 
     def test_exact_preview3_catalog_row_requires_the_reviewed_preview2_history(self):
-        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())
+        registry = json.loads((ROOT / 'worker/runtime/runtime-releases.json').read_text())[1:]
         self.assertEqual(registry[0]['id'], 'ad-runtime-3.41.4-preview.3')
         self.assertEqual(registry[0]['sourceCommit'], 'f2cf41469a16f248d5a96d66dfa05c61a7b78481')
         self.assertEqual(registry[0]['codeSha256'], 'baf7b1723f8b736c0f5dacd7357975b4204eb0c218e0cbfdb8397b1ed2420c8a')
@@ -112,8 +135,8 @@ class HistoricalCatalogControls(unittest.TestCase):
                 reject(lambda rows: rows[index].update(sourceCommit='0' * 40))
         for edit in [lambda rows: rows[0].update(channel='stable'),
                      lambda rows: rows[0].update(codeSha256='0' * 64),
-                     lambda rows: rows[0].update(version='3.41.4-preview.4'),
-                     lambda rows: rows[1].update(version='3.41.4-preview.3'),
+                     lambda rows: rows[0].update(version='3.41.4-preview.5'),
+                     lambda rows: rows[1].update(version='3.41.4-preview.4'),
                      lambda rows: rows[1].update(channel='stable'),
                      lambda rows: rows[1].update(codeSha256='0' * 64),
                      lambda rows: rows[0].update(extra='unreviewed'),

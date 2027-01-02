@@ -20,6 +20,7 @@ const LATER_3412_CATALOG='c4feba09ade3f656b69a290ad0ccbf182390e903';
 const LATER_3413_ROW_SHA256='c1c2449032c83777e98304162391f76d5d5fde7ba7c2796e884437f11f9381dc';
 const LATER_3414_ROW_SHA256='a62664eca952f87ea4dc4040bca196d7f750eb7b2d52c208dca05d5200031120';
 const LATER_3414_PREVIEW2_ROW_SHA256='3fe346b1f4ed8854cdddc1f9bdcb3ea16a5392ac648205abbe970f474f196d7c';
+const LATER_3414_PREVIEW4_ROW_SHA256='694b746930e1e9c504cae9911ae6d0597d6ae94c185278fbf31088e56f9c645d';
 const LATER_3414_PREVIEW3_ROW_SHA256='206f69944d0d36bb96f2b144567d973efeaa191e938d2077a4a3b27af5b4f4c5';
 const PRIVATE_ZIP_SHA='edad8c481bf3f13b35623fa347f0be3bf2c0ac2894d1cbcf4429b255937549fe';
 const PRIVATE_SDK_SHA='e499f8037b0f8b1470679000bfb65181d1514221ab4953bfe8fb8faeb42439c2';
@@ -178,6 +179,12 @@ export function assertRuntime341CatalogHistory(history,previous,reviewed=null,re
   const lateCmp=history.filter(row=>row.id==='ad-runtime-3.41.4');
   const deferredRecovery=history.filter(row=>row.id==='ad-runtime-3.41.4-preview.2');
   const stickyRefresh=history.filter(row=>row.id==='ad-runtime-3.41.4-preview.3');
+  const gpt=history.filter(row=>row.id==='ad-runtime-3.41.4-preview.4');
+  if(gpt.length){
+    assert.equal(gpt.length,1,'Use one exact reviewed 3.41.4 Preview4 catalogue row.');
+    assert.equal(sha(canonical(gpt[0])),LATER_3414_PREVIEW4_ROW_SHA256,'Unreviewed 3.41.4 Preview4 catalogue row.');
+    assert.equal(stickyRefresh.length,1,'The complete reviewed 3.41.4 Preview3 history is mandatory.');
+  }
   if(stickyRefresh.length){
     assert.equal(stickyRefresh.length,1,'Use one exact reviewed 3.41.4 Preview3 catalogue row.');
     assert.equal(sha(canonical(stickyRefresh[0])),LATER_3414_PREVIEW3_ROW_SHA256,'Unreviewed 3.41.4 Preview3 catalogue row.');
@@ -196,7 +203,7 @@ export function assertRuntime341CatalogHistory(history,previous,reviewed=null,re
   if(gamRecovery.length){
     assert.equal(gamRecovery.length,1,'Use one exact reviewed 3.41.3 catalogue row.');
     assert.equal(sha(canonical(gamRecovery[0])),LATER_3413_ROW_SHA256,'Unreviewed 3.41.3 catalogue row.');
-    const prefix=[...stickyRefresh,...deferredRecovery,...(lateCmp.length?[lateCmp[0]]:[]),gamRecovery[0]];
+    const prefix=[...gpt,...stickyRefresh,...deferredRecovery,...(lateCmp.length?[lateCmp[0]]:[]),gamRecovery[0]];
     assert.deepEqual(history,[...prefix,...reviewed3412],'Preserve all reviewed prior records and their order.');
     admittedHistory=history.slice(prefix.length);
   }

@@ -1,6 +1,7 @@
 /** MAIN's offered versions. Internal compilers and immutable archive readers use
  * their complete catalog; adding an internal descriptor never publishes it here. */
 const identities=[
+  ['ad-runtime-3.41.4-preview.4','3.41.4-preview.4'],
   ['ad-runtime-3.41.4-preview.3','3.41.4-preview.3'],
   ['ad-runtime-3.41.4-preview.2','3.41.4-preview.2'],
   ['tessera-positions-preview-1','3.10.0-tessera.preview.1'],
